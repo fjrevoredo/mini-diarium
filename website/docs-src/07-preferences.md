@@ -3,7 +3,7 @@ title: Preferences
 slug: preferences
 description: Configure Fenmark from the Preferences panel: choose a theme, set auto-lock timeout, adjust editor font and size, manage authentication methods, and more.
 order: 8
-updated: 2026-11-10
+updated: 2026-11-25
 tags: preferences, settings, theme, auto-lock, configuration
 ---
 
@@ -82,12 +82,28 @@ Simplified Chinese spell checking, use `zh_CN.aff` and `zh_CN.dic`; for Japanese
 |---------|-------------|
 | Auto-Lock | Lock automatically after a configurable idle timeout |
 | Lock when the window loses focus | Lock the journal a few seconds after the window loses focus — minimizing, switching to another app, or clicking another window — independent of the idle timeout. Off by default. A brief misclick outside the window doesn't trigger it if focus returns quickly, and opening a native file dialog from within Fenmark (export/import/key file) does not trigger this. |
-| Change password | Re-encrypt your journal with a new password |
+| Change password | Set a new password. Confirm it is you with your current password, or with a registered key file if you forgot the password (see below) |
 | Authentication Methods | View registered unlock methods; add a new key file or remove existing ones |
 
 ![Security preferences tab showing registered authentication methods and the key file registration form](/assets/docs/preferences-01-security.webp "The Security preferences tab")
 
 At least one authentication method must remain registered. Removing the last one is blocked.
+
+### Replace a forgotten password with a key file
+
+If you forgot your password but you still have a key file that is registered with the journal, you can set a new password:
+
+1. Unlock the journal with the key file (the **Key File** tab on the unlock screen).
+2. Open **Preferences → Security → Change Password**.
+3. Under **Confirm it is you with**, select **Registered key file**.
+4. Click **Choose Key File** and select the same private key file (`.key` or `.txt`).
+5. Type the new password twice and click **Change Password**.
+
+Fenmark checks that the key file unlocks this journal before it changes anything. The new password replaces the old one in the same password slot. Your entries are not re-encrypted, and the key file stays registered.
+
+The option shows only when the journal has a password and a registered key file, and **Require All Authentication Methods** is off. While that setting is on, you must know the current password to change it.
+
+Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See [Backups](../backups/#snapshots-are-encrypted-and-what-that-costs-you).
 
 Fenmark also locks the journal by itself if an internal task fails unexpectedly, whatever these settings are. The unlock screen then says so. Unlock the journal to continue. Entries that were already saved are not affected.
 

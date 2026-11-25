@@ -6,7 +6,7 @@ Source: https://fenmark.app/docs/faq/
 
 ## I forgot my password. Can I recover my entries?
 
-No, unless you registered a key file as an authentication method. If you have a key file, you can still unlock your journal using the "Key File" tab on the unlock screen. If you have neither your password nor your key file, your entries cannot be recovered. This is by design: the encryption key is derived from your password, and no backup of it is stored anywhere.
+Only if you registered a key file as an authentication method. With a registered key file, unlock the journal on the "Key File" tab of the unlock screen. You can then set a new password in **Preferences → Security → Change Password** by selecting **Registered key file** as the proof ([steps](../preferences/#replace-a-forgotten-password-with-a-key-file)). This option is not available while **Require All Authentication Methods** is on. If you have neither your password nor a registered key file, your entries cannot be recovered. This is by design: your entries are encrypted with a random master key, and each password or key file only unlocks a wrapped copy of it. Fenmark keeps no other copy of that key and no recovery service.
 
 ## Where is my data stored?
 

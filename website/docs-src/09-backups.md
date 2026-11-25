@@ -3,7 +3,7 @@ title: Backups
 slug: backups
 description: Fenmark snapshots your journal before risky changes, restores the whole journal or specific entries in-app, and keeps tiered history going back a year.
 order: 10
-updated: 2026-11-01
+updated: 2026-11-25
 tags: backups, data safety, backup rotation, storage, snapshots
 ---
 
@@ -123,7 +123,13 @@ Keep in mind that Fenmark does not coordinate concurrent access. **Do not open t
 
 Snapshots are fully encrypted with the same key as your live journal. A snapshot without your credentials is unreadable. That is the point, and it has three consequences worth knowing before you need them.
 
-**A snapshot keeps the credentials it was taken with.** If you change your password, snapshots taken before the change still require the **old** password. Keep it somewhere safe, or take a fresh snapshot right after changing it.
+**A snapshot keeps the credentials it was taken with.** A snapshot preserves its authentication slots, so it accepts the credentials that were registered when it was taken. A new password, also one set with a [registered key file](../preferences/#replace-a-forgotten-password-with-a-key-file), applies to the live journal and to snapshots taken after the change. Snapshots taken before the change still open with the **old** password, or with a key file that was registered at that time. Keep the old password somewhere safe, or take a fresh snapshot right after changing it.
+
+Three cases are different:
+
+- **Opening a snapshot on its own** (for example, **Restore entries…** while the journal is locked) asks for a credential that the snapshot accepts.
+- **Restoring while unlocked** asks for no credential. The master key is the same, so the open session can read every snapshot of this journal.
+- **Unlocking after a whole-journal restore** uses the snapshot's credentials and its **Require All Authentication Methods** setting, because the restore brings them back. If you restore a snapshot from before a password change, the old password is the password again. If you restore a snapshot from before you registered a key file, that key file does not unlock the journal at the next lock. Make sure you know a credential that the snapshot accepts before you restore it.
 
 **Removing an authentication method does not revoke it retroactively.** A key file you removed still unlocks every snapshot taken while it was registered. If you removed it because it was compromised, delete the snapshots that predate the removal too.
 

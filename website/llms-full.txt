@@ -733,12 +733,28 @@ Simplified Chinese spell checking, use `zh_CN.aff` and `zh_CN.dic`; for Japanese
 |---------|-------------|
 | Auto-Lock | Lock automatically after a configurable idle timeout |
 | Lock when the window loses focus | Lock the journal a few seconds after the window loses focus — minimizing, switching to another app, or clicking another window — independent of the idle timeout. Off by default. A brief misclick outside the window doesn't trigger it if focus returns quickly, and opening a native file dialog from within Fenmark (export/import/key file) does not trigger this. |
-| Change password | Re-encrypt your journal with a new password |
+| Change password | Set a new password. Confirm it is you with your current password, or with a registered key file if you forgot the password (see below) |
 | Authentication Methods | View registered unlock methods; add a new key file or remove existing ones |
 
 ![Security preferences tab showing registered authentication methods and the key file registration form](https://fenmark.app/assets/docs/preferences-01-security.webp "The Security preferences tab")
 
 At least one authentication method must remain registered. Removing the last one is blocked.
+
+### Replace a forgotten password with a key file
+
+If you forgot your password but you still have a key file that is registered with the journal, you can set a new password:
+
+1. Unlock the journal with the key file (the **Key File** tab on the unlock screen).
+2. Open **Preferences → Security → Change Password**.
+3. Under **Confirm it is you with**, select **Registered key file**.
+4. Click **Choose Key File** and select the same private key file (`.key` or `.txt`).
+5. Type the new password twice and click **Change Password**.
+
+Fenmark checks that the key file unlocks this journal before it changes anything. The new password replaces the old one in the same password slot. Your entries are not re-encrypted, and the key file stays registered.
+
+The option shows only when the journal has a password and a registered key file, and **Require All Authentication Methods** is off. While that setting is on, you must know the current password to change it.
+
+Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See [Backups](../backups/#snapshots-are-encrypted-and-what-that-costs-you).
 
 Fenmark also locks the journal by itself if an internal task fails unexpectedly, whatever these settings are. The unlock screen then says so. Unlock the journal to continue. Entries that were already saved are not affected.
 
@@ -997,7 +1013,13 @@ Keep in mind that Fenmark does not coordinate concurrent access. **Do not open t
 
 Snapshots are fully encrypted with the same key as your live journal. A snapshot without your credentials is unreadable. That is the point, and it has three consequences worth knowing before you need them.
 
-**A snapshot keeps the credentials it was taken with.** If you change your password, snapshots taken before the change still require the **old** password. Keep it somewhere safe, or take a fresh snapshot right after changing it.
+**A snapshot keeps the credentials it was taken with.** A snapshot preserves its authentication slots, so it accepts the credentials that were registered when it was taken. A new password, also one set with a [registered key file](../preferences/#replace-a-forgotten-password-with-a-key-file), applies to the live journal and to snapshots taken after the change. Snapshots taken before the change still open with the **old** password, or with a key file that was registered at that time. Keep the old password somewhere safe, or take a fresh snapshot right after changing it.
+
+Three cases are different:
+
+- **Opening a snapshot on its own** (for example, **Restore entries…** while the journal is locked) asks for a credential that the snapshot accepts.
+- **Restoring while unlocked** asks for no credential. The master key is the same, so the open session can read every snapshot of this journal.
+- **Unlocking after a whole-journal restore** uses the snapshot's credentials and its **Require All Authentication Methods** setting, because the restore brings them back. If you restore a snapshot from before a password change, the old password is the password again. If you restore a snapshot from before you registered a key file, that key file does not unlock the journal at the next lock. Make sure you know a credential that the snapshot accepts before you restore it.
 
 **Removing an authentication method does not revoke it retroactively.** A key file you removed still unlocks every snapshot taken while it was registered. If you removed it because it was compromised, delete the snapshots that predate the removal too.
 
@@ -1013,7 +1035,7 @@ Source: https://fenmark.app/docs/faq/
 
 ## I forgot my password. Can I recover my entries?
 
-No, unless you registered a key file as an authentication method. If you have a key file, you can still unlock your journal using the "Key File" tab on the unlock screen. If you have neither your password nor your key file, your entries cannot be recovered. This is by design: the encryption key is derived from your password, and no backup of it is stored anywhere.
+Only if you registered a key file as an authentication method. With a registered key file, unlock the journal on the "Key File" tab of the unlock screen. You can then set a new password in **Preferences → Security → Change Password** by selecting **Registered key file** as the proof ([steps](../preferences/#replace-a-forgotten-password-with-a-key-file)). This option is not available while **Require All Authentication Methods** is on. If you have neither your password nor a registered key file, your entries cannot be recovered. This is by design: your entries are encrypted with a random master key, and each password or key file only unlocks a wrapped copy of it. Fenmark keeps no other copy of that key and no recovery service.
 
 ## Where is my data stored?
 

@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/preferences/#article",
       "headline": "Preferences",
       "description": "Configure Fenmark from the Preferences panel: choose a theme, set auto-lock timeout, adjust editor font and size, manage authentication methods, and more.",
-      "dateModified": "2026-11-10T00:00:00Z",
+      "dateModified": "2026-11-25T00:00:00Z",
       "keywords": "preferences, settings, theme, auto-lock, configuration",
       "publisher": {
         "@type": "Organization",
@@ -646,7 +646,7 @@
         </tr>
         <tr>
         <td>Change password</td>
-        <td>Re-encrypt your journal with a new password</td>
+        <td>Set a new password. Confirm it is you with your current password, or with a registered key file if you forgot the password (see below)</td>
         </tr>
         <tr>
         <td>Authentication Methods</td>
@@ -655,6 +655,17 @@
         </tbody></table>
         <figure class="prose-figure"><img src="/assets/docs/preferences-01-security.webp" alt="Security preferences tab showing registered authentication methods and the key file registration form" loading="lazy" width="940" height="850" /><figcaption>The Security preferences tab</figcaption></figure>
         <p>At least one authentication method must remain registered. Removing the last one is blocked.</p>
+        <h3 id="replace-a-forgotten-password-with-a-key-file">Replace a forgotten password with a key file</h3><p>If you forgot your password but you still have a key file that is registered with the journal, you can set a new password:</p>
+        <ol>
+        <li>Unlock the journal with the key file (the <strong>Key File</strong> tab on the unlock screen).</li>
+        <li>Open <strong>Preferences → Security → Change Password</strong>.</li>
+        <li>Under <strong>Confirm it is you with</strong>, select <strong>Registered key file</strong>.</li>
+        <li>Click <strong>Choose Key File</strong> and select the same private key file (<code>.key</code> or <code>.txt</code>).</li>
+        <li>Type the new password twice and click <strong>Change Password</strong>.</li>
+        </ol>
+        <p>Fenmark checks that the key file unlocks this journal before it changes anything. The new password replaces the old one in the same password slot. Your entries are not re-encrypted, and the key file stays registered.</p>
+        <p>The option shows only when the journal has a password and a registered key file, and <strong>Require All Authentication Methods</strong> is off. While that setting is on, you must know the current password to change it.</p>
+        <p>Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See <a href="../backups/#snapshots-are-encrypted-and-what-that-costs-you">Backups</a>.</p>
         <p>Fenmark also locks the journal by itself if an internal task fails unexpectedly, whatever these settings are. The unlock screen then says so. Unlock the journal to continue. Entries that were already saved are not affected.</p>
         <h2 id="data-settings">Data Settings</h2><p>You can change your journal&#39;s storage location from Preferences. The <code>diary.db</code> file is moved to the new location, and future backups go into <code>{new location}/backups/</code>.</p>
         <h2 id="advanced-settings">Advanced Settings</h2><table>
@@ -821,6 +832,7 @@
           <li class="docs-toc-h2"><a href="#writing-settings">Writing Settings</a></li>
           <li class="docs-toc-h3"><a href="#spell-check-on-linux">Spell check on Linux</a></li>
           <li class="docs-toc-h2"><a href="#security-settings">Security Settings</a></li>
+          <li class="docs-toc-h3"><a href="#replace-a-forgotten-password-with-a-key-file">Replace a forgotten password with a key file</a></li>
           <li class="docs-toc-h2"><a href="#data-settings">Data Settings</a></li>
           <li class="docs-toc-h2"><a href="#advanced-settings">Advanced Settings</a></li>
           <li class="docs-toc-h2"><a href="#debug-dump">Debug dump</a></li>

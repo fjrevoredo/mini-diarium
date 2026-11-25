@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/faq/#article",
       "headline": "FAQ",
       "description": "Answers to common questions about Fenmark: password recovery, encryption model, cross-device sync, key files, authentication slots, and mobile support.",
-      "dateModified": "2026-11-01T00:00:00Z",
+      "dateModified": "2026-11-25T00:00:00Z",
       "keywords": "FAQ, troubleshooting, encryption, privacy, data",
       "publisher": {
         "@type": "Organization",
@@ -537,7 +537,7 @@
             </div>
           </div>
         </div>
-        <p>No, unless you registered a key file as an authentication method. If you have a key file, you can still unlock your journal using the &quot;Key File&quot; tab on the unlock screen. If you have neither your password nor your key file, your entries cannot be recovered. This is by design: the encryption key is derived from your password, and no backup of it is stored anywhere.</p>
+        <p>Only if you registered a key file as an authentication method. With a registered key file, unlock the journal on the &quot;Key File&quot; tab of the unlock screen. You can then set a new password in <strong>Preferences → Security → Change Password</strong> by selecting <strong>Registered key file</strong> as the proof (<a href="../preferences/#replace-a-forgotten-password-with-a-key-file">steps</a>). This option is not available while <strong>Require All Authentication Methods</strong> is on. If you have neither your password nor a registered key file, your entries cannot be recovered. This is by design: your entries are encrypted with a random master key, and each password or key file only unlocks a wrapped copy of it. Fenmark keeps no other copy of that key and no recovery service.</p>
         <h2 id="where-is-my-data-stored">Where is my data stored?</h2><p>Locally on your machine in an SQLite database. See the <a href="../backups/">Backups</a> section for the exact default path on your operating system.</p>
         <h2 id="does-fenmark-connect-to-the-internet">Does Fenmark connect to the internet?</h2><p>Never. Fenmark makes no network requests, collects no analytics, sends no telemetry, and does not check for updates automatically. All data stays on your device.</p>
         <p>Release notes for each version are bundled with the app itself and displayed in the <strong>notification center</strong> (bell icon in the header). No network call is made. The notes ship as a local file inside the application bundle.</p>

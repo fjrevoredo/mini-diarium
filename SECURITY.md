@@ -44,6 +44,7 @@ Fenmark is designed to protect diary content against a specific, well-defined th
 - **Malicious software on your device** — Fenmark does not defend against keyloggers, screen capture malware, or processes that can read another process's memory (e.g. via `ptrace`). Protect your device first.
 - **Compromise of your sync provider** — if you store `diary.db` in a cloud-sync folder, the sync provider sees only the encrypted file. However, if the sync provider is also used to sync your key file or is an attack vector for modifying files on your device, that threat is outside the app's scope.
 - **Coercion or credential theft** — if an attacker can observe you typing your password or steal your key file from an unlocked device, the encryption offers no protection.
+- **A copied key file can replace your password** — every registered credential has the same authority over the journal. Anyone who holds a registered key file can unlock the journal and set a new password with it (Preferences → Security → Change Password), so they can lock out an owner who only knows the password. The password checks on adding a key file and on removing an authentication method are friction, not a security boundary, against a key-file holder: they can set a new password first. Tracked as TODO-0166. If you think a key file was copied, remove it from Preferences → Security at once. Snapshots taken before a password replacement keep your original password. This replacement is refused while Require All Authentication Methods is on.
 
 ---
 
@@ -61,7 +62,7 @@ Every entry title and body is encrypted separately with **AES-256-GCM**. Each en
 
 Password slots derive a wrapping key via **Argon2id** (m=65536 KiB, t=3, p=4), then wrap the master key with AES-256-GCM. The password is never stored — only the Argon2id PHC hash (embedded in the slot blob for self-contained verification) and the resulting ciphertext.
 
-Changing your password re-derives and re-wraps the master key only. Entry ciphertext is untouched.
+Changing your password re-derives and re-wraps the master key only. Entry ciphertext is untouched. A password can also be replaced with fresh proof of a registered key file: the key file must unwrap its slot to the exact master key of the open session (compared in constant time), and the new password then re-wraps that key in the existing password slot. The policy check fails closed: the replacement is refused while Require All Authentication Methods is on, or when that setting cannot be read.
 
 ### Key-file authentication
 
@@ -87,7 +88,7 @@ Derived wrapping keys are stored only in Rust stack or heap memory and are **zer
 ## Known Security Limitations
 
 - **Unlocked session exposure** — content in an active, unlocked session is not protected against other processes running under the same user account. Lock the diary when stepping away from your device.
-- **No password recovery** — if you lose all registered credentials, there is no recovery path. This is intentional. Registering a key file as a backup credential is strongly recommended.
+- **No password recovery** — if you lose all registered credentials, there is no recovery path. This is intentional. Registering a key file as a backup credential is strongly recommended: a registered key file can unlock the journal and replace a forgotten password, unless Require All Authentication Methods is on. This is not a recovery service; it uses a credential you already registered.
 - **Backup file consistency** — backups are point-in-time SQLite file copies. They are encrypted identically to the live diary and safe from offline access, but a backup taken mid-write could theoretically capture a partially-written transaction. This is mitigated by SQLite's default journal mode; WAL mode is not currently used.
 - **Journals that share a folder can see each other's filenames** — several journals can live in one directory, told apart by their database filename. Anyone who browses that directory in a file manager sees every journal's database filename and its `backups/{name}` folder name. Entry content stays encrypted; only the filenames you chose are visible. If those names are sensitive, give each journal its own folder.
 - **macOS `.app` distribution is not App Sandboxed** — the macOS DMG/`.app` build provides WebView-layer network isolation (CSP, init script, `WKContentRuleList`) but not OS-level process network isolation. The Rust process has normal network access in principle; this is not OS-enforced. The process makes no network calls by design, but users who require a hard OS-enforced guarantee should wait for a future sandboxed release. Sandboxing is deferred because it requires complex entitlement work for arbitrary journal file paths.
