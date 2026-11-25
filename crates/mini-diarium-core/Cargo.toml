@@ -42,6 +42,10 @@ hex = "0.4"
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 hkdf = "0.13"
 sha2 = "0.11"
+# Constant-time comparison of the master key a key file unwraps against the open session's key
+# (auth::replace_password). Already in the lock through the crypto crates; named directly so
+# no hand-rolled comparison is needed (PHILOSOPHY.md non-negotiable #2).
+subtle = "2.6"
 base64 = "0.23"
 # `serde` is required: the backup manifest round-trips `SnapshotMeta.created_at`
 # (`DateTime<Utc>`) through `manifest.json`, and chrono does not derive serde by default.

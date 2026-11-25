@@ -315,6 +315,22 @@ are sealed (`pub(crate)`).
   from consumers):
   - `add_password_slot(db, label, password) -> Result<i64, String>`
   - `add_keypair_slot(db, label, public_key: [u8; 32]) -> Result<i64, String>`
+- **Password replacement with a key file** (TODO-0165):
+  - `replace_password_with_key_file(db, legacy_config_requires_all: bool, private_key:
+    Zeroizing<[u8; 32]>, new_password: &str) -> Result<(), String>` — re-wraps the session
+    master key under `new_password` in the existing password slot (one `UPDATE`; id, label,
+    `created_at` and `last_used` stay). It runs only when the key file unwraps a registered
+    keypair slot to exactly the session master key (constant-time compare), and only when the
+    policy allows it.
+  - `key_file_replacement_policy_allows(db, legacy_config_requires_all) -> Result<bool, String>`
+    — `true` only when `require_all_auth` is absent or `"false"`, no MAC row exists, and the
+    legacy flag is `false`. A `db_settings` read error is an `Err`, never `true`.
+  - `can_replace_password_with_key_file(db, legacy_config_requires_all) -> Result<bool, String>`
+    — the policy allows it and the journal has both a password slot and a keypair slot.
+  - Error constants: `ERR_KEY_FILE_REPLACEMENT_POLICY`, `ERR_KEY_FILE_NOT_ACCEPTED`.
+  - The caller reads the legacy flag with `config::load_legacy_require_all_auth_for_db_path`
+    for the open session's database path, under the same guard as the call, and refuses on
+    its `Err`.
 
 There is intentionally **no `rewrap` function**: `change_password` recovers the master key by
 unwrapping the current password slot, so it needs no separate helper.
@@ -358,6 +374,11 @@ The scan decrypts entries in memory per query and never persists a plaintext ind
 - `generate_journal_id`, `load_diary_dir`, `save_diary_dir`, `load_journals`, `save_journals`,
   `load_active_journal_id`, `save_active_journal_id`, `save_journal_auto_key`,
   `set_journal_require_all_auth`
+- `load_legacy_require_all_auth_for_db_path(app_data_dir, db_path) -> Result<bool, String>` —
+  strict read of the deprecated per-journal `require_all_auth` flag of the journal whose
+  database path (`journal_db_paths`) is `db_path`. It returns `Err` when the file is unreadable
+  or unparseable, or when not exactly one journal has that path, so a policy caller can fail
+  closed.
 
 ### Location and filename helpers
 

@@ -12,6 +12,12 @@ pub use mini_diarium_crypto::auth::{
 // sites. Sealed to the crate — they are not part of the public façade.
 pub(crate) use mini_diarium_crypto::auth::{auto_key, keypair, password};
 
+mod replace_password;
+pub use replace_password::{
+    can_replace_password_with_key_file, key_file_replacement_policy_allows,
+    replace_password_with_key_file, ERR_KEY_FILE_NOT_ACCEPTED, ERR_KEY_FILE_REPLACEMENT_POLICY,
+};
+
 /// Information about a registered auth method (returned to frontend)
 #[derive(Debug, serde::Serialize)]
 pub struct AuthMethodInfo {

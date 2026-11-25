@@ -622,3 +622,86 @@ fn test_db_filename_error_is_not_in_the_filesystem_bucket() {
     // mapTauriError maps "Failed to …" to a permissions message, which would be wrong here.
     assert!(!err.starts_with("Failed to"));
 }
+
+/// The fail-closed reader behind key-file password replacement: only a readable config that
+/// lists exactly one journal with this database path, with its legacy flag unset or false,
+/// reads as `Ok(false)`.
+#[test]
+fn test_load_legacy_require_all_auth_for_db_path_fails_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("diary.db");
+    let journal = |id: &str, filename: Option<&str>, flag: Option<bool>| JournalConfig {
+        id: id.to_string(),
+        name: "Journal".to_string(),
+        path: dir.path().to_str().unwrap().to_string(),
+        auto_key: None,
+        db_filename: filename.map(str::to_string),
+        require_all_auth: flag,
+    };
+    let read = || load_legacy_require_all_auth_for_db_path(dir.path(), &db_path);
+
+    // No config.json at all.
+    assert!(read().is_err());
+
+    // Unparseable config.json.
+    fs::write(dir.path().join(CONFIG_FILE), "{ not json").unwrap();
+    assert!(read().is_err());
+
+    // Readable, but no journal has this database path.
+    fs::write(
+        dir.path().join(CONFIG_FILE),
+        r#"{"journals": [], "active_journal_id": "j1"}"#,
+    )
+    .unwrap();
+    assert!(read().is_err());
+    save_journals(dir.path(), &[journal("j2", Some("other.db"), None)], "j2").unwrap();
+    assert!(read().is_err());
+
+    save_journals(dir.path(), &[journal("j1", None, None)], "j1").unwrap();
+    assert_eq!(read(), Ok(false));
+
+    save_journals(
+        dir.path(),
+        &[journal("j1", Some("diary.db"), Some(false))],
+        "j1",
+    )
+    .unwrap();
+    assert_eq!(read(), Ok(false));
+
+    save_journals(dir.path(), &[journal("j1", None, Some(true))], "j1").unwrap();
+    assert_eq!(read(), Ok(true));
+
+    // The active id names another journal: the flag still comes from this database's journal.
+    save_journals(
+        dir.path(),
+        &[
+            journal("j1", None, Some(true)),
+            journal("j2", Some("other.db"), Some(false)),
+        ],
+        "j2",
+    )
+    .unwrap();
+    assert_eq!(read(), Ok(true));
+    save_journals(
+        dir.path(),
+        &[
+            journal("j1", None, Some(false)),
+            journal("j2", Some("other.db"), Some(true)),
+        ],
+        "j2",
+    )
+    .unwrap();
+    assert_eq!(read(), Ok(false));
+
+    // Two entries for one database path are ambiguous and refuse.
+    save_journals(
+        dir.path(),
+        &[
+            journal("j1", None, Some(false)),
+            journal("j3", None, Some(false)),
+        ],
+        "j1",
+    )
+    .unwrap();
+    assert!(read().is_err());
+}

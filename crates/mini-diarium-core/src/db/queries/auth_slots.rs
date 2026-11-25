@@ -47,6 +47,30 @@ pub fn update_auth_slot_wrapped_key(
     Ok(())
 }
 
+/// Replaces the `wrapped_key` of the **password** slot `slot_id`, and fails unless exactly
+/// one row changed.
+///
+/// The `type` filter and the row count make a wrong id an error instead of a silent no-op or
+/// a write to another slot. [`update_auth_slot_wrapped_key`] keeps its looser contract for its
+/// existing callers.
+pub(crate) fn replace_password_slot_wrapped_key(
+    db: &DatabaseConnection,
+    slot_id: i64,
+    wrapped_key: &[u8],
+) -> Result<(), String> {
+    let changed = db
+        .conn()
+        .execute(
+            "UPDATE auth_slots SET wrapped_key = ?1 WHERE id = ?2 AND type = 'password'",
+            params![wrapped_key, slot_id],
+        )
+        .map_err(|e| format!("Failed to update auth slot: {}", e))?;
+    if changed != 1 {
+        return Err("Failed to update auth slot: the password method was not found".to_string());
+    }
+    Ok(())
+}
+
 /// Inserts a new auth slot and returns its row id.
 pub fn insert_auth_slot(
     db: &DatabaseConnection,

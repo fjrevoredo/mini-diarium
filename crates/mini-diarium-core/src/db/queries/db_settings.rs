@@ -47,6 +47,26 @@ pub(crate) fn get_db_setting_conn(conn: &rusqlite::Connection, key: &str) -> Opt
     .ok()
 }
 
+/// Returns the value for `key`: `Ok(None)` only when the row is absent, `Err` on any other
+/// read failure (including a missing `db_settings` table).
+///
+/// [`get_db_setting_conn`] folds every error into `None`, which reads as "the policy is off".
+/// A policy decision that must fail closed uses this lookup instead.
+pub(crate) fn get_db_setting_checked(
+    db: &DatabaseConnection,
+    key: &str,
+) -> Result<Option<String>, String> {
+    match db.conn().query_row(
+        "SELECT value FROM db_settings WHERE key = ?1",
+        params![key],
+        |row| row.get::<_, String>(0),
+    ) {
+        Ok(value) => Ok(Some(value)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("Database error: {}", e)),
+    }
+}
+
 /// Upserts a key-value pair in `db_settings`.
 pub(crate) fn set_db_setting_conn(
     conn: &rusqlite::Connection,

@@ -329,6 +329,34 @@ pub fn load_active_journal_id(app_data_dir: &Path) -> Option<String> {
     load_config(app_data_dir).active_journal_id
 }
 
+/// Reads the legacy `config.json` `require_all_auth` flag of the journal whose database is
+/// `db_path`, failing closed.
+///
+/// The journal is found by its database path (`path` + `db_filename`, built with
+/// [`journal_db_paths`]), not by `active_journal_id`, so a config whose active id names a
+/// different journal cannot supply the flag. Unlike [`load_journals`], which treats an
+/// unreadable or malformed file as empty, this returns `Err` when `config.json` cannot be
+/// read or parsed, or when not exactly one listed journal has that database path. A policy
+/// decision that must not assume "off" when it cannot tell uses this reader
+/// (`auth::replace_password_with_key_file`). It never writes.
+pub fn load_legacy_require_all_auth_for_db_path(
+    app_data_dir: &Path,
+    db_path: &Path,
+) -> Result<bool, String> {
+    const ERR: &str = "Could not read the journal configuration";
+    let raw = std::fs::read_to_string(app_data_dir.join(CONFIG_FILE)).map_err(|_| ERR)?;
+    let config: AppConfig = serde_json::from_str(&raw).map_err(|_| ERR)?;
+    let journals = config.journals.unwrap_or_default();
+    let mut matching = journals.iter().filter(|j| {
+        journal_db_paths(Path::new(&j.path), j.db_filename.as_deref())
+            .is_ok_and(|(path, _)| path == db_path)
+    });
+    match (matching.next(), matching.next()) {
+        (Some(journal), None) => Ok(journal.require_all_auth.unwrap_or(false)),
+        _ => Err(ERR.to_string()),
+    }
+}
+
 /// Persists just the active journal ID (convenience for switch_journal).
 pub fn save_active_journal_id(app_data_dir: &Path, id: &str) -> Result<(), String> {
     let mut config = load_config(app_data_dir);
