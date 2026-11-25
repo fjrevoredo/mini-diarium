@@ -1,6 +1,6 @@
 use crate::auth::SecretBytes;
 use crate::crypto::{cipher, password as pwd};
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 /// Auth method that wraps/unwraps the master key using a password (Argon2id + AES-256-GCM).
 ///
@@ -25,18 +25,16 @@ impl PasswordMethod {
         let phc_hash =
             pwd::hash_password(self.password.clone(), &salt).map_err(|e| e.to_string())?;
 
-        // Derive a 32-byte wrapping key from the phc hash
-        let mut wrapping_key_bytes =
-            pwd::derive_key_from_phc_hash(&phc_hash).map_err(|e| e.to_string())?;
+        // Derive a 32-byte wrapping key from the phc hash. `Zeroizing` wipes it on every
+        // return path, including a failed encryption.
+        let wrapping_key_bytes =
+            Zeroizing::new(pwd::derive_key_from_phc_hash(&phc_hash).map_err(|e| e.to_string())?);
         let wrap_key =
             cipher::Key::from_slice(&wrapping_key_bytes).ok_or("Invalid wrapping key size")?;
 
         // Encrypt master_key with the wrapping key
         let encrypted = cipher::encrypt(&wrap_key, master_key)
             .map_err(|e| format!("Failed to encrypt master key: {}", e))?;
-
-        // Zeroize wrapping key bytes
-        wrapping_key_bytes.zeroize();
 
         // Build blob: [4-byte phc_len][phc_hash_bytes][encrypted_master_key]
         let phc_bytes = phc_hash.as_bytes();
@@ -77,15 +75,14 @@ impl PasswordMethod {
         pwd::verify_password(self.password.clone(), phc_hash)
             .map_err(|_| "Incorrect password".to_string())?;
 
-        // Derive wrapping key from the phc hash
-        let mut wrapping_key_bytes =
-            pwd::derive_key_from_phc_hash(phc_hash).map_err(|e| e.to_string())?;
+        // Derive wrapping key from the phc hash; `Zeroizing` wipes it on every return path.
+        let wrapping_key_bytes =
+            Zeroizing::new(pwd::derive_key_from_phc_hash(phc_hash).map_err(|e| e.to_string())?);
         let wrap_key =
             cipher::Key::from_slice(&wrapping_key_bytes).ok_or("Invalid wrapping key size")?;
 
         // Decrypt master_key
         let master_key = cipher::decrypt(&wrap_key, encrypted_master);
-        wrapping_key_bytes.zeroize(); // always runs
         let master_key = master_key.map_err(|_| "Incorrect password".to_string())?;
 
         Ok(SecretBytes(master_key))

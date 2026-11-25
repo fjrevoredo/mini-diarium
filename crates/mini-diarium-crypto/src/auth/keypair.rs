@@ -59,6 +59,13 @@ impl KeypairMethod {
 }
 
 impl PrivateKeyMethod {
+    /// The X25519 public key for this private key, derived without copying the private key
+    /// out of this zeroize-on-drop container into a plain caller-owned array.
+    pub fn public_key(&self) -> [u8; 32] {
+        let secret = StaticSecret::from(self.private_key);
+        *PublicKey::from(&secret).as_bytes()
+    }
+
     /// Unwraps the master key from a `wrapped_key` blob using this private key.
     pub fn unwrap_master_key(&self, wrapped: &[u8]) -> Result<SecretBytes, String> {
         // Minimum size: eph_pub(32) + nonce(12) + tag(16) = 60 bytes
@@ -132,6 +139,16 @@ mod tests {
         let private = StaticSecret::random_from_rng(&mut rng);
         let public = PublicKey::from(&private);
         (private.to_bytes(), *public.as_bytes())
+    }
+
+    #[test]
+    fn test_private_key_method_public_key_matches_derive_public_key() {
+        let (priv_bytes, pub_bytes) = random_keypair();
+        let method = PrivateKeyMethod {
+            private_key: priv_bytes,
+        };
+        assert_eq!(method.public_key(), pub_bytes);
+        assert_eq!(method.public_key(), derive_public_key(priv_bytes));
     }
 
     #[test]

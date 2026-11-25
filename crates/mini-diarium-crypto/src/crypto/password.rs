@@ -2,7 +2,7 @@ use argon2::{
     password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
     Algorithm, Argon2, Params, Version,
 };
-use zeroize::Zeroize;
+use zeroize::Zeroizing;
 
 /// Argon2id parameters: m=64MB (65536 KiB), t=3, p=4
 const MEMORY_SIZE_KIB: u32 = 65536; // 64 MB
@@ -39,12 +39,15 @@ pub fn generate_salt() -> SaltString {
 /// Hashes a password using Argon2id with specified parameters
 ///
 /// # Arguments
-/// * `password` - The password to hash (will be zeroized after use)
+/// * `password` - The password to hash (zeroized on every return path)
 /// * `salt` - The salt to use for hashing
 ///
 /// # Returns
 /// The password hash in PHC string format
-pub fn hash_password(mut password: String, salt: &SaltString) -> Result<String, PasswordError> {
+pub fn hash_password(password: String, salt: &SaltString) -> Result<String, PasswordError> {
+    // Owned before the first fallible step, so every return path wipes it.
+    let password = Zeroizing::new(password);
+
     // Create Argon2id instance with our parameters
     let params = Params::new(MEMORY_SIZE_KIB, ITERATIONS, PARALLELISM, None)
         .map_err(|e| PasswordError::HashingFailed(format!("Invalid parameters: {}", e)))?;
@@ -55,9 +58,6 @@ pub fn hash_password(mut password: String, salt: &SaltString) -> Result<String, 
     let password_hash = argon2
         .hash_password(password.as_bytes(), salt)
         .map_err(|e| PasswordError::HashingFailed(e.to_string()))?;
-
-    // Zeroize the password from memory
-    password.zeroize();
 
     Ok(password_hash.to_string())
 }
@@ -71,7 +71,7 @@ pub fn derive_key_from_phc_hash(phc_hash: &str) -> Result<Vec<u8>, String> {
     let hash_value = parsed
         .hash
         .ok_or_else(|| "No hash in password hash string".to_string())?;
-    let hash_bytes = hash_value.as_bytes().to_vec();
+    let hash_bytes = Zeroizing::new(hash_value.as_bytes().to_vec());
     if hash_bytes.len() < 32 {
         return Err("Hash too short for key derivation".to_string());
     }
@@ -81,12 +81,15 @@ pub fn derive_key_from_phc_hash(phc_hash: &str) -> Result<Vec<u8>, String> {
 /// Verifies a password against a stored hash
 ///
 /// # Arguments
-/// * `password` - The password to verify (will be zeroized after use)
+/// * `password` - The password to verify (zeroized on every return path)
 /// * `hash_string` - The stored password hash in PHC string format
 ///
 /// # Returns
 /// `Ok(())` if the password matches, `Err` otherwise
-pub fn verify_password(mut password: String, hash_string: &str) -> Result<(), PasswordError> {
+pub fn verify_password(password: String, hash_string: &str) -> Result<(), PasswordError> {
+    // Owned before the first fallible step, so the parse-error return also wipes it.
+    let password = Zeroizing::new(password);
+
     // Parse the stored hash
     let parsed_hash =
         PasswordHash::new(hash_string).map_err(|e| PasswordError::InvalidHash(e.to_string()))?;
@@ -95,14 +98,9 @@ pub fn verify_password(mut password: String, hash_string: &str) -> Result<(), Pa
     let argon2 = Argon2::default();
 
     // Verify the password
-    let result = argon2
+    argon2
         .verify_password(password.as_bytes(), &parsed_hash)
-        .map_err(|e| PasswordError::VerificationFailed(e.to_string()));
-
-    // Zeroize the password from memory
-    password.zeroize();
-
-    result
+        .map_err(|e| PasswordError::VerificationFailed(e.to_string()))
 }
 
 #[cfg(test)]

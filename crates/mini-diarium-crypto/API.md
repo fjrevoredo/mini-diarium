@@ -117,7 +117,8 @@ paths resolving.
 ### Functions & methods
 - `generate_keypair`, `derive_public_key`
 - `PasswordMethod::{new, wrap_master_key, unwrap_master_key}` (Argon2id + AES-256-GCM)
-- `KeypairMethod::wrap_master_key`, `PrivateKeyMethod::unwrap_master_key` (X25519 ECIES)
+- `KeypairMethod::wrap_master_key`, `PrivateKeyMethod::{unwrap_master_key, public_key}` (X25519
+  ECIES; `public_key` derives the public key without copying the private key out)
 - `AutoKeyMethod::{wrap_master_key, unwrap_master_key}` (device-bound 32-byte key, no KDF)
 
 The `wrapped_key` blob formats are documented in each method's source. **These are pure
