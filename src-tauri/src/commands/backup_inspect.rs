@@ -375,7 +375,7 @@ fn resolve_credential(
 
     if let Some(key_path) = key_path {
         let private_key = crate::commands::auth::read_private_key_from_file(&key_path)?;
-        return Ok(SnapshotCredential::PrivateKey(private_key));
+        return Ok(SnapshotCredential::PrivateKey(*private_key));
     }
 
     // No credential supplied: the local-only case. The device key lives in `config.json`

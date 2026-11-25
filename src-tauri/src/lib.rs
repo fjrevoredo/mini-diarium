@@ -345,6 +345,8 @@ pub fn run() {
             commands::auth::get_diary_path,
             commands::auth::change_diary_directory,
             commands::auth::change_password,
+            commands::auth::replace_password_with_key_file,
+            commands::auth::can_replace_password_with_key_file,
             commands::auth::reset_diary,
             // Auth - journals
             commands::auth::list_journals,

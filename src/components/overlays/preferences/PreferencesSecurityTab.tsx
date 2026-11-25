@@ -140,7 +140,7 @@ export default function PreferencesSecurityTab(props: PreferencesSecurityTabProp
 
       {/* Change Password — only shown when a password slot exists */}
       <Show when={hasPasswordSlot()}>
-        <ChangePasswordForm isOpen={props.isOpen} />
+        <ChangePasswordForm isOpen={props.isOpen} requireAllAuth={requireAllAuth} />
       </Show>
 
       {/* Auto-Lock */}

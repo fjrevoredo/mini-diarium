@@ -37,6 +37,19 @@ export async function changePassword(oldPassword: string, newPassword: string): 
   await invoke('change_password', { oldPassword, newPassword });
 }
 
+/** Sets a new password after fresh proof of a key file registered on the open journal. */
+export async function replacePasswordWithKeyFile(
+  keyPath: string,
+  newPassword: string,
+): Promise<void> {
+  await invoke('replace_password_with_key_file', { keyPath, newPassword });
+}
+
+/** Whether the open session can offer password replacement with a key file. */
+export async function canReplacePasswordWithKeyFile(): Promise<boolean> {
+  return await invoke<boolean>('can_replace_password_with_key_file');
+}
+
 export async function resetJournal(): Promise<void> {
   await invoke('reset_diary');
 }

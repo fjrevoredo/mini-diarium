@@ -536,6 +536,15 @@ const en = {
       confirmNewPasswordPlaceholder: 'Confirm new password',
       changePasswordSuccess: 'Password changed successfully!',
       changePasswordButton: 'Change Password',
+      proofMethodLabel: 'Confirm it is you with',
+      proofCurrentPassword: 'Current password',
+      proofKeyFile: 'Registered key file',
+      keyFileProofLabel: 'Private Key File',
+      keyFileProofHint:
+        'Use this if you forgot your password. Select a private key file that is registered with this journal. Backups taken before this change still open with the old password or with this key file.',
+      keyFileProofBrowse: 'Choose Key File',
+      keyFileProofNone: 'No file selected',
+      keyFileProofRequired: 'Select a registered key file.',
       autoLockTitle: 'Auto-Lock',
       autoLockLabel: 'Lock after inactivity',
       autoLockTimeoutLabel: 'Timeout (seconds)',
@@ -963,6 +972,13 @@ const en = {
     cannotReadKeyFile:
       'Could not read key file. Check that the file exists and you have permission to read it.',
     cannotSaveKeyFile: 'Could not save key file. Check folder permissions.',
+    keyFileInvalid: 'This is not a valid private key file.',
+    keyFileExtension: 'Select a .key or .txt key file.',
+    keyFileNotAccepted: 'This key file is not registered with this journal.',
+    keyFileReplacementPolicy:
+      'You cannot replace the password with a key file while all authentication methods are required.',
+    passwordReplaceJournalChanged:
+      'The journal changed before the password was replaced. Try again.',
     fileOperationFailed: 'A file operation failed. Check that you have the necessary permissions.',
     portalPathRejected:
       'That folder is only shared with Fenmark temporarily, so a journal saved there would stop opening later. Use the default location instead.',

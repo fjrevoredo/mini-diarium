@@ -4,8 +4,9 @@ import { renderWithI18n } from '../../../test/i18n-test-utils';
 import { createSignal } from 'solid-js';
 import PreferencesSecurityTab from './PreferencesSecurityTab';
 
-const { mockPeekAuthSlotTypes } = vi.hoisted(() => ({
+const { mockPeekAuthSlotTypes, mockCanReplace } = vi.hoisted(() => ({
   mockPeekAuthSlotTypes: vi.fn(() => Promise.resolve({ slots: [], require_all_auth: false })),
+  mockCanReplace: vi.fn(() => Promise.resolve(false)),
 }));
 
 vi.mock('../../../lib/tauri', async () => {
@@ -14,6 +15,7 @@ vi.mock('../../../lib/tauri', async () => {
     ...actual,
     peekAuthSlotTypes: mockPeekAuthSlotTypes,
     changePassword: vi.fn(() => Promise.resolve()),
+    canReplacePasswordWithKeyFile: mockCanReplace,
     verifyPassword: vi.fn(() => Promise.resolve()),
     generateKeypair: vi.fn(() =>
       Promise.resolve({ public_key_hex: 'aabb', private_key_hex: 'ccdd' }),
@@ -191,6 +193,46 @@ describe('PreferencesSecurityTab — require-all-auth toggle', () => {
     await vi.waitFor(() => {
       expect(screen.getByText('Please unlock your journal first.')).toBeInTheDocument();
     });
+  });
+});
+
+describe('PreferencesSecurityTab — key-file password replacement', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+    mockCanReplace.mockResolvedValue(false);
+  });
+
+  const twoMethods = [
+    { id: 1, slot_type: 'password', label: 'Password', last_used: null },
+    { id: 2, slot_type: 'keypair', label: 'My Key', last_used: null },
+  ];
+
+  it('offers the key-file proof only when the session reports it eligible', async () => {
+    mockJournals.mockReturnValue([]);
+    mockActiveJournalId.mockReturnValue(null);
+    mockAuthMethods.mockReturnValue(twoMethods);
+    mockCanReplace.mockResolvedValue(true);
+    renderTab();
+    await vi.waitFor(() => {
+      expect(screen.getByRole('radio', { name: 'Registered key file' })).toBeInTheDocument();
+    });
+  });
+
+  it('re-checks eligibility after the require-all toggle changes', async () => {
+    mockJournals.mockReturnValue([]);
+    mockActiveJournalId.mockReturnValue(null);
+    mockAuthMethods.mockReturnValue(twoMethods);
+    mockCanReplace.mockResolvedValueOnce(true).mockResolvedValue(false);
+    renderTab();
+    await vi.waitFor(() => {
+      expect(screen.getByRole('radio', { name: 'Registered key file' })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: /require all authentication/i }));
+    await vi.waitFor(() => expect(mockSetRequireAllAuth).toHaveBeenCalledWith(true));
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('radio', { name: 'Registered key file' })).not.toBeInTheDocument();
+    });
+    expect(mockCanReplace.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });
 

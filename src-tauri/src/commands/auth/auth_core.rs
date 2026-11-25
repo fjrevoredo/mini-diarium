@@ -4,7 +4,7 @@ use crate::db::{
 };
 use log::{info, warn};
 use tauri::{AppHandle, State, Wry};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 use super::DiaryState;
 
@@ -21,22 +21,53 @@ pub(crate) enum UnlockMode {
     AllMethods(Vec<MultiAuthCredential>),
 }
 
+/// The largest key file the reader accepts. A key file holds 64 hex characters plus optional
+/// surrounding whitespace, so 1 KiB is generous and keeps an accidental large pick cheap.
+pub(crate) const MAX_KEY_FILE_BYTES: u64 = 1024;
+
 /// Reads a hex-encoded X25519 private key from a key file.
 ///
-/// `pub(crate)` because snapshot inspection accepts the same key files the unlock screen
-/// does (`commands::backup_inspect`), and a second reader would be a second place for the
-/// length and hex checks to drift.
-pub(crate) fn read_private_key_from_file(key_path: &str) -> Result<[u8; 32], String> {
-    let key_hex =
-        std::fs::read_to_string(key_path).map_err(|e| format!("Failed to read key file: {}", e))?;
-    let mut key_bytes_vec = hex::decode(key_hex.trim())
-        .map_err(|_| "Invalid key file: expected hex-encoded private key".to_string())?;
-    if key_bytes_vec.len() != 32 {
+/// Reads at most [`MAX_KEY_FILE_BYTES`] into a zeroizing buffer, trims leading and trailing
+/// whitespace, and decodes straight into the returned zeroizing array, so no plain copy of
+/// the file contents or the key outlives this call.
+///
+/// `pub(crate)` because the unlock paths, snapshot inspection (`commands::backup_inspect`)
+/// and key-file password replacement (`auth_replace`) accept the same key files, and a
+/// second reader would be a second place for the size, length and hex checks to drift.
+pub(crate) fn read_private_key_from_file(key_path: &str) -> Result<Zeroizing<[u8; 32]>, String> {
+    parse_private_key_hex(&read_key_file_capped(key_path)?)
+}
+
+/// Reads at most [`MAX_KEY_FILE_BYTES`] of a key file into a zeroizing buffer.
+fn read_key_file_capped(key_path: &str) -> Result<Zeroizing<Vec<u8>>, String> {
+    use std::io::Read;
+    let file =
+        std::fs::File::open(key_path).map_err(|e| format!("Failed to read key file: {}", e))?;
+    // Capacity is fixed up front so `read_to_end` never reallocates and leaves a copy behind.
+    let mut contents = Zeroizing::new(Vec::with_capacity(MAX_KEY_FILE_BYTES as usize + 1));
+    file.take(MAX_KEY_FILE_BYTES + 1)
+        .read_to_end(&mut contents)
+        .map_err(|e| format!("Failed to read key file: {}", e))?;
+    if contents.len() as u64 > MAX_KEY_FILE_BYTES {
+        return Err("Invalid key file: the file is too large".to_string());
+    }
+    Ok(contents)
+}
+
+/// Decodes trimmed hex key-file contents into a zeroizing 32-byte private key.
+fn parse_private_key_hex(contents: &[u8]) -> Result<Zeroizing<[u8; 32]>, String> {
+    let text = std::str::from_utf8(contents)
+        .map_err(|_| "Invalid key file: expected hex-encoded private key".to_string())?
+        .trim();
+    if !text.bytes().all(|b| b.is_ascii_hexdigit()) || text.len() % 2 != 0 {
+        return Err("Invalid key file: expected hex-encoded private key".to_string());
+    }
+    if text.len() != 64 {
         return Err("Invalid key file: expected 32-byte (64 hex char) private key".to_string());
     }
-    let mut private_key = [0u8; 32];
-    private_key.copy_from_slice(&key_bytes_vec);
-    key_bytes_vec.zeroize();
+    let mut private_key = Zeroizing::new([0u8; 32]);
+    hex::decode_to_slice(text, private_key.as_mut())
+        .map_err(|_| "Invalid key file: expected hex-encoded private key".to_string())?;
     Ok(private_key)
 }
 
@@ -119,15 +150,16 @@ pub(crate) fn verify_credentials_and_collect_slots(
                 slot_id
             }
             MultiAuthCredential::Keypair { key_path } => {
-                let mut private_key = read_private_key_from_file(key_path)?;
-                let pub_key = crate::auth::derive_public_key(private_key);
+                let private_key = read_private_key_from_file(key_path)?;
+                let pub_key = crate::auth::derive_public_key(*private_key);
                 let (slot_id, wrapped_key) = crate::db::get_keypair_slot_by_pubkey(conn, &pub_key)?
                     .ok_or("Key file does not match any registered key")?;
-                let method = crate::auth::PrivateKeyMethod { private_key };
+                let method = crate::auth::PrivateKeyMethod {
+                    private_key: *private_key,
+                };
                 method
                     .unwrap_master_key(&wrapped_key)
                     .map_err(|_| "Key file authentication failed".to_string())?;
-                private_key.zeroize();
                 crate::db::update_slot_last_used(conn, slot_id)?;
                 slot_id
             }
@@ -186,9 +218,8 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
             (conn, "Journal unlocked")
         }
         UnlockMode::Keypair(key_path) => {
-            let mut private_key = read_private_key_from_file(&key_path)?;
-            let conn = open_database_with_keypair(&db_path, private_key, &backups_dir)?;
-            private_key.zeroize();
+            let private_key = read_private_key_from_file(&key_path)?;
+            let conn = open_database_with_keypair(&db_path, *private_key, &backups_dir)?;
             migrate_require_all_auth_to_db(&conn, state);
             if crate::db::verify_require_all_auth(&conn) {
                 return Err(
@@ -204,10 +235,8 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
                     open_database(&db_path, value.clone(), &backups_dir)?
                 }
                 MultiAuthCredential::Keypair { key_path } => {
-                    let mut private_key = read_private_key_from_file(key_path)?;
-                    let c = open_database_with_keypair(&db_path, private_key, &backups_dir)?;
-                    private_key.zeroize();
-                    c
+                    let private_key = read_private_key_from_file(key_path)?;
+                    open_database_with_keypair(&db_path, *private_key, &backups_dir)?
                 }
             };
             migrate_require_all_auth_to_db(&conn, state);

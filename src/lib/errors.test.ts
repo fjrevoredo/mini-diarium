@@ -151,6 +151,32 @@ describe('mapTauriError', () => {
     });
   });
 
+  describe('password replacement with a key file', () => {
+    it.each([
+      ['Invalid key file: the file is too large', 'errors.keyFileInvalid'],
+      ['Invalid key file: expected hex-encoded private key', 'errors.keyFileInvalid'],
+      ['Invalid key file: expected 32-byte (64 hex char) private key', 'errors.keyFileInvalid'],
+      ['Key file must be a .key or .txt file', 'errors.keyFileExtension'],
+      ['Key file does not match any registered key', 'errors.keyFileNotAccepted'],
+      [
+        'Password replacement with a key file is not available while all authentication methods are required',
+        'errors.keyFileReplacementPolicy',
+      ],
+      [
+        'The journal changed before the password was replaced. Try again.',
+        'errors.passwordReplaceJournalChanged',
+      ],
+    ])('maps %s', (raw, key) => {
+      expect(mapTauriError(raw)).toBe(en(key));
+    });
+
+    it('maps the oversized key file ahead of the import-size pass-through', () => {
+      expect(mapTauriError('Invalid key file: the file is too large')).not.toBe(
+        'Invalid key file: the file is too large',
+      );
+    });
+  });
+
   describe('sanitization', () => {
     it('passes through a message that carries no path and no OS detail', () => {
       expect(mapTauriError('Journal already exists')).toBe('Journal already exists');

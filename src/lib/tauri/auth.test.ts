@@ -10,6 +10,8 @@ import {
   getJournalPath,
   changeJournalDirectory,
   changePassword,
+  replacePasswordWithKeyFile,
+  canReplacePasswordWithKeyFile,
   resetJournal,
   unlockJournalWithKeypair,
   verifyPassword,
@@ -92,6 +94,20 @@ describe('auth command wrappers (IPC contract)', () => {
       oldPassword: 'old',
       newPassword: 'new',
     });
+  });
+
+  it('replacePasswordWithKeyFile → replace_password_with_key_file { keyPath, newPassword }', async () => {
+    await replacePasswordWithKeyFile('C:/keys/a.key', 'new');
+    expect(mockInvoke).toHaveBeenCalledWith('replace_password_with_key_file', {
+      keyPath: 'C:/keys/a.key',
+      newPassword: 'new',
+    });
+  });
+
+  it('canReplacePasswordWithKeyFile → can_replace_password_with_key_file, passes the boolean through', async () => {
+    mockInvoke.mockResolvedValue(true);
+    await expect(canReplacePasswordWithKeyFile()).resolves.toBe(true);
+    expect(mockInvoke).toHaveBeenCalledWith('can_replace_password_with_key_file');
   });
 
   it('resetJournal → reset_diary with no args', async () => {

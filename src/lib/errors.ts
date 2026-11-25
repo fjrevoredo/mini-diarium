@@ -74,6 +74,23 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
   if (/^destination file must have/i.test(raw)) {
     return t('errors.attachmentExtensionMismatch');
   }
+  // Password replacement with a key file (TODO-0165). "Invalid key file: the file is too
+  // large" must be caught here, ahead of the generic import-size pass-through below.
+  if (/^invalid key file/i.test(raw)) {
+    return t('errors.keyFileInvalid');
+  }
+  if (/^key file must be a \.key or \.txt file$/i.test(raw)) {
+    return t('errors.keyFileExtension');
+  }
+  if (/^key file does not match any registered key$/i.test(raw)) {
+    return t('errors.keyFileNotAccepted');
+  }
+  if (/^password replacement with a key file is not available/i.test(raw)) {
+    return t('errors.keyFileReplacementPolicy');
+  }
+  if (/^the journal changed before the password was replaced/i.test(raw)) {
+    return t('errors.passwordReplaceJournalChanged');
+  }
   if (/cannot remove.*(last|only)|minimum.*auth|last.*auth/i.test(raw)) {
     return t('errors.cannotRemoveLastAuth');
   }

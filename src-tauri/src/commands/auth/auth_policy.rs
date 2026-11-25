@@ -11,6 +11,10 @@ use super::DiaryState;
 /// the database file (schema v6+) so it cannot be stripped by config manipulation.
 #[tauri::command]
 pub fn set_require_all_auth(enabled: bool, state: State<DiaryState>) -> Result<(), String> {
+    set_require_all_auth_inner(enabled, &state)
+}
+
+pub(crate) fn set_require_all_auth_inner(enabled: bool, state: &DiaryState) -> Result<(), String> {
     let db_state = state
         .db
         .lock()
