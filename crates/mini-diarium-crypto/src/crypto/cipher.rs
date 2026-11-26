@@ -137,6 +137,53 @@ pub fn decrypt(key: &Key, ciphertext: &[u8]) -> Result<Vec<u8>, CipherError> {
     Ok(plaintext)
 }
 
+/// Encrypts `plaintext` with AES-256-GCM and authenticates `aad` with it.
+///
+/// Same blob layout as [`encrypt`]: `[nonce (12) || ciphertext || tag (16)]`. The `aad` bytes
+/// are not stored; [`decrypt_with_aad`] must receive exactly the same bytes.
+pub fn encrypt_with_aad(key: &Key, plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, CipherError> {
+    use aes_gcm::aead::Payload;
+    let cipher = Aes256Gcm::new(key.as_bytes().into());
+    let nonce_bytes = generate_nonce();
+    let nonce = Nonce::try_from(nonce_bytes.as_ref()).map_err(|_| CipherError::InvalidNonce)?;
+    let ciphertext = cipher
+        .encrypt(
+            &nonce,
+            Payload {
+                msg: plaintext,
+                aad,
+            },
+        )
+        .map_err(|e| CipherError::EncryptionFailed(e.to_string()))?;
+    let mut result = Vec::with_capacity(NONCE_SIZE + ciphertext.len());
+    result.extend_from_slice(&nonce_bytes);
+    result.extend_from_slice(&ciphertext);
+    Ok(result)
+}
+
+/// Decrypts a blob made by [`encrypt_with_aad`]. Fails when `aad` differs from the bytes
+/// used at encryption time.
+pub fn decrypt_with_aad(key: &Key, ciphertext: &[u8], aad: &[u8]) -> Result<Vec<u8>, CipherError> {
+    use aes_gcm::aead::Payload;
+    if ciphertext.len() < NONCE_SIZE + 16 {
+        return Err(CipherError::DecryptionFailed(
+            "Ciphertext too short".to_string(),
+        ));
+    }
+    let cipher = Aes256Gcm::new(key.as_bytes().into());
+    let nonce =
+        Nonce::try_from(&ciphertext[..NONCE_SIZE]).map_err(|_| CipherError::InvalidNonce)?;
+    cipher
+        .decrypt(
+            &nonce,
+            Payload {
+                msg: &ciphertext[NONCE_SIZE..],
+                aad,
+            },
+        )
+        .map_err(|e| CipherError::DecryptionFailed(e.to_string()))
+}
+
 /// HKDF-SHA256 keyed fingerprint of a normalized tag name.
 /// Used to enforce UNIQUE deduplication at the DB level despite non-deterministic encryption.
 /// The fingerprint is keyed by the master key, so it leaks nothing to an offline attacker.
@@ -323,5 +370,32 @@ mod tests {
         // Ciphertext should be: nonce (12) + encrypted data + tag (16)
         // So minimum size is 12 + plaintext.len() + 16
         assert!(ciphertext.len() >= NONCE_SIZE + plaintext.len() + 16);
+    }
+
+    #[test]
+    fn test_aad_round_trip() {
+        let key = create_test_key();
+        let blob = encrypt_with_aad(&key, b"payload", b"header").unwrap();
+        assert_eq!(
+            decrypt_with_aad(&key, &blob, b"header").unwrap(),
+            b"payload"
+        );
+        assert_eq!(blob.len(), NONCE_SIZE + 7 + 16);
+    }
+
+    #[test]
+    fn test_aad_mismatch_fails() {
+        let key = create_test_key();
+        let blob = encrypt_with_aad(&key, b"payload", b"header").unwrap();
+        assert!(decrypt_with_aad(&key, &blob, b"headeR").is_err());
+        assert!(decrypt_with_aad(&key, &blob, b"").is_err());
+        // A blob with AAD never decrypts through the AAD-free path.
+        assert!(decrypt(&key, &blob).is_err());
+    }
+
+    #[test]
+    fn test_aad_short_blob_fails() {
+        let key = create_test_key();
+        assert!(decrypt_with_aad(&key, &[0u8; 27], b"").is_err());
     }
 }

@@ -73,8 +73,11 @@ frontend TypeScript):
 
 Reached at `crypto::cipher` / `crypto::password` (re-exported by core; also used by benches).
 
-- `cipher::{Key, encrypt, decrypt, CipherError, tag_name_fingerprint, image_fingerprint}`
+- `cipher::{Key, encrypt, decrypt, encrypt_with_aad, decrypt_with_aad, CipherError, tag_name_fingerprint, image_fingerprint}`
 - `password::{hash_password, verify_password, derive_key_from_phc_hash, generate_salt, PasswordError}`
+- `password::{KdfParams, derive_password_slot_key_v2, phc_within_bounds}` — the password-slot
+  format v2 KDF (Argon2id raw output, then HKDF-SHA256 with a fixed context string) and the
+  bound check that runs on an original-layout slot's stored parameters before any Argon2 work.
 
 The cipher is AES-256-GCM (12-byte random nonce prepended to the ciphertext). The fingerprint
 helpers are keyed HKDF-SHA256 outputs (hex-encoded), used by core for tag/image dedup without
@@ -116,7 +119,15 @@ paths resolving.
 
 ### Functions & methods
 - `generate_keypair`, `derive_public_key`
-- `PasswordMethod::{new, wrap_master_key, unwrap_master_key}` (Argon2id + AES-256-GCM)
+- `PasswordMethod::{new, wrap_master_key, unwrap_master_key}` (Argon2id + HKDF-SHA256 +
+  AES-256-GCM). `wrap_master_key` always writes **password-slot format v2**: a versioned
+  header (`MDP2`, format, KDF id, Argon2 version, m/t/p, salt) followed by
+  `nonce ‖ ciphertext ‖ tag`, with the whole header as AES-GCM associated data. Parameters
+  outside fixed bounds are refused before any KDF work. `unwrap_master_key` dispatches on the
+  header and still reads the original layout.
+- `is_current_password_slot_format(wrapped) -> bool` — header check only; runs no KDF.
+- `PasswordMethod::wrap_master_key_original_layout_for_tests` — only with the `test-support`
+  feature; builds fixtures in the original layout.
 - `KeypairMethod::wrap_master_key`, `PrivateKeyMethod::{unwrap_master_key, public_key}` (X25519
   ECIES; `public_key` derives the public key without copying the private key out)
 - `AutoKeyMethod::{wrap_master_key, unwrap_master_key}` (device-bound 32-byte key, no KDF)

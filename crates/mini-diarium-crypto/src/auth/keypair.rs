@@ -22,6 +22,28 @@ pub struct PrivateKeyMethod {
     pub private_key: [u8; 32],
 }
 
+/// Derives the 32-byte wrapping key from an X25519 exchange: HKDF-SHA256 with the ephemeral
+/// public key as salt and the shared secret as input.
+///
+/// Refuses a non-contributory exchange with `refusal`: a low-order key gives an all-zero
+/// secret that no private key is needed to compute, so such a wrap would protect nothing.
+fn derive_wrapping_key(
+    eph_public: &PublicKey,
+    shared_secret: &x25519_dalek::SharedSecret,
+    refusal: &str,
+) -> Result<[u8; 32], String> {
+    if !shared_secret.was_contributory() {
+        return Err(refusal.to_string());
+    }
+    let hk = Hkdf::<Sha256>::new(Some(eph_public.as_bytes()), shared_secret.as_bytes());
+    let mut wrapping_key = [0u8; 32];
+    if let Err(e) = hk.expand(HKDF_INFO, &mut wrapping_key) {
+        wrapping_key.zeroize();
+        return Err(format!("HKDF expand failed: {}", e));
+    }
+    Ok(wrapping_key)
+}
+
 impl KeypairMethod {
     /// Wraps `master_key` for this public key. Returns the `wrapped_key` blob.
     pub fn wrap_master_key(&self, master_key: &[u8]) -> Result<Vec<u8>, String> {
@@ -34,13 +56,11 @@ impl KeypairMethod {
         // Compute ECDH shared secret
         let recipient_pub = PublicKey::from(self.public_key);
         let shared_secret = eph_secret.diffie_hellman(&recipient_pub);
-
-        // Derive 32-byte wrapping key via HKDF-SHA256
-        // salt = eph_pub bytes, IKM = shared_secret bytes
-        let hk = Hkdf::<Sha256>::new(Some(eph_public.as_bytes()), shared_secret.as_bytes());
-        let mut wrapping_key = [0u8; 32];
-        hk.expand(HKDF_INFO, &mut wrapping_key)
-            .map_err(|e| format!("HKDF expand failed: {}", e))?;
+        let mut wrapping_key = derive_wrapping_key(
+            &eph_public,
+            &shared_secret,
+            "Invalid public key: not a usable key-exchange key",
+        )?;
 
         // Encrypt master_key with wrapping key
         let wrap_key = cipher::Key::from_slice(&wrapping_key).ok_or("Invalid wrapping key size")?;
@@ -81,12 +101,11 @@ impl PrivateKeyMethod {
         // Compute ECDH shared secret with recipient's private key
         let private = StaticSecret::from(self.private_key);
         let shared_secret = private.diffie_hellman(&eph_pub);
-
-        // Derive wrapping key
-        let hk = Hkdf::<Sha256>::new(Some(eph_pub.as_bytes()), shared_secret.as_bytes());
-        let mut wrapping_key = [0u8; 32];
-        hk.expand(HKDF_INFO, &mut wrapping_key)
-            .map_err(|e| format!("HKDF expand failed: {}", e))?;
+        let mut wrapping_key = derive_wrapping_key(
+            &eph_pub,
+            &shared_secret,
+            "Invalid wrapped key: malformed key exchange",
+        )?;
 
         // Decrypt master_key
         let wrap_key = cipher::Key::from_slice(&wrapping_key).ok_or("Invalid wrapping key size")?;
@@ -139,6 +158,43 @@ mod tests {
         let private = StaticSecret::random_from_rng(&mut rng);
         let public = PublicKey::from(&private);
         (private.to_bytes(), *public.as_bytes())
+    }
+
+    /// Small-order X25519 points: the all-zero point and the order-2 point (1, 0, ...). Both
+    /// give an all-zero shared secret with any private key.
+    fn low_order_points() -> [[u8; 32]; 2] {
+        let zero = [0u8; 32];
+        let mut one = [0u8; 32];
+        one[0] = 1;
+        [zero, one]
+    }
+
+    #[test]
+    fn test_wrap_refuses_a_low_order_public_key() {
+        for point in low_order_points() {
+            let err = KeypairMethod { public_key: point }
+                .wrap_master_key(&random_master_key())
+                .unwrap_err();
+            assert_eq!(err, "Invalid public key: not a usable key-exchange key");
+        }
+    }
+
+    #[test]
+    fn test_unwrap_refuses_a_low_order_ephemeral_key() {
+        let (priv_bytes, pub_bytes) = random_keypair();
+        let mut wrapped = KeypairMethod {
+            public_key: pub_bytes,
+        }
+        .wrap_master_key(&random_master_key())
+        .unwrap();
+        let method = PrivateKeyMethod {
+            private_key: priv_bytes,
+        };
+        for point in low_order_points() {
+            wrapped[..32].copy_from_slice(&point);
+            let err = method.unwrap_master_key(&wrapped).unwrap_err();
+            assert_eq!(err, "Invalid wrapped key: malformed key exchange");
+        }
     }
 
     #[test]

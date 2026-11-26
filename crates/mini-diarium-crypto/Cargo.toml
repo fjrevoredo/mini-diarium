@@ -18,6 +18,12 @@ workspace = true
 # keep libtest from being invoked here with --output-format bencher.
 bench = false
 
+[features]
+# Exposes test-only fixture builders (e.g. a password slot in the original layout) so
+# dependent crates can test reading and upgrading older journals. Never enabled in
+# production builds.
+test-support = []
+
 [dependencies]
 # Only what the moved crypto/auth code names — deliberately NO rusqlite, rhai,
 # image, chrono, serde_json, or base64, so this crate stays WASM-targetable and

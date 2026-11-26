@@ -9,7 +9,7 @@ pub mod password;
 // paths resolving with zero churn.
 pub use auto_key::AutoKeyMethod;
 pub use keypair::{derive_public_key, generate_keypair, KeypairMethod, PrivateKeyMethod};
-pub use password::PasswordMethod;
+pub use password::{is_current_password_slot_format, PasswordMethod};
 
 use zeroize::ZeroizeOnDrop;
 

@@ -62,9 +62,106 @@ pub fn hash_password(password: String, salt: &SaltString) -> Result<String, Pass
     Ok(password_hash.to_string())
 }
 
-/// Derives a 32-byte encryption key from a PHC hash string (Argon2 output)
+/// Argon2id parameters stored in a password slot (format v2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KdfParams {
+    pub m_kib: u32,
+    pub t: u32,
+    pub p: u32,
+}
+
+impl KdfParams {
+    /// The parameters every new password slot uses.
+    pub const CURRENT: KdfParams = KdfParams {
+        m_kib: MEMORY_SIZE_KIB,
+        t: ITERATIONS,
+        p: PARALLELISM,
+    };
+
+    /// Lowest and highest accepted values. A stored slot outside these bounds is refused
+    /// before Argon2 runs, so a crafted slot cannot make an unlock allocate or iterate
+    /// without limit.
+    pub const MIN_M_KIB: u32 = 19_456;
+    pub const MAX_M_KIB: u32 = 262_144;
+    pub const MAX_T: u32 = 10;
+    pub const MAX_P: u32 = 8;
+
+    /// Whether the parameters are inside the accepted bounds.
+    pub fn within_bounds(&self) -> bool {
+        (Self::MIN_M_KIB..=Self::MAX_M_KIB).contains(&self.m_kib)
+            && (1..=Self::MAX_T).contains(&self.t)
+            && (1..=Self::MAX_P).contains(&self.p)
+    }
+}
+
+/// HKDF `info` for the password-slot wrapping key (format v2). Domain-separates the
+/// wrapping key from the raw Argon2id output.
+const PASSWORD_SLOT_V2_INFO: &[u8] = b"mini-diarium:password-slot:v2";
+
+/// Derives the 32-byte wrapping key of a format-v2 password slot.
 ///
-/// This is used to derive an AES-256 wrapping key from a stored password hash.
+/// `raw = Argon2id(v0x13, params)(password, salt)` (32 bytes), then
+/// `HKDF-SHA256(ikm = raw, salt = none, info = PASSWORD_SLOT_V2_INFO)`. Neither value is ever
+/// stored. Both live in zeroizing buffers. Refuses out-of-bounds parameters before Argon2
+/// runs.
+pub fn derive_password_slot_key_v2(
+    password: &[u8],
+    salt: &[u8],
+    params: KdfParams,
+) -> Result<Zeroizing<[u8; 32]>, PasswordError> {
+    use hkdf::Hkdf;
+    use sha2::Sha256;
+
+    if !params.within_bounds() {
+        return Err(PasswordError::HashingFailed(
+            "Key derivation parameters out of bounds".to_string(),
+        ));
+    }
+    let argon_params = Params::new(params.m_kib, params.t, params.p, Some(32))
+        .map_err(|e| PasswordError::HashingFailed(format!("Invalid parameters: {}", e)))?;
+    let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, argon_params);
+
+    let mut raw = Zeroizing::new([0u8; 32]);
+    argon2
+        .hash_password_into(password, salt, raw.as_mut())
+        .map_err(|e| PasswordError::HashingFailed(e.to_string()))?;
+
+    let hk = Hkdf::<Sha256>::new(None, raw.as_ref());
+    let mut wrapping_key = Zeroizing::new([0u8; 32]);
+    hk.expand(PASSWORD_SLOT_V2_INFO, wrapping_key.as_mut())
+        .map_err(|_| PasswordError::HashingFailed("HKDF expand failed".to_string()))?;
+    Ok(wrapping_key)
+}
+
+/// Whether a stored PHC string names Argon2id v0x13 with parameters inside
+/// [`KdfParams`] bounds. Cheap: parses the string, runs no KDF. Used to bound the legacy
+/// slot reader before it runs Argon2.
+pub fn phc_within_bounds(phc_hash: &str) -> bool {
+    let Ok(parsed) = PasswordHash::new(phc_hash) else {
+        return false;
+    };
+    if parsed.algorithm != argon2::ARGON2ID_IDENT {
+        return false;
+    }
+    if parsed.version.is_some_and(|v| v != 0x13) {
+        return false;
+    }
+    let Ok(params) = Params::try_from(&parsed) else {
+        return false;
+    };
+    KdfParams {
+        m_kib: params.m_cost(),
+        t: params.t_cost(),
+        p: params.p_cost(),
+    }
+    .within_bounds()
+}
+
+/// Derives a 32-byte key from a PHC hash string.
+///
+/// **Legacy read path only.** It reads journals and slots written before password-slot
+/// format v2 (the v1/v2 journal layout and the original password-slot layout). New code must
+/// not wrap anything with it: use [`derive_password_slot_key_v2`].
 pub fn derive_key_from_phc_hash(phc_hash: &str) -> Result<Vec<u8>, String> {
     let parsed =
         PasswordHash::new(phc_hash).map_err(|e| format!("Failed to parse password hash: {}", e))?;
