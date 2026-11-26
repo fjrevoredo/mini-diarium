@@ -34,7 +34,13 @@ Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark from
 
 ## How does the encryption work?
 
-Fenmark encrypts each journal entry using AES-256-GCM with a random master key. The master key is never stored in plaintext. It is wrapped (encrypted) by a key derived from your password using Argon2id, and only the wrapped version is saved to disk. When you unlock, your password re-derives the wrapping key, which decrypts the master key in memory. The master key is held only in RAM and discarded when you lock.
+Fenmark encrypts each journal entry using AES-256-GCM with a random master key. The master key is never stored in plaintext. It is wrapped (encrypted) by a key derived from your password using Argon2id and HKDF-SHA256, and only the wrapped version is saved to disk. When you unlock, your password re-derives the wrapping key, which decrypts the master key in memory. The master key is held only in RAM and discarded when you lock.
+
+## Should I replace the encryption key?
+
+Replace it when an older copy of your journal file may be in the wrong hands: a lost or sold computer, an old cloud folder, a shared drive, or a backup you gave away. **Preferences → Security → Replace Encryption Key** encrypts every entry again with a new random key. Your password and key files stay the same. Copies taken before the replacement still use the old key, so delete the ones you do not need. See [Preferences](../preferences/#replace-the-encryption-key).
+
+Changing your password does not do this. A password change only re-wraps the same key, which is why it is fast.
 
 ## Can I use multiple passwords or unlock methods?
 

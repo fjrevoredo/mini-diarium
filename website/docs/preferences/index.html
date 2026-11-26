@@ -652,6 +652,10 @@
         <td>Authentication Methods</td>
         <td>View registered unlock methods; add a new key file or remove existing ones</td>
         </tr>
+        <tr>
+        <td>Replace Encryption Key</td>
+        <td>Encrypt every entry again with a new random key. Your password and key files stay the same (see below)</td>
+        </tr>
         </tbody></table>
         <figure class="prose-figure"><img src="/assets/docs/preferences-01-security.webp" alt="Security preferences tab showing registered authentication methods and the key file registration form" loading="lazy" width="940" height="850" /><figcaption>The Security preferences tab</figcaption></figure>
         <p>At least one authentication method must remain registered. Removing the last one is blocked.</p>
@@ -666,6 +670,15 @@
         <p>Fenmark checks that the key file unlocks this journal before it changes anything. The new password replaces the old one in the same password slot. Your entries are not re-encrypted, and the key file stays registered.</p>
         <p>The option shows only when the journal has a password and a registered key file, and <strong>Require All Authentication Methods</strong> is off. While that setting is on, you must know the current password to change it.</p>
         <p>Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See <a href="../backups/#snapshots-are-encrypted-and-what-that-costs-you">Backups</a>.</p>
+        <h3 id="replace-the-encryption-key">Replace the encryption key</h3><p>Every journal has one random encryption key that encrypts all of its entries. Your password and key files only unlock that key. <strong>Replace Encryption Key</strong> makes a new random key, encrypts every entry, tag, image, and attached file again with it, and updates every authentication method to unlock the new key.</p>
+        <p>Use it when an older copy of the journal file may be in the wrong hands, for example a copy on a lost laptop, an old cloud folder, or a shared drive. After the replacement, the current journal no longer uses the key that such a copy uses.</p>
+        <ol>
+        <li>Open <strong>Preferences → Security → Replace Encryption Key</strong>.</li>
+        <li>Prove that it is you. If the journal has a password, type it. If the journal has only key files, choose a registered key file. A local-only journal needs nothing, because its key is on this device.</li>
+        <li>Click <strong>Replace Encryption Key</strong> and confirm.</li>
+        </ol>
+        <p>Fenmark takes a backup first. Then it re-encrypts the journal in one step: if anything fails, or the app closes, the journal stays as it was with the old key. The journal stays unlocked when it is done. A large journal can take some time; do not close the app until the result shows.</p>
+        <p>Your password and key files do not change. Backups and copies taken <strong>before</strong> the replacement still use the old key, and the current journal cannot restore them as a whole (see <a href="../backups/#snapshots-are-encrypted-and-what-that-costs-you">Backups</a>). Delete the ones you do not need, including old copies in cloud folders and on other devices.</p>
         <p>Fenmark also locks the journal by itself if an internal task fails unexpectedly, whatever these settings are. The unlock screen then says so. Unlock the journal to continue. Entries that were already saved are not affected.</p>
         <h2 id="data-settings">Data Settings</h2><p>You can change your journal&#39;s storage location from Preferences. The <code>diary.db</code> file is moved to the new location, and future backups go into <code>{new location}/backups/</code>.</p>
         <h2 id="advanced-settings">Advanced Settings</h2><table>
@@ -833,6 +846,7 @@
           <li class="docs-toc-h3"><a href="#spell-check-on-linux">Spell check on Linux</a></li>
           <li class="docs-toc-h2"><a href="#security-settings">Security Settings</a></li>
           <li class="docs-toc-h3"><a href="#replace-a-forgotten-password-with-a-key-file">Replace a forgotten password with a key file</a></li>
+          <li class="docs-toc-h3"><a href="#replace-the-encryption-key">Replace the encryption key</a></li>
           <li class="docs-toc-h2"><a href="#data-settings">Data Settings</a></li>
           <li class="docs-toc-h2"><a href="#advanced-settings">Advanced Settings</a></li>
           <li class="docs-toc-h2"><a href="#debug-dump">Debug dump</a></li>

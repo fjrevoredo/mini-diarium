@@ -84,6 +84,7 @@ Simplified Chinese spell checking, use `zh_CN.aff` and `zh_CN.dic`; for Japanese
 | Lock when the window loses focus | Lock the journal a few seconds after the window loses focus — minimizing, switching to another app, or clicking another window — independent of the idle timeout. Off by default. A brief misclick outside the window doesn't trigger it if focus returns quickly, and opening a native file dialog from within Fenmark (export/import/key file) does not trigger this. |
 | Change password | Set a new password. Confirm it is you with your current password, or with a registered key file if you forgot the password (see below) |
 | Authentication Methods | View registered unlock methods; add a new key file or remove existing ones |
+| Replace Encryption Key | Encrypt every entry again with a new random key. Your password and key files stay the same (see below) |
 
 ![Security preferences tab showing registered authentication methods and the key file registration form](/assets/docs/preferences-01-security.webp "The Security preferences tab")
 
@@ -104,6 +105,20 @@ Fenmark checks that the key file unlocks this journal before it changes anything
 The option shows only when the journal has a password and a registered key file, and **Require All Authentication Methods** is off. While that setting is on, you must know the current password to change it.
 
 Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See [Backups](../backups/#snapshots-are-encrypted-and-what-that-costs-you).
+
+### Replace the encryption key
+
+Every journal has one random encryption key that encrypts all of its entries. Your password and key files only unlock that key. **Replace Encryption Key** makes a new random key, encrypts every entry, tag, image, and attached file again with it, and updates every authentication method to unlock the new key.
+
+Use it when an older copy of the journal file may be in the wrong hands, for example a copy on a lost laptop, an old cloud folder, or a shared drive. After the replacement, the current journal no longer uses the key that such a copy uses.
+
+1. Open **Preferences → Security → Replace Encryption Key**.
+2. Prove that it is you. If the journal has a password, type it. If the journal has only key files, choose a registered key file. A local-only journal needs nothing, because its key is on this device.
+3. Click **Replace Encryption Key** and confirm.
+
+Fenmark takes a backup first. Then it re-encrypts the journal in one step: if anything fails, or the app closes, the journal stays as it was with the old key. The journal stays unlocked when it is done. A large journal can take some time; do not close the app until the result shows.
+
+Your password and key files do not change. Backups and copies taken **before** the replacement still use the old key, and the current journal cannot restore them as a whole (see [Backups](../backups/#snapshots-are-encrypted-and-what-that-costs-you)). Delete the ones you do not need, including old copies in cloud folders and on other devices.
 
 Fenmark also locks the journal by itself if an internal task fails unexpectedly, whatever these settings are. The unlock screen then says so. Unlock the journal to continue. Entries that were already saved are not affected.
 

@@ -75,7 +75,7 @@ Above the list is the state of the whole folder: whether backups are working, wh
 Four things you can do from here:
 
 - **Back up now** takes a snapshot immediately. Unlike the automatic ones, it ignores the once-per-hour limit and the "nothing changed" rule, so it always produces a snapshot.
-- **Check** re-opens one snapshot and confirms your journal's key still decrypts every entry's title, text, tags, and any attached images inside it — not just a sample. Snapshots taken by an older version of Fenmark start as *Not checked*, which means "not confirmed yet", not "broken". A snapshot that fails the check is reported, never deleted: it may still open with the credential it was taken with.
+- **Check** re-opens one snapshot and confirms your journal's key still decrypts every entry's title, text, tags, and any attached images inside it — not just a sample. Snapshots taken by an older version of Fenmark start as *Not checked*, which means "not confirmed yet", not "broken". A snapshot that fails the check is reported, never deleted: it may still open with the credential it was taken with. Snapshots taken before an encryption-key replacement fail the check for that reason.
 - **Delete** removes one snapshot.
 - **Open backups folder** opens this journal's own snapshot folder in your file manager. It never opens the shared `backups/` folder above it. Before the first snapshot exists, there is nothing to open yet.
 
@@ -97,7 +97,14 @@ The panel replaces "Backups are working." with a plain-language cause when it ca
 
 Restoring is now built into the app, in two forms, both reachable from **Preferences → Backups**.
 
-**Whole-journal restore** rolls your entire journal back to the moment a snapshot was taken. Click **Restore** on a backup: Fenmark names the date, warns that entries written since then will be replaced, and takes a safety snapshot of your *current* state before touching anything — so restoring is reversible even if you picked the wrong one. No password or key file is asked for: a password change only re-wraps your existing key, so whatever unlocked the journal a moment ago also opens every snapshot it ever produced.
+**Whole-journal restore** rolls your entire journal back to the moment a snapshot was taken. Click **Restore** on a backup: Fenmark names the date, warns that entries written since then will be replaced, and takes a safety snapshot of your *current* state before touching anything — so restoring is reversible even if you picked the wrong one. No password or key file is asked for: a password change only re-wraps your existing key, so whatever unlocked the journal a moment ago also opens every snapshot it produced since the last [encryption-key replacement](../preferences/#replace-the-encryption-key).
+
+Fenmark refuses a whole-journal restore of two kinds of snapshot, and says so before it changes anything:
+
+- A snapshot taken **before the last encryption-key replacement**. It uses the old key, so bringing it back would bring the old key back too.
+- A snapshot taken by an older version of Fenmark whose password uses an older format. Fenmark updates the password format of the live journal the next time you unlock it with the password; older snapshots keep the old format.
+
+You can still use **Restore entries…** on both kinds, with a credential that the snapshot accepts.
 
 **Per-entry restore** recovers specific entries without touching the rest of your journal. Click **Restore entries…** on a backup to browse what it contains. The dialog names the snapshot's date and entry count before listing anything, so you know exactly which backup you are looking at. Each entry is flagged if it is missing from your current journal, shorter there than in the backup, or already present, so it is clear what is worth recovering. Restoring an entry never overwrites anything — it is added alongside whatever your journal already holds for that date — and the result states how many entries were added. Tags, images, and attached files on a recovered entry come back with it. If the backup does not contain an image that the entry refers to, that image is left out and the rest of the entry is restored. Each entry is restored completely or not at all: if part of an entry cannot be restored (for example, one of its attached files is damaged in the backup), that entry is not added, and nothing from it is left in your journal. The restore stops at that entry. The entries restored before it stay, and they are removed from the selection. The entry that failed and the entries after it stay selected, and the dialog tells you that the restore stopped. If you click **Restore selected** again, only the entries that were not added are restored. An entry that you select again after it was restored is added a second time, because restoring never replaces an entry. This is the one that matters when you only lost a day or two, not the whole journal.
 
@@ -128,7 +135,7 @@ Snapshots are fully encrypted with the same key as your live journal. A snapshot
 Three cases are different:
 
 - **Opening a snapshot on its own** (for example, **Restore entries…** while the journal is locked) asks for a credential that the snapshot accepts.
-- **Restoring while unlocked** asks for no credential. The master key is the same, so the open session can read every snapshot of this journal.
+- **Restoring while unlocked** asks for no credential. The master key is the same, so the open session can read every snapshot of this journal taken since the last encryption-key replacement. A snapshot from before it needs a credential that the snapshot accepts.
 - **Unlocking after a whole-journal restore** uses the snapshot's credentials and its **Require All Authentication Methods** setting, because the restore brings them back. If you restore a snapshot from before a password change, the old password is the password again. If you restore a snapshot from before you registered a key file, that key file does not unlock the journal at the next lock. Make sure you know a credential that the snapshot accepts before you restore it.
 
 **Removing an authentication method does not revoke it retroactively.** A key file you removed still unlocks every snapshot taken while it was registered. If you removed it because it was compromised, delete the snapshots that predate the removal too.

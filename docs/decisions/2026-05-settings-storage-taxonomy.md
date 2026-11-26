@@ -15,7 +15,7 @@ Mini Diarium has four locations where persistent state lives:
 | `localStorage['theme-overrides']` | CSS token override map | Yes | No |
 | `localStorage['feature-flags']` | Runtime feature-flag map (open `Record<string, boolean>`) | Yes | No |
 | `config.json` (`{app_data_dir}/`) | Journal registry, active journal ID, `auto_key`, legacy `diary_dir` | Yes | No |
-| `db_settings` table in `diary.db` | `require_all_auth` + HKDF-SHA256 MAC | Requires unlock | Yes (integrity-protected) |
+| `db_settings` table in `diary.db` | `require_all_auth` + HKDF-SHA256 MAC (written, not yet verified) | Requires unlock | Content yes; settings rows are plain values |
 | In-memory signals (`src/state/`) | Session state: dates, overlays, tags, auth state | Requires unlock | N/A |
 
 Without a documented policy, contributors make inconsistent choices. The canonical bad example is `require_all_auth`: it originally shipped in `config.json` (plaintext, per-app-install, strippable without touching the DB), then had to be migrated to `db_settings` in schema v6. That migration required a new `migrate_require_all_auth_to_db` function and a deprecation shim in `JournalConfig`. The cost was real; the root cause was avoidable.
@@ -50,7 +50,8 @@ Q4: Must this value be readable BEFORE the journal is unlocked?
 Q5: Is this a security enforcement setting or integrity-critical?
     ├─ Yes → DB_SETTINGS with HKDF-SHA256 MAC
     │         Written via write_require_all_auth_mac on unlock.
-    │         Fail-safe: absent or malformed MAC enforces the guard.
+    │         The MAC is not yet verified at read time, so it does not
+    │         protect the setting against someone who can modify the file.
     └─ No  → DB_SETTINGS without MAC
 ```
 
@@ -62,7 +63,7 @@ Q5: Is this a security enforcement setting or integrity-critical?
 | Shared across journals, registry/routing data | `config.json` |
 | Shared across journals, UI/UX preference | `localStorage` |
 | Per-journal, needed before unlock | `config.json` field on `JournalConfig` |
-| Per-journal, security-enforcement, integrity-critical | `db_settings` with HKDF-SHA256 MAC |
+| Per-journal, security-enforcement, integrity-critical | `db_settings` with HKDF-SHA256 MAC (MAC verification is not yet implemented) |
 | Per-journal, non-security app setting | `db_settings` without MAC |
 
 ## Full inventory of current settings
@@ -133,7 +134,7 @@ Key-value store introduced in schema v6. All reads go through `get_db_setting(co
 | Key | Value type | Purpose |
 |---|---|---|
 | `require_all_auth` | `"true"` or `"false"` | Require all auth slots on unlock |
-| `require_all_auth_mac` | hex-encoded 32-byte MAC | HKDF-SHA256 integrity check for the flag above |
+| `require_all_auth_mac` | hex-encoded 32-byte MAC | HKDF-SHA256 MAC of the flag, written but not yet verified |
 
 ### In-memory signals (`src/state/`)
 
@@ -155,7 +156,7 @@ The problem: `config.json` is plaintext, readable without knowing the journal pa
 2. Unlock the journal using only one valid auth method.
 3. Gain full access, bypassing the multi-factor requirement entirely.
 
-Moving the flag into `db_settings` inside `diary.db` removes the strippability problem: the setting now travels with the encrypted database. Tampering with the row does not help the attacker because the fail-safe in `verify_require_all_auth` treats an absent or malformed MAC as if the flag were `true` (most restrictive interpretation). The MAC is an HKDF-SHA256 digest derived from the master key with info string `"mini-diarium:require_all_auth:v1"`, so forging it requires knowing the master key — which is the secret the attacker is trying to bypass.
+Moving the flag into `db_settings` inside `diary.db` means the setting travels with the database file, so editing the plaintext `config.json` no longer changes the policy. The MAC row is an HKDF-SHA256 digest derived from the master key with info string `"mini-diarium:require_all_auth:v1"`. It is written but not yet verified at read time, so it does not protect the setting against someone who can modify the journal file. Verifying the MAC is future work.
 
 The migration (`migrate_require_all_auth_to_db` in `auth_core.rs`) runs once at first unlock after the v6 migration: it reads the `config.json` flag, writes it to `db_settings`, and clears the `config.json` field. The deprecated `require_all_auth` field on `JournalConfig` is kept with a `// TODO: deprecated` comment for the migration window.
 
@@ -201,5 +202,5 @@ Schema version bumps for `db_settings` changes must go through the normal migrat
 - `src/state/feature-flags.ts` — `'feature-flags'` localStorage key (migration-free runtime feature flags).
 - `crates/mini-diarium-core/src/config.rs` — `JournalConfig`, `AppConfig`, all config.json helpers.
 - `crates/mini-diarium-core/src/db/schema/migrations/` — `migrate_v5_to_v6` (adds `db_settings`); `crates/mini-diarium-core/src/db/schema/mod.rs` — `SCHEMA_VERSION`.
-- `crates/mini-diarium-core/src/db/queries/db_settings.rs` — `get_db_setting`, `set_db_setting`, `verify_require_all_auth` (fail-safe checks MAC presence/well-formedness; `_master_key` param currently unused — does not recompute MAC at read time), `write_require_all_auth_mac` (HKDF-SHA256, info=`"mini-diarium:require_all_auth:v1"`).
+- `crates/mini-diarium-core/src/db/queries/db_settings.rs` — `get_db_setting`, `set_db_setting`, `verify_require_all_auth` (checks MAC presence and well-formedness only; it does not compare the MAC with the master key), `write_require_all_auth_mac` (HKDF-SHA256, info=`"mini-diarium:require_all_auth:v1"`).
 - `src-tauri/src/commands/auth/auth_core.rs` — `migrate_require_all_auth_to_db` (reference migration pattern).
