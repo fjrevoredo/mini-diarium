@@ -16,6 +16,7 @@ import { AuthMethodsList } from './AuthMethodsList';
 import { AddPasswordForm } from './AddPasswordForm';
 import { AddKeypairForm } from './AddKeypairForm';
 import { ChangePasswordForm } from './ChangePasswordForm';
+import { RotateMasterKeyForm } from './RotateMasterKeyForm';
 
 const log = createLogger('Preferences');
 
@@ -142,6 +143,8 @@ export default function PreferencesSecurityTab(props: PreferencesSecurityTabProp
       <Show when={hasPasswordSlot()}>
         <ChangePasswordForm isOpen={props.isOpen} requireAllAuth={requireAllAuth} />
       </Show>
+
+      <RotateMasterKeyForm isOpen={props.isOpen} />
 
       {/* Auto-Lock */}
       <div>

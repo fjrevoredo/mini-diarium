@@ -347,6 +347,7 @@ pub fn run() {
             commands::auth::change_password,
             commands::auth::replace_password_with_key_file,
             commands::auth::can_replace_password_with_key_file,
+            commands::auth::rotate_master_key,
             commands::auth::reset_diary,
             // Auth - journals
             commands::auth::list_journals,

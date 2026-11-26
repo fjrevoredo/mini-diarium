@@ -50,6 +50,23 @@ export async function canReplacePasswordWithKeyFile(): Promise<boolean> {
   return await invoke<boolean>('can_replace_password_with_key_file');
 }
 
+/** Result of a master-key rotation. `generation` counts rotations of this journal. */
+export interface RotationReport {
+  generation: number;
+  slots: number;
+}
+
+/**
+ * Replaces the master key of the open journal with a new random key. Pass the password when
+ * the journal has one; otherwise a registered key file; a local-only journal needs neither.
+ */
+export async function rotateMasterKey(
+  password: string | null,
+  keyPath: string | null,
+): Promise<RotationReport> {
+  return await invoke<RotationReport>('rotate_master_key', { password, keyPath });
+}
+
 export async function resetJournal(): Promise<void> {
   await invoke('reset_diary');
 }

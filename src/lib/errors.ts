@@ -91,6 +91,28 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
   if (/^the journal changed before the password was replaced/i.test(raw)) {
     return t('errors.passwordReplaceJournalChanged');
   }
+  // Master-key rotation and the restore guard that follows it.
+  if (/^the credentials do not unlock this journal$/i.test(raw)) {
+    return t('errors.rotationProof');
+  }
+  if (/^the journal password is required$/i.test(raw)) {
+    return t('errors.rotationPasswordRequired');
+  }
+  if (/^the device key of this journal is not available$/i.test(raw)) {
+    return t('errors.rotationAutoKeyRequired');
+  }
+  if (/^the journal changed before the encryption key was replaced/i.test(raw)) {
+    return t('errors.rotationJournalChanged');
+  }
+  if (/^the encryption key of this journal was replaced in another window/i.test(raw)) {
+    return t('errors.keyReplacedElsewhere');
+  }
+  if (/^the safety backup could not be created/i.test(raw)) {
+    return t('errors.rotationSnapshotFailed');
+  }
+  if (/^this backup uses an older key or password format/i.test(raw)) {
+    return t('errors.restoreOlderKeyFormat');
+  }
   if (/cannot remove.*(last|only)|minimum.*auth|last.*auth/i.test(raw)) {
     return t('errors.cannotRemoveLastAuth');
   }

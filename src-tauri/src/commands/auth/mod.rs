@@ -207,12 +207,35 @@ where
     })
 }
 
+/// Like [`with_same_session`], with mutable access to the connection (for an operation that
+/// replaces the session key, such as master-key rotation).
+pub(crate) fn with_same_session_mut<F, T>(
+    state: &DiaryState,
+    expected: u64,
+    changed: &str,
+    f: F,
+) -> Result<T, String>
+where
+    F: FnOnce(&mut DatabaseConnection) -> Result<T, String>,
+{
+    let mut db_state = state
+        .db
+        .lock()
+        .map_err(|_| "Journal state lock failed".to_string())?;
+    let db = db_state.as_mut().ok_or("Journal must be unlocked")?;
+    if db.session_id() != expected {
+        return Err(changed.to_string());
+    }
+    f(db)
+}
+
 mod auth_core;
 mod auth_directory;
 mod auth_identity;
 mod auth_journals;
 mod auth_policy;
 mod auth_replace;
+mod auth_rotate;
 mod auth_slots;
 
 pub use auth_core::*;
@@ -221,6 +244,7 @@ pub use auth_identity::*;
 pub use auth_journals::*;
 pub use auth_policy::*;
 pub use auth_replace::*;
+pub use auth_rotate::*;
 pub use auth_slots::*;
 
 #[cfg(test)]

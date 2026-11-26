@@ -175,6 +175,19 @@ pub(crate) fn verify_credentials_and_collect_slots(
     Ok(satisfied)
 }
 
+/// Re-wraps password slots that `password` opens into the current format (format v2).
+///
+/// Runs only after every credential and policy check of the unlock passed. A failure does not
+/// fail the unlock: the slot still opens, and the next password unlock tries again. The log
+/// line is fixed and never contains the password or key material.
+fn upgrade_password_slots_after_unlock(conn: &crate::db::DatabaseConnection, password: &str) {
+    match crate::auth::upgrade_password_slot_format(conn, password) {
+        Ok(true) => info!("Password method upgraded to the current format"),
+        Ok(false) => {}
+        Err(_) => warn!("Password method upgrade failed; it is retried at the next unlock"),
+    }
+}
+
 /// Opens the DB with the given credentials, runs the require-all-auth guard and migration,
 /// installs the connection into `DiaryState`, and triggers backup rotation.
 ///
@@ -207,7 +220,8 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
 
     let (db_conn, label) = match mode {
         UnlockMode::Password(password) => {
-            let conn = open_database(&db_path, password, &backups_dir)?;
+            let password = Zeroizing::new(password);
+            let conn = open_database(&db_path, (*password).clone(), &backups_dir)?;
             migrate_require_all_auth_to_db(&conn, state);
             if crate::db::verify_require_all_auth(&conn) {
                 return Err(
@@ -215,6 +229,7 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
                         .to_string(),
                 );
             }
+            upgrade_password_slots_after_unlock(&conn, &password);
             (conn, "Journal unlocked")
         }
         UnlockMode::Keypair(key_path) => {
@@ -255,6 +270,11 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
                     return Err("This journal requires all authentication methods. \
                          Please provide all credentials."
                         .to_string());
+                }
+            }
+            for credential in &credentials {
+                if let MultiAuthCredential::Password { value } = credential {
+                    upgrade_password_slots_after_unlock(&conn, value);
                 }
             }
             // Self-heal: write MAC for existing v6 journals that predate MAC support
@@ -405,7 +425,18 @@ pub fn change_password(
     let db = db_state
         .as_ref()
         .ok_or("Journal must be unlocked to change password")?;
+    change_password_in(db, old_password, new_password)?;
+    info!("Password changed successfully");
+    Ok(())
+}
 
+/// Verifies `old_password` against the password slot and re-wraps the master key with
+/// `new_password` in the current slot format. No entry is re-encrypted.
+fn change_password_in(
+    db: &crate::db::DatabaseConnection,
+    old_password: String,
+    new_password: String,
+) -> Result<(), String> {
     // Find the password slot
     let (slot_id, wrapped_key) =
         crate::db::get_password_slot(db)?.ok_or("No password auth method found")?;
@@ -424,10 +455,7 @@ pub fn change_password(
     // master_key_bytes zeroed automatically on drop (SecretBytes)
 
     // Update the auth slot (no entry re-encryption needed)
-    crate::db::update_auth_slot_wrapped_key(db, slot_id, &new_wrapped_key)?;
-
-    info!("Password changed successfully");
-    Ok(())
+    crate::db::update_auth_slot_wrapped_key(db, slot_id, &new_wrapped_key)
 }
 
 /// Resets the diary (deletes the database file)
@@ -1004,5 +1032,144 @@ mod tests {
         assert_eq!(satisfied.len(), 2);
         assert!(satisfied.contains(&pw_slot_id));
         assert!(satisfied.contains(&kp_slot_id));
+    }
+
+    /// A journal whose password slot is in the original layout, as older releases wrote it.
+    fn original_layout_journal(db_path: &std::path::Path, password: &str) {
+        let db = create_database(db_path, password.to_string()).unwrap();
+        crate::auth::rewrite_password_slots_original_layout_for_tests(&db, password).unwrap();
+        assert_eq!(
+            crate::auth::password_slot_formats(&db).unwrap(),
+            vec![false]
+        );
+    }
+
+    fn slot_formats_on_disk(
+        db_path: &std::path::Path,
+        password: &str,
+        backups: &std::path::Path,
+    ) -> Vec<bool> {
+        let db = open_database(db_path, password.to_string(), backups).unwrap();
+        crate::auth::password_slot_formats(&db).unwrap()
+    }
+
+    #[test]
+    fn test_password_unlock_upgrades_the_password_slot_format() {
+        let (_fixture, state, db_path, backups_dir) = make_state("upgrade_pw_unlock");
+        original_layout_journal(&db_path, "password");
+
+        super::perform_unlock(super::UnlockMode::Password("password".to_string()), &state).unwrap();
+        *state.db.lock().unwrap() = None;
+
+        assert_eq!(
+            slot_formats_on_disk(&db_path, "password", &backups_dir),
+            vec![true]
+        );
+    }
+
+    #[test]
+    fn test_all_methods_unlock_upgrades_the_password_slot_format() {
+        use crate::auth::generate_keypair;
+        let (fixture, state, db_path, backups_dir) = make_state("upgrade_all_methods");
+        original_layout_journal(&db_path, "password");
+        let kp = generate_keypair().unwrap();
+        {
+            let db = open_database(&db_path, "password".to_string(), &backups_dir).unwrap();
+            let mut pub_key = [0u8; 32];
+            pub_key.copy_from_slice(&hex::decode(&kp.public_key_hex).unwrap());
+            crate::auth::add_keypair_slot(&db, "My Key", pub_key).unwrap();
+            crate::db::set_db_setting(&db, "require_all_auth", "true").unwrap();
+            crate::db::write_require_all_auth_mac(&db).unwrap();
+            // The open above already ran no upgrade: only `perform_unlock` upgrades.
+            assert_eq!(
+                crate::auth::password_slot_formats(&db).unwrap(),
+                vec![false]
+            );
+        }
+        let key_file = fixture.path().join("upgrade-all.key");
+        std::fs::write(&key_file, &kp.private_key_hex).unwrap();
+
+        super::perform_unlock(
+            super::UnlockMode::AllMethods(vec![
+                super::MultiAuthCredential::Password {
+                    value: "password".to_string(),
+                },
+                super::MultiAuthCredential::Keypair {
+                    key_path: key_file.to_str().unwrap().to_string(),
+                },
+            ]),
+            &state,
+        )
+        .unwrap();
+        *state.db.lock().unwrap() = None;
+
+        assert_eq!(
+            slot_formats_on_disk(&db_path, "password", &backups_dir),
+            vec![true]
+        );
+    }
+
+    #[test]
+    fn test_refused_password_unlock_leaves_the_slot_unchanged() {
+        let (_fixture, state, db_path, backups_dir) = make_state("upgrade_refused");
+        original_layout_journal(&db_path, "password");
+        {
+            let db = open_database(&db_path, "password".to_string(), &backups_dir).unwrap();
+            crate::db::set_db_setting(&db, "require_all_auth", "true").unwrap();
+            crate::db::write_require_all_auth_mac(&db).unwrap();
+        }
+
+        let err =
+            super::perform_unlock(super::UnlockMode::Password("password".to_string()), &state)
+                .unwrap_err();
+        assert!(
+            err.contains("requires all authentication methods"),
+            "got: {err}"
+        );
+
+        assert_eq!(
+            slot_formats_on_disk(&db_path, "password", &backups_dir),
+            vec![false]
+        );
+    }
+
+    #[test]
+    fn test_key_file_unlock_does_not_touch_the_password_slot() {
+        use crate::auth::generate_keypair;
+        let (fixture, state, db_path, backups_dir) = make_state("upgrade_key_only");
+        original_layout_journal(&db_path, "password");
+        let kp = generate_keypair().unwrap();
+        {
+            let db = open_database(&db_path, "password".to_string(), &backups_dir).unwrap();
+            let mut pub_key = [0u8; 32];
+            pub_key.copy_from_slice(&hex::decode(&kp.public_key_hex).unwrap());
+            crate::auth::add_keypair_slot(&db, "My Key", pub_key).unwrap();
+        }
+        let key_file = fixture.path().join("upgrade-key-only.key");
+        std::fs::write(&key_file, &kp.private_key_hex).unwrap();
+
+        super::perform_unlock(
+            super::UnlockMode::Keypair(key_file.to_str().unwrap().to_string()),
+            &state,
+        )
+        .unwrap();
+        *state.db.lock().unwrap() = None;
+
+        assert_eq!(
+            slot_formats_on_disk(&db_path, "password", &backups_dir),
+            vec![false]
+        );
+    }
+
+    #[test]
+    fn test_change_password_writes_the_current_slot_format() {
+        let (_fixture, _, db_path, backups_dir) = make_state("change_pw_format");
+        original_layout_journal(&db_path, "old");
+        let db = open_database(&db_path, "old".to_string(), &backups_dir).unwrap();
+
+        super::change_password_in(&db, "old".to_string(), "new".to_string()).unwrap();
+        assert_eq!(crate::auth::password_slot_formats(&db).unwrap(), vec![true]);
+        drop(db);
+        assert!(open_database(&db_path, "new".to_string(), &backups_dir).is_ok());
     }
 }

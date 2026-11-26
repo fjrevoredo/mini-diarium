@@ -31,13 +31,7 @@ pub(crate) fn set_require_all_auth_inner(enabled: bool, state: &DiaryState) -> R
         }
     }
 
-    if enabled {
-        crate::db::set_db_setting(db, "require_all_auth", "true")?;
-        crate::db::write_require_all_auth_mac(db)?;
-    } else {
-        crate::db::delete_db_setting(db, "require_all_auth")?;
-        crate::db::delete_db_setting(db, "require_all_auth_mac")?;
-    }
+    crate::db::set_require_all_auth_policy(db, enabled)?;
 
     // Best-effort cleanup of legacy config.json value
     if let Some(active_id) = crate::config::load_active_journal_id(&state.app_data_dir) {

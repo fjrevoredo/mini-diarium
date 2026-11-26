@@ -177,6 +177,32 @@ describe('mapTauriError', () => {
     });
   });
 
+  describe('master-key rotation', () => {
+    it.each([
+      ['The credentials do not unlock this journal', 'errors.rotationProof'],
+      ['The journal password is required', 'errors.rotationPasswordRequired'],
+      ['The device key of this journal is not available', 'errors.rotationAutoKeyRequired'],
+      [
+        'The journal changed before the encryption key was replaced. Try again.',
+        'errors.rotationJournalChanged',
+      ],
+      [
+        'The encryption key of this journal was replaced in another window. Lock the journal and unlock it again.',
+        'errors.keyReplacedElsewhere',
+      ],
+      [
+        'The safety backup could not be created, so the encryption key was not replaced. Free up disk space in the backups folder and try again.',
+        'errors.rotationSnapshotFailed',
+      ],
+      [
+        'This backup uses an older key or password format and cannot replace the journal. You can still open it read-only and restore entries from it.',
+        'errors.restoreOlderKeyFormat',
+      ],
+    ])('maps %s', (raw, key) => {
+      expect(mapTauriError(raw)).toBe(en(key));
+    });
+  });
+
   describe('sanitization', () => {
     it('passes through a message that carries no path and no OS detail', () => {
       expect(mapTauriError('Journal already exists')).toBe('Journal already exists');

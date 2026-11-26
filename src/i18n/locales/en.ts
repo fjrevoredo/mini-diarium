@@ -545,6 +545,23 @@ const en = {
       keyFileProofBrowse: 'Choose Key File',
       keyFileProofNone: 'No file selected',
       keyFileProofRequired: 'Select a registered key file.',
+      rotateKeyTitle: 'Replace Encryption Key',
+      rotateKeyHint:
+        'Encrypts every entry again with a new random key and updates all your authentication methods. Your password and key files stay the same. This can take a while for a large journal.',
+      rotateKeyPasswordLabel: 'Journal password',
+      rotateKeyPasswordPlaceholder: 'Enter your password',
+      rotateKeyPasswordRequired: 'Enter your password to continue.',
+      rotateKeyKeyFileHint: 'Select a private key file that is registered with this journal.',
+      rotateKeyAutoHint:
+        'This local-only journal uses the key stored on this device. No password is needed.',
+      rotateKeyButton: 'Replace Encryption Key',
+      rotateKeyBusy: 'Replacing key…',
+      rotateKeyConfirmTitle: 'Replace the encryption key?',
+      rotateKeyConfirmMessage:
+        'Fenmark takes a backup first, then encrypts every entry again. Do not close the app until it is done.',
+      rotateKeyConfirmButton: 'Replace Key',
+      rotateKeySuccess:
+        'The encryption key was replaced. Older backups and copies of this journal still use the old key. Delete the ones you do not need, and delete any old copies in cloud folders or on other devices.',
       autoLockTitle: 'Auto-Lock',
       autoLockLabel: 'Lock after inactivity',
       autoLockTimeoutLabel: 'Timeout (seconds)',
@@ -977,6 +994,17 @@ const en = {
     keyFileNotAccepted: 'This key file is not registered with this journal.',
     keyFileReplacementPolicy:
       'You cannot replace the password with a key file while all authentication methods are required.',
+    rotationProof: 'These credentials do not unlock this journal.',
+    rotationPasswordRequired: 'Enter the journal password.',
+    rotationAutoKeyRequired: 'The device key of this journal is not available on this device.',
+    rotationJournalChanged:
+      'The journal changed before the encryption key was replaced. Try again.',
+    keyReplacedElsewhere:
+      'The encryption key of this journal was replaced in another window. Lock the journal and unlock it again.',
+    rotationSnapshotFailed:
+      'The safety backup could not be created, so the encryption key was not replaced. Free up disk space in the backups folder and try again.',
+    restoreOlderKeyFormat:
+      'This backup uses an older key or password format and cannot replace the journal. You can still open it and restore entries from it.',
     passwordReplaceJournalChanged:
       'The journal changed before the password was replaced. Try again.',
     fileOperationFailed: 'A file operation failed. Check that you have the necessary permissions.',
