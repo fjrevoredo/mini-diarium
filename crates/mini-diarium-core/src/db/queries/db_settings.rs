@@ -1,3 +1,4 @@
+use crate::db::queries::with_write_transaction;
 use crate::db::schema::DatabaseConnection;
 use rusqlite::params;
 
@@ -23,8 +24,10 @@ pub fn delete_db_setting(db: &DatabaseConnection, key: &str) -> Result<(), Strin
     delete_db_setting_conn(db.conn(), key)
 }
 
-/// Returns the effective require_all_auth state with MAC verification.
-/// Fail-safe: if the flag is "true" but MAC is absent or invalid, returns true.
+/// Returns the effective require_all_auth state.
+///
+/// A `"true"` flag enforces the guard, whether the MAC row is absent, malformed, or well
+/// formed. The MAC is not compared with the master key, and an absent flag row reads as off.
 pub fn verify_require_all_auth(db: &DatabaseConnection) -> bool {
     verify_require_all_auth_conn(db.conn(), db.key().as_bytes())
 }
@@ -32,7 +35,27 @@ pub fn verify_require_all_auth(db: &DatabaseConnection) -> bool {
 /// Writes the MAC for the require_all_auth flag. Called after a successful
 /// all-methods unlock to self-heal existing journals.
 pub fn write_require_all_auth_mac(db: &DatabaseConnection) -> Result<(), String> {
-    write_require_all_auth_mac_conn(db.conn(), db.key().as_bytes())
+    // A write unit: the MAC derives from the session key, which must still match the
+    // journal's master-key generation.
+    with_write_transaction(db, || {
+        write_require_all_auth_mac_conn(db.conn(), db.key().as_bytes())
+    })
+}
+
+/// Turns Require All Authentication Methods on (flag + MAC) or off (both rows removed) in one
+/// write unit, so the flag and its MAC never disagree and a handle with a replaced key
+/// changes nothing.
+pub fn set_require_all_auth_policy(db: &DatabaseConnection, enabled: bool) -> Result<(), String> {
+    with_write_transaction(db, || {
+        let conn = db.conn();
+        if enabled {
+            set_db_setting_conn(conn, "require_all_auth", "true")?;
+            write_require_all_auth_mac_conn(conn, db.key().as_bytes())
+        } else {
+            delete_db_setting_conn(conn, "require_all_auth")?;
+            delete_db_setting_conn(conn, "require_all_auth_mac")
+        }
+    })
 }
 
 // ─── Raw-connection helpers (pub(crate)) ────────────────────────────────────────
@@ -45,6 +68,37 @@ pub(crate) fn get_db_setting_conn(conn: &rusqlite::Connection, key: &str) -> Opt
         |row| row.get(0),
     )
     .ok()
+}
+
+/// `db_settings` key of the master-key generation. Absent means generation 0 (the key the
+/// journal was created with); master-key rotation increments it.
+pub(crate) const MASTER_KEY_GENERATION_KEY: &str = "master_key_generation";
+
+/// Reads the master-key generation. `Ok(0)` when the row (or the `db_settings` table, in a
+/// journal older than v5) is absent; `Err` when the value cannot be parsed.
+pub(crate) fn read_master_key_generation_conn(conn: &rusqlite::Connection) -> Result<u64, String> {
+    let has_table: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'db_settings'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| format!("Failed to read the key generation: {}", e))?;
+    if has_table == 0 {
+        return Ok(0);
+    }
+    match conn.query_row(
+        "SELECT value FROM db_settings WHERE key = ?1",
+        params![MASTER_KEY_GENERATION_KEY],
+        |row| row.get::<_, String>(0),
+    ) {
+        Ok(value) => value
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| "The key generation of this journal is unreadable".to_string()),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(0),
+        Err(e) => Err(format!("Failed to read the key generation: {}", e)),
+    }
 }
 
 /// Returns the value for `key`: `Ok(None)` only when the row is absent, `Err` on any other
@@ -109,7 +163,7 @@ pub(crate) fn verify_require_all_auth_conn(
         None | Some("false") => return false,
         _ => {}
     }
-    // Value is "true" — verify MAC
+    // Value is "true": the MAC row is read for presence and shape only.
     let stored_hex = match get_db_setting_conn(conn, "require_all_auth_mac") {
         None => return true, // fail-safe: MAC absent → enforce guard
         Some(h) => h,
@@ -121,7 +175,8 @@ pub(crate) fn verify_require_all_auth_conn(
         Some(arr) => arr,
         None => return true, // fail-safe: malformed MAC → enforce guard
     };
-    // MAC is present and well-formed. Fail-safe: any mismatch means tampered → enforce guard.
+    // The MAC is present and well-formed. Its value is not compared with the session key:
+    // a "true" flag with a well-formed MAC enforces the guard.
     true
 }
 

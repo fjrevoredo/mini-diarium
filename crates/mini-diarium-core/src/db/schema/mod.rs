@@ -8,6 +8,8 @@ mod create;
 mod legacy;
 pub(crate) mod migrations;
 mod open;
+#[cfg(test)]
+pub(crate) use open::after_generation_read_hook_for_tests;
 
 pub use create::{create_database, create_database_auto};
 pub use open::{open_database, open_database_auto, open_database_with_keypair};
@@ -33,8 +35,20 @@ pub struct DatabaseConnection {
     /// Set when a nested write unit could not be undone cleanly or found its enclosing
     /// transaction gone; the outermost unit then rolls back instead of committing.
     pub(crate) write_poisoned: Cell<bool>,
+    /// The master-key generation this handle opened with (`master_key_generation` in
+    /// `db_settings`; absent means 0). Every outermost write unit compares it with the stored
+    /// value, so a handle that still holds a replaced key refuses to write. Master-key
+    /// rotation updates it after its commit. `u64::MAX` marks an unreadable stored value: it
+    /// never equals a stored generation, so every write is refused.
+    pub(crate) master_key_generation: u64,
     /// See [`DatabaseConnection::session_id`].
     session_id: u64,
+}
+
+/// The stored master-key generation for a new handle; `u64::MAX` (refuse every write) when it
+/// cannot be read.
+pub(crate) fn read_generation_for_handle(conn: &Connection) -> u64 {
+    crate::db::queries::db_settings::read_master_key_generation_conn(conn).unwrap_or(u64::MAX)
 }
 
 /// Source of [`DatabaseConnection::session_id`]. Starts at 1 and only grows.
@@ -42,9 +56,23 @@ static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
 impl DatabaseConnection {
     pub(crate) fn new(conn: Connection, encryption_key: cipher::Key) -> Self {
+        let master_key_generation = read_generation_for_handle(&conn);
+        Self::new_with_generation(conn, encryption_key, master_key_generation)
+    }
+
+    /// Builds a handle with a generation the caller read itself. An unlock reads the
+    /// generation **before** it reads the wrapped key: if a rotation commits between the two
+    /// reads, the handle pairs the new key with the old generation and refuses every write,
+    /// instead of pairing the old key with the new generation and writing unreadable rows.
+    pub(crate) fn new_with_generation(
+        conn: Connection,
+        encryption_key: cipher::Key,
+        master_key_generation: u64,
+    ) -> Self {
         Self {
             conn,
             encryption_key,
+            master_key_generation,
             write_depth: Cell::new(0),
             write_poisoned: Cell::new(false),
             session_id: NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed),
@@ -91,7 +119,7 @@ impl DatabaseConnection {
 }
 
 /// Current schema version
-pub const SCHEMA_VERSION: i32 = 14;
+pub const SCHEMA_VERSION: i32 = 15;
 
 #[cfg(test)]
 mod tests {
@@ -206,7 +234,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(version, SCHEMA_VERSION);
-        assert_eq!(SCHEMA_VERSION, 14);
+        assert_eq!(SCHEMA_VERSION, 15);
     }
 
     #[test]
@@ -240,7 +268,7 @@ mod tests {
             .conn()
             .query_row("SELECT version FROM schema_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version1, 14);
+        assert_eq!(version1, 15);
         drop(db1);
 
         let backup_count_before = std::fs::read_dir(&backups_dir)
@@ -252,7 +280,7 @@ mod tests {
             .conn()
             .query_row("SELECT version FROM schema_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version2, 14);
+        assert_eq!(version2, 15);
 
         let backup_count_after = std::fs::read_dir(&backups_dir)
             .map(|d| d.count())
@@ -318,7 +346,7 @@ mod tests {
             .conn()
             .query_row("SELECT version FROM schema_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 14);
+        assert_eq!(version, 15);
 
         cleanup_backups_dir(&backups_dir);
     }

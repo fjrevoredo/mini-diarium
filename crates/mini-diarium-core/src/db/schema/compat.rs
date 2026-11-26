@@ -7,7 +7,7 @@
 //!
 //! # The `min_reader_version` marker contract
 //!
-//! - **Absent** (the default, and the state at `SCHEMA_VERSION` 14): the oldest app that may
+//! - **Absent** (the default, and the state at `SCHEMA_VERSION` 15): the oldest app that may
 //!   open the file is the one whose `SCHEMA_VERSION` equals the stored `schema_version`.
 //! - **Present and `<= SCHEMA_VERSION`** of the reading app: that app opens (and writes) the
 //!   file normally, without migrating it or lowering its version.
@@ -66,6 +66,12 @@ pub(crate) const MIN_READER_VERSION_KEY: &str = "min_reader_version";
 /// An unreadable or missing `schema_version` counts as readable: the existing open path then
 /// produces its own, more specific error (legacy and malformed journals keep their behavior).
 pub(crate) fn schema_is_readable(conn: &Connection) -> bool {
+    schema_is_readable_by(conn, SCHEMA_VERSION)
+}
+
+/// [`schema_is_readable`] for a reader at `reader_version`. Lets tests apply an older app's
+/// decision to a journal this app writes.
+fn schema_is_readable_by(conn: &Connection, reader_version: i32) -> bool {
     let stored: i32 = match conn.query_row("SELECT MAX(version) FROM schema_version", [], |row| {
         row.get::<_, Option<i32>>(0)
     }) {
@@ -73,7 +79,7 @@ pub(crate) fn schema_is_readable(conn: &Connection) -> bool {
         _ => return true,
     };
 
-    if stored <= SCHEMA_VERSION {
+    if stored <= reader_version {
         return true;
     }
 
@@ -81,7 +87,7 @@ pub(crate) fn schema_is_readable(conn: &Connection) -> bool {
         Some(value) => value
             .trim()
             .parse::<i32>()
-            .is_ok_and(|min| min <= SCHEMA_VERSION),
+            .is_ok_and(|min| min <= reader_version),
         None => false,
     }
 }
@@ -110,9 +116,10 @@ mod tests {
     use crate::db::schema::create::open_connection_in_memory;
 
     /// The `SCHEMA_VERSION` for which the marker decision below was last made.
-    const MARKER_DECIDED_FOR_SCHEMA_VERSION: i32 = 14;
+    const MARKER_DECIDED_FOR_SCHEMA_VERSION: i32 = 15;
     /// The `min_reader_version` value every journal at the current schema must carry
-    /// (`None` = row absent). v14 is not additive-compatible, so it has no marker.
+    /// (`None` = row absent). v15 is not additive-compatible (an older writer would write
+    /// password slots in the original layout), so it has no marker.
     const EXPECTED_MARKER: Option<&str> = None;
 
     #[test]
@@ -131,17 +138,17 @@ mod tests {
         let fresh = crate::db::create_database(&fresh_path, "pw".to_string()).unwrap();
         let fresh_marker = get_db_setting_conn(fresh.conn(), MIN_READER_VERSION_KEY);
 
-        // An upgraded journal: build the current schema, roll it back to v13 (undo the
-        // v13→v14 migration), then run every pending migration forward again.
+        // An upgraded journal: build the current schema, roll it back to v14 (undo the
+        // v14→v15 migration, which only deleted rows and the marker), then run every pending
+        // migration forward again.
         let migrated_path = dir.path().join("migrated.db");
         let migrated = crate::db::create_database(&migrated_path, "pw".to_string()).unwrap();
         migrated
             .conn()
             .execute_batch(
-                "DROP TABLE entry_attachments;
-                 DROP TABLE attachments;
-                 DELETE FROM db_settings WHERE key = 'min_reader_version';
-                 UPDATE schema_version SET version = 13;",
+                "INSERT OR REPLACE INTO db_settings (key, value)
+                     VALUES ('min_reader_version', '14');
+                 UPDATE schema_version SET version = 14;",
             )
             .unwrap();
         crate::db::schema::migrations::apply_pending(&migrated).unwrap();
@@ -156,6 +163,28 @@ mod tests {
             "create_schema and the migrations write different min_reader_version states"
         );
         assert_eq!(fresh_marker.as_deref(), EXPECTED_MARKER);
+    }
+
+    #[test]
+    fn test_a_v14_reader_refuses_fresh_and_migrated_v15_journals() {
+        let dir = tempfile::tempdir().unwrap();
+        let fresh = crate::db::create_database(dir.path().join("f.db"), "pw".to_string()).unwrap();
+        assert!(!schema_is_readable_by(fresh.conn(), 14));
+
+        let migrated =
+            crate::db::create_database(dir.path().join("m.db"), "pw".to_string()).unwrap();
+        migrated
+            .conn()
+            .execute_batch(
+                "INSERT OR REPLACE INTO db_settings (key, value)
+                     VALUES ('min_reader_version', '14');
+                 UPDATE schema_version SET version = 14;",
+            )
+            .unwrap();
+        assert!(schema_is_readable_by(migrated.conn(), 14));
+        crate::db::schema::migrations::apply_pending(&migrated).unwrap();
+        assert!(!schema_is_readable_by(migrated.conn(), 14));
+        assert!(schema_is_readable(migrated.conn()));
     }
 
     fn db_at(version: i32, marker: Option<&str>) -> Connection {

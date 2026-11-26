@@ -2,6 +2,7 @@ mod v10_to_v11;
 mod v11_to_v12;
 mod v12_to_v13;
 mod v13_to_v14;
+mod v14_to_v15;
 mod v1_to_v2;
 mod v2_to_v3;
 mod v3_to_v4;
@@ -12,13 +13,14 @@ mod v7_to_v8;
 mod v8_to_v9;
 mod v9_to_v10;
 
+pub(crate) use v14_to_v15::delete_legacy_metadata_rows;
 pub(crate) use v1_to_v2::migrate_v1_to_v2;
 pub(crate) use v2_to_v3::migrate_v2_to_v3;
 
 use crate::db::schema::DatabaseConnection;
 use rusqlite::Connection;
 
-/// Applies all pending DDL-only migrations (v3→v4 through v13→v14) in order.
+/// Applies all pending DDL-only migrations (v3→v4 through v14→v15) in order.
 ///
 /// **Adding a migration?** Besides registering it here and bumping `SCHEMA_VERSION`, decide
 /// the forward-compatibility marker `db_settings.min_reader_version` in the new step *and*
@@ -28,19 +30,27 @@ use rusqlite::Connection;
 /// v2→v3 migrations have different signatures (require paths and password) and
 /// are called explicitly from the v1/v2 open path in `open.rs`.
 pub(crate) fn apply_pending(db: &DatabaseConnection) -> Result<(), String> {
-    v3_to_v4::migrate_v3_to_v4(db)?;
-    v4_to_v5::migrate_v4_to_v5(db)?;
-    v5_to_v6::migrate_v5_to_v6(db)?;
-    v6_to_v7::migrate_v6_to_v7(db)?;
-    v7_to_v8::migrate_v7_to_v8(db)?;
-    v8_to_v9::migrate_v8_to_v9(db)?;
-    v9_to_v10::migrate_v9_to_v10(db)?;
-    v10_to_v11::migrate_v10_to_v11(db)?;
-    v11_to_v12::migrate_v11_to_v12(db)?;
-    v12_to_v13::migrate_v12_to_v13(db)?;
-    v13_to_v14::migrate_v13_to_v14(db)?;
-    Ok(())
+    PENDING_STEPS.iter().try_for_each(|step| step(db))
 }
+
+type MigrationStep = fn(&DatabaseConnection) -> Result<(), String>;
+
+/// The steps of [`apply_pending`], oldest first. Each step checks the stored version and
+/// does nothing when the journal is already past it. Register a new migration here.
+const PENDING_STEPS: [MigrationStep; 12] = [
+    v3_to_v4::migrate_v3_to_v4,
+    v4_to_v5::migrate_v4_to_v5,
+    v5_to_v6::migrate_v5_to_v6,
+    v6_to_v7::migrate_v6_to_v7,
+    v7_to_v8::migrate_v7_to_v8,
+    v8_to_v9::migrate_v8_to_v9,
+    v9_to_v10::migrate_v9_to_v10,
+    v10_to_v11::migrate_v10_to_v11,
+    v11_to_v12::migrate_v11_to_v12,
+    v12_to_v13::migrate_v12_to_v13,
+    v13_to_v14::migrate_v13_to_v14,
+    v14_to_v15::migrate_v14_to_v15,
+];
 
 pub(super) fn read_schema_version(db: &DatabaseConnection) -> Result<i32, String> {
     db.conn()
@@ -85,7 +95,7 @@ mod tests {
     use rusqlite::Connection;
 
     #[test]
-    fn test_apply_pending_advances_v3_to_v14() {
+    fn test_apply_pending_advances_v3_to_v15() {
         // Minimal v3 schema: schema_version=3, entries (old style), auth_slots
         // entries_fts is absent — migrate_v3_to_v4 uses DROP TABLE IF EXISTS
         let conn = Connection::open_in_memory().unwrap();
@@ -119,7 +129,7 @@ mod tests {
             .conn()
             .query_row("SELECT version FROM schema_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 14, "apply_pending must advance schema to v14");
+        assert_eq!(version, 15, "apply_pending must advance schema to v15");
 
         let table_count: i64 = db
             .conn()

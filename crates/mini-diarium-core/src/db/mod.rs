@@ -29,7 +29,7 @@ pub use queries::{
     get_entries_for_timeline, get_entries_in_range, get_entry_by_id, get_locked_entry_dates,
     insert_entry_with_images, is_entry_locked, recalculate_all_word_counts, set_entry_locked,
     update_entry_with_images,
-    ERR_ENTRY_LOCKED,
+    ERR_ENTRY_LOCKED, ERR_KEY_REPLACED_ELSEWHERE,
     // Entry-empty rule
     entry_is_empty, is_blank_entry_text,
     // Tags
@@ -47,8 +47,8 @@ pub use queries::{
     get_password_slot, insert_auth_slot, list_auth_slots, update_auth_slot_wrapped_key,
     update_slot_last_used,
     // db_settings wrappers (operate on &DatabaseConnection)
-    delete_db_setting, get_db_setting, set_db_setting, verify_require_all_auth,
-    write_require_all_auth_mac,
+    delete_db_setting, get_db_setting, set_db_setting, set_require_all_auth_policy,
+    verify_require_all_auth, write_require_all_auth_mac,
     // Schema / engine / entry-stats introspection
     get_entry_date_word_counts, read_content_counts, read_engine_versions, read_schema_version,
     ContentCounts,

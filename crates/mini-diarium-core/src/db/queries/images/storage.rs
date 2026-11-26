@@ -3,6 +3,7 @@
 use super::thumbnail::{persist_image_storage_metadata, prepare_image_storage_metadata};
 use super::ImageData;
 use crate::crypto::cipher;
+use crate::db::queries::with_write_transaction;
 use crate::db::schema::DatabaseConnection;
 use base64::{engine::general_purpose, Engine as _};
 use rusqlite::params;
@@ -89,9 +90,10 @@ pub fn upsert_image(
     let encrypted = super::super::encrypt_for_storage(db.key(), plaintext_bytes, "image")?;
     let now = chrono::Utc::now().to_rfc3339();
 
-    db.conn()
-        .execute(
-            "INSERT OR IGNORE INTO images (
+    with_write_transaction(db, || {
+        db.conn()
+            .execute(
+                "INSERT OR IGNORE INTO images (
                  fingerprint,
                  mime_type,
                  data,
@@ -103,33 +105,34 @@ pub fn upsert_image(
                  byte_size,
                  thumbnail_version
              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![
-                &fingerprint,
-                mime_type,
-                &encrypted,
-                &now,
-                &metadata.thumbnail_encrypted,
-                &metadata.thumbnail_mime_type,
-                metadata.width,
-                metadata.height,
-                metadata.byte_size,
-                metadata.thumbnail_version,
-            ],
-        )
-        .map_err(|e| format!("Failed to upsert image: {}", e))?;
+                params![
+                    &fingerprint,
+                    mime_type,
+                    &encrypted,
+                    &now,
+                    &metadata.thumbnail_encrypted,
+                    &metadata.thumbnail_mime_type,
+                    metadata.width,
+                    metadata.height,
+                    metadata.byte_size,
+                    metadata.thumbnail_version,
+                ],
+            )
+            .map_err(|e| format!("Failed to upsert image: {}", e))?;
 
-    let id: i64 = db
-        .conn()
-        .query_row(
-            "SELECT id FROM images WHERE fingerprint = ?1",
-            params![&fingerprint],
-            |row| row.get(0),
-        )
-        .map_err(|e| format!("Failed to fetch image id: {}", e))?;
+        let id: i64 = db
+            .conn()
+            .query_row(
+                "SELECT id FROM images WHERE fingerprint = ?1",
+                params![&fingerprint],
+                |row| row.get(0),
+            )
+            .map_err(|e| format!("Failed to fetch image id: {}", e))?;
 
-    persist_image_storage_metadata(db, id, &metadata)?;
+        persist_image_storage_metadata(db, id, &metadata)?;
 
-    Ok(id)
+        Ok(id)
+    })
 }
 
 /// Atomically replaces all image associations for an entry.

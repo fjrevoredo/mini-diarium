@@ -499,6 +499,43 @@ mod tests {
     }
 
     #[test]
+    fn test_inspect_opens_an_original_layout_snapshot_without_writing() {
+        let (_dir, _db_path, snapshot_path) = journal_with_snapshot("original_layout");
+        {
+            let conn = crate::db::schema::open_connection(&snapshot_path).unwrap();
+            let master = {
+                let db = open_snapshot_readonly(
+                    &snapshot_path,
+                    SnapshotCredential::Password("test_password".to_string()),
+                )
+                .unwrap();
+                crate::crypto::cipher::Key::from_slice(db.key().as_bytes()).unwrap()
+            };
+            let writable = DatabaseConnection::from_parts(conn, master);
+            crate::auth::rewrite_password_slots_original_layout_for_tests(
+                &writable,
+                "test_password",
+            )
+            .unwrap();
+        }
+        let before = std::fs::read(&snapshot_path).unwrap();
+
+        let db = open_snapshot_readonly(
+            &snapshot_path,
+            SnapshotCredential::Password("test_password".to_string()),
+        )
+        .unwrap();
+        assert_eq!(
+            crate::auth::password_slot_formats(&db).unwrap(),
+            vec![false]
+        );
+        assert_eq!(list_snapshot_entries(&db).unwrap().len(), 2);
+        drop(db);
+
+        assert_eq!(before, std::fs::read(&snapshot_path).unwrap());
+    }
+
+    #[test]
     fn test_inspect_does_not_register_a_journal() {
         // Inspection must not leave a trace in the app data directory: no config.json is
         // written, and nothing new appears next to the snapshot.

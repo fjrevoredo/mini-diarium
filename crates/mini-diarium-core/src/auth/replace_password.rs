@@ -328,6 +328,19 @@ mod tests {
     }
 
     #[test]
+    fn test_replace_password_writes_the_current_slot_format() {
+        let (f, db) = fixture();
+        crate::auth::rewrite_password_slots_original_layout_for_tests(&db, "old-pass").unwrap();
+        assert_eq!(
+            crate::auth::password_slot_formats(&db).unwrap(),
+            vec![false]
+        );
+
+        replace_password_with_key_file(&db, false, f.key(), "new-pass").unwrap();
+        assert_eq!(crate::auth::password_slot_formats(&db).unwrap(), vec![true]);
+    }
+
+    #[test]
     fn test_replace_password_rejects_empty_password() {
         let (f, db) = fixture();
         let key = f.key();

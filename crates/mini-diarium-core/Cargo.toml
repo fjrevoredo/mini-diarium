@@ -23,7 +23,7 @@ bench = false
 # Exposes test-only constructors (e.g. `DatabaseConnection::from_parts`) so
 # dependent crates can build fixtures in their own test suites. Enabled by the
 # app crate as a dev-dependency feature; never enabled in production builds.
-test-support = []
+test-support = ["mini-diarium-crypto/test-support"]
 
 [dependencies]
 # The reusable, rusqlite-free cryptographic layer (cipher, password hashing, master-key
@@ -57,3 +57,5 @@ unicode-normalization = "0.1"
 
 [dev-dependencies]
 tempfile = "3"
+# Core's own tests build original-layout password slots as fixtures.
+mini-diarium-crypto = { path = "../mini-diarium-crypto", features = ["test-support"] }

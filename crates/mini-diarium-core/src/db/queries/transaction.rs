@@ -1,5 +1,6 @@
 //! The one way core runs a multi-step write as an atomic unit.
 
+use crate::db::queries::db_settings::read_master_key_generation_conn;
 use crate::db::schema::DatabaseConnection;
 use log::warn;
 
@@ -15,6 +16,11 @@ pub(crate) const ERR_UNOWNED_TRANSACTION: &str = "write refused: an unexpected t
 /// transaction under it, or a nested unit could not undo its own work.
 pub(crate) const ERR_WRITE_UNIT_LOST: &str =
     "write refused: the enclosing write unit was rolled back";
+
+/// Returned when the journal's master key was replaced through another handle (another
+/// window or process) after this handle opened it. A contract string: the frontend's
+/// `mapTauriError` matches its start (`errors.keyReplacedElsewhere`).
+pub const ERR_KEY_REPLACED_ELSEWHERE: &str = "The encryption key of this journal was replaced in another window. Lock the journal and unlock it again.";
 
 /// Runs `f` as one atomic write unit and nests safely inside a larger unit.
 ///
@@ -50,6 +56,12 @@ pub(crate) const ERR_WRITE_UNIT_LOST: &str =
 /// later calls to this helper only; raw SQL that a closure runs after it swallowed the
 /// error still executes in autocommit mode.
 ///
+/// The outermost unit also compares the stored `master_key_generation` with the one this
+/// handle opened with, right after `BEGIN IMMEDIATE` (the write lock is held, so the value
+/// cannot change before the commit). A mismatch rolls back and returns
+/// [`ERR_KEY_REPLACED_ELSEWHERE`]: this handle's key no longer matches the journal, and
+/// anything it wrote would be unreadable. Nested units run inside that check.
+///
 /// A nested unit sees the parent's uncommitted rows, so a journal-wide GC inside it
 /// (`cleanup_orphaned_images`, `cleanup_orphaned_attachments`) also sees the blobs the parent
 /// stored but has not linked yet, and deletes them. A composed write must not run a
@@ -63,10 +75,7 @@ pub(crate) fn with_write_transaction<T>(
     let depth = db.write_depth.get();
     let nested = match (depth, db.conn().is_autocommit()) {
         (0, true) => {
-            db.conn()
-                .execute_batch("BEGIN IMMEDIATE")
-                .map_err(|e| format!("BEGIN failed: {}", e))?;
-            db.write_poisoned.set(false);
+            begin_outermost_unit(db)?;
             false
         }
         (0, false) => {
@@ -95,6 +104,34 @@ pub(crate) fn with_write_transaction<T>(
     let value = f()?;
     guard.commit()?;
     Ok(value)
+}
+
+/// Opens the outermost unit: `BEGIN IMMEDIATE`, then the master-key generation check.
+fn begin_outermost_unit(db: &DatabaseConnection) -> Result<(), String> {
+    db.conn()
+        .execute_batch("BEGIN IMMEDIATE")
+        .map_err(|e| format!("BEGIN failed: {}", e))?;
+    db.write_poisoned.set(false);
+    if let Err(e) = ensure_key_generation_current(db) {
+        // The connection is not tracked as a unit yet, so the rollback is explicit.
+        // A failed rollback leaves the transaction open: later writes are then
+        // refused as an unowned transaction until the connection drops.
+        if db.conn().execute_batch("ROLLBACK").is_err() {
+            warn!("write unit rollback failed; writes are refused until the journal locks");
+        }
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Compares the stored master-key generation with the one this handle opened with.
+fn ensure_key_generation_current(db: &DatabaseConnection) -> Result<(), String> {
+    let stored = read_master_key_generation_conn(db.conn())?;
+    if stored != db.master_key_generation {
+        warn!("write unit refused: the master key was replaced through another handle");
+        return Err(ERR_KEY_REPLACED_ELSEWHERE.to_string());
+    }
+    Ok(())
 }
 
 /// Rolls back the unit it guards unless [`RollbackGuard::commit`] succeeded, and always

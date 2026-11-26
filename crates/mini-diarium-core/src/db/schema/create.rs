@@ -46,14 +46,16 @@ pub(crate) fn open_connection_in_memory() -> Result<Connection, String> {
     Ok(conn)
 }
 
-/// Enables foreign-key enforcement on an already-open connection.
+/// Enables foreign-key enforcement and `secure_delete` on an already-open connection.
 ///
 /// Prefer [`open_connection`] / [`open_connection_in_memory`] over calling this
 /// directly. Use this only when you receive a connection that was opened externally
 /// and must be configured before use.
 pub(crate) fn configure_connection(conn: &Connection) -> Result<(), String> {
-    conn.pragma_update(None, "foreign_keys", true)
-        .map_err(|e| format!("Failed to enable foreign_keys: {}", e))
+    // `secure_delete` overwrites deleted and replaced content with zeros, so a re-wrapped
+    // key slot or a deleted row does not stay readable in free pages of the file.
+    conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;")
+        .map_err(|e| format!("Failed to configure the connection: {}", e))
 }
 
 /// Creates a new encrypted diary database (schema v5)
@@ -87,7 +89,13 @@ pub fn create_database<P: AsRef<std::path::Path>>(
 
     master_key_bytes.zeroize();
 
-    Ok(DatabaseConnection::new(conn, encryption_key))
+    // A new journal starts at generation 0; reading it back after the first slot commits
+    // would let a rotation by another handle in between pair this key with its generation.
+    Ok(DatabaseConnection::new_with_generation(
+        conn,
+        encryption_key,
+        0,
+    ))
 }
 
 /// Creates a new encrypted diary database using a device-generated auto key.
@@ -121,7 +129,13 @@ pub fn create_database_auto<P: AsRef<std::path::Path>>(
 
     master_key_bytes.zeroize();
 
-    Ok(DatabaseConnection::new(conn, encryption_key))
+    // A new journal starts at generation 0; reading it back after the first slot commits
+    // would let a rotation by another handle in between pair this key with its generation.
+    Ok(DatabaseConnection::new_with_generation(
+        conn,
+        encryption_key,
+        0,
+    ))
 }
 
 fn create_schema(conn: &Connection) -> Result<(), String> {
@@ -254,6 +268,8 @@ fn create_schema(conn: &Connection) -> Result<(), String> {
     )
     .map_err(|e| format!("Failed to create schema: {}", e))?;
 
+    // No `min_reader_version` row: v15 is not additive-compatible (see
+    // `migrations::v14_to_v15` and `compat.rs`), and fresh and migrated journals must agree.
     conn.execute(
         "INSERT OR REPLACE INTO schema_version (version) VALUES (?1)",
         [SCHEMA_VERSION],
@@ -261,4 +277,40 @@ fn create_schema(conn: &Connection) -> Result<(), String> {
     .map_err(|e| format!("Failed to set schema version: {}", e))?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::open_connection;
+
+    #[test]
+    fn test_secure_delete_scrubs_replaced_and_deleted_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scrub.db");
+        let replaced = b"REPLACED-SLOT-BYTES-0123456789ABCDEF".to_vec();
+        let deleted = b"DELETED-ROW-BYTES-0123456789ABCDEF".to_vec();
+        {
+            let conn = open_connection(&path).unwrap();
+            let on: i64 = conn
+                .query_row("PRAGMA secure_delete", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(on, 1);
+            conn.execute_batch("CREATE TABLE t (id INTEGER PRIMARY KEY, v BLOB NOT NULL);")
+                .unwrap();
+            conn.execute("INSERT INTO t (id, v) VALUES (1, ?1)", [&replaced])
+                .unwrap();
+            conn.execute("INSERT INTO t (id, v) VALUES (2, ?1)", [&deleted])
+                .unwrap();
+            conn.execute("UPDATE t SET v = x'00' WHERE id = 1", [])
+                .unwrap();
+            conn.execute("DELETE FROM t WHERE id = 2", []).unwrap();
+        }
+        let file = std::fs::read(&path).unwrap();
+        for needle in [&replaced, &deleted] {
+            assert!(
+                !file.windows(needle.len()).any(|w| w == needle.as_slice()),
+                "old bytes stayed in the database file"
+            );
+        }
+    }
 }

@@ -1,3 +1,4 @@
+use crate::db::queries::with_write_transaction;
 use crate::db::schema::DatabaseConnection;
 use rusqlite::params;
 
@@ -38,13 +39,17 @@ pub fn update_auth_slot_wrapped_key(
     slot_id: i64,
     wrapped_key: &[u8],
 ) -> Result<(), String> {
-    db.conn()
-        .execute(
-            "UPDATE auth_slots SET wrapped_key = ?1 WHERE id = ?2",
-            params![wrapped_key, slot_id],
-        )
-        .map_err(|e| format!("Failed to update auth slot: {}", e))?;
-    Ok(())
+    // A write unit: the wrapped key derives from the session key, which must still match
+    // the journal's master-key generation.
+    with_write_transaction(db, || {
+        db.conn()
+            .execute(
+                "UPDATE auth_slots SET wrapped_key = ?1 WHERE id = ?2",
+                params![wrapped_key, slot_id],
+            )
+            .map_err(|e| format!("Failed to update auth slot: {}", e))?;
+        Ok(())
+    })
 }
 
 /// Replaces the `wrapped_key` of the **password** slot `slot_id`, and fails unless exactly
@@ -58,17 +63,61 @@ pub(crate) fn replace_password_slot_wrapped_key(
     slot_id: i64,
     wrapped_key: &[u8],
 ) -> Result<(), String> {
-    let changed = db
+    with_write_transaction(db, || {
+        let changed = db
+            .conn()
+            .execute(
+                "UPDATE auth_slots SET wrapped_key = ?1 WHERE id = ?2 AND type = 'password'",
+                params![wrapped_key, slot_id],
+            )
+            .map_err(|e| format!("Failed to update auth slot: {}", e))?;
+        if changed != 1 {
+            return Err(
+                "Failed to update auth slot: the password method was not found".to_string(),
+            );
+        }
+        Ok(())
+    })
+}
+
+/// Returns `(id, wrapped_key)` of every password slot, oldest first.
+pub(crate) fn list_password_slot_wraps(
+    db: &DatabaseConnection,
+) -> Result<Vec<(i64, Vec<u8>)>, String> {
+    let mut stmt = db
         .conn()
-        .execute(
-            "UPDATE auth_slots SET wrapped_key = ?1 WHERE id = ?2 AND type = 'password'",
-            params![wrapped_key, slot_id],
-        )
-        .map_err(|e| format!("Failed to update auth slot: {}", e))?;
-    if changed != 1 {
-        return Err("Failed to update auth slot: the password method was not found".to_string());
-    }
-    Ok(())
+        .prepare("SELECT id, wrapped_key FROM auth_slots WHERE type = 'password' ORDER BY id ASC")
+        .map_err(|e| format!("Failed to prepare: {}", e))?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?))
+        })
+        .map_err(|e| format!("Failed to query auth slots: {}", e))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("Failed to read auth slots: {}", e))?;
+    Ok(rows)
+}
+
+/// Replaces a password slot's wrapped key only if it still holds `expected_old`.
+///
+/// Returns `Ok(true)` when exactly one row changed, `Ok(false)` when the slot was changed or
+/// removed since it was read (nothing is written then).
+pub(crate) fn compare_and_swap_password_slot_wrapped_key(
+    db: &DatabaseConnection,
+    slot_id: i64,
+    expected_old: &[u8],
+    new_wrapped_key: &[u8],
+) -> Result<bool, String> {
+    with_write_transaction(db, || {
+        let changed = db
+            .conn()
+            .execute(
+                "UPDATE auth_slots SET wrapped_key = ?1                  WHERE id = ?2 AND type = 'password' AND wrapped_key = ?3",
+                params![new_wrapped_key, slot_id, expected_old],
+            )
+            .map_err(|e| format!("Failed to update auth slot: {}", e))?;
+        Ok(changed == 1)
+    })
 }
 
 /// Inserts a new auth slot and returns its row id.
@@ -80,13 +129,17 @@ pub fn insert_auth_slot(
     wrapped_key: &[u8],
     created_at: &str,
 ) -> Result<i64, String> {
-    db.conn()
-        .execute(
-            "INSERT INTO auth_slots (type, label, public_key, wrapped_key, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![slot_type, label, public_key, wrapped_key, created_at],
-        )
-        .map_err(|e| format!("Failed to insert auth slot: {}", e))?;
-    Ok(db.conn().last_insert_rowid())
+    // A write unit: the wrapped key derives from the session key, which must still match
+    // the journal's master-key generation.
+    with_write_transaction(db, || {
+        db.conn()
+            .execute(
+                "INSERT INTO auth_slots (type, label, public_key, wrapped_key, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![slot_type, label, public_key, wrapped_key, created_at],
+            )
+            .map_err(|e| format!("Failed to insert auth slot: {}", e))?;
+        Ok(db.conn().last_insert_rowid())
+    })
 }
 
 /// Lists all auth slots (without `wrapped_key` for security).

@@ -329,6 +329,41 @@ pub fn load_active_journal_id(app_data_dir: &Path) -> Option<String> {
     load_config(app_data_dir).active_journal_id
 }
 
+/// A strictly parsed `config.json` whose device-key strings are zeroized when it drops.
+///
+/// The parse covers every journal in the file, so every journal's `auto_key` is wiped, not
+/// only the one the caller reads.
+struct StrictConfig(AppConfig);
+
+impl StrictConfig {
+    fn journals(&self) -> &[JournalConfig] {
+        self.0.journals.as_deref().unwrap_or(&[])
+    }
+}
+
+impl Drop for StrictConfig {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        for journal in self.0.journals.iter_mut().flatten() {
+            if let Some(key) = journal.auto_key.as_mut() {
+                key.zeroize();
+            }
+        }
+    }
+}
+
+/// Reads and parses `config.json`, failing closed. The raw JSON buffer is zeroized on every
+/// exit path.
+fn read_strict_config(app_data_dir: &Path) -> Result<StrictConfig, String> {
+    const ERR: &str = "Could not read the journal configuration";
+    // Bytes, not `String`: invalid UTF-8 then fails inside `from_slice` while the buffer is
+    // already owned by the zeroizing wrapper.
+    let raw =
+        zeroize::Zeroizing::new(std::fs::read(app_data_dir.join(CONFIG_FILE)).map_err(|_| ERR)?);
+    let config: AppConfig = serde_json::from_slice(&raw).map_err(|_| ERR)?;
+    Ok(StrictConfig(config))
+}
+
 /// Reads the legacy `config.json` `require_all_auth` flag of the journal whose database is
 /// `db_path`, failing closed.
 ///
@@ -344,10 +379,8 @@ pub fn load_legacy_require_all_auth_for_db_path(
     db_path: &Path,
 ) -> Result<bool, String> {
     const ERR: &str = "Could not read the journal configuration";
-    let raw = std::fs::read_to_string(app_data_dir.join(CONFIG_FILE)).map_err(|_| ERR)?;
-    let config: AppConfig = serde_json::from_str(&raw).map_err(|_| ERR)?;
-    let journals = config.journals.unwrap_or_default();
-    let mut matching = journals.iter().filter(|j| {
+    let config = read_strict_config(app_data_dir)?;
+    let mut matching = config.journals().iter().filter(|j| {
         journal_db_paths(Path::new(&j.path), j.db_filename.as_deref())
             .is_ok_and(|(path, _)| path == db_path)
     });
@@ -355,6 +388,34 @@ pub fn load_legacy_require_all_auth_for_db_path(
         (Some(journal), None) => Ok(journal.require_all_auth.unwrap_or(false)),
         _ => Err(ERR.to_string()),
     }
+}
+
+/// Reads the device key of the journal whose database file is `db_path`, matched by path
+/// like [`load_legacy_require_all_auth_for_db_path`].
+///
+/// `Ok(None)` when that journal has no device key (it is not local-only). `Err` when the
+/// configuration cannot be read, no single journal matches, or the stored key is malformed.
+pub fn load_auto_key_for_db_path(
+    app_data_dir: &Path,
+    db_path: &Path,
+) -> Result<Option<zeroize::Zeroizing<[u8; 32]>>, String> {
+    const ERR: &str = "Could not read the journal configuration";
+    let config = read_strict_config(app_data_dir)?;
+    let mut matching = config.journals().iter().filter(|j| {
+        journal_db_paths(Path::new(&j.path), j.db_filename.as_deref())
+            .is_ok_and(|(path, _)| path == db_path)
+    });
+    let journal = match (matching.next(), matching.next()) {
+        (Some(journal), None) => journal,
+        _ => return Err(ERR.to_string()),
+    };
+    let Some(hex_key) = journal.auto_key.as_deref() else {
+        return Ok(None);
+    };
+    // Decodes straight into the zeroizing array; a wrong length or bad hex is an error.
+    let mut key = zeroize::Zeroizing::new([0u8; 32]);
+    hex::decode_to_slice(hex_key, key.as_mut()).map_err(|_| ERR)?;
+    Ok(Some(key))
 }
 
 /// Persists just the active journal ID (convenience for switch_journal).

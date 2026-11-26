@@ -88,9 +88,7 @@ pub fn open_database<P1: AsRef<Path>, P2: AsRef<Path>>(
     }
 
     // v1/v2 path: verify password via legacy metadata table
-    let (stored_hash, _salt) = get_metadata(&conn)?;
-    password::verify_password(password.clone(), &stored_hash)
-        .map_err(|_| "Incorrect password".to_string())?;
+    let stored_hash = verify_legacy_metadata_password(&conn, &password)?;
 
     let old_key_bytes = derive_key_from_hash(&stored_hash)?;
     let old_key = cipher::Key::from_slice(&old_key_bytes).ok_or("Invalid key size")?;
@@ -105,6 +103,40 @@ pub fn open_database<P1: AsRef<Path>, P2: AsRef<Path>>(
     migrate_with_pre_migration_snapshot(&db_conn, db_path_ref, backups_dir.as_ref())?;
 
     Ok(db_conn)
+}
+
+/// Reads the v1/v2 `metadata` password hash and verifies `password` against it. Returns the
+/// stored hash. The stored KDF parameters are bounded before Argon2 runs on them.
+fn verify_legacy_metadata_password(conn: &Connection, password: &str) -> Result<String, String> {
+    let (stored_hash, _salt) = get_metadata(conn)?;
+    if !password::phc_within_bounds(&stored_hash) {
+        return Err("Invalid password hash: malformed journal metadata".to_string());
+    }
+    password::verify_password(password.to_string(), &stored_hash)
+        .map_err(|_| "Incorrect password".to_string())?;
+    Ok(stored_hash)
+}
+
+#[cfg(test)]
+type OpenHook = Box<dyn FnOnce()>;
+
+#[cfg(test)]
+thread_local! {
+    /// Test hook: runs once between the generation read and the wrapped-key read of an unlock.
+    static AFTER_GENERATION_READ_HOOK: std::cell::RefCell<Option<OpenHook>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn after_generation_read_hook_for_tests(hook: impl FnOnce() + 'static) {
+    AFTER_GENERATION_READ_HOOK.with(|h| *h.borrow_mut() = Some(Box::new(hook)));
+}
+
+fn run_after_generation_read_hook() {
+    #[cfg(test)]
+    if let Some(hook) = AFTER_GENERATION_READ_HOOK.with(|h| h.borrow_mut().take()) {
+        hook();
+    }
 }
 
 /// Opens an existing v3 database using an X25519 private key file.
@@ -137,6 +169,9 @@ pub fn open_database_with_keypair<P1: AsRef<Path>, P2: AsRef<Path>>(
     let public_key = PublicKey::from(&static_secret);
     let pub_key_slice: &[u8] = public_key.as_bytes();
 
+    // Read before the wrapped key: see `DatabaseConnection::new_with_generation`.
+    let generation = super::read_generation_for_handle(&conn);
+    run_after_generation_read_hook();
     let slot_result = conn.query_row(
         "SELECT id, wrapped_key FROM auth_slots WHERE type = 'keypair' AND public_key = ?1 LIMIT 1",
         rusqlite::params![pub_key_slice],
@@ -161,7 +196,7 @@ pub fn open_database_with_keypair<P1: AsRef<Path>, P2: AsRef<Path>>(
     let encryption_key =
         cipher::Key::from_slice(&master_key_bytes).ok_or("Invalid master key size")?;
 
-    let db = DatabaseConnection::new(conn, encryption_key);
+    let db = DatabaseConnection::new_with_generation(conn, encryption_key, generation);
     queries::update_slot_last_used(&db, slot_id)?;
     migrate_with_pre_migration_snapshot(&db, db_path_ref, backups_dir.as_ref())?;
     Ok(db)
@@ -189,6 +224,9 @@ pub fn open_database_auto<P1: AsRef<Path>, P2: AsRef<Path>>(
             .to_string());
     }
 
+    // Read before the wrapped key: see `DatabaseConnection::new_with_generation`.
+    let generation = super::read_generation_for_handle(&conn);
+    run_after_generation_read_hook();
     let slot_result = conn.query_row(
         "SELECT id, wrapped_key FROM auth_slots WHERE type = 'auto' ORDER BY id ASC LIMIT 1",
         [],
@@ -209,7 +247,7 @@ pub fn open_database_auto<P1: AsRef<Path>, P2: AsRef<Path>>(
     let encryption_key =
         cipher::Key::from_slice(&master_key_bytes).ok_or("Invalid master key size")?;
 
-    let db = DatabaseConnection::new(conn, encryption_key);
+    let db = DatabaseConnection::new_with_generation(conn, encryption_key, generation);
     queries::update_slot_last_used(&db, slot_id)?;
     migrate_with_pre_migration_snapshot(&db, db_path.as_ref(), backups_dir.as_ref())?;
 
@@ -221,6 +259,9 @@ fn open_v3_with_password(
     password: String,
     _backups_dir: &Path,
 ) -> Result<DatabaseConnection, String> {
+    // Read before the wrapped key: see `DatabaseConnection::new_with_generation`.
+    let generation = super::read_generation_for_handle(&conn);
+    run_after_generation_read_hook();
     let slot_result = conn.query_row(
         "SELECT id, wrapped_key FROM auth_slots WHERE type = 'password' ORDER BY id ASC LIMIT 1",
         [],
@@ -243,7 +284,7 @@ fn open_v3_with_password(
     let encryption_key =
         cipher::Key::from_slice(&master_key_bytes).ok_or("Invalid master key size")?;
 
-    let db = DatabaseConnection::new(conn, encryption_key);
+    let db = DatabaseConnection::new_with_generation(conn, encryption_key, generation);
     queries::update_slot_last_used(&db, slot_id)?;
     Ok(db)
 }
@@ -360,6 +401,71 @@ mod pre_migration_snapshot_tests {
             version, 12,
             "the migration ran despite the pre-migration snapshot failing"
         );
+    }
+}
+
+#[cfg(test)]
+mod legacy_metadata_tests {
+    use super::*;
+
+    /// A v1 journal whose `metadata` row holds `phc` as the password hash.
+    fn v1_journal_with_hash(phc: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("diary.db");
+        let conn = Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE schema_version (version INTEGER PRIMARY KEY);
+             INSERT INTO schema_version (version) VALUES (1);
+             CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO metadata (key, value) VALUES ('password_hash', ?1), ('salt', 's')",
+            [phc],
+        )
+        .unwrap();
+        drop(conn);
+        (dir, db_path)
+    }
+
+    const SALT_B64: &str = "c29tZXNhbHRzb21lc2FsdA";
+    const HASH_B64: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+    #[test]
+    fn test_legacy_metadata_hash_with_oversized_parameters_is_refused_before_the_kdf() {
+        // m = 4 GiB: Argon2 on it would allocate that much memory or fail late.
+        let phc = format!("$argon2id$v=19$m=4194304,t=3,p=4${SALT_B64}${HASH_B64}");
+        let (dir, db_path) = v1_journal_with_hash(&phc);
+        let backups = dir.path().join("backups");
+
+        let started = std::time::Instant::now();
+        let err = open_database(&db_path, "pw".to_string(), &backups).unwrap_err();
+        assert_eq!(err, "Invalid password hash: malformed journal metadata");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "the refusal must not run the KDF"
+        );
+    }
+
+    #[test]
+    fn test_legacy_metadata_hash_with_other_bad_parameters_or_text_is_refused() {
+        for phc in [
+            // Time cost above the bound.
+            format!("$argon2id$v=19$m=65536,t=99,p=4${SALT_B64}${HASH_B64}"),
+            // Memory below the bound.
+            format!("$argon2id$v=19$m=1024,t=3,p=4${SALT_B64}${HASH_B64}"),
+            // Another Argon2 variant.
+            format!("$argon2i$v=19$m=65536,t=3,p=4${SALT_B64}${HASH_B64}"),
+            "not a phc string".to_string(),
+        ] {
+            let (dir, db_path) = v1_journal_with_hash(&phc);
+            let backups = dir.path().join("backups");
+            assert_eq!(
+                open_database(&db_path, "pw".to_string(), &backups).unwrap_err(),
+                "Invalid password hash: malformed journal metadata",
+                "hash: {phc}"
+            );
+        }
     }
 }
 

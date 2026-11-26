@@ -45,12 +45,12 @@ pub struct JournalPeek {
 ///
 /// # Why an unauthenticated `require_all_auth` read is safe
 ///
-/// There is no key here, so this cannot apply the HKDF-SHA256 MAC check that
-/// [`crate::db::verify_require_all_auth`] performs on the unlocked path. That is not a
-/// bypass: the value returned here only decides which credentials the UI *asks* for.
-/// Enforcement happens after unlock, where the fail-safe MAC-verified read is authoritative
-/// — flipping this row to `false` on disk still leaves the unlock path demanding every
-/// registered method.
+/// There is no key here, so this read cannot use the master key at all. The value returned
+/// here only decides which credentials the UI *asks* for. Enforcement happens after unlock,
+/// through [`crate::db::verify_require_all_auth`], which reads the same row: it enforces the
+/// guard when the flag is `"true"` and the MAC row is present and well-formed. It does not
+/// compare the MAC, so a journal file whose flag row was changed or removed turns the policy
+/// off for both reads.
 pub fn peek_auth_slot_types<P: AsRef<Path>>(db_path: P) -> Result<JournalPeek, String> {
     let db_path = db_path.as_ref();
 

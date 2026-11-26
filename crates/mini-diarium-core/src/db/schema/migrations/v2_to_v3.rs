@@ -141,10 +141,18 @@ fn migrate_v2_to_v3_inner(
     )
     .map_err(|e| format!("Failed to insert password slot: {}", e))?;
 
+    finish_v3_metadata(conn)?;
+
+    Ok(())
+}
+
+/// Deletes the v1/v2 password rows, which are not needed after this step, and records
+/// schema version 3.
+fn finish_v3_metadata(conn: &rusqlite::Connection) -> Result<(), String> {
+    super::delete_legacy_metadata_rows(conn)?;
     conn.execute("DELETE FROM schema_version", [])
         .map_err(|e| format!("Failed to clear schema version: {}", e))?;
     conn.execute("INSERT INTO schema_version (version) VALUES (3)", [])
         .map_err(|e| format!("Failed to update schema version: {}", e))?;
-
     Ok(())
 }

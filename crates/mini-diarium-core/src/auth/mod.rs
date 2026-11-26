@@ -3,8 +3,8 @@
 // crate as of open-core M3a (TODO-0082). Re-export it here so the curated core façade
 // (crates/mini-diarium-core/API.md) is byte-for-byte unchanged for consumers.
 pub use mini_diarium_crypto::auth::{
-    derive_public_key, generate_keypair, AutoKeyMethod, KeypairFiles, KeypairMethod,
-    PasswordMethod, PrivateKeyMethod, SecretBytes,
+    derive_public_key, generate_keypair, is_current_password_slot_format, AutoKeyMethod,
+    KeypairFiles, KeypairMethod, PasswordMethod, PrivateKeyMethod, SecretBytes,
 };
 
 // Keep the sub-module-qualified paths that the in-core db modules use
@@ -13,10 +13,19 @@ pub use mini_diarium_crypto::auth::{
 pub(crate) use mini_diarium_crypto::auth::{auto_key, keypair, password};
 
 mod replace_password;
+mod rotate;
+pub use rotate::{
+    rotate_master_key, RotationMaterial, RotationReport, ERR_ROTATION_AUTO_KEY_REQUIRED,
+    ERR_ROTATION_PASSWORD_REQUIRED, ERR_ROTATION_PROOF,
+};
+mod upgrade;
 pub use replace_password::{
     can_replace_password_with_key_file, key_file_replacement_policy_allows,
     replace_password_with_key_file, ERR_KEY_FILE_NOT_ACCEPTED, ERR_KEY_FILE_REPLACEMENT_POLICY,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use upgrade::rewrite_password_slots_original_layout_for_tests;
+pub use upgrade::{password_slot_formats, upgrade_password_slot_format};
 
 /// Information about a registered auth method (returned to frontend)
 #[derive(Debug, serde::Serialize)]

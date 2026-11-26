@@ -558,6 +558,8 @@ pub(crate) fn verify_snapshot(path: &Path, key: &cipher::Key) -> Result<(), Stri
 /// | `tags.name_encrypted`                     | pre-v3    | when `tags` table exists |
 /// | `images.data`                             | pre-v3    | when `images` table exists |
 /// | `images.thumbnail_data`                   | v11       | when column exists and non-NULL |
+/// | `attachments.data`                        | v14       | when `attachments` table exists |
+/// | `entry_attachments.name_encrypted`        | v14       | when `entry_attachments` table exists |
 ///
 /// Every encrypted value the current schema can hold is decrypted, not just a single sample —
 /// a snapshot must not be marked `verified` while a later field (a second entry's text, an
@@ -569,11 +571,7 @@ pub(crate) fn verify_snapshot(path: &Path, key: &cipher::Key) -> Result<(), Stri
 type EntryVerificationRow = (Vec<u8>, Vec<u8>, Option<Vec<u8>>, Option<Vec<u8>>);
 
 fn verify_key_decrypts(conn: &rusqlite::Connection, key: &cipher::Key) -> Result<(), String> {
-    let decrypt_failed = || {
-        "Snapshot verification failed: the journal's master key does not decrypt the \
-         snapshot's content"
-            .to_string()
-    };
+    let decrypt_failed = || ERR_SNAPSHOT_KEY_MISMATCH.to_string();
 
     if !has_table(conn, "entries")? {
         return Err("Snapshot verification failed: the snapshot has no entries table".to_string());
@@ -658,6 +656,39 @@ fn verify_key_decrypts(conn: &rusqlite::Connection, key: &cipher::Key) -> Result
                 crate::format::decrypt_bytes(key, enc, "image thumbnail")
                     .map_err(|_| decrypt_failed())?;
             }
+        }
+    }
+
+    verify_attachment_columns(conn, key)
+}
+
+/// The error of [`verify_key_decrypts`] when a value does not decrypt.
+const ERR_SNAPSHOT_KEY_MISMATCH: &str =
+    "Snapshot verification failed: the journal's master key does not decrypt the snapshot's content";
+
+/// The attachment rows of [`verify_key_decrypts`]: file contents and file names.
+fn verify_attachment_columns(conn: &rusqlite::Connection, key: &cipher::Key) -> Result<(), String> {
+    for (table, sql) in [
+        ("attachments", "SELECT data FROM attachments"),
+        (
+            "entry_attachments",
+            "SELECT name_encrypted FROM entry_attachments",
+        ),
+    ] {
+        if !has_table(conn, table)? {
+            continue;
+        }
+        let mut stmt = conn
+            .prepare(sql)
+            .map_err(|e| format!("Snapshot verification could not read {table}: {e}"))?;
+        let values: Vec<Vec<u8>> = stmt
+            .query_map([], |row| row.get::<_, Vec<u8>>(0))
+            .map_err(|e| format!("Snapshot verification could not read {table}: {e}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("Snapshot verification could not read {table}: {e}"))?;
+        for enc in &values {
+            crate::format::decrypt_bytes(key, enc, table)
+                .map_err(|_| ERR_SNAPSHOT_KEY_MISMATCH.to_string())?;
         }
     }
 
@@ -937,7 +968,7 @@ mod tests {
     }
 
     #[test]
-    fn test_verification_checks_tags_metadata_previews_images_and_thumbnails() {
+    fn test_verification_checks_every_encrypted_column() {
         use crate::db::{add_tag_to_entry, create_tag, insert_entry_with_images, EntryMetadata};
 
         let dir = tempfile::Builder::new()
@@ -964,6 +995,7 @@ mod tests {
         let entry_id = insert_entry_with_images(&db, &entry).unwrap();
         let tag = create_tag(&db, "personal").unwrap();
         add_tag_to_entry(&db, entry_id, tag.id).unwrap();
+        crate::db::add_attachment_to_entry(&db, entry_id, "notes.txt", b"attached").unwrap();
 
         let store = FsSnapshotStore::new(dir.path().join("backups"));
         // The write itself already runs full verification — if it fails here, one of the
@@ -971,12 +1003,14 @@ mod tests {
         store.write(&db, "backup-2026-08-04-12h00m00.db").unwrap();
         let path = store.read("backup-2026-08-04-12h00m00.db").unwrap();
 
-        let columns: [(&str, &str, &str); 5] = [
+        let columns: [(&str, &str, &str); 7] = [
             ("entries", "entry_metadata_encrypted", "date = '2024-05-01'"),
             ("entries", "preview_enc", "date = '2024-05-01'"),
             ("tags", "name_encrypted", "1 = 1"),
             ("images", "data", "1 = 1"),
             ("images", "thumbnail_data", "1 = 1"),
+            ("attachments", "data", "1 = 1"),
+            ("entry_attachments", "name_encrypted", "1 = 1"),
         ];
 
         for (table, column, predicate) in columns {

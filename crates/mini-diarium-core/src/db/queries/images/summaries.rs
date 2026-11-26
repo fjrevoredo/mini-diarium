@@ -6,6 +6,7 @@ use super::thumbnail::{
     THUMBNAIL_GENERATION_VERSION,
 };
 use super::{ImageSummary, ImageSummaryPage, ImageSummarySort};
+use crate::db::queries::with_write_transaction;
 use crate::db::schema::DatabaseConnection;
 use base64::{engine::general_purpose, Engine as _};
 use rusqlite::params;
@@ -41,7 +42,8 @@ fn backfill_summary_row(
 ) -> Result<ImageStorageMetadata, String> {
     let plaintext = super::super::decrypt_bytes(db.key(), &row.encrypted_data, "image")?;
     let metadata = prepare_image_storage_metadata(db, &plaintext)?;
-    persist_image_storage_metadata(db, row.id, &metadata)?;
+    // A write unit: the thumbnail is encrypted with the session key.
+    with_write_transaction(db, || persist_image_storage_metadata(db, row.id, &metadata))?;
     Ok(metadata)
 }
 

@@ -62,6 +62,7 @@ heuristics** to pick a localized message. Core owns five of the phrases it keys 
 | `"This journal requires a newer version of the app…"` | `db/schema/compat.rs` (`JOURNAL_TOO_NEW`) via every `open_*`, `peek_auth_slot_types` | mapped to the localized "update the app" message |
 | `"This backup requires a newer version of the app…"` | `db/schema/compat.rs` (`BACKUP_TOO_NEW`) via `backup::inspect`, `backup::restore` | mapped to the localized "update the app" message |
 | `"entry is locked"` | `db::ERR_ENTRY_LOCKED`, returned by the lock-enforcing entry writes | matched **exactly** (`/^entry is locked$/i`), so it must reach the frontend unwrapped |
+| `"The encryption key of this journal was replaced in another window…"` | `db::ERR_KEY_REPLACED_ELSEWHERE`, returned by any write unit on a handle whose master-key generation is older than the stored one | matched by its start, mapped to the localized "lock and unlock again" message |
 
 Renaming any of them is a contract change and requires updating `src/lib/errors.ts` in the same
 commit. Every other error string is free-form.
@@ -187,6 +188,9 @@ sealed (`pub(crate)`); the names below are re-exported at `db`.
 - `DEFAULT_ATTACHMENT_MIME` — `application/octet-stream`
 - `ERR_ENTRY_LOCKED: &str` — `"entry is locked"`, the error a lock-enforcing write returns
   for a locked entry (see [Error policy](#error-policy))
+- `ERR_KEY_REPLACED_ELSEWHERE: &str` — the error every write unit returns when the journal's
+  master key was replaced through another handle after this handle opened it (see
+  [Error policy](#error-policy))
 - `from_parts(conn, key)` — test-only constructor, gated behind `#[cfg(any(test, feature = "test-support"))]`.
 
 ### Types
@@ -264,7 +268,7 @@ links — the entry save path never does.
 
 ### `db_settings` (operate on `&DatabaseConnection`)
 - `get_db_setting`, `set_db_setting`, `delete_db_setting`
-- `verify_require_all_auth`, `write_require_all_auth_mac`
+- `verify_require_all_auth`, `write_require_all_auth_mac`, `set_require_all_auth_policy` (flag + MAC, or removal of both, in one write unit)
 - (The raw-`&rusqlite::Connection` forms `*_conn` stay `pub(crate)` — used only by in-crate
   tests exercising the missing-table paths.)
 
@@ -331,6 +335,30 @@ are sealed (`pub(crate)`).
   - The caller reads the legacy flag with `config::load_legacy_require_all_auth_for_db_path`
     for the open session's database path, under the same guard as the call, and refuses on
     its `Err`.
+
+- **Password-slot format upgrade**:
+  - `upgrade_password_slot_format(db, password) -> Result<bool, String>` — re-wraps every
+    password slot that `password` opens to the session master key and that is not in the
+    current format (v2). Each write is a compare-and-swap on the slot's old bytes in one
+    transaction, which also deletes the legacy `metadata` password rows. `Ok(false)` when
+    nothing changed. The app calls it after a successful password unlock, after every
+    policy check; a failure there is logged and does not fail the unlock.
+  - `password_slot_formats(db) -> Result<Vec<bool>, String>` — current-format flag per
+    password slot; reads headers only.
+  - `rewrite_password_slots_original_layout_for_tests` — `test-support` only.
+- **Master-key rotation**:
+  - `rotate_master_key(&mut DatabaseConnection, RotationMaterial) -> Result<RotationReport, String>`
+    — after fresh proof (`RotationMaterial { password, private_key, auto_key }`, all
+    `Zeroizing`), generates a new random master key and, in one write transaction,
+    re-encrypts every encrypted column, recomputes the keyed fingerprints and the
+    `db_settings` MAC, re-wraps every auth slot (compare-and-swap), increments
+    `db_settings.master_key_generation`, and deletes the legacy `metadata` password rows.
+    The handle switches to the new key only after commit; on any error nothing changes.
+    The proof rule: a journal with a password slot needs the password; otherwise a
+    registered key file; an auto-only journal needs its device key.
+  - `RotationReport { generation: u64, slots: usize }` (serde: field names as written).
+  - Error constants: `ERR_ROTATION_PROOF`, `ERR_ROTATION_PASSWORD_REQUIRED`,
+    `ERR_ROTATION_AUTO_KEY_REQUIRED`.
 
 There is intentionally **no `rewrap` function**: `change_password` recovers the master key by
 unwrapping the current password slot, so it needs no separate helper.
@@ -499,8 +527,11 @@ restored snapshot predates the current schema.
   — takes the live connection **by value**: owning it proves nothing else can reach the
   journal while the file underneath it is being replaced. No credential is asked for —
   `change_password` re-wraps the master key rather than re-encrypting entries, so the key the
-  live connection already holds is the key every snapshot this journal ever produced was
-  encrypted with.
+  live connection already holds is the key every snapshot since the last master-key rotation
+  was encrypted with. The pre-check refuses (with the fixed message
+  `ERR_RESTORE_OLDER_KEY_FORMAT`, before any write) a snapshot whose
+  `master_key_generation` is lower than the live journal's, and a snapshot that holds a
+  password slot in the original layout. Per-entry restore still reads both.
 - `RestoreOutcome { db: Option<DatabaseConnection>, safety_snapshot: Option<SnapshotMeta>, restored: bool, error: Option<String> }`
   — deliberately not a `Result`: every path (success, an aborted attempt, or a rolled-back
   failure) hands back a connection the caller should reinstall. `db` is `None` only in the

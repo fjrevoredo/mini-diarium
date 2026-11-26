@@ -9,6 +9,7 @@ pub mod tags;
 mod transaction;
 
 pub(crate) use transaction::with_write_transaction;
+pub use transaction::ERR_KEY_REPLACED_ELSEWHERE;
 
 pub use attachments::*;
 pub use auth_slots::*;

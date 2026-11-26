@@ -117,7 +117,7 @@ pub fn restore_from_snapshot(
         Err(e) => return RestoreOutcome::aborted(db, e),
     };
 
-    if let Err(e) = precheck_restorable(&staged, db.key()) {
+    if let Err(e) = precheck_restorable(&staged, &db) {
         let _ = std::fs::remove_file(&staged);
         return RestoreOutcome::aborted(db, e);
     }
@@ -144,10 +144,14 @@ pub fn restore_from_snapshot(
     // is the same key that will decrypt the restored content — and the same key the rollback
     // path below needs if the restore fails partway through.
     let key_bytes = Zeroizing::new(*db.key().as_bytes());
+    // The generation that belongs to this key. The reopen uses it instead of reading the file
+    // again, so a rotation by another handle during the swap leaves the reopened handle
+    // refusing writes rather than pairing this key with a newer generation.
+    let generation = db.master_key_generation;
     drop(db);
 
     if let Err(swap_err) = store::finalize_restore(ctx.db_path, &staged) {
-        return match reopen_current(ctx.db_path, ctx.backups_dir, &key_bytes) {
+        return match reopen_current(ctx.db_path, ctx.backups_dir, &key_bytes, generation) {
             Ok(db) => RestoreOutcome {
                 db: Some(db),
                 safety_snapshot: Some(safety_snapshot),
@@ -158,7 +162,7 @@ pub fn restore_from_snapshot(
         };
     }
 
-    match reopen_current(ctx.db_path, ctx.backups_dir, &key_bytes) {
+    match reopen_current(ctx.db_path, ctx.backups_dir, &key_bytes, generation) {
         Ok(db) => RestoreOutcome {
             db: Some(db),
             safety_snapshot: Some(safety_snapshot),
@@ -170,6 +174,7 @@ pub fn restore_from_snapshot(
             ctx.db_path,
             ctx.backups_dir,
             &key_bytes,
+            generation,
             safety_snapshot,
             reopen_err,
         ),
@@ -192,6 +197,7 @@ fn roll_back(
     db_path: &Path,
     backups_dir: &Path,
     key_bytes: &[u8; 32],
+    generation: u64,
     safety_snapshot: SnapshotMeta,
     reason: String,
 ) -> RestoreOutcome {
@@ -207,7 +213,7 @@ fn roll_back(
         return RestoreOutcome::unrecoverable(safety_snapshot, reason, e);
     }
 
-    match reopen_current(db_path, backups_dir, key_bytes) {
+    match reopen_current(db_path, backups_dir, key_bytes, generation) {
         Ok(db) => RestoreOutcome {
             db: Some(db),
             safety_snapshot: Some(safety_snapshot),
@@ -229,13 +235,19 @@ fn roll_back(
 /// Pre-v3 journals keep their key in the legacy `metadata` table under a password-derived
 /// key, not a wrapped master key — the same reason [`super::inspect::open_snapshot_readonly`]
 /// refuses them, and restore cannot do it either: `apply_pending` only covers v3 onward.
-fn precheck_restorable(path: &Path, key: &cipher::Key) -> Result<(), String> {
+///
+/// It also refuses a snapshot from an older master-key generation (a key that was rotated
+/// out, even when the snapshot is empty and any key "decrypts" it) and a snapshot whose
+/// password method uses the original slot format. Both stay open for read-only inspection
+/// and selective entry restore.
+fn precheck_restorable(path: &Path, live: &DatabaseConnection) -> Result<(), String> {
     // Checked on the staged copy, before the `PreRestore` safety snapshot and the swap: a
     // snapshot written by a newer app must never replace the live journal.
     {
         let conn = open_connection_readonly(path)
             .map_err(|_| "This backup could not be read.".to_string())?;
-        ensure_backup_readable(&conn)?;
+        ensure_backup_readable(&conn)
+            .and_then(|()| precheck_key_generation_and_slots(&conn, live.conn()))?;
     }
 
     let description = store::describe_snapshot(path);
@@ -250,7 +262,7 @@ fn precheck_restorable(path: &Path, key: &cipher::Key) -> Result<(), String> {
         );
     }
 
-    store::verify_snapshot(path, key).map_err(|e| {
+    store::verify_snapshot(path, live.key()).map_err(|e| {
         format!(
             "This backup could not be restored: {e} It may have been taken with a different \
              password, or before this journal was reset."
@@ -258,7 +270,53 @@ fn precheck_restorable(path: &Path, key: &cipher::Key) -> Result<(), String> {
     })
 }
 
-/// Reopens `db_path` with `key_bytes`, running any pending schema migration.
+/// Message for a snapshot that a full restore must not bring back. Points to the two paths
+/// that stay available.
+pub(crate) const ERR_RESTORE_OLDER_KEY_FORMAT: &str =
+    "This backup uses an older key or password format and cannot replace the journal. You can still open it read-only and restore entries from it.";
+
+/// Plaintext checks on the staged copy; no key needed. See [`precheck_restorable`].
+fn precheck_key_generation_and_slots(
+    conn: &rusqlite::Connection,
+    live_conn: &rusqlite::Connection,
+) -> Result<(), String> {
+    let live_generation =
+        crate::db::queries::db_settings::read_master_key_generation_conn(live_conn)?;
+    let snapshot_generation =
+        crate::db::queries::db_settings::read_master_key_generation_conn(conn)
+            .map_err(|_| "This backup could not be read.".to_string())?;
+    if snapshot_generation < live_generation {
+        return Err(ERR_RESTORE_OLDER_KEY_FORMAT.to_string());
+    }
+    let has_auth_slots: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'auth_slots'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|_| "This backup could not be read.".to_string())?;
+    if has_auth_slots == 0 {
+        // A pre-v3 file; the version check below gives the specific message.
+        return Ok(());
+    }
+    let mut stmt = conn
+        .prepare("SELECT wrapped_key FROM auth_slots WHERE type = 'password'")
+        .map_err(|_| "This backup could not be read.".to_string())?;
+    let wraps = stmt
+        .query_map([], |row| row.get::<_, Vec<u8>>(0))
+        .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
+        .map_err(|_| "This backup could not be read.".to_string())?;
+    if wraps
+        .iter()
+        .any(|wrap| !crate::auth::is_current_password_slot_format(wrap))
+    {
+        return Err(ERR_RESTORE_OLDER_KEY_FORMAT.to_string());
+    }
+    Ok(())
+}
+
+/// Reopens `db_path` with `key_bytes` and the `generation` that belongs to it, running any
+/// pending schema migration.
 ///
 /// A restored snapshot's schema version may be older than the app's current one — the
 /// pre-migration snapshot is, by definition, always one migration behind — so this mirrors
@@ -272,10 +330,11 @@ fn reopen_current(
     db_path: &Path,
     backups_dir: &Path,
     key_bytes: &[u8; 32],
+    generation: u64,
 ) -> Result<DatabaseConnection, String> {
     let conn = open_connection(db_path)?;
     let encryption_key = cipher::Key::from_slice(key_bytes).ok_or("Invalid master key size")?;
-    let db = DatabaseConnection::new(conn, encryption_key);
+    let db = DatabaseConnection::new_with_generation(conn, encryption_key, generation);
     migrate_with_pre_migration_snapshot(&db, db_path, backups_dir)?;
     Ok(db)
 }
@@ -543,6 +602,80 @@ mod tests {
         );
     }
 
+    /// Takes one snapshot of a journal with `entries` entries; returns (db, snapshot name).
+    fn journal_with_snapshot(fixture: &Fixture, entries: usize) -> (DatabaseConnection, String) {
+        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        for i in 0..entries {
+            insert_entry(&db, &entry(&format!("2024-01-{:02}", i + 1), "Seed")).unwrap();
+        }
+        create_snapshot(&db, &fixture.ctx(), SnapshotTrigger::Manual).unwrap();
+        let target = super::super::list_snapshots(&fixture.backups_dir).unwrap()[0]
+            .file_name
+            .clone();
+        (db, target)
+    }
+
+    fn set_generation(conn: &rusqlite::Connection, generation: u64) {
+        conn.execute(
+            "INSERT OR REPLACE INTO db_settings (key, value) VALUES ('master_key_generation', ?1)",
+            [generation.to_string()],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn test_restore_refuses_a_snapshot_from_an_older_key_generation() {
+        for entries in [0usize, 1] {
+            let fixture = Fixture::new(&format!("older-generation-{entries}"));
+            let (db, target) = journal_with_snapshot(&fixture, entries);
+            // The live journal is one generation ahead of the snapshot.
+            set_generation(db.conn(), 1);
+
+            let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+            assert!(!outcome.restored, "entries = {entries}");
+            assert_eq!(
+                outcome.error.as_deref(),
+                Some(ERR_RESTORE_OLDER_KEY_FORMAT),
+                "entries = {entries}"
+            );
+            assert!(outcome.safety_snapshot.is_none());
+            assert!(outcome.db.is_some());
+        }
+    }
+
+    #[test]
+    fn test_restore_refuses_a_snapshot_with_an_original_layout_password_slot() {
+        let fixture = Fixture::new("original-layout-slot");
+        let (db, target) = journal_with_snapshot(&fixture, 1);
+        {
+            let path = fixture.backups_dir.join(&target);
+            let snapshot = DatabaseConnection::from_parts(
+                crate::db::schema::open_connection(&path).unwrap(),
+                cipher::Key::from_slice(db.key().as_bytes()).unwrap(),
+            );
+            crate::auth::rewrite_password_slots_original_layout_for_tests(&snapshot, "password")
+                .unwrap();
+        }
+
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        assert!(!outcome.restored);
+        assert_eq!(outcome.error.as_deref(), Some(ERR_RESTORE_OLDER_KEY_FORMAT));
+        assert!(outcome.safety_snapshot.is_none());
+    }
+
+    #[test]
+    fn test_restore_accepts_the_same_or_a_newer_key_generation() {
+        let fixture = Fixture::new("same-generation");
+        let (db, target) = journal_with_snapshot(&fixture, 1);
+        set_generation(db.conn(), 2);
+        {
+            let path = fixture.backups_dir.join(&target);
+            set_generation(&crate::db::schema::open_connection(&path).unwrap(), 2);
+        }
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        assert!(outcome.restored, "error: {:?}", outcome.error);
+    }
+
     #[test]
     fn test_restore_rejects_a_pre_v3_snapshot() {
         let fixture = Fixture::new("pre-v3");
@@ -675,6 +808,7 @@ mod tests {
             &fixture.db_path,
             &fixture.backups_dir,
             &key_bytes,
+            0,
             safety.clone(),
             "simulated post-swap failure".to_string(),
         );

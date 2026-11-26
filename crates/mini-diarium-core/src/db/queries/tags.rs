@@ -19,22 +19,23 @@ pub fn create_tag(db: &DatabaseConnection, name: &str) -> Result<Tag, String> {
     let name_encrypted = super::encrypt_for_storage(db.key(), name.trim().as_bytes(), "tag name")?;
     let now = chrono::Utc::now().to_rfc3339();
 
-    db.conn()
-        .execute(
-            "INSERT OR IGNORE INTO tags (name_encrypted, name_fingerprint, created_at) VALUES (?1, ?2, ?3)",
-            params![&name_encrypted, &fingerprint, &now],
-        )
-        .map_err(|e| format!("Failed to insert tag: {}", e))?;
+    let (id, enc, created_at): (i64, Vec<u8>, String) = with_write_transaction(db, || {
+        db.conn()
+            .execute(
+                "INSERT OR IGNORE INTO tags (name_encrypted, name_fingerprint, created_at) VALUES (?1, ?2, ?3)",
+                params![&name_encrypted, &fingerprint, &now],
+            )
+            .map_err(|e| format!("Failed to insert tag: {}", e))?;
 
-    // Fetch by fingerprint (handles both insert and existing-tag cases)
-    let (id, enc, created_at): (i64, Vec<u8>, String) = db
-        .conn()
-        .query_row(
-            "SELECT id, name_encrypted, created_at FROM tags WHERE name_fingerprint = ?1",
-            params![&fingerprint],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )
-        .map_err(|e| format!("Failed to retrieve tag: {}", e))?;
+        // Fetch by fingerprint (handles both insert and existing-tag cases)
+        db.conn()
+            .query_row(
+                "SELECT id, name_encrypted, created_at FROM tags WHERE name_fingerprint = ?1",
+                params![&fingerprint],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .map_err(|e| format!("Failed to retrieve tag: {}", e))
+    })?;
 
     let name = super::decrypt_utf8(db.key(), &enc, "tag name")?;
 
@@ -86,13 +87,14 @@ pub fn rename_tag(db: &DatabaseConnection, id: i64, new_name: &str) -> Result<()
     let name_encrypted =
         super::encrypt_for_storage(db.key(), new_name.trim().as_bytes(), "tag name")?;
 
-    let rows = db
-        .conn()
-        .execute(
-            "UPDATE tags SET name_encrypted = ?1, name_fingerprint = ?2 WHERE id = ?3",
-            params![&name_encrypted, &fingerprint, id],
-        )
-        .map_err(|e| format!("Failed to rename tag: {}", e))?;
+    let rows = with_write_transaction(db, || {
+        db.conn()
+            .execute(
+                "UPDATE tags SET name_encrypted = ?1, name_fingerprint = ?2 WHERE id = ?3",
+                params![&name_encrypted, &fingerprint, id],
+            )
+            .map_err(|e| format!("Failed to rename tag: {}", e))
+    })?;
 
     if rows == 0 {
         return Err(format!("No tag found with id: {}", id));
