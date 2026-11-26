@@ -2,6 +2,9 @@
 
 Simple step-by-step instructions for creating a new Fenmark release.
 
+A release that fixes a privately handled vulnerability also follows
+[SECURITY_DISCLOSURE.md](SECURITY_DISCLOSURE.md) (Phase 4 sets the release-day order).
+
 ---
 
 ## Pre-Release Checklist

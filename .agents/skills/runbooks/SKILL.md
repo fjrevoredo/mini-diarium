@@ -38,6 +38,7 @@ This library is manual-first. Do not guess a runbook when the user's request doe
 | `pre-release` | Running the pre-release checklist before tagging | `skills/pre-release/ENTRY.md` |
 | `release` | Running an explicitly requested release through channel verification | `skills/release/ENTRY.md` |
 | `review-external-pr` | Reviewing an external contributor PR and drafting the maintainer response | `skills/review-external-pr/ENTRY.md` |
+| `security-disclosure` | Handling a vulnerability from report or own finding to the published advisory | `skills/security-disclosure/ENTRY.md` |
 | `update-app-icons` | Replacing the app logo and regenerating platform icons | `skills/update-app-icons/ENTRY.md` |
 
 ## Unsupported Requests
