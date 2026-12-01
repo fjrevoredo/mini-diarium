@@ -5,7 +5,14 @@
     <link>https://fenmark.app/blog/</link>
     <description>Static articles about encrypted journals, private diary apps, offline journaling, and local-first software.</description>
     <language>en-us</language>
-    <lastBuildDate>Mon, 02 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 01 Dec 2026 00:00:00 GMT</lastBuildDate>
+  <item>
+    <title>Fenmark 0.9.0 Security Update for Password Journals</title>
+    <link>https://fenmark.app/blog/fenmark-0-9-0-security-update/</link>
+    <guid isPermaLink="true">https://fenmark.app/blog/fenmark-0-9-0-security-update/</guid>
+    <description>Fenmark 0.9.0 fixes how password-protected journals store their encryption key. Find out which copies may be exposed and how to protect your journal.</description>
+    <pubDate>Tue, 01 Dec 2026 00:00:00 GMT</pubDate>
+  </item>
   <item>
     <title>Mini Diarium Is Now Fenmark</title>
     <link>https://fenmark.app/blog/mini-diarium-is-now-fenmark/</link>

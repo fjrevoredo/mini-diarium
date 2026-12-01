@@ -8,9 +8,8 @@ Only the latest release is actively supported with security fixes.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.5.x   | Yes       |
-| 0.4.x   | No        |
-| < 0.4   | No        |
+| 0.9.0   | Yes       |
+| < 0.9.0 | No        |
 
 ## Reporting Vulnerabilities
 
@@ -94,3 +93,7 @@ Derived wrapping keys are stored only in Rust stack or heap memory and are **zer
 - **Journals that share a folder can see each other's filenames** — several journals can live in one directory, told apart by their database filename. Anyone who browses that directory in a file manager sees every journal's database filename and its `backups/{name}` folder name. Entry content stays encrypted; only the filenames you chose are visible. If those names are sensitive, give each journal its own folder.
 - **macOS `.app` distribution is not App Sandboxed** — the macOS DMG/`.app` build provides WebView-layer network isolation (CSP, init script, `WKContentRuleList`) but not OS-level process network isolation. The Rust process has normal network access in principle; this is not OS-enforced. The process makes no network calls by design, but users who require a hard OS-enforced guarantee should wait for a future sandboxed release. Sandboxing is deferred because it requires complex entitlement work for arbitrary journal file paths.
 - **Linux AppImage/deb builds have no OS-level network isolation** — these builds have normal process network access. The WebView-layer defenses (CSP, init script, `on_navigation`) still apply, but there is no kernel namespace isolation. Users who require hard isolation should use the Flatpak package, which runs without `--share=network`, or wrap the binary in Firejail (`firejail --net=none mini-diarium`).
+
+## Past advisories
+
+- [Password-protected journal files could be read without the password](https://github.com/fjrevoredo/mini-diarium/security/advisories/GHSA-qww8-2h7q-p3f3). Affects versions 0.1.0 through 0.8.1. Update to 0.9.0, unlock with your password, and replace the journal's encryption key.

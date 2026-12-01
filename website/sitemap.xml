@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://fenmark.app/</loc>
-    <lastmod>2026-11-16</lastmod>
+    <lastmod>2026-12-01</lastmod>
   </url>  <url>
     <loc>https://fenmark.app/compare/</loc>
     <lastmod>2026-11-01</lastmod>
@@ -20,7 +20,10 @@
     <lastmod>2026-11-01</lastmod>
   </url>  <url>
     <loc>https://fenmark.app/blog/</loc>
-    <lastmod>2026-11-02</lastmod>
+    <lastmod>2026-12-01</lastmod>
+  </url>  <url>
+    <loc>https://fenmark.app/blog/fenmark-0-9-0-security-update/</loc>
+    <lastmod>2026-12-01</lastmod>
   </url>  <url>
     <loc>https://fenmark.app/blog/mini-diarium-is-now-fenmark/</loc>
     <lastmod>2026-11-02</lastmod>

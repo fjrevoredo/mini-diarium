@@ -34,7 +34,7 @@ Template:
 
 # Versions
 
-## [0.9.0] - Unreleased
+## [0.9.0] - 01-12-2026
 
 ### Added
 - **Replace a forgotten password with a registered key file ([#390](https://github.com/fjrevoredo/mini-diarium/issues/390))**: Preferences → Security → Change Password can now confirm your identity with a key file that is already registered with the journal, in place of the current password. Fenmark checks that the key file unlocks the open journal, then re-wraps the existing master key with the new password in the same password slot. Entries are not re-encrypted, and the key file stays registered. The option shows only when the journal has a password and a key file, and Require All Authentication Methods is off. This is not a new recovery method: without a registered credential, a journal still cannot be opened. Backups taken before the change keep the old password.
@@ -47,6 +47,7 @@ Template:
 - **Backup check covers attachments**: Checking a backup now also confirms that attached files and their names decrypt.
 
 ### Security
+- **Password-protected journals:** An affected journal file or backup could be read without the password. Update, unlock with your password, and use **Preferences → Security → Replace Encryption Key**. [Security advisory](https://github.com/fjrevoredo/mini-diarium/security/advisories/GHSA-qww8-2h7q-p3f3).
 - **Rust dependency updates**: Update `cookie` to 0.18.3, `curve25519-dalek` to 5.1.0, and `url` to 2.5.9 to address RustSec advisories.
 - **Expanded key-file authority**: A registered key file can now set a new password, so anyone who holds a copy of it can lock out an owner who only knows the password. The replacement needs fresh proof of the key file, is bound to the open session, and fails closed: it is refused while Require All Authentication Methods is on or when that setting cannot be read. The password checks on adding a key file and on removing an authentication method are now friction, not a security boundary, against a key-file holder (follow-up: TODO-0166). `SECURITY.md` documents the change. The shared key-file reader now reads at most 1 KiB into a zeroizing buffer for every key-file path.
 

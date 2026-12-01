@@ -37,6 +37,7 @@
 
 ## Latest Articles
 
+- Fenmark 0.9.0 fixes how password-protected journals store their encryption key. Find out which copies may be exposed and how to protect your journal. (https://fenmark.app/blog/fenmark-0-9-0-security-update/)
 - Mini Diarium was renamed to Fenmark: only the name changes; journals, settings, backups, and the encrypted file format stay the same, with no user action needed. (https://fenmark.app/blog/mini-diarium-is-now-fenmark/)
 - A subpoena can only compel a company to hand over what it holds and can decrypt. A local-first journal with no server and no account has nothing to produce. (https://fenmark.app/blog/can-your-journal-be-subpoenaed/)
 - A password on a journal app can mean a login screen or real encryption at rest. Mini Diarium encrypts the whole journal with AES-256-GCM behind one password or key file, with a per-entry lock that prevents accidental edits, not a second password. (https://fenmark.app/blog/password-protected-journal-app/)

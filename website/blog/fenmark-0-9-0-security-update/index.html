@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Fenmark 0.9.0 fixes how password-protected journals store their encryption key. Find out which copies may be exposed and how to protect your journal." />
+  <meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1" />
+  <meta name="theme-color" content="#0e0e0e" />
+  <meta name="author" content="Francisco J. Revoredo" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Fenmark" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:url" content="https://fenmark.app/blog/fenmark-0-9-0-security-update/" />
+  <meta property="og:title" content="Fenmark 0.9.0 Security Update for Password Journals | Fenmark Blog" />
+  <meta property="og:description" content="Fenmark 0.9.0 fixes how password-protected journals store their encryption key. Find out which copies may be exposed and how to protect your journal." />
+  <meta property="og:image" content="https://fenmark.app/assets/og-cover.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Fenmark - encrypted local-first desktop journal" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:site" content="@MiniDiarium" />
+  <meta name="twitter:creator" content="@MiniDiarium" />
+  <meta name="twitter:title" content="Fenmark 0.9.0 Security Update for Password Journals | Fenmark Blog" />
+  <meta name="twitter:description" content="Fenmark 0.9.0 fixes how password-protected journals store their encryption key. Find out which copies may be exposed and how to protect your journal." />
+  <meta name="twitter:image" content="https://fenmark.app/assets/og-cover.png" />
+  <meta property="article:published_time" content="2026-12-01T00:00:00Z" />
+  <meta property="article:modified_time" content="2026-12-01T00:00:00Z" />
+  <meta property="article:author" content="Francisco J. Revoredo" />
+  <meta property="article:section" content="Privacy & Security" />
+  <meta property="article:tag" content="Fenmark" />
+  <meta property="article:tag" content="security update" />
+  <meta property="article:tag" content="encrypted journals" />
+  <title>Fenmark 0.9.0 Security Update for Password Journals | Fenmark Blog</title>
+  <link rel="canonical" href="https://fenmark.app/blog/fenmark-0-9-0-security-update/" />
+  <link rel="alternate" hreflang="x-default" href="https://fenmark.app/blog/fenmark-0-9-0-security-update/" />
+  <link rel="alternate" type="application/rss+xml" title="Fenmark Blog" href="https://fenmark.app/blog/feed.xml" />
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" href="/favicon-16x16.png" type="image/png" sizes="16x16" />
+  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
+  <link rel="icon" href="/favicon-128x128.png" type="image/png" sizes="128x128" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+  <link rel="stylesheet" href="/css/style.53d7a9cb.css" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BlogPosting",
+      "@id": "https://fenmark.app/blog/fenmark-0-9-0-security-update/#article",
+      "headline": "Fenmark 0.9.0 Security Update for Password Journals",
+      "description": "Fenmark 0.9.0 fixes how password-protected journals store their encryption key. Find out which copies may be exposed and how to protect your journal.",
+      "datePublished": "2026-12-01T00:00:00Z",
+      "dateModified": "2026-12-01T00:00:00Z",
+      "author": {
+        "@type": "Person",
+        "name": "Francisco J. Revoredo",
+        "url": "https://fjrevoredo.com"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Fenmark",
+        "url": "https://fenmark.app"
+      },
+      "image": "https://fenmark.app/assets/og-cover.png",
+      "keywords": "Fenmark, security update, encrypted journals",
+      "mainEntityOfPage": "https://fenmark.app/blog/fenmark-0-9-0-security-update/"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://fenmark.app"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Blog",
+          "item": "https://fenmark.app/blog/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Fenmark 0.9.0 Security Update for Password Journals",
+          "item": "https://fenmark.app/blog/fenmark-0-9-0-security-update/"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+
+<nav class="nav" aria-label="Main navigation">
+  <div class="container nav-inner">
+    <a class="nav-brand" href="/">
+      <img src="/assets/fenmark-lockup.svg" alt="Fenmark" class="nav-logo" width="143" height="28" />
+    </a>
+
+    <ul class="nav-links" id="nav-links">
+      <li><a href="/#features">Features</a></li>
+      <li><a href="/#security">Security</a></li>
+      <li><a href="/blog/" aria-current="page">Blog</a></li>
+      <li><a href="/docs/">Docs</a></li>
+      <li><a href="/#platforms">Download</a></li>
+      <li>
+        <a class="nav-github" href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3z"/>
+          </svg>
+          Star on GitHub
+        </a>
+      </li>
+    </ul>
+
+    <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav-links">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <line x1="3" y1="6" x2="21" y2="6" />
+        <line x1="3" y1="12" x2="21" y2="12" />
+        <line x1="3" y1="18" x2="21" y2="18" />
+      </svg>
+    </button>
+  </div>
+</nav>
+<main class="blog-shell">
+
+<section class="blog-post-hero">
+  <div class="container">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Home</a>
+      <span>/</span>
+      <a href="/blog/">Blog</a>
+      <span>/</span>
+      <span>Fenmark 0.9.0 Security Update for Password Journals</span>
+    </nav>
+    <div class="post-header">
+      <p class="hero-eyebrow">Fenmark blog</p>
+      <h1>Fenmark 0.9.0 Security Update for Password Journals</h1>
+      <p class="hero-sub">Fenmark 0.9.0 fixes how password-protected journals store their encryption key. Find out which copies may be exposed and how to protect your journal.</p>
+      <div class="post-meta">
+        <span>December 1, 2026</span>
+        <span>Updated December 1, 2026</span>
+        <span>By Francisco J. Revoredo</span>
+      </div>
+      <ul class="tag-list">
+  <li>Fenmark</li>
+  <li>security update</li>
+  <li>encrypted journals</li>
+</ul>
+    </div>
+  </div>
+</section>
+
+<section class="blog-post-body">
+  <div class="container blog-post-layout">
+    <article class="blog-post prose" aria-label="Fenmark 0.9.0 Security Update for Password Journals">
+<p class="bluf"><strong>Short answer:</strong> If you use a password to unlock your Fenmark journal, update to 0.9.0, unlock with your password, and replace the encryption key in Preferences → Security. Delete older copies and backups you no longer need. Someone could read a journal without the password only if they had access to an affected file or backup and knew about the flaw.</p>
+      <p>During a regular security audit, we found a vulnerability in how Fenmark stored password slots. Someone who knew about the flaw and had access to an affected journal file or backup could read it without the password. We think prior exploitation was very unlikely. Finding the flaw took a close review of how Fenmark protects the journal key, and someone would also have needed access to an affected file.</p>
+      <h2 id="what-to-do-now">What to do now</h2><p>If your journal has a password, even if you also use a key file:</p>
+      <ol>
+      <li>Update to <strong>Fenmark 0.9.0</strong> on every computer you use to open the journal.</li>
+      <li>Unlock each password-protected journal with its password.</li>
+      <li>Go to <strong>Preferences → Security → Replace Encryption Key</strong>.</li>
+      <li>Delete old copies and backups you no longer need, including any in cloud folders or on other devices.</li>
+      </ol>
+      <p>If you have no reason to think someone accessed those files, these steps are preventive. Key-file-only and local-only journals are unaffected. <a href="https://github.com/fjrevoredo/mini-diarium/security/advisories/GHSA-qww8-2h7q-p3f3" target="_blank" rel="noopener noreferrer">Technical security advisory</a></p>
+      <h2 id="how-we-found-it-and-what-we-know">How we found it and what we know</h2><p>Fenmark still rejected incorrect passwords and stored entries in encrypted form. The flaw was easy to miss in everyday use. We found it when we examined how the app protects the journal key during a regular audit of the repository.</p>
+      <p>We found no public reports of exploitation. Fenmark collects no telemetry, so we cannot tell whether someone used the flaw to read a copy offline. If you synced the files through a cloud account, put them on a shared drive, or lost a device containing them, consider who could have accessed those files.</p>
+      <h2 id="what-the-fix-protects">What the fix protects</h2><p>The flaw affects password-protected journals in versions 0.1.0 through 0.8.1. In 0.9.0, unlocking with your password upgrades how Fenmark protects the key. Replacing the key then re-encrypts the journal. Your password and key files stay the same. A password change alone leaves the journal&#39;s encryption key in place.</p>
+      <p>Old copies still use the old key. Deleting unneeded copies reduces the chance that someone could get one later. If someone already obtained an affected copy, treat its contents as potentially exposed. <a href="/docs/preferences/#replace-the-encryption-key">Encryption key replacement</a> · <a href="/docs/backups/">Managing backups</a></p>
+      <p><a href="/encrypted-journal/">How journal encryption works</a> · <a href="/blog/password-protected-journal-app/">How journal passwords protect your files</a></p>
+      <h2 id="closing-thoughts">Closing thoughts</h2><p>You trust Fenmark to keep your journal private. We made a mistake that weakened that protection, and we&#39;re sorry. We found this vulnerability during a routine security audit. That&#39;s why we&#39;ll keep reviewing the code and do it more often.</p>
+    </article>
+    <aside class="blog-sidebar">
+      <div class="blog-sidebar-card">
+        <p class="section-label">Why this matters</p>
+        <h2>Fenmark is built for ownership</h2>
+        <p>Offline by default, encrypted at rest, and exportable when you want out.</p>
+        <a class="btn btn-secondary" href="/encrypted-journal/">See the encrypted journal guide</a>
+      </div>
+      <div class="blog-sidebar-card">
+        <p class="section-label">Keep reading</p>
+        <div class="related-list">
+          <a class="related-link" href="/blog/mini-diarium-is-now-fenmark/">
+            <strong>Mini Diarium Is Now Fenmark</strong>
+            <span>The app has a new name. Your journals, settings, and backups do not move, and you do not need to do anything.</span>
+          </a>
+          <a class="related-link" href="/blog/can-your-journal-be-subpoenaed/">
+            <strong>Can Your Journal App Be Subpoenaed?</strong>
+            <span>A subpoena can only reach what a company holds. If a journal app has nothing to hand over, the request has nowhere to land.</span>
+          </a>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <div class="footer-newsletter">
+      <p class="newsletter-pitch"><strong>Newsletter.</strong> New releases, milestones, and launch news. No spam, unsubscribe anytime.</p>
+      <form class="newsletter-form embeddable-buttondown-form" action="https://buttondown.com/api/emails/embed-subscribe/mini_diarium" method="post">
+        <label for="bd-email-footer">Email address</label>
+        <input type="email" name="email" id="bd-email-footer" placeholder="you@example.com" required />
+        <input type="submit" value="Subscribe" />
+        <span class="newsletter-powered">Powered by <a href="https://buttondown.com/refer/mini_diarium" target="_blank" rel="noopener noreferrer">Buttondown</a></span>
+      </form>
+    </div>
+    <div class="footer-inner">
+      <div class="footer-left">
+        <img src="/assets/logo.svg" alt="" class="footer-logo" width="20" height="20" aria-hidden="true" />
+        <span>Fenmark</span>
+        <span class="footer-sep">·</span>
+        <span>Offline-first</span>
+        <span class="footer-sep">·</span>
+        <span>MIT License</span>
+      </div>
+      <div class="footer-right">
+        <a href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://x.com/MiniDiarium" target="_blank" rel="noopener noreferrer">X</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/donate/">Donate</a>
+        <a href="https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+        <a href="https://github.com/fjrevoredo/mini-diarium/blob/master/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+        <a href="/blog/feed.xml">RSS</a>
+        <a href="/ai-crawlers.txt">AI Crawlers</a>
+        <a href="/llms.txt">LLMs</a>
+        <a href="mailto:minidiarium@gmail.com" aria-label="Email Fenmark">minidiarium@gmail.com</a>
+        <span style="color: var(--text-muted);">fenmark.app</span>
+      </div>
+    </div>
+  </div>
+</footer>
+<script src="/js/main.2b6a819c.js"></script>
+</body>
+</html>

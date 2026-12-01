@@ -1,6 +1,28 @@
 {
   "entries": [
     {
+      "id": "announcement-security-0.9.0",
+      "type": "announcement",
+      "version": "0.9.0",
+      "title": "Security update: replace your encryption key",
+      "summary": "If your journal has a password, unlock it once with the password, then use Preferences → Security → Replace Encryption Key.",
+      "body": "This release fixes a problem that let a copy of a password-protected journal file be read without the password. Unlock each journal once with its password, then use Preferences → Security → Replace Encryption Key. Delete old copies and backups that you do not need. Journals that unlock only with a key file, and local-only journals, were not affected.",
+      "date": "2026-12-01",
+      "linkUrl": "https://fenmark.app/blog/fenmark-0-9-0-security-update/",
+      "linkLabel": "Read about the security update"
+    },
+    {
+      "id": "v0.9.0-release",
+      "type": "release",
+      "version": "0.9.0",
+      "title": "What's new in 0.9.0",
+      "summary": "Fenmark 0.9.0 adds encryption key replacement and lets you change a forgotten journal password with a registered key file.",
+      "body": "Fenmark 0.9.0 adds encryption key replacement and lets you change a forgotten journal password with a registered key file.",
+      "date": "2026-12-01",
+      "linkUrl": "https://github.com/fjrevoredo/mini-diarium/releases/tag/v0.9.0",
+      "linkLabel": "Full release notes"
+    },
+    {
       "id": "v0.8.1-release",
       "type": "release",
       "version": "0.8.1",

@@ -22,6 +22,8 @@ const SITEMAP_PATH = path.join(WEBSITE_DIR, 'sitemap.xml');
 const LLMS_PATH = path.join(WEBSITE_DIR, 'llms.txt');
 
 const DESCRIPTION_MAP = {
+  'fenmark-0-9-0-security-update':
+    'Fenmark 0.9.0 fixes how password-protected journals store their encryption key. Find out which copies may be exposed and how to protect your journal.',
   'mini-diarium-is-now-fenmark':
     'Mini Diarium was renamed to Fenmark: only the name changes; journals, settings, backups, and the encrypted file format stay the same, with no user action needed.',
   'journal-app-ai-privacy':
@@ -67,6 +69,8 @@ const DESCRIPTION_MAP = {
 };
 
 const BLUF_MAP = {
+  'fenmark-0-9-0-security-update':
+    '<p class="bluf"><strong>Short answer:</strong> If you use a password to unlock your Fenmark journal, update to 0.9.0, unlock with your password, and replace the encryption key in Preferences → Security. Delete older copies and backups you no longer need. Someone could read a journal without the password only if they had access to an affected file or backup and knew about the flaw.</p>',
   'mini-diarium-is-now-fenmark':
     '<p class="bluf"><strong>Short answer:</strong> Mini Diarium is now called Fenmark. The rename followed a request from another journaling app whose name was too similar. Only the visible name changes: journals, settings, backups, plugins, and the AES-256-GCM file format stay where and as they are, and no user action is needed. Store listings and install commands move to the new name over the next releases.</p>',
   'journal-app-ai-privacy':
@@ -635,6 +639,7 @@ function renderPostPage(post, posts) {
     <article class="blog-post prose" aria-label="${escapeHtml(post.title)}">
 ${bluf}
 ${htmlBody
+  .trimEnd()
   .split('\n')
   .map((line) => `      ${line}`)
   .join('\n')}
