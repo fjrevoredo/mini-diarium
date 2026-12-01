@@ -47,6 +47,7 @@ Template:
 - **Backup check covers attachments**: Checking a backup now also confirms that attached files and their names decrypt.
 
 ### Security
+- **Rust dependency updates**: Update `cookie` to 0.18.3, `curve25519-dalek` to 5.1.0, and `url` to 2.5.9 to address RustSec advisories.
 - **Expanded key-file authority**: A registered key file can now set a new password, so anyone who holds a copy of it can lock out an owner who only knows the password. The replacement needs fresh proof of the key file, is bound to the open session, and fails closed: it is refused while Require All Authentication Methods is on or when that setting cannot be read. The password checks on adding a key file and on removing an authentication method are now friction, not a security boundary, against a key-file holder (follow-up: TODO-0166). `SECURITY.md` documents the change. The shared key-file reader now reads at most 1 KiB into a zeroizing buffer for every key-file path.
 
 ### Internal
