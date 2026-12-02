@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { expectedAssets, verifyChecksum, pageLinks, linksTo } from './release-verify.mjs';
+import { expectedAssets, verifyChecksum, pageLinks, linksTo, releaseBodyMatches } from './release-verify.mjs';
 
 test('checks exact asset names and SHA-256 content', () => {
   const assets = expectedAssets('1.2.3');
@@ -23,4 +23,13 @@ test('requires an exact anchor target on the legacy domain', () => {
   assert.ok(!linksTo('<a href="https://fenmark.app.evil.example/">Go</a>', 'https://fenmark.app/'));
   assert.ok(!linksTo('<a href="https://evil.example/?u=https://fenmark.app/">Go</a>', 'https://fenmark.app/'));
   assert.ok(!linksTo('<link rel="canonical" href="https://fenmark.app/" />', 'https://fenmark.app/'));
+});
+
+test('allows only the matching SourceForge badge after the tagged notes', () => {
+  const notes = '## Release notes\n\nUpdate recommended.';
+  const badge = '[![Download Mini-Diarium](https://a.fsdn.com/con/app/sf-download-button)](https://sourceforge.net/projects/mini-diarium/files/v0.9.0/)';
+  assert.ok(releaseBodyMatches(notes, `${notes}\n`, 'v0.9.0'));
+  assert.ok(releaseBodyMatches(`${notes}\n\n\n${badge}`, notes, 'v0.9.0'));
+  assert.ok(!releaseBodyMatches(`${notes}\n\n${badge}`, notes, 'v0.8.1'));
+  assert.ok(!releaseBodyMatches(`${notes}\n\nOther changes`, notes, 'v0.9.0'));
 });

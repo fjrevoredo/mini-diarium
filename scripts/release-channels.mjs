@@ -65,10 +65,13 @@ async function main() {
     const prs = json('gh', ['pr', 'list', '--repo', 'flathub/io.github.fjrevoredo.mini-diarium', '--state', 'all', '--search', version, '--limit', '100', '--json', 'title,state,mergedAt,url']);
     const pr = prs.find((item) => item.title.includes(version));
     if (!pr?.mergedAt) return `${pr?.state === 'OPEN' ? 'awaiting maintainer' : prState(pr)}${pr ? ` ${pr.url}` : ''}`;
-    const response = await fetch('https://flathub.org/api/v2/appstream/io.github.fjrevoredo.mini-diarium');
+    // The CDN can serve pre-release AppStream data from the unversioned URL.
+    const endpoint = new URL('https://flathub.org/api/v2/appstream/io.github.fjrevoredo.mini-diarium');
+    endpoint.searchParams.set('release', version);
+    const response = await fetch(endpoint, { headers: { 'Cache-Control': 'no-cache' } });
     if (!response.ok) throw new Error(`Flathub HTTP ${response.status}`);
     const data = await response.json();
-    return `${JSON.stringify(data.releases ?? []).includes(`"${version}"`) ? 'available' : 'submitted / awaiting external review'} ${pr.url}`;
+    return `${data.releases?.some((release) => release.version === version) ? 'available' : 'submitted / awaiting external review'} ${pr.url}`;
   });
   await attempt('Store', () => { const found = findRun('msstore-publish.yml'); return `${storeState(found?.item, found?.log ?? '')}${found ? ` run ${found.item.databaseId}` : ''}`; });
   for (const [name, workflow] of [['Homebrew run', 'homebrew-cask.yml'], ['WinGet run', 'winget-publish.yml'], ['Flathub run', 'flathub-publish.yml']]) await attempt(name, () => { const found = findRun(workflow); return found ? runDetail(found.item) : 'awaiting maintainer: no matching run found'; });

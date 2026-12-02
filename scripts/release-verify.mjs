@@ -24,6 +24,16 @@ export function linksTo(html, url) {
   return [...html.matchAll(/<a\b[^>]*?\bhref="([^"]*)"/gi)].some((match) => match[1] === url);
 }
 
+export function releaseBodyMatches(body, taggedNotes, tag) {
+  const normalize = (value) => value.replace(/\r\n/g, '\n').trimEnd();
+  const notes = normalize(taggedNotes);
+  const published = normalize(body);
+  const badge = `[![Download Mini-Diarium](https://a.fsdn.com/con/app/sf-download-button)](https://sourceforge.net/projects/mini-diarium/files/${tag}/)`;
+  if (published === notes) return true;
+  if (!published.startsWith(`${notes}\n\n`)) return false;
+  return published.slice(notes.length).trimStart() === badge;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args.includes('--help')) { console.log('Usage: release-verify.mjs --version X.Y.Z [--live-site] [--json]'); return; }
@@ -50,7 +60,11 @@ async function main() {
     } finally { rmSync(dir, { recursive: true, force: true }); }
     return 'five installers and three checksum files verified';
   });
-  await check('release body', () => { requireValue(release, 'release unavailable'); requireValue(release.body.trimEnd() === run('git', ['show', `${tag}:latest-changelog.md`]).trimEnd(), 'body differs from tagged changelog'); });
+  await check('release body', () => {
+    requireValue(release, 'release unavailable');
+    const notes = run('git', ['show', `${tag}:latest-changelog.md`]);
+    requireValue(releaseBodyMatches(release.body, notes, tag), 'body differs from tagged changelog');
+  });
   if (args.includes('--live-site')) {
     await check('website', async () => { const response = await fetch('https://fenmark.app/'); const html = await response.text(); requireValue(response.status === 200 && html.includes(`<span class="app-version">${version}</span>`) && pageLinks(html, version), 'version or pinned links differ'); for (const suffix of ['windows.exe', 'macos.dmg', 'linux.AppImage']) { const r = await fetch(`https://github.com/fjrevoredo/mini-diarium/releases/download/${tag}/Mini-Diarium-${version}-${suffix}`, { redirect: 'manual' }); requireValue(r.status === 302, `${suffix} returned ${r.status}`); } });
     await check('canonical redirect', async () => { const r = await fetch('https://www.fenmark.app/', { redirect: 'manual' }); requireValue(r.status >= 300 && r.status < 400 && r.headers.get('location') === 'https://fenmark.app/', 'unexpected redirect'); });
