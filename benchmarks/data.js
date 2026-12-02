@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796242326299,
+  "lastUpdate": 1796242966972,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -40882,6 +40882,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 587000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "8464f08b752557c290e478de15ba6ddedbed1ff0",
+          "message": "docs(codeql): record the first advanced-setup run\n\nGitHub disabled default setup automatically when the workflow reached\nmaster, and the first run passed. Correct the stale switch instructions and\nrecord the verified result: Rust results fell 403 to 374.",
+          "timestamp": "2026-12-02T21:10:15+01:00",
+          "tree_id": "fdd99dd3809a70d60b08b4711376905a3ae9d436",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/8464f08b752557c290e478de15ba6ddedbed1ff0"
+        },
+        "date": 1796242965141,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 626000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
