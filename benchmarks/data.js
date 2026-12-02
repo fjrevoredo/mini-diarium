@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796242966972,
+  "lastUpdate": 1796243539345,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -40912,6 +40912,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 626000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "3b1ef10ad447d96b9c8483cefd4a10bcaf4701bd",
+          "message": "docs(release): document Flathub build and merge checks",
+          "timestamp": "2026-12-02T21:17:31+01:00",
+          "tree_id": "96e1b08077e20b4d863c58170d8a11b611366ac1",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/3b1ef10ad447d96b9c8483cefd4a10bcaf4701bd"
+        },
+        "date": 1796243537245,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 556000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
