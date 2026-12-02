@@ -90,7 +90,8 @@ npm install --package-lock-only --ignore-scripts --legacy-peer-deps
 - If the lockfile was modified: note it in the completion report and include `package-lock.json` in the final `git add` command.
 - **A modified lockfile always changes `npmDepsHash`**, even when the only change is the version string (the `0.7.4` → `0.7.5` bump). A stale hash makes `nix build .#default` fail in the Nix CI workflow on the release commit. Refresh it in `nix/package.nix` (the `frontend = buildNpmPackage { ... }` block) before tagging:
   - **Nix available:** run `nix run nixpkgs#prefetch-npm-deps -- package-lock.json` and paste the printed hash.
-  - **Windows (no Nix):** the hash cannot be computed locally. Do not stop the runbook. Add a "Nix hash refresh pending" item to the completion report and tell the user to push the pre-release commit, copy the `got:` hash from the failing Nix CI run (error annotation or job summary) into `nix/package.nix`, push that follow-up commit, and confirm the Nix run is green **before tagging**.
+  - **Windows with WSL:** use [rootless Nix in WSL](../../../../../docs/NIX_WINDOWS_WSL.md) to compute it locally.
+  - **No working local Nix:** add a "Nix hash refresh pending" item to the completion report. After an authorized push, copy the `got:` hash from the failing Nix CI run into `nix/package.nix`, push the follow-up, and confirm the Nix run is green **before tagging**.
   - Include `nix/package.nix` in the final `git add` command when it was changed.
 - If the lockfile was not modified, `npmDepsHash` is unchanged: note "npmDepsHash: not needed" in the report.
 
@@ -224,7 +225,7 @@ After all steps complete, print a summary including:
 - `RELEASE_VERSION` found and confirmed
 - Which version files were checked (all five pass)
 - Lockfile integrity check result (pass / regenerated / N/A)
-- `npmDepsHash` status (refreshed / pending Nix CI hash on Windows / not needed because the lockfile did not change)
+- `npmDepsHash` status (refreshed / pending Nix CI hash / not needed because the lockfile did not change)
 - Whether TODO items were archived (count, or "none found")
 - Style/tone review: N mechanical fixes applied, N rewrites suggested (N accepted / N skipped), or "no issues found"
 - Confirmation that `latest-changelog.md` was written
@@ -260,7 +261,7 @@ Also remind the user to:
 | User skips release notification | Note it, continue |
 | Lockfile integrity check fails (Step 3b) | STOP — tell user to run `npm install --package-lock-only --ignore-scripts --legacy-peer-deps` |
 | Lockfile was regenerated (Step 3c) | Include `package-lock.json` in `git add`, refresh `npmDepsHash` in `nix/package.nix` |
-| Lockfile changed and Nix is unavailable (Windows) | Report "Nix hash refresh pending"; user copies the `got:` hash from the Nix CI run, pushes, and confirms green before tagging |
+| Lockfile changed and local Nix is unavailable | Report "Nix hash refresh pending"; after an authorized push, copy the `got:` hash from CI and confirm green on the corrected commit before tagging |
 
 ## Format Reference
 

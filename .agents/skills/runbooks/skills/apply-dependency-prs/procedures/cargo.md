@@ -63,6 +63,14 @@ gh pr view <NUMBER> --repo <owner/repo> --json files --jq '.files[].path'
   Tauri's pins. If `cargo update` reports a non-additive change to any
   `windows-*` or `webview2-com` crate, **abort** the update and re-evaluate
   (the change may need to ship with a Tauri upgrade).
+- **A fresh resolution can differ from Dependabot's.** Before deferring a
+  grouped PR solely for Windows lockfile churn, inspect its own lockfile
+  diff. If that diff has no prohibited changes, test its exact lockfile on
+  the matching base in a scratch copy; re-resolve other approved manifest
+  changes there, check the combined Windows/WebView diff, and run
+  `cargo metadata --locked --format-version 1 --no-deps`. Only use that
+  resolution if the guard and the usual tests and build pass. Do not edit
+  lockfile entries by hand.
 - **All project commands need `cmd.exe /c`.** This repo is worked on from
   WSL over a Windows checkout. Bare `cargo` from WSL may fail or use a
   different toolchain.

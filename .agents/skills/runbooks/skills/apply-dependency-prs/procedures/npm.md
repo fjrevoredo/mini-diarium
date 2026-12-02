@@ -14,8 +14,8 @@ classified as **npm** by the Triage section.
 - [ ] Planning: create a plan via `manual-planning`, surface open questions,
   get user approval
 - [ ] Execution: edit `package.json`, run `bun install`, run
-  `npm install --package-lock-only --legacy-peer-deps`, optionally refresh
-  `nix/package.nix` `npmDepsHash` (Linux only)
+  `npm install --package-lock-only --legacy-peer-deps`, refresh
+  `nix/package.nix` `npmDepsHash` locally when Nix is available
 - [ ] Verification: grep lockfiles for correct versions, run type-check + lint
   + test:run, verify `git diff --stat` shows 3 or 4 files
 - [ ] Commit: stage changed files, create commit with user identity,
@@ -91,8 +91,9 @@ PRs. Read before starting.
   Whenever `package-lock.json` changes, the `npmDepsHash` field in
   `nix/package.nix` (inside the `frontend = buildNpmPackage { ... }` block)
   must also be updated or the Nix build breaks. On Linux+Nix, compute it
-  locally (Phase 3 step 4). On Windows/WSL, the Nix CI workflow fails after
-  the push and prints the new hash; apply it as a follow-up commit (Phase 5).
+  locally (Phase 3 step 4), including from Windows using WSL. If local Nix
+  is unavailable, the Nix CI workflow prints the hash after an authorized
+  push; apply it as a follow-up commit (Phase 5).
   The workflow never commits the fix by itself.
 - **`@playwright/test` bumps must move the CI pins in `.github/workflows/ci.yml`.**
   The CI `Test` job pins the Playwright version in two places, each with a
@@ -192,14 +193,15 @@ For each PR the user wants to apply:
    `--package-lock-only` prevents npm from touching `node_modules/`.
    `--legacy-peer-deps` handles the eslint-plugin-solid peer mismatch.
 
-4. **Refresh `npmDepsHash` in `nix/package.nix`** (Linux+Nix only):
+4. **Refresh `npmDepsHash` in `nix/package.nix`**:
    ```bash
    nix run nixpkgs#prefetch-npm-deps -- package-lock.json
    ```
    Update the `npmDepsHash` field in the `frontend = buildNpmPackage { ... }`
-   block of `nix/package.nix` with the new hash. If on Windows/WSL, skip
-   this step; the Nix CI workflow supplies the hash after the push (see
-   Phase 5).
+   block of `nix/package.nix` with the new hash. On Windows, use
+   [rootless Nix in WSL](../../../../../../docs/NIX_WINDOWS_WSL.md) if needed.
+   If local Nix is unavailable, the Nix CI workflow supplies the hash after
+   an authorized push (see Phase 5).
 
 5. **Never manually edit lockfiles.** If any install command fails,
    diagnose and fix the error; do not hand-patch the lockfile.
@@ -241,7 +243,7 @@ For each PR the user wants to apply:
    `package-lock.json`, and optionally `nix/package.nix` if the Nix hash
    was refreshed. Investigate any other additional files.
 
-   Note: when the refresh was skipped (Windows/WSL), `nix/package.nix` is
+   Note: when the refresh was skipped, `nix/package.nix` is
    expected to be unchanged. The Nix CI workflow catches the drift; see
    Phase 5 below for the required follow-up once the user pushes.
 
@@ -275,7 +277,7 @@ For each PR the user wants to apply:
 ### Phase 5: Nix hash after push
 
 If `package-lock.json` changed and the `npmDepsHash` refresh in Phase 3
-step 4 was skipped (Windows/WSL), `nix/package.nix` is now stale. After the
+step 4 was skipped, `nix/package.nix` is now stale. After the
 user pushes, the Nix CI workflow (`.github/workflows/nix.yml`) fails and
 prints the correct hash. It does not commit anything.
 
@@ -298,7 +300,7 @@ investigate that separately.
 
 - **Covers:** npm/bun dependencies in `package.json` and the corresponding
   `bun.lock` and `package-lock.json` files. The `npmDepsHash` update in
-  `nix/package.nix` (Phase 3 step 4 on Linux+Nix, Phase 5 on Windows) is
+  `nix/package.nix` (Phase 3 step 4 locally, or Phase 5 after push) is
   the only other file touched from this procedure.
 - **For Cargo/Rust dependency updates**, use `procedures/cargo.md`.
 - **For GitHub Actions dependency updates**, use `procedures/actions.md`.

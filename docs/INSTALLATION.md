@@ -94,6 +94,9 @@ flatpak update io.github.fjrevoredo.mini-diarium
 
 Fenmark ships a flake for `x86_64-linux` and `aarch64-linux`. Flakes must be enabled (`experimental-features = nix-command flakes`).
 
+Maintainers on Windows can use [Nix from WSL](NIX_WINDOWS_WSL.md) to calculate
+the npm dependency hash and evaluate the Linux package locally.
+
 Try it without installing:
 
 ```bash

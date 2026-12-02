@@ -8,9 +8,9 @@ Implementation detail and structured notes for specific TODO items in [`TODO.md`
 
 Parent: [`TODO-0050: Update dep-update skills for Nix npmDepsHash step`](TODO.md)
 
-**Context**: PR #159 added a Nix flake (`flake.nix`, `nix/package.nix`). The `npmDepsHash` field in the `frontend = buildNpmPackage { ... }` block of `nix/package.nix` is a SHA-256 hash of the npm dependency tree. It must be kept in sync with `package-lock.json` or `nix build .#default` fails with a hash mismatch. Computing the hash locally needs Linux with Nix installed. On Windows/WSL, push the lockfile change and copy the hash from the error annotation of the failing Nix CI run (since TODO-0129). The Part 1–3 proposals below are historical; the shipped skill and workflow text supersede them.
+**Context**: PR #159 added a Nix flake (`flake.nix`, `nix/package.nix`). The `npmDepsHash` field in the `frontend = buildNpmPackage { ... }` block of `nix/package.nix` is a SHA-256 hash of the npm dependency tree. It must be kept in sync with `package-lock.json` or `nix build .#default` fails with a hash mismatch. The hash can be computed using [rootless Nix in WSL](../NIX_WINDOWS_WSL.md). If local Nix is unavailable, the Nix CI run reports the hash after an authorized push. The Part 1–3 proposals below are historical; their claims that Windows/WSL cannot compute the hash are superseded by the WSL procedure.
 
-**Refresh command** (Linux+Nix only):
+**Refresh command** (Linux with Nix, including WSL):
 ```bash
 nix run nixpkgs#prefetch-npm-deps -- package-lock.json
 # Or: copy the "got:" hash from the error output of a failing nix build .#default

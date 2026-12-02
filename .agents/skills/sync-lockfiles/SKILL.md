@@ -32,12 +32,13 @@ committed together:
 3. Refresh `npmDepsHash` in `nix/package.nix` (in the `frontend = buildNpmPackage { ... }` block):
    - **Linux with Nix:** run `nix run nixpkgs#prefetch-npm-deps -- package-lock.json` and paste
      the printed hash.
-   - **Windows:** Nix is not available. Push the lockfile change. The Nix CI workflow then fails
-     and prints the new hash in an error annotation and in the job summary. Copy that hash into
-     `nix/package.nix` and push it as a follow-up commit.
+   - **Windows with WSL:** follow [the rootless WSL procedure](../../../docs/NIX_WINDOWS_WSL.md)
+     to calculate the hash locally.
+   - **No working local Nix:** after an authorized push, obtain the hash from the Nix CI failure,
+     commit the correction, and verify CI on the follow-up commit.
 
-4. Commit `package.json`, `bun.lock`, `package-lock.json`, and `nix/package.nix` together (on
-   Windows, `nix/package.nix` follows in the step 3 follow-up commit).
+4. Commit `package.json`, `bun.lock`, `package-lock.json`, and `nix/package.nix` together when
+   the hash is available locally. If CI supplies it, the hash follows in the step 3 follow-up commit.
 
 ## Why `--legacy-peer-deps`
 
