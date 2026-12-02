@@ -96,15 +96,24 @@ jobs:
         if: steps.cache-d2.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          # Resolve GitHub's release redirect manually (S6506: never use `curl -L`,
-          # which would silently follow a redirect to an insecure scheme).
+          # Follow each redirect explicitly and reject non-HTTPS targets (S6506).
           D2_URL="https://github.com/terrastruct/d2/releases/download/v0.7.1/d2-v0.7.1-linux-amd64.tar.gz"
-          D2_FINAL_URL="$(curl -fsSI -o /dev/null -w '%{redirect_url}' "$D2_URL")"
-          case "$D2_FINAL_URL" in
-            https://*) ;;
-            *) echo "Resolved D2 URL is not HTTPS: $D2_FINAL_URL" >&2; exit 1 ;;
-          esac
-          curl -fsS -o /tmp/d2.tar.gz "$D2_FINAL_URL"
+          for attempt in 1 2 3 4 5; do
+            case "$D2_URL" in
+              https://*) ;;
+              *) echo "D2 download requires HTTPS" >&2; exit 1 ;;
+            esac
+            response="$(curl -fsS --proto '=https' --retry 3 -o /tmp/d2.tar.gz -w '%{http_code} %{redirect_url}' "$D2_URL")"
+            case "$response" in
+              '200 ') break ;;
+              3[0-9][0-9]' 'https://*) D2_URL="${response#* }" ;;
+              *) echo "Unexpected D2 download response: ${response%% *}" >&2; exit 1 ;;
+            esac
+          done
+          if [ "$response" != '200 ' ]; then
+            echo "D2 download exceeded the redirect limit" >&2
+            exit 1
+          fi
           tar -xzf /tmp/d2.tar.gz -C /tmp
           mkdir -p ~/.local/bin
           install /tmp/d2-v0.7.1/bin/d2 ~/.local/bin/d2
