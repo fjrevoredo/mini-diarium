@@ -180,7 +180,7 @@ jobs:
 
       - name: Install cargo-nextest
         if: steps.cache-nextest.outputs.cache-hit != 'true'
-        run: cargo install cargo-nextest --locked
+        run: cargo nextest --version || cargo install cargo-nextest --locked --force
 
       - name: Cache llvm-cov binary
         id: cache-llvm-cov
@@ -191,7 +191,7 @@ jobs:
 
       - name: Install cargo-llvm-cov
         if: steps.cache-llvm-cov.outputs.cache-hit != 'true'
-        run: cargo install cargo-llvm-cov --locked
+        run: cargo llvm-cov --version || cargo install cargo-llvm-cov --locked --force
 
       - name: Frontend tests
         run: bun run test:coverage
