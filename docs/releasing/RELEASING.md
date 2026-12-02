@@ -428,11 +428,12 @@ When the release workflow publishes a release, the `flathub-publish.yml` workflo
 
 **Important:** the workflow is not the source of truth for Flatpak correctness. Flatpak dependency vendoring, AppStream metadata, runtime assumptions, and permissions are documented in [FLATPAK_MAINTENANCE.md](../FLATPAK_MAINTENANCE.md). Read that guide before changing anything Flatpak-related.
 
-**After the release:**
+**After the GitHub release is published:**
 
-1. Flathub PR will appear in: https://github.com/flathub/io.github.fjrevoredo.mini-diarium/pulls
-2. Wait for Flathub maintainers to review and merge the PR (same process as WinGet)
-3. Users can then install with: `flatpak install flathub io.github.fjrevoredo.mini-diarium`
+1. Find the `Update to X.Y.Z` PR in the [Flathub packaging repository](https://github.com/flathub/io.github.fjrevoredo.mini-diarium/pulls).
+2. Wait for `flathubbot` to report a successful test build and confirm that all required checks, including `flathub/build` and `flathub/permissions`, pass on the current PR head. Review any warnings and resolve any required changes or approvals before merging. For example, a warning that a newer GNOME runtime is available can be handled separately if Flathub accepts the build.
+3. Merge the PR if you have permission. If you lack merge access, wait for a Flathub maintainer to merge it. [PR #30 for 0.9.0](https://github.com/flathub/io.github.fjrevoredo.mini-diarium/pull/30) is an example of a successful test build followed by a maintainer merge.
+4. After the merge, wait for the production build and check that the [public Flathub listing](https://flathub.org/apps/io.github.fjrevoredo.mini-diarium) or `flatpak remote-info flathub io.github.fjrevoredo.mini-diarium` shows `X.Y.Z`. Report the channel as available once public distribution serves that version. Users can install it with `flatpak install flathub io.github.fjrevoredo.mini-diarium`.
 
 **Runtime maintenance:** `org.gnome.Platform//50` in `flatpak/io.github.fjrevoredo.mini-diarium.yml` must be bumped each major GNOME release. When this runtime is bumped, re-check the matching Freedesktop SDK extension branch instead of assuming it stays unchanged.
 
