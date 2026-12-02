@@ -11,3 +11,5 @@ Append-only evidence and run ledger for [2026-12-02-integrate-dependency-pull-re
 - 2026-12-02 22:18 UTC — Task 2: Portable Nix in WSL calculated the same hash using nixpkgs current and flake-locked 331800de: sha256-St/J6Zq+v62o6GTFSm2m+ONpS5us94swz6MHSWKblGI=.
 - 2026-12-02 22:22 UTC — Task 9: Rootless Nix dry-run succeeded, but full Nix build and GitHub workflows were not run; portable setup was temporary.
 - 2026-12-02 22:22 UTC — Task 9: Removed the isolated /tmp/fenmark-nix-task environment after verification.
+- 2026-12-02 22:33 UTC — Task 6: PR 395 resolution plus rusqlite preserved Windows/WebView references; cargo metadata --locked, workspace tests, clippy and custom-protocol build passed.
+- 2026-12-02 22:36 UTC — Task 6: Release build and local E2E passed after the reviewed env_logger update: 6/6 specs.

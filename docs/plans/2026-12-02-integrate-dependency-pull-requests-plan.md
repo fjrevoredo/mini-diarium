@@ -18,14 +18,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-02 22:22 UTC
-- State: Nix hash computed with current and pinned nixpkgs and committed as e12bc22; dry-run succeeded; grouped compatibility and CI remain pending
-- Green / Red: Frontend 1371 tests, workspace tests, E2E 6 specs, build, type-check, lint, formatting, clippy and Nix dry-run passed
-- Next runnable: 6
+- Updated: 2026-12-02 22:36 UTC
+- State: Reviewed Cargo group and Nix hash committed or ready; incompatible frontend majors and CI remain pending
+- Green / Red: Locked Rust tests, clippy, custom-protocol and release builds, E2E 6 specs, type-check, lint and WSL documentation checks passed
+- Next runnable: 9
 - Live environment: none
-- Next IDs: Task 10; DEC-007
-- Risks: Solid 2, i18n 3, jest-dom 8 and env_logger remain pending; full Nix build not run
-- Stop: gate — Deferred dependency compatibility and CI require changes or an authorized push
+- Next IDs: Task 10; DEC-008
+- Risks: Solid 2, i18n 3 and jest-dom 8 remain incompatible with current Vite plugin peers; full Nix build and CI remain unverified
+- Stop: gate — Frontend peer-compatible releases and authorized push or CI remain outstanding
 
 ## Context For A Clean Session
 
@@ -109,7 +109,7 @@ None.
 
 ### Task 6: Apply Cargo updates
 
-- Status: BLOCKED
+- Status: COMPLETED
 - Depends On: 1, 2
 - Objective: Integrate #395 and #389 if compatible.
 - Steps: For #395, use the lockfile-only procedure and target the old installed package ID with cargo update -p and --precise target where disambiguation is necessary; for #389 use the manifest procedure and update rusqlite. Inspect resulting lockfile for prohibited Windows changes; abort the affected update if found. Check targets against each PR, then commit: Dependency Update: Rust dependencies.
@@ -208,6 +208,13 @@ None yet.
 - Task: 2
 - Decision: Use a temporary rootless Nix environment in WSL to compute npmDepsHash without pushing.
 - Rationale: The approved plan allowed a local Nix calculation; portable Nix with proot made it available.
+
+### DEC-007 — Apply reviewed upstream Cargo resolution
+
+- Date: 2026-12-02
+- Task: 6
+- Decision: Apply PR 395 lockfile resolution and re-resolve rusqlite from that baseline.
+- Rationale: The GPT-6.2 Sol review identified that the PR resolution avoids the Windows dependency churn caused by a fresh targeted update; verified in a scratch copy.
 
 ## Final Verification
 
