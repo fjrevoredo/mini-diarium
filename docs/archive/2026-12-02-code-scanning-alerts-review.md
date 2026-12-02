@@ -86,11 +86,12 @@ Applied in this review: `linksTo()` in `scripts/release-verify.mjs` now parses `
 - `scripts/release-verify.mjs`: the legacy-domain check uses the new `linksTo()` exact-match helper instead of a substring test.
 - `scripts/release-verify.test.mjs`: new test for the exact-anchor rule.
 - Code scanning moved from default setup to advanced setup (`.github/workflows/codeql.yml` plus `.github/codeql/codeql-config.yml`) so that `paths-ignore` can exclude `crates/mini-diarium-core/src/auth/rotate_tests.rs`, which produced 29 of the 125 Rust alerts.
+- First advanced run ([46958766873](https://github.com/fjrevoredo/mini-diarium/actions/runs/46958766873)) passed all four language jobs. Rust results fell from 403 to 374, exactly the 29 excluded alerts, no open alerts remained, and #502 closed as fixed.
 - No TODO raised: every finding is a scanner false positive.
 
 ## Notes for future reviews
 
-- Default setup overrides a committed CodeQL workflow. Activation therefore needs one explicit step after this commit reaches `master`: Settings > Advanced Security > CodeQL analysis > Switch to advanced. Until then, default setup keeps running and the workflow is ignored.
+- Default setup is no longer configured: GitHub disabled it automatically when the advanced workflow reached `master`, and the first advanced run (46958766873) passed for all four languages. If default setup is ever re-enabled, it overrides this workflow, so do not re-enable it.
 - The advanced workflow uses `build-mode: none` for all four languages, which is what default setup used for this repository. Rust needs no `cargo` build step.
 - `paths-ignore` holds only `rotate_tests.rs`. Do not add production files: the remaining test code lives inside `#[cfg(test)]` modules of production source files, so a path exclusion there would hide production code.
 - Rust has no `// codeql[...]` or `// lgtm[...]` suppression support, so inline suppression is not available.

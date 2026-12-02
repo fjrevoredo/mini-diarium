@@ -2,9 +2,8 @@ name: CodeQL
 
 # Replaces the repository's default setup so that .github/codeql/codeql-config.yml can
 # exclude the Rust test-only file that CodeQL reports as hard-coded crypto values.
-# Default setup overrides a committed workflow, so switching requires disabling default
-# setup once (Settings > Advanced Security > CodeQL analysis > Switch to advanced).
-# After that, this workflow is the only CodeQL analysis for the repository.
+# GitHub disabled default setup automatically when this workflow reached master (run
+# 46958766873); this workflow is now the only CodeQL analysis for the repository.
 
 on:
   push:
