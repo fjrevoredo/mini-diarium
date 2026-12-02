@@ -1,0 +1,10 @@
+# Notes — 2026-12-02-integrate-dependency-pull-requests-plan.md
+
+Append-only evidence and run ledger for [2026-12-02-integrate-dependency-pull-requests-plan.md](2026-12-02-integrate-dependency-pull-requests-plan.md), written by `plan-status.py note`. The plan keeps at most 3 result lines per task.
+
+- 2026-12-02 21:22 UTC — Task 7: Actionlint passed; local commit 3e37011. GitHub workflow execution still pending.
+- 2026-12-02 21:22 UTC — Task 2: Both lockfiles resolve cross-spawn 7.1.2 with complete npm integrity fields; Nix hash stale because Nix is unavailable.
+- 2026-12-02 21:27 UTC — Task 2: Committed npm changes as 84b63f7; npmDepsHash remains stale and requires Nix or post-push CI.
+- 2026-12-02 21:28 UTC — Task 6: Workspace tests, clippy, and custom-protocol build passed; env_logger deferred for Windows lockfile churn.
+- 2026-12-02 21:33 UTC — Task 6: cargo test --workspace passed; custom-protocol build and clippy passed.
+- 2026-12-02 21:33 UTC — Task 9: Type-check, lint (16 warnings), 1371 frontend tests, workspace tests, format checks, production build and local E2E (6/6 specs) passed. CI and Nix hash remain pending.
