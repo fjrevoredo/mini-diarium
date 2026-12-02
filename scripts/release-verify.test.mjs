@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { expectedAssets, verifyChecksum, pageLinks } from './release-verify.mjs';
+import { expectedAssets, verifyChecksum, pageLinks, linksTo } from './release-verify.mjs';
 
 test('checks exact asset names and SHA-256 content', () => {
   const assets = expectedAssets('1.2.3');
@@ -16,4 +16,11 @@ test('requires three version-pinned website links', () => {
   const html = ['windows.exe', 'macos.dmg', 'linux.AppImage'].map((s) => `<a href="https://github.com/fjrevoredo/mini-diarium/releases/download/v1.2.3/Mini-Diarium-1.2.3-${s}">`).join('');
   assert.ok(pageLinks(html, '1.2.3'));
   assert.ok(!pageLinks(html.replace('download/v1.2.3', 'latest/download'), '1.2.3'));
+});
+
+test('requires an exact anchor target on the legacy domain', () => {
+  assert.ok(linksTo('<a class="button" href="https://fenmark.app/">Go to fenmark.app</a>', 'https://fenmark.app/'));
+  assert.ok(!linksTo('<a href="https://fenmark.app.evil.example/">Go</a>', 'https://fenmark.app/'));
+  assert.ok(!linksTo('<a href="https://evil.example/?u=https://fenmark.app/">Go</a>', 'https://fenmark.app/'));
+  assert.ok(!linksTo('<link rel="canonical" href="https://fenmark.app/" />', 'https://fenmark.app/'));
 });

@@ -20,6 +20,10 @@ export function pageLinks(html, version) {
   return urls.length === 3 && ['windows.exe', 'macos.dmg', 'linux.AppImage'].every((suffix) => urls.includes(`https://github.com/fjrevoredo/mini-diarium/releases/download/v${version}/Mini-Diarium-${version}-${suffix}`));
 }
 
+export function linksTo(html, url) {
+  return [...html.matchAll(/<a\b[^>]*?\bhref="([^"]*)"/gi)].some((match) => match[1] === url);
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args.includes('--help')) { console.log('Usage: release-verify.mjs --version X.Y.Z [--live-site] [--json]'); return; }
@@ -50,7 +54,7 @@ async function main() {
   if (args.includes('--live-site')) {
     await check('website', async () => { const response = await fetch('https://fenmark.app/'); const html = await response.text(); requireValue(response.status === 200 && html.includes(`<span class="app-version">${version}</span>`) && pageLinks(html, version), 'version or pinned links differ'); for (const suffix of ['windows.exe', 'macos.dmg', 'linux.AppImage']) { const r = await fetch(`https://github.com/fjrevoredo/mini-diarium/releases/download/${tag}/Mini-Diarium-${version}-${suffix}`, { redirect: 'manual' }); requireValue(r.status === 302, `${suffix} returned ${r.status}`); } });
     await check('canonical redirect', async () => { const r = await fetch('https://www.fenmark.app/', { redirect: 'manual' }); requireValue(r.status >= 300 && r.status < 400 && r.headers.get('location') === 'https://fenmark.app/', 'unexpected redirect'); });
-    await check('legacy domain', async () => { const home = await fetch('https://mini-diarium.com/'); requireValue(home.status === 200 && (await home.text()).includes('https://fenmark.app/'), 'legacy transition page differs'); const deep = await fetch('https://mini-diarium.com/docs/', { redirect: 'manual' }); requireValue(deep.status === 301 && deep.headers.get('location') === 'https://fenmark.app/docs/', 'legacy deep link differs'); });
+    await check('legacy domain', async () => { const home = await fetch('https://mini-diarium.com/'); const html = await home.text(); requireValue(home.status === 200 && linksTo(html, 'https://fenmark.app/'), 'legacy transition page differs'); const deep = await fetch('https://mini-diarium.com/docs/', { redirect: 'manual' }); requireValue(deep.status === 301 && deep.headers.get('location') === 'https://fenmark.app/docs/', 'legacy deep link differs'); });
     const robots = await fetch('https://fenmark.app/robots.txt'); const body = await robots.text(); results.push({ name: 'robots Content-Signal (report)', ok: true, detail: /Content-Signal/i.test(body) ? 'present' : 'absent' });
   }
   report(results, args.includes('--json'));
