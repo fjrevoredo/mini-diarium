@@ -1,0 +1,48 @@
+name: CodeQL
+
+# Replaces the repository's default setup so that .github/codeql/codeql-config.yml can
+# exclude the Rust test-only file that CodeQL reports as hard-coded crypto values.
+# Default setup overrides a committed workflow, so switching requires disabling default
+# setup once (Settings > Advanced Security > CodeQL analysis > Switch to advanced).
+# After that, this workflow is the only CodeQL analysis for the repository.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  schedule:
+    # Weekly. Default setup ran weekly; keep the same cadence.
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+concurrency:
+  group: codeql-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The languages default setup analyzed. Rust needs no build step: the extractor
+        # runs with build-mode none, which is what default setup used for this repository.
+        language: [actions, javascript-typescript, python, rust]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config-file: ./.github/codeql/codeql-config.yml
+      - uses: github/codeql-action/analyze@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        with:
+          category: '/language:${{ matrix.language }}'

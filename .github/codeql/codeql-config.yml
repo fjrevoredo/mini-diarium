@@ -1,0 +1,14 @@
+# CodeQL configuration for the advanced-setup workflow in .github/workflows/codeql.yml.
+#
+# `paths-ignore` has exactly one entry on purpose.
+# crates/mini-diarium-core/src/auth/rotate_tests.rs is a test-only file (it is included by
+# `#[cfg(test)] #[path = "rotate_tests.rs"] mod tests;` in auth/rotate.rs). CodeQL does not
+# honour cfg(test) gating for Rust, so its dummy journal passwords raise 29 false positives
+# on every scan. Excluding the path removes that noise without touching production code.
+#
+# Do not add other files here. The remaining test code lives inside cfg(test) modules of
+# production files, so a path exclusion would also hide production code from the analysis.
+name: 'Fenmark CodeQL configuration'
+
+paths-ignore:
+  - 'crates/mini-diarium-core/src/auth/rotate_tests.rs'
