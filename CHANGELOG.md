@@ -34,6 +34,11 @@ Template:
 
 # Versions
 
+## [Unreleased]
+
+### Internal
+- **Dependency updates**: Update Tiptap, Tauri, rusqlite, frontend tooling, the SignPath and Nix installer actions, and the cross-spawn development dependency. Solid 2, i18n 3, jest-dom 8 and env_logger 0.11.12 remain pending compatibility checks.
+
 ## [0.9.0] - 01-12-2026
 
 ### Added
