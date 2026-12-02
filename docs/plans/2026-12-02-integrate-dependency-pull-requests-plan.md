@@ -18,14 +18,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-02 21:33 UTC
-- State: Local updates committed and local verification passed; grouped PRs and Nix follow-up remain incomplete
-- Green / Red: Frontend 1371 tests, workspace tests, E2E 6 specs, build, type-check, lint, formatting and clippy passed
-- Next runnable: 2,6
+- Updated: 2026-12-02 22:22 UTC
+- State: Nix hash computed with current and pinned nixpkgs and committed as e12bc22; dry-run succeeded; grouped compatibility and CI remain pending
+- Green / Red: Frontend 1371 tests, workspace tests, E2E 6 specs, build, type-check, lint, formatting, clippy and Nix dry-run passed
+- Next runnable: 6
 - Live environment: none
-- Next IDs: Task 10; DEC-006
-- Risks: Stale npmDepsHash breaks Nix; Solid 2, i18n 3, jest-dom 8 and env_logger remain pending
-- Stop: gate — Nix hash and CI require Nix or authorized push; peer-incompatible updates require compatible releases
+- Next IDs: Task 10; DEC-007
+- Risks: Solid 2, i18n 3, jest-dom 8 and env_logger remain pending; full Nix build not run
+- Stop: gate — Deferred dependency compatibility and CI require changes or an authorized push
 
 ## Context For A Clean Session
 
@@ -49,7 +49,7 @@ Integrate all safely applicable pending dependency updates, recording any concre
 
 ## Non-Goals
 
-- Push, merge or close PRs. CI-only verification and any post-push Nix hash follow-up remain pending until an authorized push.
+- Push, merge or close PRs. CI-only verification remains pending until an authorized push.
 
 ## Assumptions
 
@@ -73,12 +73,12 @@ None.
 
 ### Task 2: Apply npm updates
 
-- Status: BLOCKED
+- Status: COMPLETED
 - Depends On: 1
 - Objective: Apply compatible #393, #394 and #396 updates.
 - Steps: Apply eligible version strings in package.json without reordering; use targeted package-manager updates for cross-spawn (a lockfile-only transitive bump), then run `cmd.exe /c bun install` and `cmd.exe /c "npm install --package-lock-only --legacy-peer-deps"`. Verify resolved target versions in both lockfiles, lockstep Tiptap and Vitest peers, and all applicable npm lockfile resolved/integrity fields. Never hand-edit lockfiles. If fields are missing, use the npm procedure's full-install repair after checking node_modules for user-owned data. Compute npmDepsHash using `nix run nixpkgs#prefetch-npm-deps -- package-lock.json` where available; if unavailable, record that Nix is stale and the exact post-push follow-up. Commit only intentionally changed files with the configured user identity and no attribution: Dependency Update: npm dependencies.
 - Validation: `rg -n 'cross-spawn@|node_modules/cross-spawn' bun.lock package-lock.json`; `git diff --stat`; inspect both lockfiles for each target and missing resolved/integrity entries.
-- Notes: Expected files package.json, bun.lock, package-lock.json and nix/package.nix when hash refreshed; investigate extras. On this Windows shell no nix command was found. A stale Nix hash blocks final completion, even if npm updates are locally committed.
+- Notes: Both lockfiles and the locally calculated Nix hash are committed. The rootless WSL calculation used the same hash with current Nixpkgs and the revision pinned in flake.lock.
 
 ### Task 3: Type-check
 
@@ -201,6 +201,13 @@ None yet.
 - Task: 2
 - Decision: Use tilde ranges for the npm Tauri API and CLI in the 2.12 series.
 - Rationale: E2E release build failed because caret ranges resolved npm Tauri 2.13 while Rust Tauri resolves 2.12.7.
+
+### DEC-006 — Compute Nix hash locally
+
+- Date: 2026-12-02
+- Task: 2
+- Decision: Use a temporary rootless Nix environment in WSL to compute npmDepsHash without pushing.
+- Rationale: The approved plan allowed a local Nix calculation; portable Nix with proot made it available.
 
 ## Final Verification
 
