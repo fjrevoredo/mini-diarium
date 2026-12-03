@@ -2,6 +2,9 @@
   "name": "opencode-plugins",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "dependencies": {
     "@opencode-ai/plugin": "1.14.39"
   },
@@ -10,6 +13,10 @@
     "node-notifier": "10.0.1"
   },
   "overrides": {
-    "uuid": ">=11.1.1"
+    "uuid": ">=11.1.1",
+    "cross-spawn": "7.1.2",
+    "toml": "5.0.1",
+    "zod": "4.6.6",
+    "effect": "4.0.0-beta.103"
   }
 }
