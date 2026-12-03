@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796253429368,
+  "lastUpdate": 1796262565975,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -40972,6 +40972,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 749000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "3ca2e0fc7c5ec2f47175055daba7f96cc7277e10",
+          "message": "Dependency Update: remediate security alerts",
+          "timestamp": "2026-12-03T02:39:51+01:00",
+          "tree_id": "1299f2e5b0dc57773f7aaa49c5527a54109e7990",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/3ca2e0fc7c5ec2f47175055daba7f96cc7277e10"
+        },
+        "date": 1796262564605,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 558000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
