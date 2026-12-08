@@ -37,7 +37,7 @@ Template:
 ## [Unreleased]
 
 ### Internal
-- **Dependency updates**: Update Tiptap, Tauri, rusqlite, env_logger, frontend tooling, the SignPath and Nix installer actions, and development dependencies flagged by Dependabot. Solid 2, i18n 3, and jest-dom 8 remain pending compatibility checks.
+- **Dependency updates**: Update Tiptap, Tauri, Solid, frontend tooling, rusqlite, env_logger, and CI actions. Align Node and Linux WebKit bindings with the updated production build toolchain.
 
 ## [0.9.0] - 01-12-2026
 
