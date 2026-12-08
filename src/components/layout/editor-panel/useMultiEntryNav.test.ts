@@ -174,6 +174,23 @@ describe('addEntry — canLeaveCurrentEntry gate (TODO-0104)', () => {
     mocks.getAllEntryDates.mockReset();
   });
 
+  it('coalesces add requests made before reactive state settles', async () => {
+    let resolveGuard!: (allowed: boolean) => void;
+    const guard = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveGuard = resolve;
+        }),
+    );
+    const { nav } = makeNav([makeEntry()], guard);
+    const first = nav.addEntry();
+    const second = nav.addEntry();
+    expect(guard).toHaveBeenCalledTimes(1);
+    resolveGuard(false);
+    await Promise.all([first, second]);
+    expect(mocks.createEntry).not.toHaveBeenCalled();
+  });
+
   it("still creates a new entry when the guard approves (the common case — the existing isContentEmpty gate keeps the guard's delete branch unreachable here)", async () => {
     const existing = makeEntry({ id: 1 });
     const created = makeEntry({ id: 2, title: '', text: '' });

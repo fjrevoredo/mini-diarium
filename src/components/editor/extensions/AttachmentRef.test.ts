@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { Editor } from '@tiptap/core';
+import { flush } from 'solid-js';
 import StarterKit from '@tiptap/starter-kit';
 import { AttachmentRef, parseAttachmentRefId } from './AttachmentRef';
 import {
@@ -247,11 +248,13 @@ describe('AttachmentRef keyboard access', () => {
     expect(ref.getAttribute('tabindex')).toBe('0');
 
     removeEntryAttachmentFromList(1, 3);
+    flush();
     expect(ref.getAttribute('role')).toBe('img');
     expect(ref.hasAttribute('tabindex')).toBe(false);
     expect(ref.getAttribute('aria-label')).toBe('Missing');
 
     upsertEntryAttachment(1, PDF);
+    flush();
     expect(refAt(ed)).toBe(ref);
     expect(ref.getAttribute('role')).toBe('button');
     expect(ref.getAttribute('tabindex')).toBe('0');
@@ -284,6 +287,7 @@ describe('AttachmentRef keyboard access', () => {
     const { ed, ref } = await focusResolvedRef(html);
 
     removeEntryAttachmentFromList(1, 3);
+    flush();
 
     expect(ref.getAttribute('role')).toBe('img');
     expect(document.activeElement).not.toBe(ref);
@@ -305,6 +309,7 @@ describe('AttachmentRef keyboard access', () => {
     );
 
     const reload = loadEntryAttachments(1);
+    flush();
 
     expect(ref.getAttribute('aria-label')).toBe('Loading');
     expect(ref.hasAttribute('tabindex')).toBe(false);
@@ -329,6 +334,7 @@ describe('AttachmentRef keyboard access', () => {
       expect(document.activeElement).toBe(other);
 
       removeEntryAttachmentFromList(1, 3);
+      flush();
 
       expect(refAt(ed).getAttribute('role')).toBe('img');
       expect(document.activeElement).toBe(other);

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent } from '@solidjs/testing-library';
+import { flush } from 'solid-js';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import type { SearchResult, SearchResponse } from '../../lib/tauri';
 
@@ -176,8 +177,10 @@ describe('SearchBar keyboard navigation', () => {
     // doesn't overwrite them before we dispatch the keydown.
     setSearchResults([makeResult(1, 'alpha'), makeResult(2, 'beta')]);
     setTotalMatches(2);
+    flush();
     const input = container.querySelector('input')!;
     fireEvent.keyDown(input, { key: 'ArrowDown' });
+    flush();
     expect(focusedResultIndex()).toBe(0);
   });
 
@@ -191,8 +194,10 @@ describe('SearchBar keyboard navigation', () => {
   it('handleInput resets focusedResultIndex to -1', () => {
     const { container } = renderWithI18n(() => <SearchBar />);
     setFocusedResultIndex(1);
+    flush();
     const input = container.querySelector('input')!;
     fireEvent.input(input, { target: { value: 'hello' } });
+    flush();
     expect(focusedResultIndex()).toBe(-1);
   });
 
@@ -201,8 +206,10 @@ describe('SearchBar keyboard navigation', () => {
     setSearchQuery('alpha');
     setTotalMatches(5);
     setFocusedResultIndex(2);
+    flush();
     const clearButton = container.querySelector('button')!;
     fireEvent.click(clearButton);
+    flush();
     expect(totalMatches()).toBe(0);
     expect(focusedResultIndex()).toBe(-1);
   });

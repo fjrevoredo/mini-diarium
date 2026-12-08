@@ -143,8 +143,8 @@ export default function BackupsPanel(props: BackupsPanelProps) {
     }
   };
 
-  createEffect(() => {
-    if (props.isVisible()) void load();
+  createEffect(props.isVisible, (isVisible) => {
+    if (isVisible) void load();
   });
 
   const handleBackUpNow = async () => {

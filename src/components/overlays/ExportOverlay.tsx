@@ -1,4 +1,4 @@
-import { createSignal, createEffect, onMount, Show, For } from 'solid-js';
+import { createSignal, createEffect, onSettled, Show, For } from 'solid-js';
 import { Dialog } from '@kobalte/core/dialog';
 import { save as saveDialog } from '../../lib/dialog';
 import { createLogger } from '../../lib/logger';
@@ -16,7 +16,7 @@ import { mapTauriError } from '../../lib/errors';
 import { useI18n } from '../../i18n';
 import { preferences } from '../../state/preferences';
 import { isValidDate, addMonths, addDays } from '../../lib/dates';
-import { X, FileDown, CheckCircle, AlertCircle, Printer } from 'lucide-solid';
+import { X, FileDown, CheckCircle, AlertCircle, Printer } from '@lucide/solid';
 
 interface ExportOverlayProps {
   isOpen: boolean;
@@ -52,21 +52,23 @@ export default function ExportOverlay(props: ExportOverlayProps) {
     ),
   });
 
-  onMount(async () => {
-    const printOption: PluginInfo = {
-      id: 'print',
-      name: t('export.printFormat'),
-      file_extensions: [],
-      builtin: true,
-    };
-    try {
-      const list = await listExportPlugins();
-      setPlugins([printOption, ...list]);
-    } catch (err) {
-      log.error('Failed to load export plugins:', err);
-      setPlugins([printOption]);
-    }
-    setSelectedPluginId('print');
+  onSettled(() => {
+    void (async () => {
+      const printOption: PluginInfo = {
+        id: 'print',
+        name: t('export.printFormat'),
+        file_extensions: [],
+        builtin: true,
+      };
+      try {
+        const list = await listExportPlugins();
+        setPlugins([printOption, ...list]);
+      } catch (err) {
+        log.error('Failed to load export plugins:', err);
+        setPlugins([printOption]);
+      }
+      setSelectedPluginId('print');
+    })();
   });
 
   const selectedPlugin = () => plugins().find((p) => p.id === selectedPluginId());
@@ -117,13 +119,16 @@ export default function ExportOverlay(props: ExportOverlayProps) {
   // Kobalte's controlled Dialog does not fire onOpenChange when the parent
   // sets open={false} externally, so cleanup on close is unreliable.
   // Resetting on open is the single authoritative reset path.
-  createEffect(() => {
-    if (props.isOpen) {
-      setError(null);
-      setResult(null);
-      resetFilterState();
-    }
-  });
+  createEffect(
+    () => props.isOpen,
+    (isOpen) => {
+      if (isOpen) {
+        setError(null);
+        setResult(null);
+        resetFilterState();
+      }
+    },
+  );
 
   // Single close handler — the only code path that calls props.onClose().
   // All close triggers (X button, Escape, Cancel/Close button) delegate here

@@ -2,8 +2,26 @@ import { createSignal } from 'solid-js';
 import { type Tag, getAllTags, getEntryDatesByTag } from '../lib/tauri';
 
 const [allTags, setAllTags] = createSignal<Tag[]>([]);
-const [activeTagFilter, setActiveTagFilterSignal] = createSignal<Tag | null>(null);
-const [tagFilteredDates, setTagFilteredDates] = createSignal<string[] | null>(null);
+let currentFilter: Tag | null = null;
+let currentDates: string[] | null = null;
+const [filterSignal, setFilterSignal] = createSignal<Tag | null>(null);
+const [datesSignal, setDatesSignal] = createSignal<string[] | null>(null);
+const activeTagFilter = () => {
+  filterSignal();
+  return currentFilter;
+};
+const tagFilteredDates = () => {
+  datesSignal();
+  return currentDates;
+};
+const setActiveTagFilterSignal = (tag: Tag | null) => {
+  currentFilter = tag;
+  setFilterSignal(tag);
+};
+const setTagFilteredDates = (dates: string[] | null) => {
+  currentDates = dates;
+  setDatesSignal(dates);
+};
 
 // Bumped by every filter request, by clearTagFilter(), and by a session reset. A dates
 // lookup writes its reply only while the token it took is still the current one, so a

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, fireEvent, within } from '@solidjs/testing-library';
+import { screen, waitFor, within } from '@solidjs/testing-library';
+import { fireEvent } from '../../test/fire-event';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import { isFeedbackOpen, setIsFeedbackOpen } from '../../state/ui';
 import PreAuthTools from './PreAuthTools';

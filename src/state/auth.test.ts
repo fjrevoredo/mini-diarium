@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { flush } from 'solid-js';
 import { mockTauriBarrel } from '../test/mock-tauri';
 import { mapTauriError } from '../lib/errors';
 
@@ -153,6 +154,21 @@ describe('state/auth', () => {
       vi.useRealTimers();
     });
 
+    it('coalesces overlapping lock requests before the reactive state settles', async () => {
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      await unlockJournal('pw');
+      vi.useFakeTimers();
+      mocks.lockJournal.mockResolvedValue(undefined);
+
+      const first = lockJournal();
+      const second = lockJournal();
+      await vi.advanceTimersByTimeAsync(700);
+      await Promise.all([first, second]);
+
+      expect(mocks.lockJournal).toHaveBeenCalledTimes(1);
+      expect(authState()).toBe('locked');
+    });
+
     it('transitions unlocked → locking → locked across the animation delay', async () => {
       mocks.unlockJournal.mockResolvedValue(undefined);
       await unlockJournal('pw');
@@ -162,6 +178,7 @@ describe('state/auth', () => {
       mocks.lockJournal.mockResolvedValue(undefined);
 
       const pending = lockJournal();
+      flush();
       expect(authState()).toBe('locking');
 
       await vi.advanceTimersByTimeAsync(700);

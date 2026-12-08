@@ -35,8 +35,8 @@ export default function PreferencesAdvancedTab(props: TabProps) {
   const [recalcResult, setRecalcResult] = createSignal<WordCountRecalculationResult | null>(null);
   const [recalcError, setRecalcError] = createSignal('');
 
-  createEffect(() => {
-    if (props.isOpen()) {
+  createEffect(props.isOpen, (isOpen) => {
+    if (isOpen) {
       setLocalOverridesJson(getThemeOverridesJson());
       setOverridesParseError(null);
       setDumpGenerating(false);
@@ -118,7 +118,7 @@ export default function PreferencesAdvancedTab(props: TabProps) {
       id="pref-panel-advanced"
       role="tabpanel"
       aria-labelledby="pref-tab-advanced"
-      tabIndex={0}
+      tabindex={0}
       class="space-y-6 focus:outline-none"
     >
       {/* Theme Overrides */}

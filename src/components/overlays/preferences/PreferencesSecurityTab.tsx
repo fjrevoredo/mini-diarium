@@ -43,20 +43,23 @@ export default function PreferencesSecurityTab(props: PreferencesSecurityTabProp
   const [requireAllAuthError, setRequireAllAuthError] = createSignal<string | null>(null);
 
   // Reset transient state + reload auth-related data when the overlay opens.
-  createEffect(() => {
-    if (props.isOpen()) {
-      setRequireAllAuthError(null);
-      setAutoLockTimeoutDraft(String(untrack(() => preferences().autoLockTimeout)));
+  createEffect(
+    () => ({ isOpen: props.isOpen(), state: props.isOpen() ? authState() : null }),
+    ({ isOpen, state }) => {
+      if (isOpen) {
+        setRequireAllAuthError(null);
+        setAutoLockTimeoutDraft(String(untrack(() => preferences().autoLockTimeout)));
 
-      if (authState() === 'unlocked') {
-        loadAuthMethods().catch((err) => log.error('Failed to reload auth methods:', err));
-        tauri
-          .peekAuthSlotTypes()
-          .then((peek) => setRequireAllAuthLocal(peek.require_all_auth))
-          .catch((err) => log.error('Failed to load require_all_auth:', err));
+        if (state === 'unlocked') {
+          loadAuthMethods().catch((err) => log.error('Failed to reload auth methods:', err));
+          tauri
+            .peekAuthSlotTypes()
+            .then((peek) => setRequireAllAuthLocal(peek.require_all_auth))
+            .catch((err) => log.error('Failed to load require_all_auth:', err));
+        }
       }
-    }
-  });
+    },
+  );
 
   const clampAutoLockTimeout = (value: string) =>
     Math.min(MAX_AUTO_LOCK_TIMEOUT, Math.max(MIN_AUTO_LOCK_TIMEOUT, parseInt(value, 10) || 300));
@@ -85,7 +88,7 @@ export default function PreferencesSecurityTab(props: PreferencesSecurityTabProp
       id="pref-panel-security"
       role="tabpanel"
       aria-labelledby="pref-tab-security"
-      tabIndex={0}
+      tabindex={0}
       class="space-y-8 focus:outline-none"
     >
       {/* Authentication Methods */}

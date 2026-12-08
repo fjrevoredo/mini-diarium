@@ -6,7 +6,7 @@ import {
   FileUp,
   FileDown,
   MessageSquare,
-} from 'lucide-solid';
+} from '@lucide/solid';
 import {
   setIsFeedbackOpen,
   setIsPreferencesOpen,

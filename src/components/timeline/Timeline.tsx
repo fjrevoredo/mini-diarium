@@ -1,5 +1,6 @@
-import { createMemo, createResource, For, Show, Suspense } from 'solid-js';
-import { Lock } from 'lucide-solid';
+import { createMemo, For, Show } from 'solid-js';
+import { createAsyncValue } from '../../lib/createAsyncValue';
+import { Lock } from '@lucide/solid';
 import { getTimelineEntries } from '../../lib/tauri';
 import type { Tag, TimelineEntry } from '../../lib/tauri';
 import { requestDateAndViewChange, setSelectedEntryId } from '../../state/ui';
@@ -24,13 +25,13 @@ export default function Timeline() {
 
   // Keying the resource on both entryDates() and lockVersion() refreshes the list when
   // entries change or when a lock is toggled (so the passive lock indicator stays in sync).
-  const [entries] = createResource<TimelineEntry[], readonly [string[], number]>(
+  const entries = createAsyncValue<readonly [string[], number], TimelineEntry[]>(
     () => [entryDates(), lockVersion()] as const,
     () => getTimelineEntries(),
   );
 
   const visibleEntries = createMemo(() => {
-    const all = entries() ?? [];
+    const all = entries.value() ?? [];
     const filter = activeTagFilter();
     if (!filter) return all;
     return all.filter((entry) => entry.tag_ids.includes(filter.id));
@@ -86,9 +87,12 @@ export default function Timeline() {
           )}
         </Show>
 
-        <Suspense fallback={<p class="text-sm text-tertiary">{t('layout.loading')}</p>}>
+        <Show
+          when={entries.value() !== undefined}
+          fallback={<p class="text-sm text-tertiary">{t('layout.loading')}</p>}
+        >
           <Show
-            when={(entries() ?? []).length > 0}
+            when={(entries.value() ?? []).length > 0}
             fallback={<p class="text-sm text-tertiary">{t('timeline.empty')}</p>}
           >
             <Show
@@ -140,13 +144,7 @@ export default function Timeline() {
                                 type="button"
                                 data-testid="timeline-tag-chip"
                                 onClick={() => handleTagChipClick(tag)}
-                                class="rounded-full border px-2 py-0.5 transition-colors hover:opacity-75"
-                                classList={{
-                                  'bg-tertiary text-accent border-accent':
-                                    activeTagFilter()?.id === tag.id,
-                                  'bg-tertiary text-secondary border-primary':
-                                    activeTagFilter()?.id !== tag.id,
-                                }}
+                                class={`rounded-full border px-2 py-0.5 transition-colors hover:opacity-75 ${activeTagFilter()?.id === tag.id ? 'bg-tertiary text-accent border-accent' : 'bg-tertiary text-secondary border-primary'}`}
                                 title={
                                   activeTagFilter()?.id === tag.id
                                     ? t('tags.clearFilter')
@@ -176,7 +174,7 @@ export default function Timeline() {
               </ul>
             </Show>
           </Show>
-        </Suspense>
+        </Show>
       </div>
     </div>
   );

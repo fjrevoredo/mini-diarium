@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from 'solid-js';
 import { Dialog } from '@kobalte/core/dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { Bell, ChevronRight, ExternalLink, X } from 'lucide-solid';
+import { Bell, ChevronRight, ExternalLink, X } from '@lucide/solid';
 import { useI18n } from '../../i18n';
 import {
   allNotifications,
@@ -78,11 +78,7 @@ export default function NotificationsOverlay() {
                       const read = () => isRead(entry.id);
                       return (
                         <div
-                          class="flex gap-3 border-b border-primary px-6 py-4 last:border-b-0"
-                          classList={{
-                            'bg-secondary': !read(),
-                            'bg-primary': read(),
-                          }}
+                          class={`flex gap-3 border-b border-primary px-6 py-4 last:border-b-0 ${read() ? 'bg-primary' : 'bg-secondary'}`}
                         >
                           {/* Unread dot */}
                           <div class="mt-1.5 shrink-0 w-2 h-2">

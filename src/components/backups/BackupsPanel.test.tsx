@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createSignal } from 'solid-js';
-import { screen, waitFor, fireEvent, within } from '@solidjs/testing-library';
+import { createSignal, flush } from 'solid-js';
+import { screen, waitFor, within } from '@solidjs/testing-library';
+import { fireEvent } from '../../test/fire-event';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import BackupsPanel, {
   formatBytes,
@@ -771,6 +772,7 @@ describe('BackupsPanel', () => {
       // A visibility drop-then-return re-fires the effect's `if (props.isVisible()) void load()`
       // guard, starting a second (fresher) load without ever going through a mutation handler.
       setIsVisible(false);
+      flush(); // A subsequent tab selection occurs in a later event.
       setIsVisible(true);
       await waitFor(() => expect(mockListBackupsUnauthenticated).toHaveBeenCalledTimes(2));
 

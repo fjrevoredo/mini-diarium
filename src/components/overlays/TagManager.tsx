@@ -4,7 +4,7 @@ import { useI18n } from '../../i18n';
 import { type Tag, renameTag, deleteTag } from '../../lib/tauri';
 import { allTags, loadAllTags, activeTagFilter, clearTagFilter } from '../../state/tags';
 import { mapTauriError } from '../../lib/errors';
-import { X } from 'lucide-solid';
+import { X } from '@lucide/solid';
 
 interface TagManagerProps {
   isOpen: boolean;
@@ -18,11 +18,14 @@ export default function TagManager(props: TagManagerProps) {
   const [editName, setEditName] = createSignal('');
   const [error, setError] = createSignal<string | null>(null);
 
-  createEffect(() => {
-    if (props.isOpen) {
-      void loadAllTags();
-    }
-  });
+  createEffect(
+    () => props.isOpen,
+    (isOpen) => {
+      if (isOpen) {
+        void loadAllTags();
+      }
+    },
+  );
 
   const handleRenameStart = (tag: Tag) => {
     setEditingId(tag.id);

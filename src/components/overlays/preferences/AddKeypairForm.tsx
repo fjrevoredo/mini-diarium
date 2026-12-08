@@ -19,8 +19,8 @@ export function AddKeypairForm(props: AddKeypairFormProps) {
   const [addKeypairError, setAddKeypairError] = createSignal<string | null>(null);
   const [addKeypairSuccess, setAddKeypairSuccess] = createSignal(false);
 
-  createEffect(() => {
-    if (props.isOpen()) {
+  createEffect(props.isOpen, (isOpen) => {
+    if (isOpen) {
       setAddKeypairPassword('');
       setAddKeypairLabel('');
       setAddKeypairError(null);

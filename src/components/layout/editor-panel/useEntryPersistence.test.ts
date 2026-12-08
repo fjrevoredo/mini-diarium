@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createRoot, createSignal } from 'solid-js';
+import { createRoot, createSignal, flush } from 'solid-js';
 import type { Editor } from '@tiptap/core';
 import type { DiaryEntry, EntryMetadata } from '../../../lib/tauri';
 import { useEntryPersistence } from './useEntryPersistence';
@@ -135,7 +135,7 @@ describe('useEntryPersistence', () => {
       // guaranteed no-op instead of a stale write.
       const s = setup({ entryId: 7 });
       s.hook.setHydratedEntryId(7);
-      s.setPendingEntryId(null);
+      flush(() => s.setPendingEntryId(null)); // clearEntryFromEditor commits synchronously
       expect(s.hook.captureCurrentSnapshot()).toBeNull();
       s.dispose();
     });
@@ -143,7 +143,7 @@ describe('useEntryPersistence', () => {
     it('snapshots id, title, body, and metadata together once hydration agrees', () => {
       const meta: EntryMetadata = { font_family: 'Inter' } as EntryMetadata;
       const s = setup({ entryId: 7, title: 'A title', content: '<p>body</p>' });
-      s.setEntryMetadata(meta);
+      flush(() => s.setEntryMetadata(meta));
       s.hook.setHydratedEntryId(7);
       expect(s.hook.captureCurrentSnapshot()).toEqual({
         entryId: 7,
@@ -309,7 +309,7 @@ describe('useEntryPersistence', () => {
     it('writes nothing once pendingEntryId has been cleared (Task 4.2 discard-and-reload)', async () => {
       const s = setup({ entryId: 7, content: '<p>pre-restore body</p>' });
       s.hook.setHydratedEntryId(7);
-      s.setPendingEntryId(null); // what clearEntryFromEditor does, before any reload
+      flush(() => s.setPendingEntryId(null)); // what clearEntryFromEditor does, before any reload
       await s.hook.flushCurrent('loadEntriesForDate');
       expect(mocks.saveEntry).not.toHaveBeenCalled();
       expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();

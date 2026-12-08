@@ -113,6 +113,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
    * document in front of the user actually is. A write is only allowed when they agree.
    */
   let hydratedEntryId: number | null = null;
+  let pendingSnapshot: SaveSnapshot | null = null;
 
   /**
    * Write-audit trail (TODO-0089). Deliberately `info`, not `debug`: `createLogger`
@@ -160,6 +161,9 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
       // the signal once the editor is destroyed, which is already the case during dispose()
       // in dev builds but not in release ones (see src/CLAUDE.md gotcha #11).
       const live = edInst && !edInst.isDestroyed ? edInst : null;
+      // Solid 2 may still have the final signal write staged when teardown destroys
+      // TipTap. The debounce already captured that edit synchronously with its id.
+      if (!live && pendingSnapshot?.entryId === entryId) return pendingSnapshot;
       const content = live ? live.getHTML() : opts.content();
       return {
         entryId,
@@ -261,7 +265,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
     }
   };
 
-  const debouncedSave = debounce(
+  const scheduleSave = debounce(
     (
       entryId: number,
       titleArg: string,
@@ -269,10 +273,29 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
       isEmptyArg: boolean,
       metadataArg: EntryMetadata | null,
     ) => {
+      pendingSnapshot = null;
       void saveCurrentById(entryId, titleArg, contentArg, isEmptyArg, metadataArg, 'debouncedSave');
     },
     500,
-  ) as DebouncedSaveFn;
+  );
+  const debouncedSave: DebouncedSaveFn = Object.assign(
+    (
+      entryId: number,
+      title: string,
+      content: string,
+      isEmpty: boolean,
+      metadata: EntryMetadata | null,
+    ) => {
+      pendingSnapshot = { entryId, title, content, isEmpty, metadata };
+      scheduleSave(entryId, title, content, isEmpty, metadata);
+    },
+    {
+      cancel: () => {
+        pendingSnapshot = null;
+        scheduleSave.cancel();
+      },
+    },
+  );
 
   /**
    * Cancels the pending debounce, snapshots the live editor state, and writes it.
@@ -283,8 +306,8 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
    * (reactive loop).
    */
   const flushCurrent = async (path: string): Promise<void> => {
-    debouncedSave.cancel();
     const snap = captureCurrentSnapshot();
+    debouncedSave.cancel();
     if (snap === null) return;
     await untrack(() =>
       saveCurrentById(snap.entryId, snap.title, snap.content, snap.isEmpty, snap.metadata, path),

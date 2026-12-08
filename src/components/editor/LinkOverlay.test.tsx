@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent } from '@solidjs/testing-library';
+import { fireEvent } from '../../test/fire-event';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import LinkOverlay from './LinkOverlay';
 import type { Editor } from '@tiptap/core';

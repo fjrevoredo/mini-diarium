@@ -1,7 +1,7 @@
 import { Show } from 'solid-js';
 import { Dialog } from '@kobalte/core/dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { ExternalLink, X } from 'lucide-solid';
+import { ExternalLink, X } from '@lucide/solid';
 import { useI18n } from '../../i18n';
 import type { NotificationEntry } from '../../state/notifications';
 import { parseMarkdownToHtml } from '../../lib/markdown';

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { screen, fireEvent, waitFor } from '@solidjs/testing-library';
+import { screen, waitFor } from '@solidjs/testing-library';
+import { fireEvent } from '../../test/fire-event';
 import type { Editor } from '@tiptap/core';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import { preferences, resetPreferences } from '../../state/preferences';

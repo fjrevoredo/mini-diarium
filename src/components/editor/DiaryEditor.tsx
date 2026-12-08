@@ -1,12 +1,5 @@
-import {
-  createEffect,
-  createMemo,
-  onCleanup,
-  onMount,
-  createSignal,
-  createResource,
-  Show,
-} from 'solid-js';
+import { createEffect, createMemo, onCleanup, onSettled, createSignal, Show } from 'solid-js';
+import { createAsyncValue } from '../../lib/createAsyncValue';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -167,16 +160,15 @@ export default function DiaryEditor(props: DiaryEditorProps) {
       .join('|');
   });
 
-  const [allFontData] = createResource(fontFamiliesKey, async (key) => {
+  const allFontData = createAsyncValue(fontFamiliesKey, async (key) => {
     if (!key) return [];
     const families = key.split('|');
     const results = await Promise.all(families.map((f) => getFontData(f).catch(() => null)));
     return results.filter(Boolean);
   });
 
-  createEffect(() => {
+  createEffect(allFontData.value, (dataList) => {
     const existing = document.getElementById('editor-font-face');
-    const dataList = allFontData();
 
     if (!dataList || dataList.length === 0) {
       existing?.remove();
@@ -220,7 +212,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
     document.getElementById('editor-font-face')?.remove();
   });
 
-  onMount(() => {
+  onSettled(() => {
     if (!editorElement) return;
 
     // Initialize TipTap editor
@@ -364,55 +356,60 @@ export default function DiaryEditor(props: DiaryEditorProps) {
   });
 
   // Update editor content when prop changes
-  createEffect(() => {
-    const editorInstance = editor();
-    if (editorInstance && props.content !== editorInstance.getHTML()) {
-      // Pass emitUpdate:false to suppress onUpdate for programmatic content loads.
-      // Without this, loading an entry fires handleContentUpdate which resets the
-      // debounce timer with the newly-loaded content, discarding any pending save for
-      // the previous entry. It also triggers the "first keystroke creates entry" path
-      // on blank days, creating a spurious entry before the user types anything.
-      editorInstance.commands.setContent(props.content, { emitUpdate: false });
-      // Notify EditorPanel of the new empty state after TipTap processes the content.
-      // This replaces the editorIsEmpty update that onUpdate previously provided:
-      // EditorPanel uses this signal to re-evaluate addDisabled correctly.
-      props.onSetContent?.(editorInstance.isEmpty);
-    }
-  });
+  createEffect(
+    () => ({ editorInstance: editor(), content: props.content }),
+    ({ editorInstance, content }) => {
+      if (editorInstance && content !== editorInstance.getHTML()) {
+        // Pass emitUpdate:false to suppress onUpdate for programmatic content loads.
+        // Without this, loading an entry fires handleContentUpdate which resets the
+        // debounce timer with the newly-loaded content, discarding any pending save for
+        // the previous entry. It also triggers the "first keystroke creates entry" path
+        // on blank days, creating a spurious entry before the user types anything.
+        editorInstance.commands.setContent(content, { emitUpdate: false });
+        // Notify EditorPanel of the new empty state after TipTap processes the content.
+        // This replaces the editorIsEmpty update that onUpdate previously provided:
+        // EditorPanel uses this signal to re-evaluate addDisabled correctly.
+        props.onSetContent?.(editorInstance.isEmpty);
+      }
+    },
+  );
 
   // Update spellcheck attribute when prop changes
-  createEffect(() => {
-    const editorInstance = editor();
-    const spellCheck = props.spellCheck ?? true;
-    if (editorInstance) {
-      const editorElement = editorInstance.view.dom;
-      editorElement.setAttribute('spellcheck', String(spellCheck));
-    }
-  });
+  createEffect(
+    () => ({ editorInstance: editor(), spellCheck: props.spellCheck ?? true }),
+    ({ editorInstance, spellCheck }) => {
+      if (editorInstance) {
+        const editorElement = editorInstance.view.dom;
+        editorElement.setAttribute('spellcheck', String(spellCheck));
+      }
+    },
+  );
 
   // Toggle read-only state when the entry's lock changes (TODO-0071).
-  createEffect(() => {
-    const editorInstance = editor();
-    const locked = props.locked ?? false;
-    if (editorInstance && !editorInstance.isDestroyed) {
-      // emitUpdate=false: setEditable() otherwise emits a synthetic `update` carrying the
-      // current document even though nothing changed. This effect re-runs whenever
-      // dayEntries/currentIndex change (props.locked reads both), i.e. on every entry
-      // load and save — so the default would fire a stream of fake "edits". See TODO-0089
-      // and the onUpdate guard above.
-      editorInstance.setEditable(!locked, false);
-    }
-  });
+  createEffect(
+    () => ({ editorInstance: editor(), locked: props.locked ?? false }),
+    ({ editorInstance, locked }) => {
+      if (editorInstance && !editorInstance.isDestroyed) {
+        // emitUpdate=false: setEditable() otherwise emits a synthetic `update` carrying the
+        // current document even though nothing changed. This effect re-runs whenever
+        // dayEntries/currentIndex change (props.locked reads both), i.e. on every entry
+        // load and save — so the default would fire a stream of fake "edits". See TODO-0089
+        // and the onUpdate guard above.
+        editorInstance.setEditable(!locked, false);
+      }
+    },
+  );
 
   // Dispatch a transaction whenever the placeholder prop changes so ProseMirror re-runs its
   // decoration pass and picks up the new value from the placeholder callback above.
-  createEffect(() => {
-    const newPlaceholder = props.placeholder; // track reactive dep (locale change)
-    const editorInstance = editor();
-    if (!editorInstance || editorInstance.isDestroyed) return;
-    void newPlaceholder;
-    editorInstance.view.dispatch(editorInstance.state.tr);
-  });
+  createEffect(
+    () => ({ newPlaceholder: props.placeholder, editorInstance: editor() }),
+    ({ newPlaceholder, editorInstance }) => {
+      if (!editorInstance || editorInstance.isDestroyed) return;
+      void newPlaceholder;
+      editorInstance.view.dispatch(editorInstance.state.tr);
+    },
+  );
 
   onCleanup(() => {
     editor()?.destroy();

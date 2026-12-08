@@ -1,4 +1,4 @@
-import { batch, createSignal, untrack, type Accessor, type Setter } from 'solid-js';
+import { flush, createSignal, untrack, type Accessor, type Setter } from 'solid-js';
 import type { Editor } from '@tiptap/core';
 import { createEntry, deleteEntry, entryHasContent, getAllEntryDates } from '../../../lib/tauri';
 import type { DiaryEntry, EntryMetadata } from '../../../lib/tauri';
@@ -100,6 +100,7 @@ export interface EntryLifecycleHook {
 export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycleHook {
   let loadRequestId = 0;
   let pendingCreationPromise: Promise<DiaryEntry> | null = null;
+  let creationInFlight = false;
   let justCreatedEntryId: number | null = null;
   /**
    * Coalesces concurrent `canLeaveCurrentEntry` callers into one check (TODO-0104
@@ -125,6 +126,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
   // Starts true: the mount-time load effect always runs, and the auto-focus effect in
   // EditorPanel must not invite typing before the first entry has been hydrated.
   const [loadInFlight, setLoadInFlight] = createSignal(true);
+  let loadingNow = true;
 
   /**
    * Reconciles the display after the persistence coordinator auto-deleted the blank entry
@@ -150,7 +152,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       // No entries remain — reset so the next keystroke creates a fresh entry. Title and
       // content are deliberately left alone: the document the user is looking at is
       // already the blank one that was just deleted.
-      batch(() => {
+      flush(() => {
         opts.setPendingEntryId(null);
         opts.setCurrentIndex(0);
         opts.setWordCount(0);
@@ -208,6 +210,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
 
   const loadEntriesForDate = async (date: string) => {
     const requestId = ++loadRequestId;
+    loadingNow = true;
     setLoadInFlight(true);
 
     try {
@@ -254,6 +257,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       persistence.setHydratedEntryId(null);
     } finally {
       if (requestId === loadRequestId) {
+        loadingNow = false;
         setLoadInFlight(false);
         drainQueuedCreation();
       }
@@ -316,11 +320,11 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
   };
 
   const startEntryCreation = (reason: string) => {
-    if (untrack(opts.isCreatingEntry)) {
+    if (creationInFlight || untrack(opts.isCreatingEntry)) {
       log.debug(`${reason}: isCreatingEntry guard fired — skipping duplicate creation`);
       return;
     }
-    if (untrack(loadInFlight)) {
+    if (loadingNow) {
       // The keystroke landed in an editor that loadEntriesForDate is about to overwrite.
       // Creating now would duplicate the day's entry or attach the content to the wrong
       // id, so queue the intent and re-evaluate once the load settles. See TODO-0089.
@@ -330,6 +334,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     }
     const date = untrack(opts.selectedDate);
     log.info(`${reason}: pendingEntryId null — creating entry for date ${date}`);
+    creationInFlight = true;
     opts.setIsCreatingEntry(true);
     const creationPromise = createEntry(date);
     pendingCreationPromise = creationPromise;
@@ -376,6 +381,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
         if (pendingCreationPromise === creationPromise) pendingCreationPromise = null;
         log.error(`${reason}: failed to create entry:`, error);
       } finally {
+        creationInFlight = false;
         opts.setIsCreatingEntry(false);
       }
     })();

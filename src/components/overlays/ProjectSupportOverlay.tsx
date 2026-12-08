@@ -1,7 +1,7 @@
 import { createSignal, createEffect, For, Show } from 'solid-js';
-import { Dynamic } from 'solid-js/web';
+import { Dynamic } from '@solidjs/web';
 import { Dialog } from '@kobalte/core/dialog';
-import { HandCoins, HandHelping, MailPlus, Share2, Star, Store, X } from 'lucide-solid';
+import { HandCoins, HandHelping, MailPlus, Share2, Star, Store, X } from '@lucide/solid';
 import { useI18n, type T } from '../../i18n';
 import { getStatistics, type Statistics } from '../../lib/tauri/statistics';
 import { openUrlSuppressingFocusLoss } from '../../lib/dialog';
@@ -72,13 +72,16 @@ export default function ProjectSupportOverlay() {
   const [stats, setStats] = createSignal<Statistics | null>(null);
   const [shareCopyState, setShareCopyState] = createSignal<'idle' | 'copied' | 'failed'>('idle');
 
-  createEffect(() => {
-    if (isProjectSupportOpen() && projectSupportEntry() === 'milestone') {
-      getStatistics()
-        .then(setStats)
-        .catch(() => setStats(null));
-    }
-  });
+  createEffect(
+    () => isProjectSupportOpen() && projectSupportEntry() === 'milestone',
+    (showMilestone) => {
+      if (showMilestone) {
+        getStatistics()
+          .then(setStats)
+          .catch(() => setStats(null));
+      }
+    },
+  );
 
   const handleClose = () => {
     setIsProjectSupportOpen(false);

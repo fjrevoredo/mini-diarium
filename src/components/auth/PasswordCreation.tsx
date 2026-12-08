@@ -83,7 +83,7 @@ export default function PasswordCreation() {
               <button
                 type="button"
                 onClick={() => handleModeChange('password')}
-                aria-pressed={mode() === 'password'}
+                aria-pressed={mode() === 'password' ? 'true' : 'false'}
                 class={`flex-1 px-3 py-2 text-sm font-medium transition-colors ${
                   mode() === 'password'
                     ? 'interactive-primary'
@@ -95,7 +95,7 @@ export default function PasswordCreation() {
               <button
                 type="button"
                 onClick={() => handleModeChange('local')}
-                aria-pressed={mode() === 'local'}
+                aria-pressed={mode() === 'local' ? 'true' : 'false'}
                 class={`flex-1 px-3 py-2 text-sm font-medium transition-colors ${
                   mode() === 'local'
                     ? 'interactive-primary'

@@ -33,9 +33,9 @@ tauri-build = { version = "2.6.0", features = [] }
 # so the crypto-and-storage deps (argon2, aes-gcm, x25519-dalek, hkdf, sha2,
 # rhai, image, …) live in that crate's manifest, not here.
 mini-diarium-core = { path = "../crates/mini-diarium-core" }
-tauri = { version = "2.11.2", features = ["devtools"] }
+tauri = { version = "2.13.0", features = ["devtools"] }
 tauri-plugin-opener = "2.5.4"
-tauri-plugin-dialog = "2.7.1"
+tauri-plugin-dialog = "2.9.0"
 tauri-plugin-window-state = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -112,12 +112,10 @@ windows = { version = "0.62" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Direct dep for enabling spell checking on the WebKitWebContext in spellcheck.rs.
-# `wry` (via tauri) already depends on webkit2gtk 2.x with the `v2_40` feature, so this
-# adds a dependency edge rather than a new package — Cargo.lock and the Flatpak's
-# generated cargo-sources.json are unchanged. Keep the version range compatible with
+# `wry` (via tauri) depends on webkit2gtk 3.x with the `v2_40` feature. Keep the version range compatible with
 # tauri's so both resolve to the same `webkit2gtk::WebView` type that
 # `PlatformWebview::inner()` returns.
-webkit2gtk = { version = "2", features = ["v2_40"] }
+webkit2gtk = { version = "3", features = ["v2_40"] }
 libloading = "0.9"
 
 [target.'cfg(target_os = "macos")'.dependencies]

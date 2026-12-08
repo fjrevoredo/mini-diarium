@@ -110,6 +110,48 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
     mocks.getEntriesForDate.mockReset();
   });
 
+  it('starts only one entry creation for two same-turn edit callbacks', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    let resolveCreation!: (entry: DiaryEntry) => void;
+    mocks.createEntry.mockImplementation(
+      () =>
+        new Promise<DiaryEntry>((resolve) => {
+          resolveCreation = resolve;
+        }),
+    );
+    const { lifecycle } = makeLifecycle({});
+    await lifecycle.loadEntriesForDate('2026-01-01');
+
+    lifecycle.startEntryCreation('first edit');
+    lifecycle.startEntryCreation('second edit');
+    expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+
+    resolveCreation({
+      id: 1,
+      date: '2026-01-01',
+      title: '',
+      text: '',
+      word_count: 0,
+      date_created: '',
+      date_updated: '',
+      locked: false,
+    });
+    await Promise.resolve();
+    lifecycle.dispose();
+  });
+
+  it('does not create an entry while a new load has just started', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    const { lifecycle } = makeLifecycle({});
+    await lifecycle.loadEntriesForDate('2026-01-01');
+
+    const loading = lifecycle.loadEntriesForDate('2026-01-02');
+    lifecycle.startEntryCreation('edit during load');
+    expect(mocks.createEntry).not.toHaveBeenCalled();
+    await loading;
+    lifecycle.dispose();
+  });
+
   it('canLeaveCurrentEntry allows navigation when there is no pending entry', async () => {
     const { lifecycle } = makeLifecycle({});
     const result = await lifecycle.canLeaveCurrentEntry('test');

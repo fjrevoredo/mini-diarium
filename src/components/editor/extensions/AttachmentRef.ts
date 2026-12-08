@@ -112,38 +112,47 @@ export const AttachmentRef = Node.create<AttachmentRefOptions>({
       dom.className = 'attachment-ref';
       dom.contentEditable = 'false';
       dom.setAttribute('data-attachment-ref', String(id ?? ''));
+      // The reactive effect settles after the NodeView is created. Give the ref a
+      // conservative accessible state immediately, before it can receive input.
+      dom.setAttribute('role', 'img');
+      dom.setAttribute('aria-label', this.options.loadingLabel());
 
       const dispose = createRoot((disposeRoot) => {
-        createEffect(() => {
-          const attachment = entryAttachments().find((a) => a.id === id);
-          const missing = !attachment && attachmentsLoaded();
-          dom.classList.toggle('attachment-ref--missing', missing);
-          dom.textContent = `📎 ${attachment ? attachment.name : missing ? this.options.missingLabel() : '…'}`;
-          dom.title = attachment ? this.options.titleFor(attachment.name) : '';
-          // Only a resolved ref is a control: it is a focusable button. A missing or
-          // still-loading ref is a non-interactive image and leaves the tab order.
-          dom.setAttribute('role', attachment ? 'button' : 'img');
-          if (attachment) {
-            dom.tabIndex = 0;
-          } else {
-            // Removing the tab stop does not move focus that is already here. A key on a
-            // focused, now-inert ref would reach ProseMirror and edit at its old selection,
-            // so drop focus to the page. Only when this ref owns it: focus elsewhere stays,
-            // and the editor is not focused for the user. Blur first: an element that is
-            // no longer focusable can ignore blur().
-            if (dom.ownerDocument.activeElement === dom) dom.blur();
-            dom.removeAttribute('tabindex');
-          }
-          // role="img" takes no name from its content, so every state sets one explicitly.
-          dom.setAttribute(
-            'aria-label',
-            attachment
-              ? this.options.ariaLabelFor(attachment.name)
-              : missing
-                ? this.options.missingLabel()
-                : this.options.loadingLabel(),
-          );
-        });
+        createEffect(
+          () => ({
+            attachment: entryAttachments().find((a) => a.id === id),
+            loaded: attachmentsLoaded(),
+          }),
+          ({ attachment, loaded }) => {
+            const missing = !attachment && loaded;
+            dom.classList.toggle('attachment-ref--missing', missing);
+            dom.textContent = `📎 ${attachment ? attachment.name : missing ? this.options.missingLabel() : '…'}`;
+            dom.title = attachment ? this.options.titleFor(attachment.name) : '';
+            // Only a resolved ref is a control: it is a focusable button. A missing or
+            // still-loading ref is a non-interactive image and leaves the tab order.
+            dom.setAttribute('role', attachment ? 'button' : 'img');
+            if (attachment) {
+              dom.tabIndex = 0;
+            } else {
+              // Removing the tab stop does not move focus that is already here. A key on a
+              // focused, now-inert ref would reach ProseMirror and edit at its old selection,
+              // so drop focus to the page. Only when this ref owns it: focus elsewhere stays,
+              // and the editor is not focused for the user. Blur first: an element that is
+              // no longer focusable can ignore blur().
+              if (dom.ownerDocument.activeElement === dom) dom.blur();
+              dom.removeAttribute('tabindex');
+            }
+            // role="img" takes no name from its content, so every state sets one explicitly.
+            dom.setAttribute(
+              'aria-label',
+              attachment
+                ? this.options.ariaLabelFor(attachment.name)
+                : missing
+                  ? this.options.missingLabel()
+                  : this.options.loadingLabel(),
+            );
+          },
+        );
         return disposeRoot;
       });
 

@@ -1,8 +1,9 @@
-import { createSignal, createEffect, For, type JSX } from 'solid-js';
+import { createSignal, createEffect, For } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 import { Dialog } from '@kobalte/core/dialog';
 import { getVersion } from '@tauri-apps/api/app';
 import { useI18n } from '../../i18n';
-import { X, Bug, Lightbulb, Mail } from 'lucide-solid';
+import { X, Bug, Lightbulb, Mail } from '@lucide/solid';
 import { openUrlSuppressingFocusLoss } from '../../lib/dialog';
 import { BUG_REPORT_URL, FEATURE_REQUEST_URL, buildFeedbackMailto } from '../../lib/feedback-links';
 
@@ -23,13 +24,16 @@ export default function FeedbackOverlay(props: FeedbackOverlayProps) {
   const t = useI18n();
   const [version, setVersion] = createSignal('');
 
-  createEffect(() => {
-    if (props.isOpen) {
-      getVersion()
-        .then(setVersion)
-        .catch(() => setVersion(''));
-    }
-  });
+  createEffect(
+    () => props.isOpen,
+    (isOpen) => {
+      if (isOpen) {
+        getVersion()
+          .then(setVersion)
+          .catch(() => setVersion(''));
+      }
+    },
+  );
 
   const handleOpenChange = (open: boolean) => {
     if (!open) props.onClose();

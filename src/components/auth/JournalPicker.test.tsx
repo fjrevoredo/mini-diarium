@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent } from '@solidjs/testing-library';
 import { renderWithI18n } from '../../test/i18n-test-utils';
-import { createSignal } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import type { JournalConfig } from '../../lib/tauri';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────────
@@ -63,6 +63,7 @@ describe('JournalPicker component', () => {
     vi.clearAllMocks();
     setJournals([]);
     setIsFlatpak(false);
+    flush();
     mocks.switchJournal.mockResolvedValue(undefined);
     mocks.addJournal.mockResolvedValue({
       id: 'new',
@@ -269,8 +270,10 @@ describe('JournalPicker component', () => {
       });
 
       fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
-      expect(screen.getByText(/create new journal/i)).toBeInTheDocument();
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await vi.waitFor(() => {
+        expect(screen.getByText(/create new journal/i)).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      });
 
       mocks.checkJournalPath.mockResolvedValue(false);
       vi.mocked(dialogMock.save).mockResolvedValueOnce('/home/testuser/elsewhere/fresh.db');
@@ -303,6 +306,7 @@ describe('JournalPicker component', () => {
   describe('Create New Journal — Flatpak', () => {
     beforeEach(() => {
       setIsFlatpak(true);
+      flush();
     });
 
     it('shows the dialog-free form with a Filename field instead of opening a dialog', async () => {
@@ -349,6 +353,7 @@ describe('JournalPicker component', () => {
       fireEvent.input(screen.getByDisplayValue('diary.db'), {
         target: { value: 'work.db' },
       });
+      flush();
       fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
 
       await vi.waitFor(() => {
@@ -375,6 +380,7 @@ describe('JournalPicker component', () => {
       fireEvent.input(screen.getByDisplayValue('diary.db'), {
         target: { value: '  work  notes.db ' },
       });
+      flush();
       fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
 
       await vi.waitFor(() => {
@@ -406,6 +412,7 @@ describe('JournalPicker component', () => {
       fireEvent.input(screen.getByDisplayValue('diary.db'), {
         target: { value: 'a/b.db' },
       });
+      flush();
       fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
 
       await vi.waitFor(() => {
@@ -424,6 +431,7 @@ describe('JournalPicker component', () => {
       fireEvent.input(screen.getByPlaceholderText(/e\.g\. my journal/i), {
         target: { value: 'Work' },
       });
+      flush();
       fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
 
       await vi.waitFor(() => {
