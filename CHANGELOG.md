@@ -37,7 +37,7 @@ Template:
 ## [Unreleased]
 
 ### Internal
-- **Dependency updates**: Update Tiptap, Tauri, Solid, frontend tooling, rusqlite, env_logger, and CI actions. Align Node and Linux WebKit bindings with the updated production build toolchain.
+- **Dependency updates**: Update Tiptap, Tauri, Solid, frontend tooling, rusqlite, env_logger, and CI actions. Align Node and Linux WebKit bindings with the updated production build toolchain. Preserve live localization of attachment references and use a fixed viewport for both desktop E2E modes. Key the Linux apt cache by Ubuntu release so mixed runner images do not share packages.
 
 ## [0.9.0] - 01-12-2026
 

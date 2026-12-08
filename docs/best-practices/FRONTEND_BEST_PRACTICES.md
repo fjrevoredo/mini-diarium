@@ -30,7 +30,8 @@ Solid components execute once. Reactive updates happen through signal reads insi
 - Do not treat components like React render functions. A top-level signal read is a snapshot unless it is inside a tracked context.
 - Use `createMemo` for derived values used in JSX, especially translated option arrays and filtered lists.
 - Use `<Show>`, `<For>`, and `<Switch>/<Match>` for reactive control flow instead of ternaries or `.map()` in JSX.
-- Use `onMount` or `createResource` for async startup work. Do not use top-level `await` in components.
+- Use `onSettled` for one-time startup work that needs mounted DOM. Follow `src/lib/createAsyncValue.ts` for data that reloads with reactive inputs.
+- In `createEffect(compute, effect)`, read every reactive input in `compute`, including values read by helpers such as translators. Pass the derived values to the effect callback.
 
 Diagnostic checks:
 
@@ -508,7 +509,7 @@ Suggested investigation commands:
 rg -n "const \{.*\} = props" src
 rg -n "invoke\\(" src
 rg -n "mapTauriError|set[A-Za-z]*Error" src
-rg -n "createEffect|onMount|createResource|createMemo" src/components src/state
+rg -n "createEffect|onSettled|createAsyncValue|createMemo" src/components src/state
 rg -n "data-testid" src e2e
 ```
 

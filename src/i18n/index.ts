@@ -52,7 +52,7 @@ export function setLocale(code: string): void {
 export type T = (key: keyof FlatEn, params?: Record<string, string | number>) => string;
 
 // The first argument to translator() must be a reactive getter (() => dict),
-// not a plain dict — this is required by @solid-primitives/i18n v2 for SolidJS
+// not a plain dict — this is required by @solid-primitives/i18n for Solid
 // reactivity. Passing the signal accessor means all t(key) calls inside JSX
 // are reactive: when activeLocaleDict changes, affected components re-render.
 // eslint-disable-next-line solid/reactivity -- activeLocaleDict is a reactive getter passed to translator(); the library calls it inside its own tracking scope, so reactivity is preserved even though ESLint can't see the internal call site
