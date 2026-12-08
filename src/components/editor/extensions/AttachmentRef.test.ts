@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { Editor } from '@tiptap/core';
-import { flush } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import StarterKit from '@tiptap/starter-kit';
 import { AttachmentRef, parseAttachmentRefId } from './AttachmentRef';
 import {
@@ -92,6 +92,33 @@ describe('AttachmentRef', () => {
     const ed = makeEditor('<p><span data-attachment-ref="9"></span></p>');
     const ref = ed.view.dom.querySelector('.attachment-ref')!;
     expect(ref.classList.contains('attachment-ref--missing')).toBe(false);
+  });
+
+  it('updates existing attachment labels and tooltips when the locale changes', async () => {
+    const [language, setLanguage] = createSignal('en');
+    editor = new Editor({
+      element: document.createElement('div'),
+      extensions: [
+        StarterKit,
+        AttachmentRef.configure({
+          loadingLabel: () => `${language()} loading`,
+          missingLabel: () => `${language()} missing`,
+          ariaLabelFor: (name) => `${language()} save ${name}`,
+          titleFor: (name) => `${language()} open ${name}`,
+        }),
+      ],
+      content: '<p><span data-attachment-ref="3"></span><span data-attachment-ref="9"></span></p>',
+    });
+    const [resolved, missing] = editor.view.dom.querySelectorAll<HTMLElement>('.attachment-ref');
+    flush(() => setLanguage('de'));
+    expect(missing.getAttribute('aria-label')).toBe('de loading');
+
+    await loadEntryAttachments(1);
+    flush(() => setLanguage('fr'));
+    expect(resolved.getAttribute('aria-label')).toBe('fr save Report.pdf');
+    expect(resolved.title).toBe('fr open Report.pdf');
+    expect(missing.getAttribute('aria-label')).toBe('fr missing');
+    expect(missing.textContent).toBe('📎 fr missing');
   });
 
   it('forwards a click on a resolved ref to the save-copy handler', async () => {

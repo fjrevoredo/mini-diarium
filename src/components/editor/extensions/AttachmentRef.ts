@@ -119,15 +119,25 @@ export const AttachmentRef = Node.create<AttachmentRefOptions>({
 
       const dispose = createRoot((disposeRoot) => {
         createEffect(
-          () => ({
-            attachment: entryAttachments().find((a) => a.id === id),
-            loaded: attachmentsLoaded(),
-          }),
-          ({ attachment, loaded }) => {
-            const missing = !attachment && loaded;
+          () => {
+            const attachment = entryAttachments().find((a) => a.id === id);
+            const missing = !attachment && attachmentsLoaded();
+            const label = attachment
+              ? this.options.ariaLabelFor(attachment.name)
+              : missing
+                ? this.options.missingLabel()
+                : this.options.loadingLabel();
+            return {
+              attachment,
+              missing,
+              label,
+              title: attachment ? this.options.titleFor(attachment.name) : '',
+            };
+          },
+          ({ attachment, missing, label, title }) => {
             dom.classList.toggle('attachment-ref--missing', missing);
-            dom.textContent = `📎 ${attachment ? attachment.name : missing ? this.options.missingLabel() : '…'}`;
-            dom.title = attachment ? this.options.titleFor(attachment.name) : '';
+            dom.textContent = `📎 ${attachment ? attachment.name : missing ? label : '…'}`;
+            dom.title = title;
             // Only a resolved ref is a control: it is a focusable button. A missing or
             // still-loading ref is a non-interactive image and leaves the tab order.
             dom.setAttribute('role', attachment ? 'button' : 'img');
@@ -143,14 +153,7 @@ export const AttachmentRef = Node.create<AttachmentRefOptions>({
               dom.removeAttribute('tabindex');
             }
             // role="img" takes no name from its content, so every state sets one explicitly.
-            dom.setAttribute(
-              'aria-label',
-              attachment
-                ? this.options.ariaLabelFor(attachment.name)
-                : missing
-                  ? this.options.missingLabel()
-                  : this.options.loadingLabel(),
-            );
+            dom.setAttribute('aria-label', label);
           },
         );
         return disposeRoot;

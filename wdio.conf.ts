@@ -267,7 +267,9 @@ export const config: WebdriverIO.Config = {
               MINI_DIARIUM_APP_DIR: appConfigDir,
             }
           : {}),
-        MINI_DIARIUM_E2E: isCleanMode ? '1' : '0',
+        // Both lanes need the test viewport and must ignore saved window geometry.
+        // The data, app and WebView paths above control persistence independently.
+        MINI_DIARIUM_E2E: '1',
       },
     });
     // Give tauri-driver time to bind to port 4444 before workers connect
