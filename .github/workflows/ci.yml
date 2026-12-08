@@ -46,11 +46,16 @@ jobs:
           workspaces: . -> target
           cache-on-failure: true
 
+      # The apt cache key omits the Ubuntu release. ubuntu-latest and ubuntu-24.04 jobs
+      # would otherwise share one cache and restore libraries built for another release.
+      - name: Detect Ubuntu release
+        run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
+
       - name: Cache and install Linux system dependencies
         uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
         with:
           packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-          version: 1.0
+          version: 1.0-ubuntu-${{ env.UBUNTU_RELEASE }}
           execute_install_scripts: true
 
       - name: Install frontend dependencies
@@ -161,11 +166,16 @@ jobs:
           workspaces: . -> target
           cache-on-failure: true
 
+      # The apt cache key omits the Ubuntu release. ubuntu-latest and ubuntu-24.04 jobs
+      # would otherwise share one cache and restore libraries built for another release.
+      - name: Detect Ubuntu release
+        run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
+
       - name: Cache and install Linux system dependencies
         uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
         with:
           packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-          version: 1.0
+          version: 1.0-ubuntu-${{ env.UBUNTU_RELEASE }}
           execute_install_scripts: true
 
       - name: Install frontend dependencies
@@ -386,11 +396,16 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
 
+      # The apt cache key omits the Ubuntu release. ubuntu-latest and ubuntu-24.04 jobs
+      # would otherwise share one cache and restore libraries built for another release.
+      - name: Detect Ubuntu release
+        run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
+
       - name: Cache and install Linux system dependencies
         uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
         with:
           packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-          version: 1.0
+          version: 1.0-ubuntu-${{ env.UBUNTU_RELEASE }}
           execute_install_scripts: true
 
       - name: Install frontend dependencies
@@ -402,9 +417,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CARGO_PROFILE_RELEASE_LTO: thin         # thin LTO for CI speed; release.yml uses full LTO
           CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"    # opt-level 2 sufficient for CI validation
-        with:
-          # Temporary: surface linuxdeploy stderr to diagnose the Tauri CLI 2.13 AppImage failure.
-          args: --verbose
 
       - name: Upload artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

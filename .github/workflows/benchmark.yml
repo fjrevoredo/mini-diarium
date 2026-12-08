@@ -31,11 +31,16 @@ jobs:
           workspaces: . -> target
           cache-on-failure: true
 
+      # The apt cache key omits the Ubuntu release. ubuntu-latest and ubuntu-24.04 jobs
+      # would otherwise share one cache and restore libraries built for another release.
+      - name: Detect Ubuntu release
+        run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
+
       - name: Cache and install Linux system dependencies
         uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
         with:
           packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-          version: 1.0
+          version: 1.0-ubuntu-${{ env.UBUNTU_RELEASE }}
           execute_install_scripts: true
 
       - name: Run benchmarks (bencher output format)
