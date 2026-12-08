@@ -402,6 +402,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CARGO_PROFILE_RELEASE_LTO: thin         # thin LTO for CI speed; release.yml uses full LTO
           CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"    # opt-level 2 sufficient for CI validation
+        with:
+          # Temporary: surface linuxdeploy stderr to diagnose the Tauri CLI 2.13 AppImage failure.
+          args: --verbose
 
       - name: Upload artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
