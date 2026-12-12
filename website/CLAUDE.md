@@ -381,6 +381,7 @@ from an unrelated page context that only looks inert until something restructure
 | `index.html` | Edit | Homepage — edit static sections directly; blog teaser block is auto-updated |
 | `encrypted-journal/`, `compare/`, `privacy/`, `newsletter/`, `donate/` | Edit | Static guide / comparison / policy / signup / donation pages |
 | `css/`, `js/` | Edit | Site stylesheet and scripts |
+| `404.html` | Edit | Branded page that nginx serves with status 404 for unknown paths; keep it out of `STATIC_PAGES`, so it stays out of the sitemap |
 | `nginx.conf` | Edit | Ships to production (Coolify builds `Dockerfile`, which `COPY`s this to `/etc/nginx/conf.d/default.conf`); only redirect/TLS/canonical-host enforcement is Coolify-overridden |
 | `../docs/seo/` | Edit | SEO/GEO + growth hub (outside `website/`) — start at [`../docs/seo/README.md`](../docs/seo/README.md) |
 
