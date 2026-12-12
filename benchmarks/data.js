@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797096986394,
+  "lastUpdate": 1797099563044,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41188,6 +41188,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 724000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "bbb549cdc1c8fd6e1a11228242562ab40c525641",
+          "message": "docs: update SEO docs and the review skill for fenmark.app",
+          "timestamp": "2026-12-12T19:10:13+01:00",
+          "tree_id": "685ece32d07ec58a2ed2d7b0ce5562d6a0ae528b",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/bbb549cdc1c8fd6e1a11228242562ab40c525641"
+        },
+        "date": 1797099562068,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 535000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
