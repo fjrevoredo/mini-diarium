@@ -1,8 +1,8 @@
-# Mini Diarium: SEO / GEO + Growth Hub
+# Fenmark: SEO / GEO + Growth Hub
 
-This directory is the single home for Mini Diarium's SEO, GEO (generative engine
-optimization), and growth material. It applies to the static marketing site under
-`website/`. If you are looking for how a user-facing product feature behaves, that lives in
+This directory is the single home for the SEO, GEO (generative engine optimization), and growth
+material of Fenmark (formerly Mini Diarium). It applies to the static marketing site under
+`website/`, served at https://fenmark.app/. If you are looking for how a user-facing product feature behaves, that lives in
 `website/docs-src/`, not here.
 
 ## Start here
@@ -35,6 +35,30 @@ Read in this order:
 Each concern has exactly one owner. Other documents point to the owner rather than restating
 it. The full accuracy guardrail statement lives only in `product-marketing-context.md`;
 everywhere else states a one-line summary and links back.
+
+## Domain migration (2026-12)
+
+The site moved from `mini-diarium.com` to `fenmark.app`. Until the move settles, every
+performance review must read **both** properties and add them together; a drop on the old
+property alone is expected.
+
+| Date | Step | State on 2026-12-12 |
+|---|---|---|
+| 2026-12-07 | `fenmark.app` added to Search Console (Domain property) | Verified |
+| 2026-12-12 | Old homepage changed from a transition page (200) to a 301 to `https://fenmark.app/` | Live |
+| 2026-12-12 | Cloudflare Single Redirects in both zones: each old, `www` and `http` address reaches its `https://fenmark.app` URL in one 301 | Live |
+| 2026-12-12 | `https://fenmark.app/sitemap.xml` submitted in Search Console | Success, 40 pages |
+| 2026-12-12 | `https://fenmark.app/sitemap.xml` submitted in Bing Webmaster Tools | Processing |
+| 2026-12-12 | IndexNow run for `fenmark.app`; 11 old URLs sent through Bing URL Submission | Success |
+| 2026-12-12 | Google Change of Address: `mini-diarium.com` to `fenmark.app` | Filed, "currently moving" |
+| 2026-12-12 | Google Change of Address: `https://www.mini-diarium.com/` to `fenmark.app` | Filed, "currently moving" |
+
+Rules while the move is active:
+
+- Keep the old domain, its DNS records, its redirects and all Search Console properties until at
+  least 2027-12-12. The Change of Address window alone is 180 days.
+- Bing has no site-move tool. It follows the 301s and the new sitemap.
+- The outcome check is the 2027-01-15 review. It sets the date for the next full baseline.
 
 ## Archive / history
 

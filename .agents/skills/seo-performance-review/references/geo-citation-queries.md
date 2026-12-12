@@ -60,3 +60,5 @@ demand; removing a query breaks comparability, so prefer to keep the set stable.
 ## Brand
 30. mini diarium
 31. is mini diarium safe
+32. fenmark journal app
+33. is fenmark safe

@@ -1,4 +1,4 @@
-# Mini Diarium: SEO & GEO Strategy
+# Fenmark: SEO & GEO Strategy
 
 **Status:** durable reference. Consult this before writing a blog post, running an ad
 campaign, or making a brand-growth decision. When a doubt about "what should we do next"
@@ -13,6 +13,8 @@ comes up, it should resolve to a concrete next action in this document.
 - Point-in-time health: latest `STATUS_REPORT_*.md` (currently
   [`STATUS_REPORT_2026-08.md`](STATUS_REPORT_2026-08.md)).
 - Live fix queue: [`action-plan.md`](action-plan.md).
+- Domain move from `mini-diarium.com` to `fenmark.app`:
+  [`README.md`](README.md#domain-migration-2026-12). Positions in §3 were measured on the old domain.
 - Brand context both SEO skills read first: [`product-marketing-context.md`](product-marketing-context.md).
 - Recurring review: run the `seo-performance-review` skill each cycle to regenerate the status
   report, refresh this map's positions, and append to the hypothesis log.
@@ -332,8 +334,8 @@ Before launching any campaign, run the "before you launch a campaign" checklist 
 - **Bid only on buyer-intent generic terms where organic rank is weak.** The right targets are
   the page-3–5 positioning terms where we cannot yet rank organically but the intent is
   commercial: `private journal app`, `secure journal app`, `password protected journal app`,
-  `encrypted diary app`. Do **not** bid on branded terms ("mini diarium"), we already own
-  position ~1 at ~45% CTR, so paid clicks there cannibalize free ones.
+  `encrypted diary app`. Do **not** bid on branded terms ("fenmark", "mini diarium"); we
+  already owned position ~1 at ~45% CTR for "mini diarium" before the rename, so paid clicks there cannibalize free ones.
 - **Map each ad group to the single best landing page**, never the homepage generically:
   - encrypted journal / diary intent → `/encrypted-journal/`
   - private journal app intent → `/blog/private-journal-app-how-to-choose/`
