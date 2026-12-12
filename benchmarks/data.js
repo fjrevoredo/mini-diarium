@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797099563044,
+  "lastUpdate": 1797100148851,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41218,6 +41218,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 535000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "ecc16523c5a7da53a90f58e9db8642693304a81b",
+          "message": "docs: define the comparison windows and collision rule for the SEO review",
+          "timestamp": "2026-12-12T19:13:55+01:00",
+          "tree_id": "193765ff07fbdf05911c188508d5069590bdfa83",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/ecc16523c5a7da53a90f58e9db8642693304a81b"
+        },
+        "date": 1797100147296,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 575000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
