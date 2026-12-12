@@ -96,7 +96,7 @@
       "summary": "Following a request from another journaling app, we've agreed to move away from the name \"Mini Diarium\". Your journals are unaffected.",
       "body": "## We're renaming Mini Diarium\n\nFollowing a request from another app in the journaling space, we've reached a mutual agreement to move away from the name \"Mini Diarium\" to avoid confusion between the two products.\n\nThe new name has not been decided yet, and this will be a long, gradual transition. No action is needed on your part, and your journals and data are not affected in any way. We'll post further announcements as more details are decided.",
       "date": "2026-09-15",
-      "linkUrl": "https://mini-diarium.com/",
+      "linkUrl": "https://fenmark.app/",
       "linkLabel": "Read the announcement"
     },
     {
@@ -128,7 +128,7 @@
       "title": "Automatic backups have you covered!",
       "summary": "If you ever suspect data loss or corruption in your journal, locate your automatic backup folder right away and copy it somewhere safe. Then report the issue at https://github.com/fjrevoredo/mini-diarium/issues or to minidiarium@gmail.com. Learn more about how backups work at the link below.",
       "date": "2026-07-30",
-      "linkUrl": "https://mini-diarium.com/docs/backups/",
+      "linkUrl": "https://fenmark.app/docs/backups/",
       "linkLabel": "How backups work"
     },
     {
@@ -238,7 +238,7 @@
       "title": "Documentation website is live",
       "summary": "A full user guide is now available online — covering every feature from writing entries and navigating your journal to import/export, plugins, and security.",
       "date": "2026-04-17",
-      "linkUrl": "https://mini-diarium.com/docs/",
+      "linkUrl": "https://fenmark.app/docs/",
       "linkLabel": "Open documentation"
     },
     {
