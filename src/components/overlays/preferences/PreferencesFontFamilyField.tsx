@@ -1,4 +1,5 @@
-import { For, Show, createMemo, createResource } from 'solid-js';
+import { For, Show, createMemo } from 'solid-js';
+import { createAsyncValue } from '../../../lib/createAsyncValue';
 import { useI18n } from '../../../i18n';
 import { customFontsVersion } from '../../../state/fonts';
 import { listBundledFonts, listCustomFonts } from '../../../lib/tauri';
@@ -10,10 +11,10 @@ interface PreferencesFontFamilyFieldProps {
 
 export default function PreferencesFontFamilyField(props: PreferencesFontFamilyFieldProps) {
   const t = useI18n();
-  const [bundledFonts] = createResource(listBundledFonts);
-  const [customFonts] = createResource(customFontsVersion, () => listCustomFonts());
+  const bundledFonts = createAsyncValue(() => true, listBundledFonts);
+  const customFonts = createAsyncValue(customFontsVersion, () => listCustomFonts());
   const selectableCustomFonts = createMemo(() =>
-    (customFonts() ?? []).filter((font) => font.has_regular),
+    (customFonts.value() ?? []).filter((font) => font.has_regular),
   );
 
   return (
@@ -25,13 +26,13 @@ export default function PreferencesFontFamilyField(props: PreferencesFontFamilyF
         id="editor-font-family"
         data-testid="editor-font-family-select"
         onChange={(e) => props.onChange(e.currentTarget.value)}
-        disabled={bundledFonts.loading || customFonts.loading}
+        disabled={bundledFonts.loading() || customFonts.loading()}
         class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
       >
         <option value="" selected={props.value === ''}>
           {t('prefs.writing.fontFamilySystemDefault')}
         </option>
-        <For each={bundledFonts() ?? []}>
+        <For each={bundledFonts.value() ?? []}>
           {(font) => (
             <option value={font} selected={props.value === font}>
               {font}

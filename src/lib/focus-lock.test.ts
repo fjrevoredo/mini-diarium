@@ -279,6 +279,10 @@ describe('createFocusLossAutoLock', () => {
       return dispose;
     });
 
+    await vi.waitFor(() => {
+      expect(resolvers['window-unfocused']).toBeTypeOf('function');
+      expect(resolvers['window-focused']).toBeTypeOf('function');
+    });
     dispose();
     resolvers['window-unfocused'](unlistenUnfocused);
     resolvers['window-focused'](unlistenFocused);

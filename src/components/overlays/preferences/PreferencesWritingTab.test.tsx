@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { screen, fireEvent, waitFor } from '@solidjs/testing-library';
+import { screen, waitFor } from '@solidjs/testing-library';
+import { fireEvent } from '../../../test/fire-event';
 import { renderWithI18n } from '../../../test/i18n-test-utils';
 import { createSignal } from 'solid-js';
 import * as prefState from '../../../state/preferences';
@@ -124,7 +125,7 @@ describe('PreferencesWritingTab', () => {
     renderTab();
 
     await waitFor(() => {
-      expect(mockGetSpellcheckStatus).toHaveBeenCalledWith('en', expect.anything());
+      expect(mockGetSpellcheckStatus).toHaveBeenCalledWith('en');
     });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

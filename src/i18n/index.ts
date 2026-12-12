@@ -1,5 +1,6 @@
 import { translator, flatten, resolveTemplate } from '@solid-primitives/i18n';
-import { createSignal, createContext, useContext, createComponent, type JSX } from 'solid-js';
+import { createSignal, createContext, useContext, createComponent } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 import en from './locales/en';
 import esLocale from './locales/es.json';
 import deLocale from './locales/de.json';
@@ -20,6 +21,7 @@ type FlatEn = typeof flatEn;
 // Reactive locale signal — starts with English flat dict.
 // When a new locale is loaded, update this signal to switch all t() calls.
 const [activeLocaleDict, setActiveLocaleDict] = createSignal(flatEn);
+let currentLocaleDict = flatEn;
 
 // Pre-flatten community locale files once at module load time.
 const localeMap: Record<string, FlatEn> = {
@@ -39,7 +41,8 @@ const localeMap: Record<string, FlatEn> = {
 
 // Switch the active locale. Falls back to English for unknown codes.
 export function setLocale(code: string): void {
-  setActiveLocaleDict(localeMap[code] ?? flatEn);
+  currentLocaleDict = localeMap[code] ?? flatEn;
+  setActiveLocaleDict(currentLocaleDict);
 }
 
 // T is the typed translator function: t(key, params?) → string (never undefined).
@@ -49,11 +52,14 @@ export function setLocale(code: string): void {
 export type T = (key: keyof FlatEn, params?: Record<string, string | number>) => string;
 
 // The first argument to translator() must be a reactive getter (() => dict),
-// not a plain dict — this is required by @solid-primitives/i18n v2 for SolidJS
+// not a plain dict — this is required by @solid-primitives/i18n for Solid
 // reactivity. Passing the signal accessor means all t(key) calls inside JSX
 // are reactive: when activeLocaleDict changes, affected components re-render.
 // eslint-disable-next-line solid/reactivity -- activeLocaleDict is a reactive getter passed to translator(); the library calls it inside its own tracking scope, so reactivity is preserved even though ESLint can't see the internal call site
-const _rawT = translator(activeLocaleDict, resolveTemplate);
+const _rawT = translator(() => {
+  activeLocaleDict();
+  return currentLocaleDict;
+}, resolveTemplate);
 
 // Wrap the raw translator so T always returns string.
 // Falls back to the key name if a key is somehow missing (aids debugging).
@@ -72,8 +78,8 @@ const I18nContext = createContext<T>(defaultT);
 
 export function I18nProvider(props: { children: JSX.Element }) {
   // createComponent avoids JSX in this .ts file while providing identical
-  // behaviour to <I18nContext.Provider value={defaultT}>{children}</I18nContext.Provider>.
-  return createComponent(I18nContext.Provider, {
+  // behaviour to <I18nContext value={defaultT}>{children}</I18nContext>.
+  return createComponent(I18nContext, {
     value: defaultT,
     get children() {
       return props.children;

@@ -1,6 +1,6 @@
 import { createSignal, createEffect, onCleanup, Show, For } from 'solid-js';
 import { Dialog } from '@kobalte/core/dialog';
-import { X } from 'lucide-solid';
+import { X } from '@lucide/solid';
 import * as tauri from '../../lib/tauri';
 import type { BackupEntryDiff, SnapshotMeta } from '../../lib/tauri';
 import { mapTauriError } from '../../lib/errors';
@@ -61,15 +61,18 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
 
   let opened = false;
 
-  createEffect(() => {
-    if (!props.isOpen) return;
-    // Best-effort: this is a hint (scenario UX-3), not a gate. A failure here must not block
-    // opening the credential form.
-    tauri
-      .checkBackupCredentials(props.snapshot.file_name)
-      .then((report) => setCredentialDiffers(report.compared && report.differs_from_live))
-      .catch(() => setCredentialDiffers(false));
-  });
+  createEffect(
+    () => ({ isOpen: props.isOpen, fileName: props.isOpen ? props.snapshot.file_name : null }),
+    ({ isOpen, fileName }) => {
+      if (!isOpen || fileName === null) return;
+      // Best-effort: this is a hint (scenario UX-3), not a gate. A failure here must not block
+      // opening the credential form.
+      tauri
+        .checkBackupCredentials(fileName)
+        .then((report) => setCredentialDiffers(report.compared && report.differs_from_live))
+        .catch(() => setCredentialDiffers(false));
+    },
+  );
 
   const closeSnapshot = async () => {
     if (!opened) return;
@@ -347,7 +350,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                   <button
                     type="button"
                     onClick={() => setMode('password')}
-                    aria-pressed={mode() === 'password'}
+                    aria-pressed={mode() === 'password' ? 'true' : 'false'}
                     class={`flex-1 px-3 py-2 text-sm font-medium transition-colors ${
                       mode() === 'password'
                         ? 'interactive-primary'
@@ -359,7 +362,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                   <button
                     type="button"
                     onClick={() => setMode('keyfile')}
-                    aria-pressed={mode() === 'keyfile'}
+                    aria-pressed={mode() === 'keyfile' ? 'true' : 'false'}
                     class={`flex-1 px-3 py-2 text-sm font-medium transition-colors ${
                       mode() === 'keyfile'
                         ? 'interactive-primary'
@@ -388,7 +391,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                       <input
                         type="text"
                         value={keyFilePath()}
-                        readOnly
+                        readonly
                         class="flex-1 rounded-md border border-primary px-4 py-2 text-primary bg-tertiary text-sm"
                         placeholder={t('auth.prompt.keyFilePlaceholder')}
                       />

@@ -1,5 +1,5 @@
 import { createSignal, createEffect, untrack, For, createMemo, Show } from 'solid-js';
-import { ChevronLeft, ChevronRight, Lock } from 'lucide-solid';
+import { ChevronLeft, ChevronRight, Lock } from '@lucide/solid';
 import { selectedDate, requestDateChange, setIsSidebarCollapsed } from '../../state/ui';
 import { entryDates, lockedDates } from '../../state/entries';
 import { tagFilteredDates } from '../../state/tags';
@@ -173,14 +173,14 @@ export default function Calendar() {
   // Sync calendar month when selectedDate changes to a different month.
   // currentMonth is read via untrack so changes to it (prev/next month buttons)
   // do NOT re-trigger this effect — only selectedDate changes do.
-  createEffect(() => {
-    const d = new Date(selectedDate() + 'T00:00:00');
+  createEffect(selectedDate, (date) => {
+    const d = new Date(date + 'T00:00:00');
     const cm = untrack(currentMonth);
     if (d.getFullYear() !== cm.getFullYear() || d.getMonth() !== cm.getMonth()) {
       setCurrentMonth(d);
     }
     // Keep focusedDate in sync with selectedDate when user clicks a day
-    setFocusedDate(selectedDate());
+    setFocusedDate(date);
   });
 
   const handleDayClick = async (day: CalendarDay) => {
@@ -335,7 +335,7 @@ export default function Calendar() {
           }}
           class="text-sm font-semibold text-primary hover:bg-hover rounded px-2 py-1"
           aria-label={showPicker() ? t('calendar.closePicker') : t('calendar.openPicker')}
-          aria-expanded={showPicker()}
+          aria-expanded={showPicker() ? 'true' : 'false'}
         >
           <Show when={showPicker()} fallback={monthName()}>
             {pickerYear()}
@@ -410,8 +410,8 @@ export default function Calendar() {
                             <button
                               data-testid={`calendar-day-${day.date}`}
                               onClick={() => void handleDayClick(day)}
-                              tabIndex={focusedDate() === day.date ? 0 : -1}
-                              aria-selected={isSelected()}
+                              tabindex={focusedDate() === day.date ? 0 : -1}
+                              aria-selected={isSelected() ? 'true' : 'false'}
                               aria-current={day.isToday ? 'date' : undefined}
                               aria-label={`${formatDateLabel(day.date, preferences().language)}${hasEntry() ? t('calendar.hasEntry') : ''}${hasLocked() ? t('calendar.hasLockedEntry') : ''}${day.isDisabled ? ', ' + t('calendar.futureDisabledHint') : ''}`}
                               class={`
@@ -470,6 +470,8 @@ export default function Calendar() {
                 aria-label={t('calendar.monthYearAria', { name, year: String(pickerYear()) })}
                 aria-pressed={
                   pickerYear() === currentMonth().getFullYear() && i() === currentMonth().getMonth()
+                    ? 'true'
+                    : 'false'
                 }
               >
                 {name}

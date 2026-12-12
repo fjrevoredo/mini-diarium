@@ -1,4 +1,4 @@
-import { createSignal, createEffect, For, Show, onCleanup, onMount, untrack } from 'solid-js';
+import { createSignal, createEffect, For, Show, onSettled, untrack } from 'solid-js';
 import type { Editor } from '@tiptap/core';
 import {
   File as FileIcon,
@@ -8,7 +8,7 @@ import {
   Download,
   CornerDownLeft,
   X,
-} from 'lucide-solid';
+} from '@lucide/solid';
 import { useI18n } from '../../i18n';
 import {
   type AttachmentSummary,
@@ -77,20 +77,21 @@ export default function EntryAttachments(props: EntryAttachmentsProps) {
   const isCurrent = (entryId: number, mark: number) =>
     sessionMark() === mark && untrack(() => props.entryId) === entryId;
 
-  createEffect(() => {
-    const id = props.entryId;
-    const mark = attachmentsVersion(); // reload after a session-level reset (e.g. journal restore)
-    setError(null);
-    setIsAdding(false); // an add still running belongs to the previous entry or session
-    loadEntryAttachments(id).catch((err) => {
-      // Only the load for the entry and session still shown may report its failure.
-      if (untrack(() => props.entryId) === id && sessionMark() === mark) {
-        setError(mapTauriError(err, t));
-      }
-    });
-  });
+  createEffect(
+    () => ({ id: props.entryId, mark: attachmentsVersion() }),
+    ({ id, mark }) => {
+      setError(null);
+      setIsAdding(false); // an add still running belongs to the previous entry or session
+      loadEntryAttachments(id).catch((err) => {
+        // Only the load for the entry and session still shown may report its failure.
+        if (untrack(() => props.entryId) === id && sessionMark() === mark) {
+          setError(mapTauriError(err, t));
+        }
+      });
+    },
+  );
 
-  onCleanup(() => clearEntryAttachments());
+  onSettled(() => () => clearEntryAttachments());
 
   const handleSaveCopy = async (attachment: AttachmentSummary) => {
     setError(null);
@@ -120,7 +121,7 @@ export default function EntryAttachments(props: EntryAttachmentsProps) {
     const attachment = entryAttachments().find((a) => a.id === attachmentId);
     if (attachment) void handleSaveCopy(attachment);
   };
-  onMount(() => onCleanup(registerSaveCopyHandler(handleSaveCopyRequest)));
+  onSettled(() => registerSaveCopyHandler(handleSaveCopyRequest));
 
   const handleAdd = async () => {
     setError(null);

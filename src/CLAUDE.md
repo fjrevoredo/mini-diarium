@@ -17,7 +17,7 @@ The `Preferences` interface (fields, types, defaults) is the source of truth in 
 
 ## i18n / Translations
 
-All UI strings are extracted into `src/i18n/locales/en.ts` (the canonical English source). The i18n system uses `@solid-primitives/i18n` v2 with a thin context wrapper (`src/i18n/index.ts`).
+All UI strings are extracted into `src/i18n/locales/en.ts` (the canonical English source). The i18n system uses `@solid-primitives/i18n` v3 with a thin context wrapper (`src/i18n/index.ts`).
 
 ### Adding new keys
 
@@ -114,7 +114,7 @@ Note the arrow wrapper `() => <Component />` — required for SolidJS test rende
 
 ### Keyboard Shortcuts
 
-Every app-level shortcut lives in `src/lib/keyboard-shortcuts.ts` — one `keydown` handler on `document`, registered by `MainLayout`'s `onMount` via `registerKeyboardShortcuts()` and torn down in `onCleanup`. Add new combos there, not in a component. Two rules the file already encodes and new bindings must follow: match brackets on `e.code` (`e.key` is `{`/`}` when Shift is held) and bail when `isAnyOverlayOpen()` (`src/state/ui.ts`) — overlays own the keyboard while open.
+Every app-level shortcut lives in `src/lib/keyboard-shortcuts.ts` — one `keydown` handler on `document`, registered by `MainLayout` via `registerKeyboardShortcuts()` and cleaned up when it unmounts. Add new combos there, not in a component. Two rules the file already encodes and new bindings must follow: match brackets on `e.code` (`e.key` is `{`/`}` when Shift is held) and bail when `isAnyOverlayOpen()` (`src/state/ui.ts`) — overlays own the keyboard while open.
 
 The same guard protects `MainLayout`'s global Escape action (e.g. Quit), so it only works if it sees every dialog:
 - Every modal's open signal lives in `src/state/ui.ts` and is part of `isAnyOverlayOpen()` — including component-owned dialogs such as the toolbar's Insert Link / Insert Timestamp (`isLinkDialogOpen` / `isTimestampDialogOpen`). Never keep a modal's open state in a local signal. Reset the signal in `resetUiState()`, and in the owner's `onCleanup` if the owner can unmount while the dialog is open.
@@ -281,7 +281,7 @@ These are used by E2E tests — **do not remove** from components.
     - Every backend write is logged at `log.info` (id + lengths + decision + calling path) so a wild recurrence is diagnosable in a release build — `createLogger` compiles `debug` out of production.
     - **Extension (TODO-0104):** leaving a real entry blank is no longer silently swallowed by the atomic-commit machinery above — `canLeaveCurrentEntry()` (`editor-panel/useEntryLifecycle.ts`) is registered as a navigation guard (`src/state/entries.ts`'s guard registry, mirroring `registerCleanupCallback`/`registerReloadCallback`) and runs before every guarded navigation entry point. It reads the on-disk row live via `entry_has_content(id)` rather than trusting the in-memory snapshot, shows `confirmInApp()` when real content would otherwise be dropped, and performs an explicit hard-delete only on confirmation. This guard is deliberately **not** wired into the auto-lock or `beforeunload` paths (Non-Goals in `docs/entry-persistence-consent-gate-plan.md`) — those rely solely on the backend on-disk refusal in `delete_entry_if_empty_inner` (`src-tauri/src/commands/entries.rs`), never on a dialog. On cancel, it now also restores the entry's real on-disk content into the editor via a `restoreEntryFromDisk` helper (targeting the exact entry being restored, not just the day's newest — see `docs/entry-persistence-cancel-restore-plan.md`) before denying the navigation, so Cancel no longer leaves the editor visibly blank while the disk row underneath it is intact.
 
-11. **SolidJS cleanup order differs between dev and release builds**: `createComponent` creates an owner **only** in `solid-js/dist/dev.js` (`devComponent`); `dist/solid.js` uses a bare `untrack`. So in dev, a child's `onCleanup` (e.g. `DiaryEditor`'s `editor.destroy()`) runs **before** the parent's (`EditorPanel`'s `lifecycle.dispose()`); in release builds it runs **after**. Cleanup code must never depend on that ordering: read the editor defensively (`editor && !editor.isDestroyed`, with a `content()`-signal fallback), and capture anything a teardown handler needs **synchronously at the top of the handler**, before any `await`. Unit tests run the dev build, so they exercise only one of the two orders.
+11. **Capture editor state synchronously during teardown.** TipTap may already be destroyed when the editor panel flushes a save. Keep the live-editor guard and the pending snapshot fallback in `useEntryPersistence.ts`. Capture the snapshot before canceling the debounce or awaiting cleanup.
 
 12. **Always import `open`/`save`/`confirm` from `src/lib/dialog.ts`, never directly from `@tauri-apps/plugin-dialog`**: native dialogs are separate OS windows that steal focus from the main window, which would trigger the focus-loss auto-lock (`src/lib/focus-lock.ts`, TODO-0068) mid-export/import if left unguarded. `dialog.ts` wraps the same three functions with a shared open-dialog counter that `focus-lock.ts` consults via `isDialogOpen()` to suppress the lock while one of the app's own dialogs is open. A new call site importing the plugin directly reopens the false-positive-lock gap this wrapper exists to close. **`ConfirmDialog`/`confirmInApp()` (`src/state/confirm-dialog.ts`, TODO-0104) is in-app `@kobalte/core/dialog` content, not a native OS window** — it deliberately does **not** go through this wrapper or `isDialogOpen()`, since it never steals OS-level focus and cannot trigger the focus-loss guard. Do not route it through `dialog.ts`.
 
@@ -290,7 +290,7 @@ These are used by E2E tests — **do not remove** from components.
     - Call `setEditable(value, false)` so it does not emit at all. The `locked` effect re-runs on every `dayEntries`/`currentIndex` change, so the default fires a stream of fake edits.
     - `commands.setContent(html, { emitUpdate: false })` is safe by contrast — the guard recognises it.
 
-14. **`onMount`, not `createEffect`, for one-shot DOM side effects like `.focus()`**: a `createEffect` that reads any prop derived from app state re-runs whenever that state changes, even when the prop's *value* is unchanged — SolidJS tracks the underlying signals, not the computed result. `TitleEditor`'s auto-focus was a `createEffect` reading `props.readOnly` (derived from `dayEntries`/`currentIndex`), so every entry-list change re-focused the title input — including the one that fires mid-typing, moving the caret out of the body (TODO-0089; `TitleEditor.test.tsx` covers it). `onMount` reads props untracked and fires exactly once. Applies to any imperative one-time DOM call, not just focus.
+14. **Use `onSettled` for one-shot DOM effects such as initial focus**: a reactive effect can refocus the title during entry-list updates and steal keystrokes from the body. `TitleEditor.test.tsx` covers this regression (TODO-0089). Return cleanup from `onSettled` when needed.
 
 ## Common Task Checklists
 

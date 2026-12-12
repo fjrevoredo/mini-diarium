@@ -1,6 +1,6 @@
 import { createSignal, createEffect, Show } from 'solid-js';
 import { Dialog } from '@kobalte/core/dialog';
-import { X } from 'lucide-solid';
+import { X } from '@lucide/solid';
 import { authState } from '../../../state/auth';
 import { useI18n } from '../../../i18n';
 import type { Tab } from './shared';
@@ -25,24 +25,27 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
   const isOpenAccessor = () => props.isOpen;
 
   // Reset to General whenever the dialog opens.
-  createEffect(() => {
-    if (props.isOpen) setActiveTab('general');
-  });
+  createEffect(
+    () => props.isOpen,
+    (isOpen) => {
+      if (isOpen) setActiveTab('general');
+    },
+  );
 
   const isUnlocked = () => authState() === 'unlocked';
 
   // Force-select an allowed tab when the journal transitions to locked while open.
-  createEffect(() => {
-    if (
-      !isUnlocked() &&
-      (activeTab() === 'writing' ||
-        activeTab() === 'security' ||
-        activeTab() === 'backups' ||
-        activeTab() === 'advanced')
-    ) {
-      setActiveTab('general');
-    }
-  });
+  createEffect(
+    () => ({ unlocked: isUnlocked(), tab: activeTab() }),
+    ({ unlocked, tab }) => {
+      if (
+        !unlocked &&
+        (tab === 'writing' || tab === 'security' || tab === 'backups' || tab === 'advanced')
+      ) {
+        setActiveTab('general');
+      }
+    },
+  );
 
   const handleOpenChange = (open: boolean) => {
     if (!open) props.onClose();
@@ -112,9 +115,9 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                   id="pref-tab-general"
                   type="button"
                   role="tab"
-                  aria-selected={activeTab() === 'general'}
+                  aria-selected={activeTab() === 'general' ? 'true' : 'false'}
                   aria-controls="pref-panel-general"
-                  tabIndex={activeTab() === 'general' ? 0 : -1}
+                  tabindex={activeTab() === 'general' ? 0 : -1}
                   onClick={() => setActiveTab('general')}
                   class={tabClass('general')}
                 >
@@ -129,9 +132,9 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                       type="button"
                       role="tab"
                       disabled
-                      aria-selected={false}
+                      aria-selected="false"
                       aria-controls="pref-panel-writing"
-                      tabIndex={-1}
+                      tabindex={-1}
                       class="w-full text-left px-3 py-2 text-sm font-medium rounded-md text-tertiary cursor-not-allowed select-none opacity-50"
                     >
                       {t('prefs.tabWriting')}
@@ -142,9 +145,9 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                     id="pref-tab-writing"
                     type="button"
                     role="tab"
-                    aria-selected={activeTab() === 'writing'}
+                    aria-selected={activeTab() === 'writing' ? 'true' : 'false'}
                     aria-controls="pref-panel-writing"
-                    tabIndex={activeTab() === 'writing' ? 0 : -1}
+                    tabindex={activeTab() === 'writing' ? 0 : -1}
                     onClick={() => setActiveTab('writing')}
                     class={tabClass('writing')}
                   >
@@ -160,9 +163,9 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                       type="button"
                       role="tab"
                       disabled
-                      aria-selected={false}
+                      aria-selected="false"
                       aria-controls="pref-panel-security"
-                      tabIndex={-1}
+                      tabindex={-1}
                       class="w-full text-left px-3 py-2 text-sm font-medium rounded-md text-tertiary cursor-not-allowed select-none opacity-50"
                     >
                       {t('prefs.tabSecurity')}
@@ -173,9 +176,9 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                     id="pref-tab-security"
                     type="button"
                     role="tab"
-                    aria-selected={activeTab() === 'security'}
+                    aria-selected={activeTab() === 'security' ? 'true' : 'false'}
                     aria-controls="pref-panel-security"
-                    tabIndex={activeTab() === 'security' ? 0 : -1}
+                    tabindex={activeTab() === 'security' ? 0 : -1}
                     onClick={() => setActiveTab('security')}
                     class={tabClass('security')}
                   >
@@ -187,9 +190,9 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                   id="pref-tab-data"
                   type="button"
                   role="tab"
-                  aria-selected={activeTab() === 'data'}
+                  aria-selected={activeTab() === 'data' ? 'true' : 'false'}
                   aria-controls="pref-panel-data"
-                  tabIndex={activeTab() === 'data' ? 0 : -1}
+                  tabindex={activeTab() === 'data' ? 0 : -1}
                   onClick={() => setActiveTab('data')}
                   class={tabClass('data')}
                 >
@@ -201,9 +204,9 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                     id="pref-tab-backups"
                     type="button"
                     role="tab"
-                    aria-selected={activeTab() === 'backups'}
+                    aria-selected={activeTab() === 'backups' ? 'true' : 'false'}
                     aria-controls="pref-panel-backups"
-                    tabIndex={activeTab() === 'backups' ? 0 : -1}
+                    tabindex={activeTab() === 'backups' ? 0 : -1}
                     onClick={() => setActiveTab('backups')}
                     class={tabClass('backups')}
                   >
@@ -216,9 +219,9 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                     id="pref-tab-advanced"
                     type="button"
                     role="tab"
-                    aria-selected={activeTab() === 'advanced'}
+                    aria-selected={activeTab() === 'advanced' ? 'true' : 'false'}
                     aria-controls="pref-panel-advanced"
-                    tabIndex={activeTab() === 'advanced' ? 0 : -1}
+                    tabindex={activeTab() === 'advanced' ? 0 : -1}
                     onClick={() => setActiveTab('advanced')}
                     class={tabClass('advanced')}
                   >

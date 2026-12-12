@@ -10,7 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Heart,
-} from 'lucide-solid';
+} from '@lucide/solid';
 import {
   selectedDate,
   setIsAboutOpen,
@@ -71,7 +71,7 @@ export default function Header(props: HeaderProps) {
             data-testid="toggle-sidebar-button"
             class="rounded p-2 hover:bg-hover text-primary lg:hidden"
             aria-label={t('layout.header.toggleMenu')}
-            aria-expanded={!isSidebarCollapsed()}
+            aria-expanded={!isSidebarCollapsed() ? 'true' : 'false'}
             aria-controls="sidebar"
           >
             <Menu size={24} />
@@ -136,7 +136,7 @@ export default function Header(props: HeaderProps) {
               ? t('layout.header.showEditor')
               : t('layout.header.showTimeline')
           }
-          aria-pressed={mainView() === 'timeline'}
+          aria-pressed={mainView() === 'timeline' ? 'true' : 'false'}
           data-testid="timeline-toggle-button"
         >
           <Show when={mainView() === 'timeline'} fallback={<List size={20} />}>

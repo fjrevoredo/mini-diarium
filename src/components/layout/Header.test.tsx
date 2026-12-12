@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { screen, fireEvent, waitFor } from '@solidjs/testing-library';
+import { screen, waitFor } from '@solidjs/testing-library';
+import { fireEvent } from '../../test/fire-event';
 import userEvent from '@testing-library/user-event';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import {

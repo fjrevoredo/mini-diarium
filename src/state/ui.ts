@@ -1,69 +1,70 @@
 import { createSignal } from 'solid-js';
+import { createImmediateBoolean, createImmediateValue } from '../lib/createImmediateValue';
 import { getTodayString } from '../lib/dates';
 import { isConfirmDialogOpen } from './confirm-dialog';
 import { requestNavigationConsent } from './entries';
 
 // Selected date (YYYY-MM-DD format)
-const [selectedDate, setSelectedDate] = createSignal<string>(getTodayString());
+const [selectedDate, setSelectedDate] = createImmediateValue<string>(getTodayString());
 
 // Deep-link target: the specific entry id to open within its day. A date can hold
 // multiple entries (schema v6), so search results set this alongside the date and the
 // editor lands on the matching entry instead of the day's newest. One-shot: the editor
 // clears it once consumed.
-const [selectedEntryId, setSelectedEntryId] = createSignal<number | null>(null);
+const [selectedEntryId, setSelectedEntryId] = createImmediateValue<number | null>(null);
 
 // Main content view: the editor (default) or the timeline list of all entries
 export type MainView = 'editor' | 'timeline';
-const [mainView, setMainView] = createSignal<MainView>('editor');
+const [mainView, setMainView] = createImmediateValue<MainView>('editor');
 
 // Sidebar collapsed state — starts collapsed so the editor is visible immediately on launch/unlock
-const [isSidebarCollapsed, setIsSidebarCollapsed] = createSignal(true);
+const [isSidebarCollapsed, setIsSidebarCollapsed] = createImmediateBoolean(true);
 
 // Go To Date overlay state
-const [isGoToDateOpen, setIsGoToDateOpen] = createSignal(false);
+const [isGoToDateOpen, setIsGoToDateOpen] = createImmediateBoolean(false);
 
 // Preferences overlay state
-const [isPreferencesOpen, setIsPreferencesOpen] = createSignal(false);
+const [isPreferencesOpen, setIsPreferencesOpen] = createImmediateBoolean(false);
 
 // Statistics overlay state
-const [isStatsOpen, setIsStatsOpen] = createSignal(false);
+const [isStatsOpen, setIsStatsOpen] = createImmediateBoolean(false);
 
 // Import overlay state
-const [isImportOpen, setIsImportOpen] = createSignal(false);
+const [isImportOpen, setIsImportOpen] = createImmediateBoolean(false);
 
 // Export overlay state
-const [isExportOpen, setIsExportOpen] = createSignal(false);
+const [isExportOpen, setIsExportOpen] = createImmediateBoolean(false);
 
 // About overlay state
-const [isAboutOpen, setIsAboutOpen] = createSignal(false);
+const [isAboutOpen, setIsAboutOpen] = createImmediateBoolean(false);
 
 // Feedback overlay state
-const [isFeedbackOpen, setIsFeedbackOpen] = createSignal(false);
+const [isFeedbackOpen, setIsFeedbackOpen] = createImmediateBoolean(false);
 
 // Notifications overlay state
-const [isNotificationsOpen, setIsNotificationsOpen] = createSignal(false);
+const [isNotificationsOpen, setIsNotificationsOpen] = createImmediateBoolean(false);
 
 // Tag manager overlay state
-const [isTagManagerOpen, setIsTagManagerOpen] = createSignal(false);
+const [isTagManagerOpen, setIsTagManagerOpen] = createImmediateBoolean(false);
 
 // Image picker overlay state
-const [isImagePickerOpen, setIsImagePickerOpen] = createSignal(false);
+const [isImagePickerOpen, setIsImagePickerOpen] = createImmediateBoolean(false);
 
 // Editor toolbar dialogs (Insert Link / Insert Timestamp). Owned by EditorToolbar but kept
 // here so the global Escape and shortcut guards see them through isAnyOverlayOpen().
-const [isLinkDialogOpen, setIsLinkDialogOpen] = createSignal(false);
-const [isTimestampDialogOpen, setIsTimestampDialogOpen] = createSignal(false);
+const [isLinkDialogOpen, setIsLinkDialogOpen] = createImmediateBoolean(false);
+const [isTimestampDialogOpen, setIsTimestampDialogOpen] = createImmediateBoolean(false);
 
 // Search overlay state
-const [isSearchOpen, setIsSearchOpen] = createSignal(false);
+const [isSearchOpen, setIsSearchOpen] = createImmediateBoolean(false);
 
 // Header overflow ("more options") menu state — controlled so MainLayout's global
 // Escape/search-shortcut guards can detect it and avoid firing underneath it.
-const [isMoreMenuOpen, setIsMoreMenuOpen] = createSignal(false);
+const [isMoreMenuOpen, setIsMoreMenuOpen] = createImmediateBoolean(false);
 
 // Project Support overlay state — shared by the streak-triggered Header icon and the
 // permanent About-screen entry point (docs/archive/project-support-overlay-plan.md).
-const [isProjectSupportOpen, setIsProjectSupportOpen] = createSignal(false);
+const [isProjectSupportOpen, setIsProjectSupportOpen] = createImmediateBoolean(false);
 const [projectSupportEntry, setProjectSupportEntry] = createSignal<'milestone' | 'about'>('about');
 
 /**

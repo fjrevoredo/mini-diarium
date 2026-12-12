@@ -1,4 +1,4 @@
-import { batch, type Setter } from 'solid-js';
+import { flush, type Setter } from 'solid-js';
 import { getEntryImages } from '../../../lib/tauri';
 import type { DiaryEntry, EntryMetadata } from '../../../lib/tauri';
 import { hasImageRefs, resolveImageRefs } from '../../../lib/image-refs';
@@ -57,7 +57,7 @@ export function commitEntryToEditor(
   html: string,
   index: number | null = null,
 ): void {
-  batch(() => {
+  flush(() => {
     if (index !== null) targets.setCurrentIndex(index);
     targets.setPendingEntryId(entry.id);
     targets.setTitle(entry.title);
@@ -70,7 +70,7 @@ export function commitEntryToEditor(
 
 /** Resets the editor to "no entry open" — same atomicity contract as `commitEntryToEditor`. */
 export function clearEntryFromEditor(targets: EntryCommitTargets): void {
-  batch(() => {
+  flush(() => {
     targets.setCurrentIndex(0);
     targets.setPendingEntryId(null);
     targets.setTitle('');

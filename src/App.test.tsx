@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createSignal } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import { renderWithI18n } from './test/i18n-test-utils';
 import type { AuthState } from './state/auth';
 import type { Preferences } from './state/preferences';
@@ -92,6 +92,20 @@ beforeEach(() => {
 });
 
 describe('App — focus-loss auto-lock wiring (TODO-0068)', () => {
+  it('unregisters auth listeners that finish registering after unmount', async () => {
+    let finish!: (cleanup: () => void) => void;
+    mockSetupAuthEventListeners.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const cleanup = vi.fn();
+    const { unmount } = renderWithI18n(() => <App />);
+    unmount();
+    finish(cleanup);
+    await Promise.resolve();
+    expect(cleanup).toHaveBeenCalledOnce();
+  });
   it('calls createFocusLossAutoLock once with accessors proxying preferences and auth state', () => {
     renderWithI18n(() => <App />);
 
@@ -99,9 +113,11 @@ describe('App — focus-loss auto-lock wiring (TODO-0068)', () => {
     const options = mockCreateFocusLossAutoLock.mock.calls[0][0];
 
     setPreferenceState({ ...DEFAULT_PREFERENCES, autoLockOnFocusLoss: true });
+    flush();
     expect(options.enabled()).toBe(true);
 
     setPreferenceState({ ...DEFAULT_PREFERENCES, autoLockOnFocusLoss: false });
+    flush();
     expect(options.enabled()).toBe(false);
 
     mockAuthState.mockReturnValue('unlocked');
@@ -130,6 +146,7 @@ describe('App — spellcheck wiring (TODO-0081, issue #227)', () => {
     expect(mockSetSpellcheckEnabled).toHaveBeenCalledWith(true, 'en');
 
     setPreferenceState({ ...DEFAULT_PREFERENCES, enableSpellcheck: false });
+    flush();
 
     expect(mockSetSpellcheckEnabled).toHaveBeenCalledTimes(2);
     expect(mockSetSpellcheckEnabled).toHaveBeenLastCalledWith(false, 'en');
@@ -139,6 +156,7 @@ describe('App — spellcheck wiring (TODO-0081, issue #227)', () => {
     renderWithI18n(() => <App />);
 
     setPreferenceState({ ...DEFAULT_PREFERENCES, language: 'pt-BR' });
+    flush();
 
     expect(mockSetSpellcheckEnabled).toHaveBeenLastCalledWith(true, 'pt-BR');
   });

@@ -1,4 +1,4 @@
-import { createSignal, onMount, Show, For } from 'solid-js';
+import { createSignal, onSettled, Show, For } from 'solid-js';
 import { Dialog } from '@kobalte/core/dialog';
 import { open as openDialog } from '../../lib/dialog';
 import { createLogger } from '../../lib/logger';
@@ -11,7 +11,7 @@ import {
 import { useI18n } from '../../i18n';
 import { mapTauriError } from '../../lib/errors';
 import { preferences } from '../../state/preferences';
-import { X, FileUp, CheckCircle, AlertCircle } from 'lucide-solid';
+import { X, FileUp, CheckCircle, AlertCircle } from '@lucide/solid';
 
 interface ImportOverlayProps {
   isOpen: boolean;
@@ -31,16 +31,18 @@ export default function ImportOverlay(props: ImportOverlayProps) {
   const [error, setError] = createSignal<string | null>(null);
   const [result, setResult] = createSignal<ImportResult | null>(null);
 
-  onMount(async () => {
-    try {
-      const list = await listImportPlugins();
-      setPlugins(list);
-      if (list.length > 0) {
-        setSelectedPluginId(list[0].id);
+  onSettled(() => {
+    void (async () => {
+      try {
+        const list = await listImportPlugins();
+        setPlugins(list);
+        if (list.length > 0) {
+          setSelectedPluginId(list[0].id);
+        }
+      } catch (err) {
+        log.error('Failed to load import plugins:', err);
       }
-    } catch (err) {
-      log.error('Failed to load import plugins:', err);
-    }
+    })();
   });
 
   const selectedPlugin = () => plugins().find((p) => p.id === selectedPluginId());

@@ -1,4 +1,4 @@
-import { createSignal, Show, For, onMount } from 'solid-js';
+import { createSignal, Show, For, onSettled } from 'solid-js';
 import {
   unlockJournal,
   unlockWithKeypair,
@@ -35,17 +35,19 @@ export default function PasswordPrompt() {
   const requiresAllAuth = () => journalPeek()?.require_all_auth ?? false;
   const multiAuthSlots = () => journalPeek()?.slots ?? [];
 
-  onMount(async () => {
-    if (!isAutoProtected()) {
-      setIsLoadingSlots(true);
-      try {
-        setJournalPeek(await peekAuthSlotTypes());
-      } catch (err) {
-        setError(mapTauriError(err, t));
-      } finally {
-        setIsLoadingSlots(false);
+  onSettled(() => {
+    void (async () => {
+      if (!isAutoProtected()) {
+        setIsLoadingSlots(true);
+        try {
+          setJournalPeek(await peekAuthSlotTypes());
+        } catch (err) {
+          setError(mapTauriError(err, t));
+        } finally {
+          setIsLoadingSlots(false);
+        }
       }
-    }
+    })();
   });
 
   const handleAutoUnlock = async () => {
@@ -283,7 +285,7 @@ export default function PasswordPrompt() {
                           <input
                             type="text"
                             value={keypairPaths()[slot.id] ?? ''}
-                            readOnly
+                            readonly
                             class="flex-1 rounded-md border border-primary px-4 py-2 text-primary bg-tertiary text-sm"
                             placeholder={t('auth.prompt.keyFilePlaceholder')}
                           />
@@ -333,7 +335,7 @@ export default function PasswordPrompt() {
                   setMode('password');
                   setError(null);
                 }}
-                aria-pressed={mode() === 'password'}
+                aria-pressed={mode() === 'password' ? 'true' : 'false'}
                 class={`flex-1 px-3 py-2 text-sm font-medium transition-colors ${
                   mode() === 'password'
                     ? 'interactive-primary'
@@ -348,7 +350,7 @@ export default function PasswordPrompt() {
                   setMode('keyfile');
                   setError(null);
                 }}
-                aria-pressed={mode() === 'keyfile'}
+                aria-pressed={mode() === 'keyfile' ? 'true' : 'false'}
                 class={`flex-1 px-3 py-2 text-sm font-medium transition-colors ${
                   mode() === 'keyfile'
                     ? 'interactive-primary'
@@ -408,7 +410,7 @@ export default function PasswordPrompt() {
                     <input
                       type="text"
                       value={keyFilePath()}
-                      readOnly
+                      readonly
                       class="flex-1 rounded-md border border-primary px-4 py-2 text-primary bg-tertiary text-sm"
                       placeholder={t('auth.prompt.keyFilePlaceholder')}
                     />

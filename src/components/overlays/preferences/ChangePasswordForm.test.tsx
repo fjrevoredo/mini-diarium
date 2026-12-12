@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { screen } from '@solidjs/testing-library';
+import { fireEvent } from '../../../test/fire-event';
+import { createSignal, flush } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { renderWithI18n } from '../../../test/i18n-test-utils';
 import { ChangePasswordForm } from './ChangePasswordForm';
@@ -324,6 +325,7 @@ describe('ChangePasswordForm', () => {
       fillNewPassword('fresh-pass');
       submit();
       authControls.setAuthState('locked');
+      flush(); // The lock event settles before a later user unlock.
       authControls.setAuthState('unlocked');
       pending.resolve();
       await pending.promise;
@@ -457,6 +459,7 @@ describe('ChangePasswordForm', () => {
       await chooseKeyFile();
       fillNewPassword('typed');
       setIsOpen(false);
+      flush(); // Closing and reopening are separate user events.
       setIsOpen(true);
       await vi.waitFor(() => expect(keyFileRadio()).toBeInTheDocument());
       expect(screen.getByRole('radio', { name: 'Current password' })).toBeChecked();

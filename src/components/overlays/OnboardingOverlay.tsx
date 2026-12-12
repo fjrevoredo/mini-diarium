@@ -1,6 +1,6 @@
-import { createSignal, createEffect, createMemo, onMount, onCleanup, Show, batch } from 'solid-js';
+import { createSignal, createEffect, createMemo, onSettled, Show, flush } from 'solid-js';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { Minimize2, HelpCircle } from 'lucide-solid';
+import { Minimize2, HelpCircle } from '@lucide/solid';
 import { useI18n, type T } from '../../i18n';
 import { setIsPreferencesOpen, setIsImportOpen } from '../../state/ui';
 import {
@@ -164,7 +164,7 @@ export default function OnboardingTour() {
       const el = document.querySelector(stepDef.targetSelector);
       if (el) {
         const { card, spotlight } = computePositions(el.getBoundingClientRect());
-        batch(() => {
+        flush(() => {
           setCardPos(card);
           setSpotlightRect(spotlight);
         });
@@ -173,22 +173,24 @@ export default function OnboardingTour() {
     }
 
     // No target at all — center the card
-    batch(() => {
+    flush(() => {
       setSpotlightRect(null);
       setCardPos(centeredPosition());
     });
   };
 
-  createEffect(() => {
-    if (onboardingMode() !== 'tour') return;
-    void onboardingStep(); // track reactive dep
-    const id = requestAnimationFrame(measure);
-    onCleanup(() => cancelAnimationFrame(id));
-  });
+  createEffect(
+    () => ({ mode: onboardingMode(), step: onboardingStep() }),
+    ({ mode }) => {
+      if (mode !== 'tour') return;
+      const id = requestAnimationFrame(measure);
+      return () => cancelAnimationFrame(id);
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     window.addEventListener('resize', measure);
-    onCleanup(() => window.removeEventListener('resize', measure));
+    return () => window.removeEventListener('resize', measure);
   });
 
   return (

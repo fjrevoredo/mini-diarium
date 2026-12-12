@@ -4,7 +4,7 @@ import { getStatistics, type Statistics } from '../../lib/tauri';
 import { useI18n } from '../../i18n';
 import { preferences } from '../../state/preferences';
 import { mapTauriError } from '../../lib/errors';
-import { X } from 'lucide-solid';
+import { X } from '@lucide/solid';
 
 interface StatsOverlayProps {
   isOpen: boolean;
@@ -19,11 +19,14 @@ export default function StatsOverlay(props: StatsOverlayProps) {
   const [error, setError] = createSignal<string | null>(null);
 
   // Fetch statistics when dialog opens
-  createEffect(() => {
-    if (props.isOpen) {
-      loadStatistics();
-    }
-  });
+  createEffect(
+    () => props.isOpen,
+    (isOpen) => {
+      if (isOpen) {
+        loadStatistics();
+      }
+    },
+  );
 
   const loadStatistics = async () => {
     setLoading(true);

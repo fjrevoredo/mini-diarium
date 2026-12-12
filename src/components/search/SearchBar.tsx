@@ -1,5 +1,5 @@
-import { createEffect, onCleanup } from 'solid-js';
-import { X } from 'lucide-solid';
+import { createEffect, onSettled } from 'solid-js';
+import { X } from '@lucide/solid';
 import {
   searchQuery,
   setSearchQuery,
@@ -50,8 +50,7 @@ export default function SearchBar() {
   const debouncedSearch = debounce(performSearch, 500);
 
   // Search when query meets the minimum length; clear immediately when it drops below.
-  createEffect(() => {
-    const query = searchQuery();
+  createEffect(searchQuery, (query) => {
     if (meetsMinQueryLength(query)) {
       debouncedSearch(query);
     } else {
@@ -61,8 +60,8 @@ export default function SearchBar() {
   });
 
   // When keyboard focus returns to the input (index -1), actually focus the element.
-  createEffect(() => {
-    if (focusedResultIndex() === -1) {
+  createEffect(focusedResultIndex, (index) => {
+    if (index === -1) {
       inputRef?.focus();
     }
   });
@@ -89,7 +88,7 @@ export default function SearchBar() {
   };
 
   // Cleanup on unmount
-  onCleanup(() => {
+  onSettled(() => () => {
     setSearchQuery('');
     setSearchResults([]);
     setTotalMatches(0);

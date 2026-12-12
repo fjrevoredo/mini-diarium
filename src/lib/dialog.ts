@@ -1,4 +1,3 @@
-import { createSignal } from 'solid-js';
 import {
   open as tauriOpen,
   save as tauriSave,
@@ -18,16 +17,16 @@ import type {
 // mid-export/import. Every call site that opens one of these must go through
 // this wrapper instead of importing directly from '@tauri-apps/plugin-dialog',
 // so the guard count covers all of them.
-const [openDialogCount, setOpenDialogCount] = createSignal(0);
+let openDialogCount = 0;
 
-export const isDialogOpen = () => openDialogCount() > 0;
+export const isDialogOpen = () => openDialogCount > 0;
 
 async function withDialogGuard<T>(run: () => Promise<T>): Promise<T> {
-  setOpenDialogCount((n) => n + 1);
+  openDialogCount++;
   try {
     return await run();
   } finally {
-    setOpenDialogCount((n) => n - 1);
+    openDialogCount--;
   }
 }
 
@@ -56,9 +55,9 @@ export function confirm(
 const EXTERNAL_HANDOFF_SUPPRESS_MS = 3500;
 
 export function suppressFocusLossLock(): void {
-  setOpenDialogCount((n) => n + 1);
+  openDialogCount++;
   setTimeout(() => {
-    setOpenDialogCount((n) => n - 1);
+    openDialogCount--;
   }, EXTERNAL_HANDOFF_SUPPRESS_MS);
 }
 

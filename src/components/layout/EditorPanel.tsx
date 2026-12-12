@@ -1,4 +1,4 @@
-import { createSignal, createEffect, onCleanup, onMount, Show, untrack } from 'solid-js';
+import { createSignal, createEffect, onSettled, Show, untrack } from 'solid-js';
 import { Editor } from '@tiptap/core';
 import { createLogger } from '../../lib/logger';
 import { useI18n } from '../../i18n';
@@ -81,8 +81,8 @@ export default function EditorPanel() {
     lifecycle,
   });
 
-  createEffect(() => {
-    void lifecycle.loadEntriesForDate(selectedDate());
+  createEffect(selectedDate, (date) => {
+    void lifecycle.loadEntriesForDate(date);
   });
 
   // Same-day deep-link from search: when the target entry is on the already-open date the
@@ -91,8 +91,7 @@ export default function EditorPanel() {
   // day loads; for those this no-ops (the id isn't in the current day's entries) and then
   // clears when that load nulls the signal. dayEntries is read untracked so only a change
   // to selectedEntryId drives this effect.
-  createEffect(() => {
-    const targetId = selectedEntryId();
+  createEffect(selectedEntryId, (targetId) => {
     if (targetId === null) return;
     const idx = untrack(() => dayEntries().findIndex((e) => e.id === targetId));
     if (idx >= 0) {
@@ -102,28 +101,34 @@ export default function EditorPanel() {
   });
 
   // Auto-focus the editor once after initial unlock so the user can start typing immediately.
-  // Depends only on editorInstance() — fires when TipTap is created in DiaryEditor's onMount.
+  // Depends only on editorInstance() — fires when TipTap is created in DiaryEditor's onSettled.
   // The hasFocusedEditorOnUnlock flag is reset on lock via resetSessionState(), so focus
   // fires again on the next unlock. requestAnimationFrame ensures the browser has painted.
-  createEffect(() => {
-    const ed = editorInstance();
-    // Do not invite typing into an editor whose entry has not finished loading: the load
-    // is about to replace the document, and a keystroke that lands first races the
-    // id/title/content commit. Re-runs when the load settles. See TODO-0089.
-    if (lifecycle.isLoadInFlight()) return;
-    if (!ed || ed.isDestroyed || hasFocusedEditorOnUnlock()) return;
-    requestAnimationFrame(() => {
-      // Re-check teardown state: the editor can be destroyed between scheduling and
-      // firing this callback (e.g. a lock resets hasFocusedEditorOnUnlock, re-running
-      // this effect, then tears the editor down before the frame runs). A destroyed
-      // editor has commandManager === null, so ed.commands.focus() would throw.
-      if (ed.isDestroyed || editorInstance() !== ed) return;
-      if (!hasFocusedEditorOnUnlock()) {
-        ed.commands.focus('end');
-        setHasFocusedEditorOnUnlock(true);
-      }
-    });
-  });
+  createEffect(
+    () => ({
+      ed: editorInstance(),
+      loading: lifecycle.isLoadInFlight(),
+      focused: hasFocusedEditorOnUnlock(),
+    }),
+    ({ ed, loading, focused }) => {
+      // Do not invite typing into an editor whose entry has not finished loading: the load
+      // is about to replace the document, and a keystroke that lands first races the
+      // id/title/content commit. Re-runs when the load settles. See TODO-0089.
+      if (loading) return;
+      if (!ed || ed.isDestroyed || focused) return;
+      requestAnimationFrame(() => {
+        // Re-check teardown state: the editor can be destroyed between scheduling and
+        // firing this callback (e.g. a lock resets hasFocusedEditorOnUnlock, re-running
+        // this effect, then tears the editor down before the frame runs). A destroyed
+        // editor has commandManager === null, so ed.commands.focus() would throw.
+        if (ed.isDestroyed || editorInstance() !== ed) return;
+        if (!hasFocusedEditorOnUnlock()) {
+          ed.commands.focus('end');
+          setHasFocusedEditorOnUnlock(true);
+        }
+      });
+    },
+  );
 
   const handleContentUpdate = (newContent: string) => {
     lifecycle.setJustCreatedEntryId(null); // user typed — entry is no longer "just created"
@@ -257,17 +262,17 @@ export default function EditorPanel() {
   };
 
   // Save on window unload
-  onMount(() => {
+  onSettled(() => {
     const handleBeforeUnload = () => {
       void lifecycle.flushCurrent('beforeunload');
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
 
-    onCleanup(() => {
+    return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       lifecycle.dispose();
-    });
+    };
   });
 
   return (

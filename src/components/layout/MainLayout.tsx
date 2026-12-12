@@ -1,4 +1,4 @@
-import { onMount, onCleanup, Show } from 'solid-js';
+import { onSettled, Show } from 'solid-js';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createLogger } from '../../lib/logger';
@@ -80,26 +80,29 @@ export default function MainLayout() {
     }
   };
 
-  onMount(async () => {
+  onSettled(() => {
+    let disposed = false;
     window.addEventListener('keydown', recordOverlayOnEsc, true);
     document.addEventListener('keydown', handleGlobalEsc);
     unregisterShortcuts = registerKeyboardShortcuts();
 
     // Preferences is the only remaining native menu item (TODO-0065) — every other
     // action moved into the webview, so this is the last `menu-*` listener.
-    unlisteners.push(
-      await listen('menu-preferences', () => {
-        setIsPreferencesOpen(true);
-      }),
-    );
-  });
-
-  // Cleanup on component unmount
-  onCleanup(() => {
-    unlisteners.forEach((unlisten) => unlisten());
-    window.removeEventListener('keydown', recordOverlayOnEsc, true);
-    document.removeEventListener('keydown', handleGlobalEsc);
-    unregisterShortcuts?.();
+    void listen('menu-preferences', () => {
+      setIsPreferencesOpen(true);
+    })
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else unlisteners.push(unlisten);
+      })
+      .catch((error: unknown) => log.error('Failed to register menu listener:', error));
+    return () => {
+      disposed = true;
+      unlisteners.forEach((unlisten) => unlisten());
+      window.removeEventListener('keydown', recordOverlayOnEsc, true);
+      document.removeEventListener('keydown', handleGlobalEsc);
+      unregisterShortcuts?.();
+    };
   });
 
   return (

@@ -1,10 +1,12 @@
 import { createSignal } from 'solid-js';
+import { createImmediateBoolean } from '../lib/createImmediateValue';
 import * as tauri from '../lib/tauri';
 import { executeCleanupCallbacks } from './entries';
 
 const [journals, setJournals] = createSignal<tauri.JournalConfig[]>([]);
 const [activeJournalId, setActiveJournalId] = createSignal<string | null>(null);
-const [isSwitching, setIsSwitching] = createSignal(false);
+const [isSwitching, setIsSwitching] = createImmediateBoolean(false);
+let switchInFlight = false;
 
 export async function loadJournals(): Promise<void> {
   const [list, activeId] = await Promise.all([tauri.listJournals(), tauri.getActiveJournalId()]);
@@ -13,13 +15,15 @@ export async function loadJournals(): Promise<void> {
 }
 
 export async function switchJournal(id: string): Promise<void> {
-  if (isSwitching()) return;
+  if (switchInFlight) return;
+  switchInFlight = true;
   setIsSwitching(true);
   try {
     await executeCleanupCallbacks();
     await tauri.switchJournal(id);
     setActiveJournalId(id);
   } finally {
+    switchInFlight = false;
     setIsSwitching(false);
   }
 }

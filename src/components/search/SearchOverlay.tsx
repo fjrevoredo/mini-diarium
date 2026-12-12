@@ -29,8 +29,7 @@ export default function SearchOverlay() {
   // signal guarantees the query/results are cleared on every close → open transition
   // regardless of whether Kobalte unmounts the SearchBar in time.
   let wasOpen = false;
-  createEffect(() => {
-    const open = isSearchOpen();
+  createEffect(isSearchOpen, (open) => {
     if (wasOpen && !open) resetSearchState();
     wasOpen = open;
   });

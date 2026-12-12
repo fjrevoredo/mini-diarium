@@ -1,6 +1,6 @@
 import { Dialog } from '@kobalte/core/dialog';
-import { Check, LoaderCircle, X } from 'lucide-solid';
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
+import { Check, LoaderCircle, X } from '@lucide/solid';
+import { createEffect, createMemo, createSignal, onSettled, Show } from 'solid-js';
 import {
   getImageData,
   listJournalImageSummaries,
@@ -125,23 +125,20 @@ export default function ImagePickerOverlay(props: ImagePickerOverlayProps) {
     void handleInsert();
   };
 
-  onMount(() => {
+  onSettled(() => {
     const syncViewport = () => setIsDesktopLayout(window.innerWidth >= 1024);
     syncViewport();
     window.addEventListener('resize', syncViewport);
-    onCleanup(() => window.removeEventListener('resize', syncViewport));
-
     void loadPage(true);
+    return () => window.removeEventListener('resize', syncViewport);
   });
 
   createEffect(
-    on(
-      [sort, month],
-      () => {
-        void loadPage(true);
-      },
-      { defer: true },
-    ),
+    () => [sort(), month()] as const,
+    () => {
+      void loadPage(true);
+    },
+    { defer: true },
   );
 
   const libraryPanel = () => (
@@ -241,22 +238,14 @@ export default function ImagePickerOverlay(props: ImagePickerOverlayProps) {
                   <div class="mb-4 grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      class="rounded-md border px-3 py-2 text-sm font-medium transition-colors"
-                      classList={{
-                        'border-blue-500 bg-secondary text-primary': mobilePanel() === 'library',
-                        'border-primary text-secondary hover:bg-hover': mobilePanel() !== 'library',
-                      }}
+                      class={`rounded-md border px-3 py-2 text-sm font-medium transition-colors ${mobilePanel() === 'library' ? 'border-blue-500 bg-secondary text-primary' : 'border-primary text-secondary hover:bg-hover'}`}
                       onClick={() => setMobilePanel('library')}
                     >
                       {t('editor.imagePicker.libraryTab')}
                     </button>
                     <button
                       type="button"
-                      class="rounded-md border px-3 py-2 text-sm font-medium transition-colors disabled:opacity-60"
-                      classList={{
-                        'border-blue-500 bg-secondary text-primary': mobilePanel() === 'preview',
-                        'border-primary text-secondary hover:bg-hover': mobilePanel() !== 'preview',
-                      }}
+                      class={`rounded-md border px-3 py-2 text-sm font-medium transition-colors disabled:opacity-60 ${mobilePanel() === 'preview' ? 'border-blue-500 bg-secondary text-primary' : 'border-primary text-secondary hover:bg-hover'}`}
                       onClick={() => setMobilePanel('preview')}
                       disabled={selectedId() === null && items().length === 0}
                     >

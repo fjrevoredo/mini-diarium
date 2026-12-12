@@ -16,8 +16,8 @@ export default function PreferencesDataTab(props: TabProps) {
   const [isChangingDir, setIsChangingDir] = createSignal(false);
 
   // Load (and reload on overlay re-open) the journal path
-  createEffect(() => {
-    if (props.isOpen()) {
+  createEffect(props.isOpen, (isOpen) => {
+    if (isOpen) {
       setChangeDirError(null);
       setIsChangingDir(false);
       tauri
@@ -102,7 +102,7 @@ export default function PreferencesDataTab(props: TabProps) {
       id="pref-panel-data"
       role="tabpanel"
       aria-labelledby="pref-tab-data"
-      tabIndex={0}
+      tabindex={0}
       class="space-y-6 focus:outline-none"
     >
       {/* Current Path */}

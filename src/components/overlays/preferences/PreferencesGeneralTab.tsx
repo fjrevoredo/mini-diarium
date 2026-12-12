@@ -17,7 +17,7 @@ export default function PreferencesGeneralTab(_props: TabProps) {
       id="pref-panel-general"
       role="tabpanel"
       aria-labelledby="pref-tab-general"
-      tabIndex={0}
+      tabindex={0}
       class="space-y-6 focus:outline-none"
     >
       {/* Theme */}

@@ -3,7 +3,7 @@ import { Dialog } from '@kobalte/core/dialog';
 import { getVersion } from '@tauri-apps/api/app';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { useI18n } from '../../i18n';
-import { X, GitFork, BookOpen, Compass, Heart } from 'lucide-solid';
+import { X, GitFork, BookOpen, Compass, Heart } from '@lucide/solid';
 import { replayOnboarding } from '../../state/onboarding';
 import { setIsProjectSupportOpen, setProjectSupportEntry } from '../../state/ui';
 import Wordmark from '../brand/Wordmark';
@@ -17,13 +17,16 @@ export default function AboutOverlay(props: AboutOverlayProps) {
   const t = useI18n();
   const [version, setVersion] = createSignal('');
 
-  createEffect(() => {
-    if (props.isOpen) {
-      getVersion()
-        .then(setVersion)
-        .catch(() => setVersion(''));
-    }
-  });
+  createEffect(
+    () => props.isOpen,
+    (isOpen) => {
+      if (isOpen) {
+        getVersion()
+          .then(setVersion)
+          .catch(() => setVersion(''));
+      }
+    },
+  );
 
   const handleOpenChange = (open: boolean) => {
     if (!open) props.onClose();

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Image as ImageIcon, LoaderCircle } from 'lucide-solid';
+import { Check, ChevronDown, Image as ImageIcon, LoaderCircle } from '@lucide/solid';
 import { For, Show } from 'solid-js';
 import type { T } from '../../i18n';
 import type { ImageSummary } from '../../lib/tauri';
@@ -63,12 +63,8 @@ export default function ImagePickerGrid(props: ImagePickerGridProps) {
             {(image) => (
               <button
                 type="button"
-                aria-pressed={isSelected(image.id)}
-                class="rounded-md border p-2 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500"
-                classList={{
-                  'border-blue-500 bg-secondary': isSelected(image.id),
-                  'border-primary hover:border-blue-400': !isSelected(image.id),
-                }}
+                aria-pressed={isSelected(image.id) ? 'true' : 'false'}
+                class={`rounded-md border p-2 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${isSelected(image.id) ? 'border-blue-500 bg-secondary' : 'border-primary hover:border-blue-400'}`}
                 onClick={() => props.onSelect(image.id)}
                 onDblClick={() => {
                   props.onSelect(image.id);

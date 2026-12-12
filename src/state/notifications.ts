@@ -41,9 +41,30 @@ function saveReadIds(ids: Set<string>): void {
   }
 }
 
-const [allNotifications, setAllNotifications] = createSignal<NotificationEntry[]>([]);
-const [readIds, setReadIds] = createSignal<Set<string>>(loadReadIds());
+let currentNotifications: NotificationEntry[] = [];
+let currentReadIds = loadReadIds();
+const [notificationsSignal, setNotificationsSignal] =
+  createSignal<NotificationEntry[]>(currentNotifications);
+const [readIdsSignal, setReadIdsSignal] = createSignal<Set<string>>(currentReadIds);
 const [isLoading, setIsLoading] = createSignal(false);
+
+const allNotifications = () => {
+  notificationsSignal();
+  return currentNotifications;
+};
+const readIds = () => {
+  readIdsSignal();
+  return currentReadIds;
+};
+const setAllNotifications = (entries: NotificationEntry[]) => {
+  currentNotifications = entries;
+  setNotificationsSignal(entries);
+};
+const updateReadIds = (update: (previous: Set<string>) => Set<string>) => {
+  currentReadIds = update(currentReadIds);
+  saveReadIds(currentReadIds);
+  setReadIdsSignal(currentReadIds);
+};
 
 export function unreadCount(): number {
   const read = readIds();
@@ -59,10 +80,9 @@ function autoMarkStale(entries: NotificationEntry[]): void {
   cutoff.setDate(cutoff.getDate() - STALE_DAYS);
   const staleIds = entries.filter((n) => new Date(n.date + 'T00:00:00') < cutoff).map((n) => n.id);
   if (staleIds.length === 0) return;
-  setReadIds((prev) => {
+  updateReadIds((prev) => {
     const next = new Set(prev);
     staleIds.forEach((id) => next.add(id));
-    saveReadIds(next);
     return next;
   });
 }
@@ -85,20 +105,18 @@ export async function loadNotifications(): Promise<void> {
 }
 
 export function markAsRead(id: string): void {
-  setReadIds((prev) => {
+  updateReadIds((prev) => {
     const next = new Set(prev);
     next.add(id);
-    saveReadIds(next);
     return next;
   });
 }
 
 export function markAllRead(): void {
   const all = allNotifications();
-  setReadIds((prev) => {
+  updateReadIds((prev) => {
     const next = new Set(prev);
     all.forEach((n) => next.add(n.id));
-    saveReadIds(next);
     return next;
   });
 }

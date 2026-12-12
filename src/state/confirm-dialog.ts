@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createImmediateBoolean, createImmediateValue } from '../lib/createImmediateValue';
 
 /**
  * Promise-based in-app confirm dialog service (TODO-0104). Replaces the native OS
@@ -8,10 +8,10 @@ import { createSignal } from 'solid-js';
  * Only one pending confirm is ever in flight (a single delete-confirmation call site
  * active at a time) — no queueing is implemented, and none should be added.
  */
-const [isOpen, setIsOpen] = createSignal(false);
-const [message, setMessage] = createSignal('');
-const [dialogTitle, setDialogTitle] = createSignal('');
-const [confirmLabel, setConfirmLabel] = createSignal('');
+const [isOpen, setIsOpen] = createImmediateBoolean(false);
+const [message, setMessage] = createImmediateValue<string>('');
+const [dialogTitle, setDialogTitle] = createImmediateValue<string>('');
+const [confirmLabel, setConfirmLabel] = createImmediateValue<string>('');
 let pendingResolve: ((result: boolean) => void) | null = null;
 
 export const isConfirmDialogOpen = isOpen;

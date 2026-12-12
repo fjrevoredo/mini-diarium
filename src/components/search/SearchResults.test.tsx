@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fireEvent, waitFor } from '@solidjs/testing-library';
+import { flush } from 'solid-js';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import type { SearchResult } from '../../lib/tauri';
 import SearchResults from './SearchResults';
@@ -38,7 +39,9 @@ describe('SearchResults keyboard navigation', () => {
     const { getAllByRole } = renderWithI18n(() => <SearchResults />);
     const buttons = getAllByRole('button');
     setFocusedResultIndex(0);
+    flush();
     fireEvent.keyDown(buttons[0], { key: 'ArrowDown' });
+    flush();
     expect(focusedResultIndex()).toBe(1);
   });
 
@@ -48,7 +51,9 @@ describe('SearchResults keyboard navigation', () => {
     const { getAllByRole } = renderWithI18n(() => <SearchResults />);
     const buttons = getAllByRole('button');
     setFocusedResultIndex(1);
+    flush();
     fireEvent.keyDown(buttons[1], { key: 'ArrowDown' });
+    flush();
     expect(focusedResultIndex()).toBe(1);
   });
 
@@ -58,7 +63,9 @@ describe('SearchResults keyboard navigation', () => {
     const { getAllByRole } = renderWithI18n(() => <SearchResults />);
     const buttons = getAllByRole('button');
     setFocusedResultIndex(0);
+    flush();
     fireEvent.keyDown(buttons[0], { key: 'ArrowUp' });
+    flush();
     expect(focusedResultIndex()).toBe(-1);
   });
 
@@ -68,7 +75,9 @@ describe('SearchResults keyboard navigation', () => {
     const { getAllByRole } = renderWithI18n(() => <SearchResults />);
     const buttons = getAllByRole('button');
     setFocusedResultIndex(2);
+    flush();
     fireEvent.keyDown(buttons[2], { key: 'ArrowUp' });
+    flush();
     expect(focusedResultIndex()).toBe(1);
   });
 });
