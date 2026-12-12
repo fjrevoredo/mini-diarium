@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { expectedAssets, verifyChecksum, pageLinks, linksTo, releaseBodyMatches } from './release-verify.mjs';
+import { expectedAssets, verifyChecksum, pageLinks, legacyRedirectProblems, releaseBodyMatches } from './release-verify.mjs';
 
 test('checks exact asset names and SHA-256 content', () => {
   const assets = expectedAssets('1.2.3');
@@ -18,11 +18,37 @@ test('requires three version-pinned website links', () => {
   assert.ok(!pageLinks(html.replace('download/v1.2.3', 'latest/download'), '1.2.3'));
 });
 
-test('requires an exact anchor target on the legacy domain', () => {
-  assert.ok(linksTo('<a class="button" href="https://fenmark.app/">Go to fenmark.app</a>', 'https://fenmark.app/'));
-  assert.ok(!linksTo('<a href="https://fenmark.app.evil.example/">Go</a>', 'https://fenmark.app/'));
-  assert.ok(!linksTo('<a href="https://evil.example/?u=https://fenmark.app/">Go</a>', 'https://fenmark.app/'));
-  assert.ok(!linksTo('<link rel="canonical" href="https://fenmark.app/" />', 'https://fenmark.app/'));
+const legacyRedirects = {
+  'https://mini-diarium.com/': [301, 'https://fenmark.app/'],
+  'https://www.mini-diarium.com/': [301, 'https://fenmark.app/'],
+  'https://mini-diarium.com/docs/?ref=x': [301, 'https://fenmark.app/docs/?ref=x'],
+};
+
+function fakeFetch(overrides = {}) {
+  const responses = { ...legacyRedirects, ...overrides };
+  return async (url, options) => {
+    assert.equal(options.redirect, 'manual');
+    const [status, location] = responses[url];
+    return { status, headers: new Headers(location ? { location } : {}) };
+  };
+}
+
+test('accepts exact permanent redirects from both legacy hosts', async () => {
+  assert.deepEqual(await legacyRedirectProblems(fakeFetch()), []);
+});
+
+test('rejects a legacy redirect with a wrong status, target, or query', async () => {
+  const broken = [
+    ['https://mini-diarium.com/', [200, null]],
+    ['https://mini-diarium.com/', [302, 'https://fenmark.app/']],
+    ['https://www.mini-diarium.com/', [301, 'https://mini-diarium.com/']],
+    ['https://mini-diarium.com/docs/?ref=x', [301, 'https://fenmark.app/docs/']],
+  ];
+  for (const [url, response] of broken) {
+    const problems = await legacyRedirectProblems(fakeFetch({ [url]: response }));
+    assert.equal(problems.length, 1);
+    assert.ok(problems[0].startsWith(`${url} returned ${response[0]}`));
+  }
 });
 
 test('allows only the matching SourceForge badge after the tagged notes', () => {

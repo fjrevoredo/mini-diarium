@@ -121,18 +121,18 @@ test("ASSETS patterns are stateless across repeated existence checks", () => {
   }
 });
 
-test("walkHtmlFiles skips the self-contained legacy-domain landing page", () => {
+test("walkHtmlFiles finds root and nested pages and ignores other files", () => {
   const root = makeTempRoot("walk");
   try {
     mkdirSync(join(root, "compare"), { recursive: true });
-    mkdirSync(join(root, "legacy-domain"), { recursive: true });
     writeFileSync(join(root, "index.html"), "<!doctype html>");
     writeFileSync(join(root, "compare", "index.html"), "<!doctype html>");
-    writeFileSync(join(root, "legacy-domain", "index.html"), "<!doctype html>");
+    writeFileSync(join(root, "404.html"), "<!doctype html>");
+    writeFileSync(join(root, "robots.txt"), "User-agent: *");
 
     const found = walkHtmlFiles(root).map((p) => p.slice(root.length + 1).split(sep).join("/"));
 
-    assert.deepEqual(found.sort(), ["compare/index.html", "index.html"]);
+    assert.deepEqual(found.sort(), ["404.html", "compare/index.html", "index.html"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
