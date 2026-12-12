@@ -39,14 +39,14 @@ everywhere else states a one-line summary and links back.
 ## Domain migration (2026-12)
 
 The site moved from `mini-diarium.com` to `fenmark.app`. Until the move settles, every
-performance review must read **both** properties and add them together; a drop on the old
-property alone is expected.
+performance review must read **both** properties and add them together within each engine (never
+Google plus Bing); a drop on the old property alone is expected.
 
 | Date | Step | State on 2026-12-12 |
 |---|---|---|
 | 2026-12-07 | `fenmark.app` added to Search Console (Domain property) | Verified |
 | 2026-12-12 | Old homepage changed from a transition page (200) to a 301 to `https://fenmark.app/` | Live |
-| 2026-12-12 | Cloudflare Single Redirects in both zones: each old, `www` and `http` address reaches its `https://fenmark.app` URL in one 301 | Live |
+| 2026-12-12 | Cloudflare Single Redirects in both zones: each old, `www` and `http` page address reaches its `https://fenmark.app` URL in one 301, with path and query (the rules exclude `/.well-known/acme-challenge/`) | Live |
 | 2026-12-12 | `https://fenmark.app/sitemap.xml` submitted in Search Console | Success, 40 pages |
 | 2026-12-12 | `https://fenmark.app/sitemap.xml` submitted in Bing Webmaster Tools | Processing |
 | 2026-12-12 | IndexNow run for `fenmark.app`; 11 old URLs sent through Bing URL Submission | Success |
