@@ -101,7 +101,7 @@ Fenmark checks that the key file unlocks this journal before it changes anything
 
 The option shows only when the journal has a password and a registered key file, and **Require All Authentication Methods** is off. While that setting is on, you must know the current password to change it.
 
-Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See [Backups](../backups/#snapshots-are-encrypted-and-what-that-costs-you).
+Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See [Backups](https://fenmark.app/docs/backups/#snapshots-are-encrypted-and-what-that-costs-you).
 
 ### Replace the encryption key
 
@@ -115,7 +115,7 @@ Use it when an older copy of the journal file may be in the wrong hands, for exa
 
 Fenmark takes a backup first. Then it re-encrypts the journal in one step: if anything fails, or the app closes, the journal stays as it was with the old key. The journal stays unlocked when it is done. A large journal can take some time; do not close the app until the result shows.
 
-Your password and key files do not change. Backups and copies taken **before** the replacement still use the old key, and the current journal cannot restore them as a whole (see [Backups](../backups/#snapshots-are-encrypted-and-what-that-costs-you)). Delete the ones you do not need, including old copies in cloud folders and on other devices.
+Your password and key files do not change. Backups and copies taken **before** the replacement still use the old key, and the current journal cannot restore them as a whole (see [Backups](https://fenmark.app/docs/backups/#snapshots-are-encrypted-and-what-that-costs-you)). Delete the ones you do not need, including old copies in cloud folders and on other devices.
 
 Fenmark also locks the journal by itself if an internal task fails unexpectedly, whatever these settings are. The unlock screen then says so. Unlock the journal to continue. Entries that were already saved are not affected.
 

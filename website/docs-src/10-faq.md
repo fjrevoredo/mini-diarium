@@ -9,11 +9,11 @@ tags: FAQ, troubleshooting, encryption, privacy, data
 
 ## I forgot my password. Can I recover my entries?
 
-Only if you registered a key file as an authentication method. With a registered key file, unlock the journal on the "Key File" tab of the unlock screen. You can then set a new password in **Preferences → Security → Change Password** by selecting **Registered key file** as the proof ([steps](../preferences/#replace-a-forgotten-password-with-a-key-file)). This option is not available while **Require All Authentication Methods** is on. If you have neither your password nor a registered key file, your entries cannot be recovered. This is by design: your entries are encrypted with a random master key, and each password or key file only unlocks a wrapped copy of it. Fenmark keeps no other copy of that key and no recovery service.
+Only if you registered a key file as an authentication method. With a registered key file, unlock the journal on the "Key File" tab of the unlock screen. You can then set a new password in **Preferences → Security → Change Password** by selecting **Registered key file** as the proof ([steps](/docs/preferences/#replace-a-forgotten-password-with-a-key-file)). This option is not available while **Require All Authentication Methods** is on. If you have neither your password nor a registered key file, your entries cannot be recovered. This is by design: your entries are encrypted with a random master key, and each password or key file only unlocks a wrapped copy of it. Fenmark keeps no other copy of that key and no recovery service.
 
 ## Where is my data stored?
 
-Locally on your machine in an SQLite database. See the [Backups](../backups/) section for the exact default path on your operating system.
+Locally on your machine in an SQLite database. See the [Backups](/docs/backups/) section for the exact default path on your operating system.
 
 ## Does Fenmark connect to the internet?
 
@@ -41,7 +41,7 @@ Fenmark encrypts each journal entry using AES-256-GCM with a random master key. 
 
 ## Should I replace the encryption key?
 
-Replace it when an older copy of your journal file may be in the wrong hands: a lost or sold computer, an old cloud folder, a shared drive, or a backup you gave away. **Preferences → Security → Replace Encryption Key** encrypts every entry again with a new random key. Your password and key files stay the same. Copies taken before the replacement still use the old key, so delete the ones you do not need. See [Preferences](../preferences/#replace-the-encryption-key).
+Replace it when an older copy of your journal file may be in the wrong hands: a lost or sold computer, an old cloud folder, a shared drive, or a backup you gave away. **Preferences → Security → Replace Encryption Key** encrypts every entry again with a new random key. Your password and key files stay the same. Copies taken before the replacement still use the old key, so delete the ones you do not need. See [Preferences](/docs/preferences/#replace-the-encryption-key).
 
 Changing your password does not do this. A password change only re-wraps the same key, which is why it is fast.
 

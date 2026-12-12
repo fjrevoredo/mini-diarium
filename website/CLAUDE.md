@@ -375,7 +375,7 @@ from an unrelated page context that only looks inert until something restructure
 | Path | Status | Purpose |
 |------|--------|---------|
 | `posts-src/` | Edit | Blog Markdown sources — one `.md` file per post |
-| `docs-src/` | Edit | Docs Markdown sources — one `.md` file per section (ordered by filename) |
+| `docs-src/` | Edit | Docs Markdown sources — one `.md` file per section (ordered by filename). Link to other sections as `/docs/<slug>/#anchor`: relative links break in the `.md` mirrors and `llms-full.txt` |
 | `blog/`, `docs/` | Generated | Do not edit — overwritten on every build |
 | `sitemap.xml`, `llms.txt`, `feed.xml` | Generated | Do not edit — managed by the generator scripts |
 | `index.html` | Edit | Homepage — edit static sections directly; blog teaser block is auto-updated |

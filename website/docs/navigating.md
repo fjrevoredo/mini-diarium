@@ -8,9 +8,9 @@ Source: https://fenmark.app/docs/navigating/
 
 The sidebar shows a monthly calendar. Days that have at least one entry are marked with a dot indicator. Click any date to jump to that day's entries.
 
-You can narrow the dot indicators to a specific tag by clicking a tag chip's name on any entry. See [Browsing entries by tag](../writing-entries/#browsing-entries-by-tag) for details.
+You can narrow the dot indicators to a specific tag by clicking a tag chip's name on any entry. See [Browsing entries by tag](https://fenmark.app/docs/writing-entries/#browsing-entries-by-tag) for details.
 
-Days that contain a [locked entry](../writing-entries/#locking-an-entry-against-accidental-edits) also show a small lock indicator on their calendar cell, so you can see which days hold a locked entry before opening them.
+Days that contain a [locked entry](https://fenmark.app/docs/writing-entries/#locking-an-entry-against-accidental-edits) also show a small lock indicator on their calendar cell, so you can see which days hold a locked entry before opening them.
 
 ![Calendar sidebar with entry dots and a lock indicator, next to an open journal entry](https://fenmark.app/assets/docs/navigating-01-calendar-sidebar-v2.webp "The sidebar calendar, with a locked entry marked on August 30")
 
@@ -28,7 +28,7 @@ Fenmark supports keyboard shortcuts for all navigation actions. On macOS, use `C
 | Next month | `Ctrl+Shift+]` |
 | Open preferences | `Ctrl+,` |
 
-`Ctrl+[` and `Ctrl+]` skip days without entries. While a [tag filter](../writing-entries/#browsing-entries-by-tag) is active, they only visit days that have an entry with that tag. At the first or last entry they do nothing.
+`Ctrl+[` and `Ctrl+]` skip days without entries. While a [tag filter](https://fenmark.app/docs/writing-entries/#browsing-entries-by-tag) is active, they only visit days that have an entry with that tag. At the first or last entry they do nothing.
 
 ## Go to Date
 
@@ -38,7 +38,7 @@ Press `Ctrl+G` to open the date picker and jump directly to any date. This is th
 
 ## Header Day Controls
 
-The header shows the current day's date, flanked by a `◀` previous-day button and a `▶` next-day button. Click them to step one calendar day at a time. Unlike `Ctrl+[` and `Ctrl+]`, they do not skip empty days. When [future entries are disabled](../preferences/), the next-day button stops at today. Clicking the date title itself opens the Go to Date picker.
+The header shows the current day's date, flanked by a `◀` previous-day button and a `▶` next-day button. Click them to step one calendar day at a time. Unlike `Ctrl+[` and `Ctrl+]`, they do not skip empty days. When [future entries are disabled](https://fenmark.app/docs/preferences/), the next-day button stops at today. Clicking the date title itself opens the Go to Date picker.
 
 ## Month Navigation
 

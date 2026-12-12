@@ -340,9 +340,9 @@ Source: https://fenmark.app/docs/navigating/
 
 The sidebar shows a monthly calendar. Days that have at least one entry are marked with a dot indicator. Click any date to jump to that day's entries.
 
-You can narrow the dot indicators to a specific tag by clicking a tag chip's name on any entry. See [Browsing entries by tag](../writing-entries/#browsing-entries-by-tag) for details.
+You can narrow the dot indicators to a specific tag by clicking a tag chip's name on any entry. See [Browsing entries by tag](https://fenmark.app/docs/writing-entries/#browsing-entries-by-tag) for details.
 
-Days that contain a [locked entry](../writing-entries/#locking-an-entry-against-accidental-edits) also show a small lock indicator on their calendar cell, so you can see which days hold a locked entry before opening them.
+Days that contain a [locked entry](https://fenmark.app/docs/writing-entries/#locking-an-entry-against-accidental-edits) also show a small lock indicator on their calendar cell, so you can see which days hold a locked entry before opening them.
 
 ![Calendar sidebar with entry dots and a lock indicator, next to an open journal entry](https://fenmark.app/assets/docs/navigating-01-calendar-sidebar-v2.webp "The sidebar calendar, with a locked entry marked on August 30")
 
@@ -360,7 +360,7 @@ Fenmark supports keyboard shortcuts for all navigation actions. On macOS, use `C
 | Next month | `Ctrl+Shift+]` |
 | Open preferences | `Ctrl+,` |
 
-`Ctrl+[` and `Ctrl+]` skip days without entries. While a [tag filter](../writing-entries/#browsing-entries-by-tag) is active, they only visit days that have an entry with that tag. At the first or last entry they do nothing.
+`Ctrl+[` and `Ctrl+]` skip days without entries. While a [tag filter](https://fenmark.app/docs/writing-entries/#browsing-entries-by-tag) is active, they only visit days that have an entry with that tag. At the first or last entry they do nothing.
 
 ## Go to Date
 
@@ -370,7 +370,7 @@ Press `Ctrl+G` to open the date picker and jump directly to any date. This is th
 
 ## Header Day Controls
 
-The header shows the current day's date, flanked by a `◀` previous-day button and a `▶` next-day button. Click them to step one calendar day at a time. Unlike `Ctrl+[` and `Ctrl+]`, they do not skip empty days. When [future entries are disabled](../preferences/), the next-day button stops at today. Clicking the date title itself opens the Go to Date picker.
+The header shows the current day's date, flanked by a `◀` previous-day button and a `▶` next-day button. Click them to step one calendar day at a time. Unlike `Ctrl+[` and `Ctrl+]`, they do not skip empty days. When [future entries are disabled](https://fenmark.app/docs/preferences/), the next-day button stops at today. Clicking the date title itself opens the Go to Date picker.
 
 ## Month Navigation
 
@@ -459,7 +459,7 @@ All your entries will be imported with their original dates preserved.
 
 ## Custom Import Formats via Plugins
 
-If your source application is not in the built-in list, you can write a custom Rhai import plugin. See the [Plugins](../plugins/) section for details.
+If your source application is not in the built-in list, you can write a custom Rhai import plugin. See the [Plugins](https://fenmark.app/docs/plugins/) section for details.
 
 ---
 
@@ -555,7 +555,7 @@ Note that exported files are not encrypted. Store them securely if they contain 
 
 ## Custom Export Formats via Plugins
 
-If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin. See the [Plugins](../plugins/) section for details. Custom Rhai export plugins do not receive attachment data.
+If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin. See the [Plugins](https://fenmark.app/docs/plugins/) section for details. Custom Rhai export plugins do not receive attachment data.
 
 ---
 
@@ -755,7 +755,7 @@ Fenmark checks that the key file unlocks this journal before it changes anything
 
 The option shows only when the journal has a password and a registered key file, and **Require All Authentication Methods** is off. While that setting is on, you must know the current password to change it.
 
-Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See [Backups](../backups/#snapshots-are-encrypted-and-what-that-costs-you).
+Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See [Backups](https://fenmark.app/docs/backups/#snapshots-are-encrypted-and-what-that-costs-you).
 
 ### Replace the encryption key
 
@@ -769,7 +769,7 @@ Use it when an older copy of the journal file may be in the wrong hands, for exa
 
 Fenmark takes a backup first. Then it re-encrypts the journal in one step: if anything fails, or the app closes, the journal stays as it was with the old key. The journal stays unlocked when it is done. A large journal can take some time; do not close the app until the result shows.
 
-Your password and key files do not change. Backups and copies taken **before** the replacement still use the old key, and the current journal cannot restore them as a whole (see [Backups](../backups/#snapshots-are-encrypted-and-what-that-costs-you)). Delete the ones you do not need, including old copies in cloud folders and on other devices.
+Your password and key files do not change. Backups and copies taken **before** the replacement still use the old key, and the current journal cannot restore them as a whole (see [Backups](https://fenmark.app/docs/backups/#snapshots-are-encrypted-and-what-that-costs-you)). Delete the ones you do not need, including old copies in cloud folders and on other devices.
 
 Fenmark also locks the journal by itself if an internal task fails unexpectedly, whatever these settings are. The unlock screen then says so. Unlock the journal to continue. Entries that were already saved are not affected.
 
@@ -1002,7 +1002,7 @@ The panel replaces "Backups are working." with a plain-language cause when it ca
 
 Restoring is now built into the app, in two forms, both reachable from **Preferences → Backups**.
 
-**Whole-journal restore** rolls your entire journal back to the moment a snapshot was taken. Click **Restore** on a backup: Fenmark names the date, warns that entries written since then will be replaced, and takes a safety snapshot of your *current* state before touching anything — so restoring is reversible even if you picked the wrong one. No password or key file is asked for: a password change only re-wraps your existing key, so whatever unlocked the journal a moment ago also opens every snapshot it produced since the last [encryption-key replacement](../preferences/#replace-the-encryption-key).
+**Whole-journal restore** rolls your entire journal back to the moment a snapshot was taken. Click **Restore** on a backup: Fenmark names the date, warns that entries written since then will be replaced, and takes a safety snapshot of your *current* state before touching anything — so restoring is reversible even if you picked the wrong one. No password or key file is asked for: a password change only re-wraps your existing key, so whatever unlocked the journal a moment ago also opens every snapshot it produced since the last [encryption-key replacement](https://fenmark.app/docs/preferences/#replace-the-encryption-key).
 
 Fenmark refuses a whole-journal restore of two kinds of snapshot, and says so before it changes anything:
 
@@ -1035,7 +1035,7 @@ Keep in mind that Fenmark does not coordinate concurrent access. **Do not open t
 
 Snapshots are fully encrypted with the same key as your live journal. A snapshot without your credentials is unreadable. That is the point, and it has three consequences worth knowing before you need them.
 
-**A snapshot keeps the credentials it was taken with.** A snapshot preserves its authentication slots, so it accepts the credentials that were registered when it was taken. A new password, also one set with a [registered key file](../preferences/#replace-a-forgotten-password-with-a-key-file), applies to the live journal and to snapshots taken after the change. Snapshots taken before the change still open with the **old** password, or with a key file that was registered at that time. Keep the old password somewhere safe, or take a fresh snapshot right after changing it.
+**A snapshot keeps the credentials it was taken with.** A snapshot preserves its authentication slots, so it accepts the credentials that were registered when it was taken. A new password, also one set with a [registered key file](https://fenmark.app/docs/preferences/#replace-a-forgotten-password-with-a-key-file), applies to the live journal and to snapshots taken after the change. Snapshots taken before the change still open with the **old** password, or with a key file that was registered at that time. Keep the old password somewhere safe, or take a fresh snapshot right after changing it.
 
 Three cases are different:
 
@@ -1057,11 +1057,11 @@ Source: https://fenmark.app/docs/faq/
 
 ## I forgot my password. Can I recover my entries?
 
-Only if you registered a key file as an authentication method. With a registered key file, unlock the journal on the "Key File" tab of the unlock screen. You can then set a new password in **Preferences → Security → Change Password** by selecting **Registered key file** as the proof ([steps](../preferences/#replace-a-forgotten-password-with-a-key-file)). This option is not available while **Require All Authentication Methods** is on. If you have neither your password nor a registered key file, your entries cannot be recovered. This is by design: your entries are encrypted with a random master key, and each password or key file only unlocks a wrapped copy of it. Fenmark keeps no other copy of that key and no recovery service.
+Only if you registered a key file as an authentication method. With a registered key file, unlock the journal on the "Key File" tab of the unlock screen. You can then set a new password in **Preferences → Security → Change Password** by selecting **Registered key file** as the proof ([steps](https://fenmark.app/docs/preferences/#replace-a-forgotten-password-with-a-key-file)). This option is not available while **Require All Authentication Methods** is on. If you have neither your password nor a registered key file, your entries cannot be recovered. This is by design: your entries are encrypted with a random master key, and each password or key file only unlocks a wrapped copy of it. Fenmark keeps no other copy of that key and no recovery service.
 
 ## Where is my data stored?
 
-Locally on your machine in an SQLite database. See the [Backups](../backups/) section for the exact default path on your operating system.
+Locally on your machine in an SQLite database. See the [Backups](https://fenmark.app/docs/backups/) section for the exact default path on your operating system.
 
 ## Does Fenmark connect to the internet?
 
@@ -1089,7 +1089,7 @@ Fenmark encrypts each journal entry using AES-256-GCM with a random master key. 
 
 ## Should I replace the encryption key?
 
-Replace it when an older copy of your journal file may be in the wrong hands: a lost or sold computer, an old cloud folder, a shared drive, or a backup you gave away. **Preferences → Security → Replace Encryption Key** encrypts every entry again with a new random key. Your password and key files stay the same. Copies taken before the replacement still use the old key, so delete the ones you do not need. See [Preferences](../preferences/#replace-the-encryption-key).
+Replace it when an older copy of your journal file may be in the wrong hands: a lost or sold computer, an old cloud folder, a shared drive, or a backup you gave away. **Preferences → Security → Replace Encryption Key** encrypts every entry again with a new random key. Your password and key files stay the same. Copies taken before the replacement still use the old key, so delete the ones you do not need. See [Preferences](https://fenmark.app/docs/preferences/#replace-the-encryption-key).
 
 Changing your password does not do this. A password change only re-wraps the same key, which is why it is fast.
 
