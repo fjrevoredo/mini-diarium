@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797167157816,
+  "lastUpdate": 1797179421571,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41308,6 +41308,192 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 589000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39350477+fjrevoredo@users.noreply.github.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d3e785b8fe4add58e79ae6da82c15311fc2cca50",
+          "message": "Prevent Windows agent startup interruptions and resolve launcher maintainability findings (#412)\n\n## Summary\n\nFollow-up to #410. Give Tauri a dedicated hidden console for the\nlifetime of the development session. Simplify the code behind the 73\nSonarCloud findings without disabling rules or running journal\noperations concurrently.\n\n`launcher → hidden Node console → Tauri → Vite and Cargo → app`\n\n## Evidence\n\nThe previous launcher reproduced a Tauri 2.12.6 panic on restart three.\nIts host detection unwraps a missing line from rustc -vV. In a separate\ncomparison, 6 of 60 compiler probes under a detached parent exited with\nWindows CTRL_C_EXIT (0xC000013A). The same probes in a hidden console\ncompleted 60 of 60. This also addresses the console interruption\nobserved in the Vite startup command.\n\n## Changes\n\n- Preserve launch identity, verified process ancestry, separate logs and\ntimeout handling across the hidden console boundary.\n- Separate fixture selection, journal creation, verification and\nteardown. Keep the single active journal and interceptor sequential.\n- Simplify ownership checks, diagnostics and error handling. Add\nlauncher ancestry coverage and update the developer guide and changelog.\n\n## Testing\n\n- 12 consecutive real Windows start/stop cycles with no retry, plus a\nforced timeout and verified cleanup\n- Real IPC request, response and failure checks and all seven presets\nacross a restart, including snapshot restore and 1,000 mixed-language\nentries\n- 116 script tests passed, all 143 test files accounted for, Prettier\nand diff checks passed\n\n## Merge danger\n\nOnly local developer tooling changes. Windows sessions now have one\nextra process in the verified tree. Stop any running agent session\nbefore switching revisions. No app runtime, dependency, journal format\nor CI policy changes.",
+          "timestamp": "2026-12-13T17:18:17+01:00",
+          "tree_id": "7cc47a1be1a68adfb276f5038a19365f63c2c043",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/d3e785b8fe4add58e79ae6da82c15311fc2cca50"
+        },
+        "date": 1797179419774,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "auth_argon2/wrap_master_key",
+            "value": 110789219,
+            "range": "± 908011",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "auth_argon2/unwrap_master_key",
+            "value": 109812226,
+            "range": "± 2279878",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "backup_snapshot/create_snapshot/small_172032B",
+            "value": 2934372,
+            "range": "± 3627676",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "backup_snapshot/create_snapshot/large_8372224B",
+            "value": 47452713,
+            "range": "± 5738295",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "backup_snapshot/create_snapshot/image_heavy_40259584B",
+            "value": 296207953,
+            "range": "± 2883263",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_encrypt/1024",
+            "value": 1283,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_encrypt/10240",
+            "value": 5708,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_encrypt/102400",
+            "value": 51119,
+            "range": "± 295",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_decrypt/1024",
+            "value": 665,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_decrypt/10240",
+            "value": 4957,
+            "range": "± 78",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_decrypt/102400",
+            "value": 48671,
+            "range": "± 171",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_insert_entry",
+            "value": 71922,
+            "range": "± 7485",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_update_entry",
+            "value": 12406,
+            "range": "± 537",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_delete_entry",
+            "value": 132512,
+            "range": "± 8296",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_entries_by_date",
+            "value": 12785,
+            "range": "± 405",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entry_dates/100",
+            "value": 25795,
+            "range": "± 119",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entry_dates/500",
+            "value": 89574,
+            "range": "± 1142",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entries/100",
+            "value": 122275,
+            "range": "± 648",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entries/500",
+            "value": 555857,
+            "range": "± 3200",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entries/1000",
+            "value": 1099590,
+            "range": "± 11525",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entries/3650",
+            "value": 3976327,
+            "range": "± 29538",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_search_entries/500",
+            "value": 11915084,
+            "range": "± 115390",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_search_entries/1000",
+            "value": 24691921,
+            "range": "± 193381",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_search_entries/3650",
+            "value": 90021813,
+            "range": "± 433822",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "count_words_plain_500w",
+            "value": 4881,
+            "range": "± 179",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "count_words_html_500w",
+            "value": 6509,
+            "range": "± 78",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ci_pipeline_duration",
+            "value": 711000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
