@@ -31,8 +31,8 @@ jobs:
           workspaces: . -> target
           cache-on-failure: true
 
-      # The apt cache key omits the Ubuntu release. ubuntu-latest and ubuntu-24.04 jobs
-      # would otherwise share one cache and restore libraries built for another release.
+      # The apt cache key omits the Ubuntu release. Without it, a cache made before
+      # ubuntu-latest moves to a new release would restore libraries for the old one.
       - name: Detect Ubuntu release
         run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
 

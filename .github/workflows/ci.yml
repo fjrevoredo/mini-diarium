@@ -46,8 +46,8 @@ jobs:
           workspaces: . -> target
           cache-on-failure: true
 
-      # The apt cache key omits the Ubuntu release. ubuntu-latest and ubuntu-24.04 jobs
-      # would otherwise share one cache and restore libraries built for another release.
+      # The apt cache key omits the Ubuntu release. Without it, a cache made before
+      # ubuntu-latest moves to a new release would restore libraries for the old one.
       - name: Detect Ubuntu release
         run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
 
@@ -166,8 +166,8 @@ jobs:
           workspaces: . -> target
           cache-on-failure: true
 
-      # The apt cache key omits the Ubuntu release. ubuntu-latest and ubuntu-24.04 jobs
-      # would otherwise share one cache and restore libraries built for another release.
+      # The apt cache key omits the Ubuntu release. Without it, a cache made before
+      # ubuntu-latest moves to a new release would restore libraries for the old one.
       - name: Detect Ubuntu release
         run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
 
@@ -396,17 +396,12 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
 
-      # The apt cache key omits the Ubuntu release. ubuntu-latest and ubuntu-24.04 jobs
-      # would otherwise share one cache and restore libraries built for another release.
-      - name: Detect Ubuntu release
-        run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
-
-      - name: Cache and install Linux system dependencies
-        uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
-        with:
-          packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-          version: 1.0-ubuntu-${{ env.UBUNTU_RELEASE }}
-          execute_install_scripts: true
+      - name: Install Linux system dependencies
+        # Use apt-get directly. On a cache hit, cache-apt-pkgs-action restores packages without
+        # their dpkg file lists, and the libglib2.0-dev-bin install script then fails on 24.04.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
