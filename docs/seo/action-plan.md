@@ -1,4 +1,4 @@
-# Mini Diarium: SEO/GEO Action Plan
+# Fenmark: SEO/GEO Action Plan
 
 **Living document.** Prioritized fix queue grounded in the current performance data. Kept
 current by the `seo-performance-review` skill each cycle. Priorities: **P1** = do now, **P2** =
@@ -7,6 +7,8 @@ this cycle, **P3** = this month, **P4** = ongoing/deferred.
 - Strategy behind these actions: [`STRATEGY.md`](STRATEGY.md).
 - The data snapshot the open items below were derived from: [`STATUS_REPORT_2026-08.md`](STATUS_REPORT_2026-08.md)
   (prior snapshot: [`STATUS_REPORT_2026-07.md`](STATUS_REPORT_2026-07.md)).
+- The site moved to `fenmark.app` in 2026-12: [`README.md`](README.md#domain-migration-2026-12).
+  Entries before that date describe `mini-diarium.com`.
 - This file **replaces** the stale `docs/seo/seo-fix-plan.md` reference that previously lived
   in `website/CLAUDE.md`.
 
@@ -65,6 +67,8 @@ after any `posts-src/` or static-page change with `cmd.exe /c bun run website:bu
   returns the new line; position tracked next cycle.
 
 ### ☐ 12. Do NOT re-rewrite `/blog/private-journal-app-how-to-choose/` title/meta this cycle
+- **Parked (2026-12-12):** the domain move makes CTR and position unreadable. Decide after the
+  2027-01-15 review.
 - **Data:** CTR went 0.26% → 0.20% and position went 10.22 → 11.83 since the July rewrite
   (action-plan #2). The CTR dip is confounded by the position decline — a worse position alone
   depresses CTR independent of the copy — so this is **not** evidence the July rewrite failed.
@@ -94,6 +98,7 @@ after any `posts-src/` or static-page change with `cmd.exe /c bun run website:bu
   all four engines get their first comparison point together.
 
 ### ☐ 15. Watch the Bing conversational/GEO long-tail cluster for a content-brief trigger
+- **Parked (2026-12-12):** re-check on the combined Bing data in the 2027-01-15 review.
 - **Data:** new this cycle — full-sentence, AI-assisted-search-shaped queries already ranking
   well on Bing: `i am looking for a private diary app with encryption` (pos 5.2, 6 impr),
   `fully local journaling app for sensitive data` (pos 4.75, 8 impr), `offline journaling app
@@ -110,7 +115,9 @@ after any `posts-src/` or static-page change with `cmd.exe /c bun run website:bu
 
 ## P2: 2026-09 cycle — new items
 
-### ☐ 16. Add width/height to docs page screenshots (CLS risk)
+### ☑ 16. Add width/height to docs page screenshots (CLS risk)
+- **Implemented; outcome check in the 2027-01-15 review.** The built docs pages carry `width` and
+  `height` on their screenshots.
 - **Data:** found during a manual SEO/CWV audit of the 2026-09-06 "Add screenshots to the Website
   docs" commit (`e64590e`), not from GSC/Bing exports. `renderer.image` in
   `scripts/generate-website-docs.mjs` emits `<img src=... loading="lazy" />` with no `width`/
@@ -130,7 +137,8 @@ after any `posts-src/` or static-page change with `cmd.exe /c bun run website:bu
 - **Verify:** `grep -o '<img src="/assets/docs/[^>]*"' website/docs/getting-started/index.html`
   shows `width=` and `height=` attributes on every match after rebuild.
 
-### ☐ 17. Decouple static-page `lastmod` from file mtime (freshness-signal integrity)
+### ☑ 17. Decouple static-page `lastmod` from file mtime (freshness-signal integrity)
+- **Implemented; outcome check in the 2027-01-15 review.**
 - **Data:** found in the same audit. `fileLastModified()` in `scripts/generate-website-blog.mjs`
   stamps every `STATIC_PAGES` sitemap entry (and the homepage, via `indexLastModified`) from the
   file's on-disk mtime. The 2026-09-06 screenshots commit added `.prose-figure` CSS, which changed
@@ -177,7 +185,7 @@ after any `posts-src/` or static-page change with `cmd.exe /c bun run website:bu
   restatement. Keep body/intent aligned (the page already answers the intent well).
 - **Expected effect:** CTR from ~0.94% toward the 2–3% typical of position ~7. This is the
   largest impression pool on the site, so even +1pp CTR is material.
-- **Verify:** `curl -s https://mini-diarium.com/encrypted-journal/ | grep -o '<title>[^<]*'`
+- **Verify:** `curl -s https://fenmark.app/encrypted-journal/ | grep -o '<title>[^<]*'`
   shows the new copy; `og:title`/`twitter:title` match.
 - **Validated (2026-08 cycle):** CTR 0.94% → 1.34%, clicks 39 → 63, position 7.28 → 6.85. Clean
   win, no further action needed.
@@ -217,7 +225,7 @@ after any `posts-src/` or static-page change with `cmd.exe /c bun run website:bu
 - **File:** `website/index.html`, `<title>` (line ~32), `og:title` (~16), `twitter:title` (~28).
 - **Change:** replace the em dash with a pipe in all three (blog titles already use `\|`;
   homepage/OG/Twitter were missed in the May pass).
-- **Verify:** `curl -s https://mini-diarium.com/ | grep -o '<title>[^<]*'` shows `\|`, not `-`.
+- **Verify:** `curl -s https://fenmark.app/ | grep -o '<title>[^<]*'` shows `\|`, not `-`.
 - **Unmeasurable, confounded (2026-08 cycle):** homepage CTR is dominated this cycle by the
   `diarium`-collision query inflow (action-plan #10); any separator effect is unreadable
   underneath it.
@@ -230,7 +238,7 @@ after any `posts-src/` or static-page change with `cmd.exe /c bun run website:bu
   `<link rel="dns-prefetch" href="https://a.fsdn.com">`.
 - **Expected effect:** earlier LCP discovery (Core Web Vitals) and one fewer round-trip for the
   SourceForge badge.
-- **Verify:** `curl -s https://mini-diarium.com/ | grep 'rel="preload"'` returns the
+- **Verify:** `curl -s https://fenmark.app/ | grep 'rel="preload"'` returns the
   `demo-poster.png` line; `grep preconnect` returns the `a.fsdn.com` line.
 - **Unmeasurable, confounded (2026-08 cycle):** same reason as #3 — homepage CTR this cycle is
   dominated by the `diarium`-collision inflow.
@@ -242,7 +250,7 @@ after any `posts-src/` or static-page change with `cmd.exe /c bun run website:bu
   cycle: app bumped to 0.6.6; homepage and `/encrypted-journal/` both show 0.6.6, no drift.** No
   fix needed; keep the check in the recurring cycle.
 - **Verify:**
-  `curl -s https://mini-diarium.com/encrypted-journal/ | grep -o '"softwareVersion": "[^"]*"'`
+  `curl -s https://fenmark.app/encrypted-journal/ | grep -o '"softwareVersion": "[^"]*"'`
   equals the homepage value equals `tauri.conf.json`.
 
 ---
@@ -337,3 +345,4 @@ next cycle by directional movement (we cannot prove causation at this traffic sc
 | 2026-08-22 | Baseline only (no hypothesis yet): first-ever Google AI-Overview (~3,309 impr) and Bing/Copilot citation (175 citations/78 cited-page-days) data pulled this cycle | N/A — establishes the comparison point for 2026-08 onward | baseline |
 | 2026-09-06 | Added `width`/`height` to docs screenshot `<img>` tags (#16) | CLS on all ten image-bearing docs pages drops to ~0 in field/lab data (PageSpeed Insights / CrUX next cycle) | pending |
 | 2026-09-06 | Switched homepage + `STATIC_PAGES` `lastmod` from file mtime to a manual `updated` constant (#17) | `lastmod` for those six URLs stops moving on unrelated CSS/JS rebuilds; only moves on deliberate content bumps | pending |
+| 2026-12-12 | Finished the move to `fenmark.app`: old homepage 301, one-hop edge redirects, new sitemaps, Change of Address for the apex and `www` | Combined clicks and impressions of both properties return to the 2026-10-06..2026-11-02 level; the old property falls toward zero while `fenmark.app` rises | pending (2027-01-15) |

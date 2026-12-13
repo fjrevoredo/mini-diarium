@@ -20,8 +20,21 @@ export function pageLinks(html, version) {
   return urls.length === 3 && ['windows.exe', 'macos.dmg', 'linux.AppImage'].every((suffix) => urls.includes(`https://github.com/fjrevoredo/mini-diarium/releases/download/v${version}/Mini-Diarium-${version}-${suffix}`));
 }
 
-export function linksTo(html, url) {
-  return [...html.matchAll(/<a\b[^>]*?\bhref="([^"]*)"/gi)].some((match) => match[1] === url);
+const LEGACY_REDIRECTS = [
+  ['https://mini-diarium.com/', 'https://fenmark.app/'],
+  ['https://www.mini-diarium.com/', 'https://fenmark.app/'],
+  ['https://mini-diarium.com/docs/?ref=x', 'https://fenmark.app/docs/?ref=x'],
+];
+
+/** Lists every legacy URL that is not a 301 to its exact fenmark.app target. */
+export async function legacyRedirectProblems(fetchUrl) {
+  const problems = [];
+  for (const [from, to] of LEGACY_REDIRECTS) {
+    const response = await fetchUrl(from, { redirect: 'manual' });
+    const location = response.headers.get('location');
+    if (response.status !== 301 || location !== to) problems.push(`${from} returned ${response.status} to ${location}`);
+  }
+  return problems;
 }
 
 export function releaseBodyMatches(body, taggedNotes, tag) {
@@ -68,7 +81,7 @@ async function main() {
   if (args.includes('--live-site')) {
     await check('website', async () => { const response = await fetch('https://fenmark.app/'); const html = await response.text(); requireValue(response.status === 200 && html.includes(`<span class="app-version">${version}</span>`) && pageLinks(html, version), 'version or pinned links differ'); for (const suffix of ['windows.exe', 'macos.dmg', 'linux.AppImage']) { const r = await fetch(`https://github.com/fjrevoredo/mini-diarium/releases/download/${tag}/Mini-Diarium-${version}-${suffix}`, { redirect: 'manual' }); requireValue(r.status === 302, `${suffix} returned ${r.status}`); } });
     await check('canonical redirect', async () => { const r = await fetch('https://www.fenmark.app/', { redirect: 'manual' }); requireValue(r.status >= 300 && r.status < 400 && r.headers.get('location') === 'https://fenmark.app/', 'unexpected redirect'); });
-    await check('legacy domain', async () => { const home = await fetch('https://mini-diarium.com/'); const html = await home.text(); requireValue(home.status === 200 && linksTo(html, 'https://fenmark.app/'), 'legacy transition page differs'); const deep = await fetch('https://mini-diarium.com/docs/', { redirect: 'manual' }); requireValue(deep.status === 301 && deep.headers.get('location') === 'https://fenmark.app/docs/', 'legacy deep link differs'); });
+    await check('legacy domain', async () => { const problems = await legacyRedirectProblems(fetch); requireValue(problems.length === 0, problems.join('; ')); });
     const robots = await fetch('https://fenmark.app/robots.txt'); const body = await robots.text(); results.push({ name: 'robots Content-Signal (report)', ok: true, detail: /Content-Signal/i.test(body) ? 'present' : 'absent' });
   }
   report(results, args.includes('--json'));

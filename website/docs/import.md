@@ -42,4 +42,4 @@ All your entries will be imported with their original dates preserved.
 
 ## Custom Import Formats via Plugins
 
-If your source application is not in the built-in list, you can write a custom Rhai import plugin. See the [Plugins](../plugins/) section for details.
+If your source application is not in the built-in list, you can write a custom Rhai import plugin. See the [Plugins](https://fenmark.app/docs/plugins/) section for details.

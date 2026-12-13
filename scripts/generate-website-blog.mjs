@@ -29,13 +29,13 @@ const DESCRIPTION_MAP = {
   'journal-app-ai-privacy':
     'Explains why cloud architecture, not privacy settings, determines AI access to journal entries.',
   'mini-diary-alternative':
-    'Mini Diary went unmaintained. Mini Diarium is its successor with AES-256-GCM encryption and direct import from Mini Diary JSON.',
+    'Mini Diary went unmaintained. Fenmark is its successor with AES-256-GCM encryption and direct import from Mini Diary JSON.',
   'journal-app-without-cloud':
     'A practical checklist of what to look for in a journal app without cloud dependency.',
   'day-one-alternative':
-    'Compares Mini Diarium to Day One for users who want local-only storage and no sync service.',
+    'Compares Fenmark to Day One for users who want local-only storage and no sync service.',
   'day-one-alternative-for-private-offline-journaling':
-    'Compares Mini Diarium to Day One for users who want local-only storage and no sync service.',
+    'Compares Fenmark to Day One for users who want local-only storage and no sync service.',
   'encrypted-journal-vs-cloud-notes-app':
     'An encrypted journal stores entries locally and encrypts before disk. Cloud apps store plaintext on servers. Architecture decides who can read your writing.',
   'offline-journal-that-you-own':
@@ -47,7 +47,7 @@ const DESCRIPTION_MAP = {
   'why-an-offline-journal-is-different':
     "An offline journal can't send your entries to a server or share them with AI. That's architecture, not a setting.",
   'why-mini-diarium-exists':
-    'The origin story of Mini Diarium: why an unmaintained predecessor led to building from scratch.',
+    'The origin story of Fenmark (formerly Mini Diarium): why an unmaintained predecessor led to building from scratch.',
   'what-is-an-encrypted-diary':
     "An encrypted diary encrypts entries before they touch disk. It's an architectural guarantee, not a login screen. Here is what that means.",
   'private-journal-app-how-to-choose':
@@ -55,17 +55,17 @@ const DESCRIPTION_MAP = {
   'desktop-diary-app':
     'A desktop diary app should encrypt entries at rest, store the primary copy locally, work offline, and export to open formats. Storage model and exit path matter more than feature lists.',
   'standard-notes-alternative':
-    'Compares Mini Diarium to Standard Notes for users who want encrypted journal entries on their device only, with no sync service or server dependency.',
+    'Compares Fenmark to Standard Notes for users who want encrypted journal entries on their device only, with no sync service or server dependency.',
   'obsidian-alternative-for-journaling':
-    'Compares Mini Diarium to Obsidian for journal writing: Obsidian stores vault files as unencrypted Markdown on disk; Mini Diarium encrypts each entry with AES-256-GCM at the storage layer.',
+    'Compares Fenmark to Obsidian for journal writing: Obsidian stores vault files as unencrypted Markdown on disk; Fenmark encrypts each entry with AES-256-GCM at the storage layer.',
   'notion-alternative-for-journaling':
-    'Notion stores journal entries on its servers, where AI features can read them. Mini Diarium encrypts each entry locally with AES-256-GCM, with no account and no server.',
+    'Notion stores journal entries on its servers, where AI features can read them. Fenmark encrypts each entry locally with AES-256-GCM, with no account and no server.',
   'can-your-journal-be-subpoenaed':
     'A subpoena can only compel a company to hand over what it holds and can decrypt. A local-first journal with no server and no account has nothing to produce.',
   'password-protected-journal-app':
-    'A password on a journal app can mean a login screen or real encryption at rest. Mini Diarium encrypts the whole journal with AES-256-GCM behind one password or key file, with a per-entry lock that prevents accidental edits, not a second password.',
+    'A password on a journal app can mean a login screen or real encryption at rest. Fenmark encrypts the whole journal with AES-256-GCM behind one password or key file, with a per-entry lock that prevents accidental edits, not a second password.',
   'secure-journal-app':
-    'A secure journal app encrypts entries on disk with a named algorithm, has no recovery backdoor, and keeps a small network surface. Mini Diarium uses AES-256-GCM, has no HTTP client, and is open source for Windows, macOS, and Linux.',
+    'A secure journal app encrypts entries on disk with a named algorithm, has no recovery backdoor, and keeps a small network surface. Fenmark uses AES-256-GCM, has no HTTP client, and is open source for Windows, macOS, and Linux.',
 };
 
 const BLUF_MAP = {
@@ -327,7 +327,7 @@ function buildFooter() {
     <div class="footer-inner">
       <div class="footer-left">
         <img src="/assets/logo.svg" alt="" class="footer-logo" width="20" height="20" aria-hidden="true" />
-        <span>Fenmark</span>
+        <span>Fenmark (formerly Mini Diarium)</span>
         <span class="footer-sep">·</span>
         <span>Offline-first</span>
         <span class="footer-sep">·</span>

@@ -31,7 +31,7 @@ trade-off, and the specific constraint. Every product claim backed by a technica
 1. <H2 - the reader's problem/question, distinct purpose>
 2. <H2 - ...>
 3. <H2 - include H2/H3 Q&A where the intent is a question>
-4. Where Mini Diarium fits - factual product claims only (AES-256-GCM, no HTTP client, MIT,
+4. Where Fenmark fits - factual product claims only (AES-256-GCM, no HTTP client, MIT,
    key-file auth, whole-journal encryption + per-entry edit-lock, imports/exports)
 5. The practical takeaway - one or two if/then recommendations
 

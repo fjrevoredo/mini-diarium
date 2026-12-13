@@ -409,11 +409,11 @@ v0.8.0; implementation commits per milestone without push.
      against its checksum file; release body equals `git show vX.Y.Z:latest-changelog.md`.
   2. `--live-site`: `https://fenmark.app/` shows `app-version` X.Y.Z; every download URL on
      the page names `vX.Y.Z` and resolves (HTTP 302) to an asset of release `vX.Y.Z`;
-     `https://www.fenmark.app/` redirects to `https://fenmark.app/`; the legacy
-     `https://mini-diarium.com/` homepage answers 200 with the transition page (a link to
-     `https://fenmark.app/`), and a legacy deep link (for example
-     `https://mini-diarium.com/docs/`) answers 301 to the same path on `https://fenmark.app`
-     (`website/nginx.conf:8-26`); `robots.txt` has no `Content-Signal` line (report only).
+     `https://www.fenmark.app/` redirects to `https://fenmark.app/`; both legacy homepages
+     (`https://mini-diarium.com/` and `https://www.mini-diarium.com/`) answer 301 to
+     `https://fenmark.app/`, and a legacy deep link with a query (for example
+     `https://mini-diarium.com/docs/?ref=x`) answers 301 to the same path and query on
+     `https://fenmark.app` (`website/nginx.conf`); `robots.txt` has no `Content-Signal` line (report only).
   3. Tests on fixtures (asset lists, checksum files, HTML snippets).
 - Validation: tests pass.
 - Notes: Temp downloads go to the OS temp dir and are deleted at exit.

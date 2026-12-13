@@ -1,4 +1,4 @@
-# Product & Marketing Context: Mini Diarium
+# Product & Marketing Context: Fenmark
 
 Concise brand, positioning, and audience context. Both the `seo-audit` skill (technical
 on-page) and the `seo-performance-review` skill (data-driven recurring review) read this
@@ -9,7 +9,7 @@ the live prioritized fix queue see [`action-plan.md`](action-plan.md).
 
 ## What the product is
 
-Mini Diarium is a local-first, encrypted desktop journaling app for Windows, macOS, and
+Fenmark (formerly Mini Diarium) is a local-first, encrypted desktop journaling app for Windows, macOS, and
 Linux. SolidJS front end, Rust/Tauri v2 backend, encrypted SQLite storage. Free and MIT
 licensed. It is the maintained successor to the unmaintained **Mini Diary**.
 
@@ -24,7 +24,7 @@ rule). The load-bearing facts:
   account, no update pings. The app cannot send data anywhere because the transport layer
   does not exist.
 - Imports: Mini Diary JSON, Day One JSON/TXT, jrnl JSON. Exports: JSON, Markdown, PDF.
-- **Accuracy guardrail (password/lock cluster):** Mini Diarium encrypts the *entire* journal
+- **Accuracy guardrail (password/lock cluster):** Fenmark encrypts the *entire* journal
   behind one credential. It also offers a per-entry **lock-against-accidental-edits** flag.
   It does **not** offer separate per-entry passwords or per-entry encryption. Content that
   targets "does X have a password" / "lock certain entries" queries must frame these facts
@@ -59,8 +59,8 @@ replacement for Mini Diary. Two engine-specific audience notes from the July 202
 Follow [`docs/best-practices/WRITING_STYLE.md`](../best-practices/WRITING_STYLE.md): no
 em dashes as connectors, no emojis, no LLM filler ("it is worth noting", "dive deep", "a
 testament to"), varied sentence rhythm, active voice, concrete over abstract, honest about
-trade-offs. Blog posts add: every Mini Diarium claim is backed by a technical fact, and if a
-competitor has a feature Mini Diarium lacks, say so plainly.
+trade-offs. Blog posts add: every Fenmark claim is backed by a technical fact, and if a
+competitor has a feature Fenmark lacks, say so plainly.
 
 ## Competitors named on the site
 

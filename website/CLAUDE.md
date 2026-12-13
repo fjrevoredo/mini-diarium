@@ -375,13 +375,13 @@ from an unrelated page context that only looks inert until something restructure
 | Path | Status | Purpose |
 |------|--------|---------|
 | `posts-src/` | Edit | Blog Markdown sources — one `.md` file per post |
-| `docs-src/` | Edit | Docs Markdown sources — one `.md` file per section (ordered by filename) |
+| `docs-src/` | Edit | Docs Markdown sources — one `.md` file per section (ordered by filename). Link to other sections as `/docs/<slug>/#anchor`: relative links break in the `.md` mirrors and `llms-full.txt` |
 | `blog/`, `docs/` | Generated | Do not edit — overwritten on every build |
 | `sitemap.xml`, `llms.txt`, `feed.xml` | Generated | Do not edit — managed by the generator scripts |
 | `index.html` | Edit | Homepage — edit static sections directly; blog teaser block is auto-updated |
 | `encrypted-journal/`, `compare/`, `privacy/`, `newsletter/`, `donate/` | Edit | Static guide / comparison / policy / signup / donation pages |
 | `css/`, `js/` | Edit | Site stylesheet and scripts |
-| `legacy-domain/index.html` | Edit | Self-contained transition page for the old `mini-diarium.com` homepage (inline CSS, no site JS, skipped by the fingerprinter); not in `STATIC_PAGES` or the sitemap |
+| `404.html` | Edit | Branded page that nginx serves with status 404 for unknown paths; keep it out of `STATIC_PAGES`, so it stays out of the sitemap |
 | `nginx.conf` | Edit | Ships to production (Coolify builds `Dockerfile`, which `COPY`s this to `/etc/nginx/conf.d/default.conf`); only redirect/TLS/canonical-host enforcement is Coolify-overridden |
 | `../docs/seo/` | Edit | SEO/GEO + growth hub (outside `website/`) — start at [`../docs/seo/README.md`](../docs/seo/README.md) |
 
@@ -437,6 +437,6 @@ for the gate. Mechanics:
 | Port 80 already in use | Change `"80:80"` to `"8080:80"` in `docker-compose.yml` (local testing only; revert before committing) |
 | Stale cached layers | `docker compose build --no-cache` |
 | Container starts but returns 404 | Check that `bun run website:build-static` ran and `website/docs/` and `website/blog/` are populated |
-| `www.fenmark.app` or `mini-diarium.com` redirects | Expected. `www.fenmark.app` 301-redirects to `https://fenmark.app`. On the legacy `mini-diarium.com` / `www.mini-diarium.com` hosts, only `/` serves the self-contained transition page (`legacy-domain/index.html`); every other path 301-redirects to the same path on `https://fenmark.app`. `fenmark.app/legacy-domain/` returns 404 |
+| `www.fenmark.app` or `mini-diarium.com` redirects | Expected. `www.fenmark.app` 301-redirects to `https://fenmark.app`. On the legacy `mini-diarium.com` / `www.mini-diarium.com` hosts, every path (including `/`) 301-redirects to the same path on `https://fenmark.app`. Keep the homepage a 301: Google's Change of Address requires it |
 
 > **Note:** This compose file is for local preview only. `nginx.conf` itself ships to production via `Dockerfile` (Coolify builds it) — Coolify only overrides TLS termination and redirect/canonical-host enforcement on top of it. Use this compose setup to verify routing and header changes before they reach production.

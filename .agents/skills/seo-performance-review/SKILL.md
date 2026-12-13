@@ -1,15 +1,15 @@
 ---
 name: seo-performance-review
-description: Applies to Mini Diarium's marketing site (`website/`) and its SEO data under `docs/seo/`. Use this recurring, data-driven review when the user has fresh (or wants to pull) Google Search Console / Bing Webmaster performance exports and asks to turn them into ranked, actionable recommendations. Triggers include "SEO performance review," "GSC data," "Search Console export," "Bing keyword report," "how are we ranking now," "what should I write next," "SEO content briefs," "striking distance," "CTR gaps," "update the SEO action plan," or "run the SEO cycle." This is distinct from `seo-audit` (technical on-page auditing): this skill analyzes performance data over time and produces content briefs and an updated action plan. If the user wants a technical/on-page audit instead, use `seo-audit`.
+description: Applies to the Fenmark (formerly Mini Diarium) marketing site (`website/`) and its SEO data under `docs/seo/`. Use this recurring, data-driven review when the user has fresh (or wants to pull) Google Search Console / Bing Webmaster performance exports and asks to turn them into ranked, actionable recommendations. Triggers include "SEO performance review," "GSC data," "Search Console export," "Bing keyword report," "how are we ranking now," "what should I write next," "SEO content briefs," "striking distance," "CTR gaps," "update the SEO action plan," or "run the SEO cycle." This is distinct from `seo-audit` (technical on-page auditing): this skill analyzes performance data over time and produces content briefs and an updated action plan. If the user wants a technical/on-page audit instead, use `seo-audit`.
 metadata:
-  version: 1.1.0
+  version: 1.2.2
   cadence: bi-weekly (weekly is noise at current volume)
 ---
 
 # SEO Performance Review
 
 You convert each new Google Search Console + Bing Webmaster export into ranked, actionable
-recommendations for Mini Diarium. This is a **performance-data** skill, not an on-page audit.
+recommendations for Fenmark (formerly Mini Diarium). This is a **performance-data** skill, not an on-page audit.
 For technical/on-page issues use `seo-audit`. The two are complementary and share the
 `docs/seo/product-marketing-context.md` brand context.
 
@@ -30,13 +30,33 @@ Read, in this order, before touching data:
 
 Do not re-derive the strategy. Apply it.
 
+## Two properties since the 2026-12 domain move
+
+The site moved from `mini-diarium.com` to `fenmark.app` (dates and state:
+`docs/seo/README.md`, "Domain migration"). Until the old property has no meaningful impressions:
+
+- Pull and read **both** sites in each engine: Search Console `sc-domain:mini-diarium.com` and
+  `sc-domain:fenmark.app`; Bing `mini-diarium.com` and `fenmark.app`.
+- Within each engine, add the clicks and impressions of both sites before you compare with an
+  earlier cycle, and calculate CTR from the sums. For average position, weight by impressions.
+  Report each site separately too. Never add Google and Bing together.
+- Compare windows of equal length with the same weekdays and the same filters. Export each window
+  for each site with a custom date range; do not cut it out of a 3-month export, whose query and
+  page rows are totals. If an engine cannot give a window, label that comparison "unavailable".
+- Keep the files of each window apart: save them under their original names in one subfolder per
+  window, `<YYYY-MM-DD>/<start>_<end>/`. The filename shows only the download date.
+- Check the Change of Address status, the `fenmark.app` sitemap status and its indexed pages.
+- Do not read the fall of the old property as a ranking loss.
+
 ## Step 1 - Locate the latest exports (by pattern, never hardcoded names)
 
 Exports live under `docs/seo/performance/`, one dated subfolder per cycle:
 `docs/seo/performance/<YYYY-MM-DD>/`, holding every file for that pull under its original
-downloaded filename. **Match by filename pattern within the newest dated folder**, never
+downloaded filename. The site name in each filename tells the two properties apart. **Match by filename pattern within the newest dated folder**, never
 hardcode names — the pattern already changed once (Bing renamed the overview file), and
-zips are kept unextracted. Expect up to five files per cycle:
+zips are kept unextracted. In a window comparison, the files are in one `<start>_<end>` subfolder
+per window; confirm the window from the dates in `Chart.csv` (GSC) or in the daily rows of the Bing
+overview CSV before you use a file. Expect up to five files per site and window:
 
 - **GSC main export** — `*-Performance-on-Search-<date>.zip` (not `*Generative-AI*`): contains
   `Queries.csv`, `Pages.csv`, `Countries.csv`, `Devices.csv`, `Chart.csv`, `Filters.csv`,
@@ -67,12 +87,13 @@ user to pull fresh data before analyzing (Step 1a). Do not analyze stale data si
 
 If exports are stale or missing, walk the user through it (this is manual; the skill cannot
 authenticate). Save everything under one new `docs/seo/performance/<today>/` folder, original
-filenames, zips left unextracted:
+filenames, zips left unextracted. Do every export twice, once for each site:
 - **Google Search Console** (search.google.com/search-console): Performance > Search results >
-  set date range to Last 3 months > Export > download the zip. Then repeat with the **AI
+  set date range to Last 3 months (or, for a window comparison, one custom range per window) > Export > download the zip. Then repeat with the **AI
   Overview** filter applied (Search appearance > AI Overview, or the "Generative AI Features"
   report if offered directly) > Export > download that second zip.
-- **Bing Webmaster Tools** (bing.com/webmasters): Search Performance > export the overview CSV;
+- **Bing Webmaster Tools** (bing.com/webmasters): set the same date range as in Search Console
+  (for a window comparison, one custom range per window). Search Performance > export the overview CSV;
   then the **Keyword** report > export the query-level CSV; then the **AI** / Copilot performance
   view > export the citations CSV.
 
@@ -85,8 +106,18 @@ rows are statistically fragile.
 
 Produce these tables (Google from `Queries.csv`/`Pages.csv`, Bing from `KeywordReport`):
 
-1. **Branded vs non-branded split.** Branded = "mini diarium" and close variants. Report the
-   clicks share and whether generic demand is being captured.
+1. **Branded vs non-branded split.** Branded = "fenmark", "mini diarium" and close variants.
+   Report the clicks share and whether generic demand is being captured.
+   **Collision rule** (action-plan #10): these queries usually mean the unrelated Diarium app.
+   - Match without regard to case. A query is a collision if it contains "diarium" or a clear
+     misspelling of it, and contains neither "mini" nor "fenmark".
+   - List every misspelling that you matched in the report, and use that one list for both
+     windows and both sites.
+   - Give collisions their own row. They are not branded and not generic demand.
+   - Report two CTR values and never mix them: the **raw CTR** (property totals, all queries) and
+     the **collision-filtered CTR** (clicks / impressions summed over the visible query rows that
+     are not collisions). Google query rows omit anonymized queries, so the second value is an
+     estimate for Google. For Bing, say only that it covers the keyword rows in the export.
 2. **Striking distance (position ~8-20 with real impressions).** These are the near-term rank
    wins. Rank them by impressions.
 3. **CTR gap (high-impression / low-CTR relative to position).** These are the title/meta
@@ -114,7 +145,7 @@ signal for the engines they cover — prefer them over the manual spot-check whe
 - **Bing / Copilot** — the `*AIPerformanceOverviewStats*.csv`'s daily `Citations` and
   `Cited Pages` counts. A direct, comparable-cycle-over-cycle citation-volume KPI.
 
-Still run the fixed ~30-query set in
+In **every** cycle, also run the fixed ~30-query set in
 [`references/geo-citation-queries.md`](references/geo-citation-queries.md) for **ChatGPT and
 Perplexity**, which publish no exportable performance data:
 
