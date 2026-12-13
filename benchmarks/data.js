@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797179421571,
+  "lastUpdate": 1797185989820,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41494,6 +41494,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 711000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39350477+fjrevoredo@users.noreply.github.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c2cf2c3606f780ede631e26f59ae37feb73b31d4",
+          "message": "Dependency Update: integrate PRs 400–406 (#407)\n\n## Summary\n\n```text\n#400–#404  GitHub Actions pins, including apt-cache v2.0.3\n#405–#406  Solid 2, Kobalte 2, Tiptap 3.35.1, and frontend tooling\n           Tauri 2.13 API/CLI/runtime, dialog 2.9, and Linux WebKitGTK bindings\n           Node 24 production jobs and Flatpak SDK, synchronized locks and Nix hash\n```\n\nThe Solid 2 migration preserves editor save and restore ordering, lock\nhandling, and stale-response guards. It also fixes these faults:\n\n- A failed font, spellcheck or timeline load no longer stops all UI\nupdates.\n- A search reply that arrives after a lock, or after the query is\ncleared, no longer puts results back.\n\nThis PR replaces #400–#406.\n\n## Evidence\n\n- **Before:** the Tauri CLI refused to build with JavaScript API 2.13\nand Rust Tauri 2.12.\n- **After:** all 16 hosted checks passed on `08b11add`, including the\nLinux, macOS, Windows, Flatpak and Nix builds. The only later commit\narchives the plan.\n- 1,396 frontend, 1,046 Rust and 115 script tests passed. Patch coverage\nis 96.7%.\n- Windows E2E passed 6/6 in clean mode, and 6/6 in stateful mode on a\nnew data folder.\n- Idle, focus-loss and OS auto-lock all locked the journal in the\nWindows dev app. A packaged build was not tested for this.\n\n## Known limits\n\n- An OS lock can lose text that autosave did not write yet. `master` has\nthe same fault; TODO-0170 tracks it.\n\n## Merge Danger\n\n**Door:** Two-way\n\n**Blast Radius:** Desktop runtime, packaging, and CI",
+          "timestamp": "2026-12-13T19:08:50+01:00",
+          "tree_id": "3038dca09686085f8183b50a857f233ceaa8a3fe",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/c2cf2c3606f780ede631e26f59ae37feb73b31d4"
+        },
+        "date": 1797185988317,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 647000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
