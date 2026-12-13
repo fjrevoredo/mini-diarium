@@ -18,7 +18,7 @@ export function recordStop(s) {
 }
 // Never prune targets, journals, WebView profiles, or package-manager caches.
 export function pruneHistory(folder, { root, days, apply, active }) {
-  if (!Number.isInteger(days) || days < 0) throw Error('invalid retention period');
+  if (!Number.isInteger(days) || days < 0) throw new Error('invalid retention period');
   guard(folder);
   if (!existsSync(folder)) return [];
   const cutoff = Date.now() - days * 86400000;

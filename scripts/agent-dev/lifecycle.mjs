@@ -1,5 +1,5 @@
 import { recordStop, resources } from './resources.mjs';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   existsSync,
@@ -46,13 +46,13 @@ export function validateSandbox() {
   guardRoots();
   for (const path of [marker, journalConfig]) guard(path);
   if (!existsSync(marker) || JSON.parse(readFileSync(marker, 'utf8')).root !== root)
-    throw Error('unowned sandbox');
+    throw new Error('unowned sandbox');
   const c = JSON.parse(readFileSync(journalConfig, 'utf8'));
   if (
     !c.journals?.length ||
     c.journals.some((j) => resolve(j.path) !== dataDir || /[\\/:]/.test(j.db_filename ?? ''))
   )
-    throw Error('foreign journal path');
+    throw new Error('foreign journal path');
 }
 function prepare() {
   if (existsSync(sandbox)) return validateSandbox();
@@ -73,20 +73,18 @@ function phase() {
     closeSync(fd);
   }
 }
+function currentPhase(page, owner, phase) {
+  if (page) return 'ready';
+  if (owner === 'ready') return 'waiting-for-page';
+  if (owner !== 'starting') return owner;
+  return phase === 'ready' ? 'disconnected' : phase;
+}
 export async function inspect(s) {
   if (!s) return { running: false, phase: 'absent' };
   if (s.pid === 0) return { running: false, phase: s.phase, id: s.id, reason: s.reason };
   const owner = verifyOwner(s, inventory(s));
   const page = owner === 'ready' ? await pageFor(s) : null;
-  const current = page
-    ? 'ready'
-    : owner === 'ready'
-      ? 'waiting-for-page'
-      : owner === 'starting'
-        ? s.phase === 'ready'
-          ? 'disconnected'
-          : s.phase
-        : owner;
+  const current = currentPhase(page, owner, s.phase);
   return {
     running: !!page,
     phase: current,
@@ -101,10 +99,10 @@ export async function inspect(s) {
   };
 }
 async function start(opts, releases) {
-  if (readState()) throw Error('existing state; check status and stop first');
-  if (missingTools().length) throw Error('missing local tools; run agent:doctor');
+  if (readState()) throw new Error('existing state; check status and stop first');
+  if (missingTools().length) throw new Error('missing local tools; run agent:doctor');
   const timeout = Number(opts.timeout ?? 360);
-  if (!Number.isFinite(timeout) || timeout <= 0) throw Error('invalid timeout');
+  if (!Number.isFinite(timeout) || timeout <= 0) throw new Error('invalid timeout');
   const used = new Set(listeners().map((l) => l.port));
   const port = await reserve(Number(opts.port ?? 9222), opts.port !== undefined, used, releases);
   used.add(port);
@@ -112,6 +110,35 @@ async function start(opts, releases) {
   const id = randomUUID();
   const mode = opts['use-real-config'] ? 'real' : 'sandbox';
   if (mode === 'sandbox') prepare();
+  atomic(config(id), {
+    build: {
+      devUrl: 'http://localhost:' + vite,
+      beforeDevCommand:
+        'node node_modules/vite/bin/vite.js --host localhost --strictPort --port ' + vite,
+    },
+  });
+  guard(log);
+  const s = { root, id, mode, port, vite, pid: 0, started: Date.now(), phase: 'starting' };
+  atomic(statePath, s);
+  try {
+    s.pid = launch(s);
+    atomic(statePath, s);
+    s.born = inventory(s).processes.find((p) => p.pid === s.pid)?.born;
+    if (!s.born) throw new Error('launcher exited');
+    atomic(statePath, s);
+    return await waitForReady(s, s.started + timeout * 1000);
+  } catch (e) {
+    s.reason = ['launcher exited', 'unverified endpoint', 'startup deadline exceeded'].includes(
+      e.message,
+    )
+      ? e.message
+      : 'launch failed';
+    s.phase = 'failed';
+    atomic(statePath, s);
+    throw new Error(s.reason);
+  }
+}
+function launch({ port, mode, id }) {
   const env = {
     ...process.env,
     CARGO_TARGET_DIR: resolve(root, 'target'),
@@ -130,82 +157,75 @@ async function start(opts, releases) {
     delete env[k];
   if (mode === 'sandbox')
     Object.assign(env, { MINI_DIARIUM_APP_DIR: appDir, MINI_DIARIUM_WEBVIEW_DATA_DIR: profile });
-  atomic(config(id), {
-    build: {
-      devUrl: 'http://localhost:' + vite,
-      beforeDevCommand:
-        'node node_modules/vite/bin/vite.js --host localhost --strictPort --port ' + vite,
-    },
-  });
-  guard(log);
-  const s = { root, id, mode, port, vite, pid: 0, started: Date.now(), phase: 'starting' };
-  atomic(statePath, s);
-  const fd = openSync(log, 'w');
-  try {
-    const child = spawn(process.execPath, [cli, 'dev', '--config', config(id)], {
+
+  const script = readFileSync(new URL('./launch.ps1', import.meta.url), 'utf8');
+  const result = spawnSync(
+    system32('WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    ['-NoProfile', '-NonInteractive', '-Command', script],
+    {
       cwd: root,
-      env,
-      detached: true,
       windowsHide: true,
-      stdio: ['ignore', fd, fd],
-    });
-    await new Promise((ok, fail) => child.once('spawn', ok).once('error', fail));
-    child.unref();
-    s.pid = child.pid;
-    atomic(statePath, s);
-    const processes = inventory(s).processes;
-    s.born = processes.find((p) => p.pid === s.pid)?.born;
-    if (!s.born) throw Error('launcher exited');
-    atomic(statePath, s);
-    while (Date.now() - s.started < timeout * 1000) {
-      const next = phase();
-      if (next !== s.phase) {
-        s.phase = next;
-        atomic(statePath, s);
-      }
-      if (child.exitCode !== null) throw Error('launcher exited');
-      const bound = listeners();
-      if ([port, vite].every((p) => bound.some((l) => l.port === p))) {
-        const result = await inspect(s);
-        if (result.running) {
-          s.readyMs = Date.now() - s.started;
-          s.phase = 'ready';
-          atomic(statePath, s);
-          return result;
-        }
-        if (result.phase === 'foreign') throw Error('unverified endpoint');
-      }
-      await wait(600);
-    }
-    throw Error('startup deadline exceeded');
-  } catch (e) {
-    s.reason = ['launcher exited', 'unverified endpoint', 'startup deadline exceeded'].includes(
-      e.message,
-    )
-      ? e.message
-      : 'launch failed';
-    s.phase = 'failed';
-    atomic(statePath, s);
-    throw Error(s.reason);
-  } finally {
-    closeSync(fd);
+      encoding: 'utf8',
+      timeout: 15000,
+      env: {
+        ...env,
+        FENMARK_NODE: process.execPath,
+        FENMARK_CLI: cli,
+        FENMARK_CONFIG: config(id),
+        FENMARK_ID: id,
+      },
+    },
+  );
+  const pid = Number(result.stdout);
+  if (result.status !== 0 || !Number.isSafeInteger(pid) || pid <= 0)
+    throw new Error('launch failed');
+  return pid;
+}
+async function waitForReady(s, deadline) {
+  if (Date.now() >= deadline) throw new Error('startup deadline exceeded');
+  try {
+    process.kill(s.pid, 0);
+  } catch {
+    throw new Error('launcher exited');
   }
+  const next = existsSync(log) ? phase() : 'starting';
+  if (next !== s.phase) {
+    s.phase = next;
+    atomic(statePath, s);
+  }
+  const bound = listeners();
+  if ([s.port, s.vite].every((port) => bound.some((l) => l.port === port))) {
+    const result = await inspect(s);
+    if (result.running) {
+      s.readyMs = Date.now() - s.started;
+      s.phase = 'ready';
+      atomic(statePath, s);
+      return result;
+    }
+    if (result.phase === 'foreign') throw new Error('unverified endpoint');
+  }
+  await wait(600);
+  return waitForReady(s, deadline);
+}
+async function waitForStop(s, remaining) {
+  if (!remaining || !listeners().some((l) => [s.port, s.vite].includes(l.port))) return;
+  await wait(250);
+  return waitForStop(s, remaining - 1);
 }
 async function stop(keep) {
   const s = readState();
   if (!s) return { phase: 'absent' };
   const owner = verifyOwner(s, inventory(s));
-  if (owner === 'foreign') throw Error('unverified ownership');
+  if (owner === 'foreign') throw new Error('unverified ownership');
   if (owner !== 'stale') {
     const result = spawnSync(system32('taskkill.exe'), ['/F', '/T', '/PID', String(s.pid)], {
       windowsHide: true,
       timeout: 15000,
     });
-    if (result.status !== 0) throw Error('termination failed');
+    if (result.status !== 0) throw new Error('termination failed');
   }
-  for (let i = 0; i < 30 && listeners().some((l) => [s.port, s.vite].includes(l.port)); i++)
-    await wait(250);
-  if (verifyOwner(s, inventory(s)) !== 'stale') throw Error('shutdown incomplete');
+  await waitForStop(s, 30);
+  if (verifyOwner(s, inventory(s)) !== 'stale') throw new Error('shutdown incomplete');
   if (!keep && s.mode === 'sandbox' && existsSync(sandbox)) {
     validateSandbox();
     rmSync(sandbox, { recursive: true, maxRetries: 5, retryDelay: 200 });
@@ -234,7 +254,7 @@ async function main() {
       usage:
         'start [--port N] [--vite N] [--timeout seconds] [--use-real-config] | status | probe | cleanup [--days N] [--apply] | stop [--keep-sandbox]',
     };
-  if (process.platform !== 'win32') throw Error('Windows only');
+  if (process.platform !== 'win32') throw new Error('Windows only');
   if (command === 'probe' || command === 'status') {
     const result = await inspect(readState());
     if (command === 'probe' && !result.running) process.exitCode = 1;
@@ -249,7 +269,7 @@ async function main() {
     }
     if (command === 'start') return await start(values, releases);
     if (command === 'stop') return await stop(values['keep-sandbox'] ?? false);
-    throw Error('unknown command');
+    throw new Error('unknown command');
   } finally {
     for (const release of releases) release();
   }
@@ -258,12 +278,10 @@ if (process.argv[1] === import.meta.filename) {
   try {
     console.log(JSON.stringify(await main()));
   } catch (e) {
-    const reason =
-      e.code === 'EADDRINUSE'
-        ? 'operation in progress'
-        : e.code || e instanceof SyntaxError
-          ? 'invalid arguments, state or filesystem error'
-          : e.message;
+    let reason = e.message;
+    if (e.code === 'EADDRINUSE') reason = 'operation in progress';
+    else if (e.code || e instanceof SyntaxError)
+      reason = 'invalid arguments, state or filesystem error';
     console.error(JSON.stringify({ running: false, phase: 'error', reason }));
     process.exitCode = 1;
   }

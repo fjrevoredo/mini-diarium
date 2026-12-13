@@ -1,10 +1,10 @@
 // Runs in the external test driver. The installed wrapper lives for one scenario.
 export async function withIPC(page, command, mode, scenario, expected = 1) {
   if (!/^[a-z_]+$/.test(command) || !['request', 'response', 'fail'].includes(mode))
-    throw Error('invalid interception');
+    throw new Error('invalid interception');
   await page.evaluate(
     ({ command, mode }) => {
-      if (window.__fenmarkProbe) throw Error('already intercepted');
+      if (window.__fenmarkProbe) throw new Error('already intercepted');
       const original = window.fetch;
       let release;
       const gate = new Promise((resolve) => {
@@ -38,10 +38,13 @@ export async function withIPC(page, command, mode, scenario, expected = 1) {
   const control = {
     wait: async (timeout = 5000) => {
       const deadline = Date.now() + timeout;
-      while (!(await page.evaluate(() => window.__fenmarkProbe.hit))) {
-        if (Date.now() >= deadline) throw Error('interception timeout');
+      async function waitForHit() {
+        if (await page.evaluate(() => window.__fenmarkProbe.hit)) return;
+        if (Date.now() >= deadline) throw new Error('interception timeout');
         await new Promise((resolve) => setTimeout(resolve, 20));
+        return waitForHit();
       }
+      return waitForHit();
     },
     release: () =>
       page.evaluate(() => {
@@ -51,7 +54,7 @@ export async function withIPC(page, command, mode, scenario, expected = 1) {
   try {
     await scenario(control);
     const events = await page.evaluate(() => window.__fenmarkProbe.events);
-    if (events.length !== expected) throw Error('unexpected IPC count');
+    if (events.length !== expected) throw new Error('unexpected IPC count');
     return events;
   } finally {
     await page.evaluate(() => {

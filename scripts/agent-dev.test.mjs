@@ -234,3 +234,21 @@ test('a different WebView profile with the same prefix cannot establish ownershi
   );
   assert.equal(verifyOwner(session, { processes: other, ports }, policy), 'foreign');
 });
+
+test('hidden console can own both listener trees only through the live launcher', () => {
+  const consoleHost = { ...processes[0], command: 'console.mjs tauri.js launch.json launch' };
+  const tauri = { ...processes[0], pid: 5, parent: 1 };
+  const children = processes.slice(1).map((p) => (p.parent === 1 ? { ...p, parent: 5 } : p));
+  const check = (leader) =>
+    verifyOwner(session, { processes: [leader, tauri, ...children], ports }, policy);
+  assert.equal(check(consoleHost), 'ready');
+  assert.equal(
+    check({ ...consoleHost, command: 'console.mjs tauri.js other.json launch' }),
+    'foreign',
+  );
+  assert.equal(check({ ...consoleHost, born: 'later' }), 'foreign');
+  assert.equal(
+    verifyOwner(session, { processes: [consoleHost, ...children], ports }, policy),
+    'foreign',
+  );
+});
