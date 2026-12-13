@@ -4,7 +4,7 @@
 >
 > This artifact contains no implementation code. Only prose, tables and references.
 >
-> **Superseded and archived 2026-12-13:** the Solid 2 and Kobalte 2 migration is done in PR #407. See [the plan](../plans/2026-12-07-apply-dependency-prs-400-to-406-plan.md). The "do not migrate now" recommendation below is historical.
+> **Superseded and archived 2026-12-13:** the Solid 2 and Kobalte 2 migration is done in PR #407. See [the plan](2026-12-07-apply-dependency-prs-400-to-406-plan.md). The "do not migrate now" recommendation below is historical.
 
 ## Context
 

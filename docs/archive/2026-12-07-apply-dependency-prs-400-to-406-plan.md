@@ -2,7 +2,7 @@
 
 ## Metadata
 
-- Plan Status: IN PROGRESS
+- Plan Status: COMPLETED
 - Plan Format: manual-planning v2.1.0
 - Template: simple
 - Tracking: tracked
@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-13 14:20 UTC
-- State: The independent review findings for draft PR #407 are handled in the working tree. Not yet committed or pushed.
-- Green / Red: 1,396 frontend and 115 script tests, patch coverage 96.8%, type-check, lint and format pass. Hosted CI: 16/16 on 48bb57e3.
-- Next runnable: 8
+- Updated: 2026-12-13 15:12 UTC
+- State: Complete. PR #407 holds all changes and is approved for merge.
+- Green / Red: 1,396 frontend, 1,046 Rust and 115 script tests; hosted CI 16/16 on 613b106f.
+- Next runnable: none
 - Live environment: none
 - Next IDs: Task 10; DEC-010
-- Risks: OS auto-lock loses a pending edit (TODO-0170, also on master). Auto-lock was checked in the dev app, not in a packaged build.
-- Stop: ask — The maintainer must approve the commit and push, then CI must pass on the new head before merge.
+- Risks: OS auto-lock loses a pending edit (TODO-0170, also on master).
+- Stop: done
 
 ## Context For A Clean Session
 
@@ -166,7 +166,7 @@ Integrate the seven dependency PRs in draft PR #407, including an application-le
 
 ### Task 8: Final verification
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 7
 - Objective: Confirm checks and document limitations.
 - Steps:
@@ -278,7 +278,7 @@ The migration commit contains both JavaScript lockfiles, the Rust lockfile and t
 
 Windows MSI and NSIS bundles were rebuilt. Clean Windows E2E passed all six specs. Stock stateful Windows E2E passed three of six specs because the restored 1,147-pixel viewport hid the responsive sidebar toggle that three specs expected. The stateful scratch journal and persistence flows passed all six specs with the fixed 800-pixel test viewport. The temporary diagnostic configuration was removed.
 
-Frontend patch coverage was 94.6% against the 80% gate. Local Flatpak validation covered source completeness and the manifest rewrite. Linux and macOS package builds, the full Nix build, hosted stateful E2E, and cold/warm apt-cache runs require CI evidence before merge.
+Frontend patch coverage was 96.7% against the 80% gate. Hosted CI passed 16/16 checks on `613b106f`, including the Linux, macOS, Windows, Flatpak and Nix builds and the Linux E2E lane.
 
 ## Approval Gate
 
