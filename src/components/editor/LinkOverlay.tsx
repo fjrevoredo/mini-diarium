@@ -1,5 +1,5 @@
 import { createEffect, createSignal, Show } from 'solid-js';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import type { Editor } from '@tiptap/core';
 import { useI18n } from '../../i18n';
 import { normalizeSafeLink } from '../../lib/safe-links';
@@ -52,15 +52,18 @@ export default function LinkOverlay(props: LinkOverlayProps) {
   // (autofocus steals focus, which TipTap may treat as a selection
   // collapse). The mode, label, and edit-mode URL must stay stable for
   // the lifetime of the dialog.
-  createEffect(() => {
-    if (!props.isOpen) return;
-    const snap = snapshotEditor(props.editor);
-    setMode(snap.mode);
-    setUrlInput(snap.initialHref);
-    setLabelInput(snap.initialLabel);
-    setInitialLabel(snap.initialLabel);
-    setTouched(false);
-  });
+  createEffect(
+    () => props.isOpen,
+    (isOpen) => {
+      if (!isOpen) return;
+      const snap = snapshotEditor(props.editor);
+      setMode(snap.mode);
+      setUrlInput(snap.initialHref);
+      setLabelInput(snap.initialLabel);
+      setInitialLabel(snap.initialLabel);
+      setTouched(false);
+    },
+  );
 
   const titleText = () => {
     switch (mode()) {
@@ -199,7 +202,7 @@ export default function LinkOverlay(props: LinkOverlayProps) {
                   class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   autofocus
                   data-testid="link-url-input"
-                  aria-invalid={touched() && !urlIsValid()}
+                  aria-invalid={touched() && !urlIsValid() ? 'true' : 'false'}
                 />
                 <Show when={touched() && !urlIsValid()}>
                   <p class="mt-2 text-xs text-error" role="alert">

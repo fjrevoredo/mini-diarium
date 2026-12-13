@@ -16,7 +16,7 @@ export default function PreferencesBackupsTab(props: TabProps) {
       id="pref-panel-backups"
       role="tabpanel"
       aria-labelledby="pref-tab-backups"
-      tabIndex={0}
+      tabindex={0}
       class="space-y-6 focus:outline-none"
     >
       <h3 class="text-sm font-medium text-primary">{t('prefs.backups.title')}</h3>

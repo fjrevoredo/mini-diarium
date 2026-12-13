@@ -1,4 +1,5 @@
 import { createSignal, untrack } from 'solid-js';
+import { createImmediateValue } from '../lib/createImmediateValue';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import * as tauri from '../lib/tauri';
 import { setEntryDates, executeCleanupCallbacks, refreshLockedDates } from './entries';
@@ -14,9 +15,9 @@ const log = createLogger('Auth');
 export type AuthState =
   'checking' | 'journal-select' | 'no-journal' | 'locked' | 'locking' | 'unlocked';
 
-const [authState, setAuthState] = createSignal<AuthState>('checking');
+const [authState, setAuthState] = createImmediateValue<AuthState>('checking');
 const [error, setError] = createSignal<string | null>(null);
-const [authMethods, setAuthMethods] = createSignal<tauri.AuthMethodInfo[]>([]);
+const [authMethods, setAuthMethods] = createImmediateValue<tauri.AuthMethodInfo[]>([]);
 
 /** Why the backend locked the journal, when the unlock screen must say so. */
 export type LockNotice = 'background-task-failed';
@@ -243,9 +244,18 @@ export async function setRequireAllAuth(enabled: boolean): Promise<void> {
 }
 
 const LOCK_ANIMATION_MS = 700;
+let lockInFlight: Promise<void> | null = null;
 
 // Lock journal
-export async function lockJournal(): Promise<void> {
+export function lockJournal(): Promise<void> {
+  if (lockInFlight) return lockInFlight;
+  lockInFlight = performLock().finally(() => {
+    lockInFlight = null;
+  });
+  return lockInFlight;
+}
+
+async function performLock(): Promise<void> {
   try {
     setError(null);
     setAuthState('locking');

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, fireEvent } from '@solidjs/testing-library';
+import { screen } from '@solidjs/testing-library';
+import { fireEvent } from '../../../test/fire-event';
 import { renderWithI18n } from '../../../test/i18n-test-utils';
 import { createSignal } from 'solid-js';
 import PreferencesSecurityTab from './PreferencesSecurityTab';

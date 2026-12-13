@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { screen } from '@solidjs/testing-library';
+import { fireEvent } from '../../../test/fire-event';
+import { createSignal, flush } from 'solid-js';
 import { renderWithI18n } from '../../../test/i18n-test-utils';
 import { RotateMasterKeyForm } from './RotateMasterKeyForm';
 import * as authStateModule from '../../../state/auth';
@@ -158,6 +159,7 @@ describe('RotateMasterKeyForm', () => {
     fireEvent.click(rotateButton());
     await vi.waitFor(() => expect(mockRotate).toHaveBeenCalled());
     setIsOpen(false);
+    flush(); // Closing and reopening are separate user events.
     setIsOpen(true);
     pending.resolve({ generation: 1, slots: 1 });
     await Promise.resolve();

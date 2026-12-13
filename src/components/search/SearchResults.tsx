@@ -20,12 +20,14 @@ export default function SearchResults() {
   const resultRefs: (HTMLButtonElement | undefined)[] = [];
 
   // Move DOM focus to the active result whenever the focused index changes.
-  createEffect(() => {
-    const idx = focusedResultIndex();
-    if (idx >= 0 && idx < searchResults().length) {
-      resultRefs[idx]?.focus();
-    }
-  });
+  createEffect(
+    () => ({ idx: focusedResultIndex(), count: searchResults().length }),
+    ({ idx, count }) => {
+      if (idx >= 0 && idx < count) {
+        resultRefs[idx]?.focus();
+      }
+    },
+  );
 
   const handleResultClick = async (id: number, date: string) => {
     // Set the entry deep-link before the date so the editor's date effect opens this exact

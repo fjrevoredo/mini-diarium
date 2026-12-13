@@ -1,4 +1,4 @@
-import { createSignal, createEffect, on, onCleanup, Show } from 'solid-js';
+import { createSignal, createEffect, onCleanup, Show } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { PasswordStrengthIndicator } from '../../auth/PasswordStrengthIndicator';
 import * as tauri from '../../../lib/tauri';
@@ -64,44 +64,40 @@ export function ChangePasswordForm(props: ChangePasswordFormProps) {
 
   // Reset on open/close, lock or unlock, journal switch, and a policy toggle.
   createEffect(
-    on(
-      () => [props.isOpen(), authState(), activeJournalId(), props.requireAllAuth?.()] as const,
-      () => {
-        resetForm('password');
-        setCanUseKeyFile(false);
-      },
-    ),
+    () => [props.isOpen(), authState(), activeJournalId(), props.requireAllAuth?.()] as const,
+    () => {
+      resetForm('password');
+      setCanUseKeyFile(false);
+    },
   );
 
   // Eligibility also follows the registered methods (a key file added or removed).
   createEffect(
-    on(
-      () =>
-        [
-          props.isOpen(),
-          authState(),
-          activeJournalId(),
-          props.requireAllAuth?.(),
-          authMethods(),
-        ] as const,
-      ([isOpen, state]) => {
-        const request = ++eligibilityRequest;
-        setCanUseKeyFile(false);
-        if (!isOpen || state !== 'unlocked') return;
-        tauri
-          .canReplacePasswordWithKeyFile()
-          .then((allowed) => {
-            if (request !== eligibilityRequest) return;
-            setCanUseKeyFile(allowed);
-            if (!allowed && proofMethod() === 'keyFile') resetForm('password');
-          })
-          .catch((err) => {
-            if (request !== eligibilityRequest) return;
-            log.error('Failed to check key-file password replacement:', err);
-            if (proofMethod() === 'keyFile') resetForm('password');
-          });
-      },
-    ),
+    () =>
+      [
+        props.isOpen(),
+        authState(),
+        activeJournalId(),
+        props.requireAllAuth?.(),
+        authMethods(),
+      ] as const,
+    ([isOpen, state]) => {
+      const request = ++eligibilityRequest;
+      setCanUseKeyFile(false);
+      if (!isOpen || state !== 'unlocked') return;
+      tauri
+        .canReplacePasswordWithKeyFile()
+        .then((allowed) => {
+          if (request !== eligibilityRequest) return;
+          setCanUseKeyFile(allowed);
+          if (!allowed && proofMethod() === 'keyFile') resetForm('password');
+        })
+        .catch((err) => {
+          if (request !== eligibilityRequest) return;
+          log.error('Failed to check key-file password replacement:', err);
+          if (proofMethod() === 'keyFile') resetForm('password');
+        });
+    },
   );
 
   const chooseProofMethod = (method: ProofMethod) => {

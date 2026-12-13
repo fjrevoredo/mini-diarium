@@ -1,5 +1,7 @@
 # Handoff: user report — "A file operation failed" on Create Journal (Flatpak)
 
+> Archived 2026-12-13: the fix is done (TODO-0100, 2026-08-08).
+
 **Status:** **root cause identified** from user screenshots. It is neither Bug 1 nor a
 permissions problem, and §4.3's central claim is falsified. See [§0](#0-status-update-2026-08-06).
 **Date:** 2026-07-30 · **Last updated:** 2026-08-07

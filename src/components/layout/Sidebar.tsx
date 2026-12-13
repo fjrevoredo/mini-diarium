@@ -1,5 +1,5 @@
 import { Show, createEffect, onCleanup } from 'solid-js';
-import { X, Calendar as CalendarIcon } from 'lucide-solid';
+import { X, Calendar as CalendarIcon } from '@lucide/solid';
 import Calendar from '../calendar/Calendar';
 import { selectedDate, requestDateChange } from '../../state/ui';
 import { getTodayString } from '../../lib/dates';
@@ -22,23 +22,26 @@ export default function Sidebar(props: SidebarProps) {
   let sidebarRef!: HTMLElement;
   let previousFocus: Element | null = null;
 
-  createEffect(() => {
-    if (!props.isCollapsed) {
-      // Store element that had focus before sidebar opened
-      previousFocus = document.activeElement;
-      // Move focus into the sidebar after it renders
-      requestAnimationFrame(() => {
-        const firstFocusable = sidebarRef?.querySelector<HTMLElement>(FOCUSABLE_SELECTORS);
-        firstFocusable?.focus();
-      });
-    } else {
-      // Restore focus to the element that opened the sidebar
-      if (previousFocus instanceof HTMLElement) {
-        previousFocus.focus();
-        previousFocus = null;
+  createEffect(
+    () => props.isCollapsed,
+    (isCollapsed) => {
+      if (!isCollapsed) {
+        // Store element that had focus before sidebar opened
+        previousFocus = document.activeElement;
+        // Move focus into the sidebar after it renders
+        requestAnimationFrame(() => {
+          const firstFocusable = sidebarRef?.querySelector<HTMLElement>(FOCUSABLE_SELECTORS);
+          firstFocusable?.focus();
+        });
+      } else {
+        // Restore focus to the element that opened the sidebar
+        if (previousFocus instanceof HTMLElement) {
+          previousFocus.focus();
+          previousFocus = null;
+        }
       }
-    }
-  });
+    },
+  );
 
   const handleSidebarKeyDown = (e: KeyboardEvent) => {
     if (props.isCollapsed) return;

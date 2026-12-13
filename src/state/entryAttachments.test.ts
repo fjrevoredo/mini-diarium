@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { flush } from 'solid-js';
 import type { AttachmentSummary } from '../lib/tauri';
 
 const mocks = vi.hoisted(() => ({ listEntryAttachments: vi.fn() }));
@@ -141,9 +142,11 @@ describe('entryAttachments state', () => {
     upsertEntryAttachment(5, summary(1, 'a.txt'));
     upsertEntryAttachment(5, summary(2, 'b.txt'));
     upsertEntryAttachment(6, summary(3, 'other-entry.txt'));
+    flush();
     expect(entryAttachments().map((a) => a.id)).toEqual([1, 2]);
 
     removeEntryAttachmentFromList(5, 1);
+    flush();
     expect(entryAttachments().map((a) => a.id)).toEqual([2]);
   });
 
@@ -152,6 +155,7 @@ describe('entryAttachments state', () => {
     await loadEntryAttachments(5);
     const before = attachmentsVersion();
     resetEntryAttachmentsState();
+    flush();
     expect(entryAttachments()).toEqual([]);
     expect(attachmentsVersion()).toBe(before + 1);
     expect(attachmentPresence(5)).toBe('unknown');
@@ -166,6 +170,14 @@ describe('entryAttachments state', () => {
 
     mocks.listEntryAttachments.mockResolvedValue([summary(1, 'a.txt')]);
     await loadEntryAttachments(5);
+    expect(await isBlankEntry(5, '', true)).toBe(false);
+  });
+
+  it('uses a same-turn attachment mutation for the save-or-delete decision', async () => {
+    mocks.listEntryAttachments.mockResolvedValue([]);
+    await loadEntryAttachments(5);
+    upsertEntryAttachment(5, summary(1, 'new.txt'));
+    expect(attachmentPresence(5)).toBe('has');
     expect(await isBlankEntry(5, '', true)).toBe(false);
   });
 

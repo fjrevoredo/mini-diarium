@@ -1,5 +1,5 @@
 import { createEffect } from 'solid-js';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import SearchBar from './SearchBar';
 import SearchResults from './SearchResults';
 import { isSearchOpen, setIsSearchOpen } from '../../state/ui';
@@ -29,8 +29,7 @@ export default function SearchOverlay() {
   // signal guarantees the query/results are cleared on every close → open transition
   // regardless of whether Kobalte unmounts the SearchBar in time.
   let wasOpen = false;
-  createEffect(() => {
-    const open = isSearchOpen();
+  createEffect(isSearchOpen, (open) => {
     if (wasOpen && !open) resetSearchState();
     wasOpen = open;
   });

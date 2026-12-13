@@ -1,4 +1,4 @@
-import { Image as ImageIcon } from 'lucide-solid';
+import { Image as ImageIcon } from '@lucide/solid';
 import { Show } from 'solid-js';
 import type { T } from '../../i18n';
 import type { ImageSummary } from '../../lib/tauri';

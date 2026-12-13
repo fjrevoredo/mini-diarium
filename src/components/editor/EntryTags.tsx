@@ -1,4 +1,4 @@
-import { createSignal, createMemo, createEffect, For, Show, onCleanup } from 'solid-js';
+import { createSignal, createMemo, createEffect, For, Show } from 'solid-js';
 import { useI18n } from '../../i18n';
 import {
   type Tag,
@@ -44,16 +44,21 @@ export default function EntryTags(props: EntryTagsProps) {
   let dropdownRef: HTMLDivElement | undefined;
 
   // Load tags for this entry whenever entryId changes
-  createEffect(() => {
-    const id = props.entryId;
-    void loadEntryTags(id);
-  });
+  createEffect(
+    () => props.entryId,
+    (id) => {
+      void loadEntryTags(id);
+    },
+  );
 
   // If the entry becomes locked while the add-tag dropdown is open, close it so its
   // outside-click listener is torn down and no stale mutation UI remains.
-  createEffect(() => {
-    if (props.locked) setIsDropdownOpen(false);
-  });
+  createEffect(
+    () => props.locked,
+    (locked) => {
+      if (locked) setIsDropdownOpen(false);
+    },
+  );
 
   const loadEntryTags = async (id: number) => {
     try {
@@ -136,15 +141,15 @@ export default function EntryTags(props: EntryTagsProps) {
     }
   };
 
-  createEffect(() => {
-    if (isDropdownOpen()) {
+  createEffect(isDropdownOpen, (open) => {
+    if (open) {
       document.addEventListener('mousedown', handleDocumentClick);
       // Focus input after open
       setTimeout(() => inputRef?.focus(), 0);
     } else {
       document.removeEventListener('mousedown', handleDocumentClick);
     }
-    onCleanup(() => document.removeEventListener('mousedown', handleDocumentClick));
+    return () => document.removeEventListener('mousedown', handleDocumentClick);
   });
 
   const availableTags = () => {
@@ -163,11 +168,7 @@ export default function EntryTags(props: EntryTagsProps) {
       <For each={entryTags()}>
         {(tag) => (
           <span
-            class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 border transition-colors"
-            classList={{
-              'bg-tertiary text-accent border-accent': activeTagFilter()?.id === tag.id,
-              'bg-tertiary text-secondary border-primary': activeTagFilter()?.id !== tag.id,
-            }}
+            class={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 border transition-colors ${activeTagFilter()?.id === tag.id ? 'bg-tertiary text-accent border-accent' : 'bg-tertiary text-secondary border-primary'}`}
           >
             <button
               type="button"

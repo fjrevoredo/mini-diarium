@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, waitFor, screen } from '@solidjs/testing-library';
+import { waitFor, screen } from '@solidjs/testing-library';
+import { fireEvent } from '../../test/fire-event';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import EditorToolbar from './EditorToolbar';
 import { setPreferences, DEFAULT_TOOLBAR_ITEMS } from '../../state/preferences';

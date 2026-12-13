@@ -17,23 +17,27 @@ function loadInitialDoneItems(): Set<SupportChecklistItem> {
   }
 }
 
-const [doneItems, setDoneItems] = createSignal<Set<SupportChecklistItem>>(loadInitialDoneItems());
+let currentItems = loadInitialDoneItems();
+const [doneItems, setDoneItems] = createSignal<Set<SupportChecklistItem>>(currentItems);
 
 export function isChecklistItemDone(item: SupportChecklistItem): boolean {
-  return doneItems().has(item);
+  doneItems(); // Keep UI consumers reactive while imperative reads see the latest toggle.
+  return currentItems.has(item);
 }
 
 export function toggleChecklistItem(item: SupportChecklistItem): void {
-  const next = new Set(doneItems());
+  const next = new Set(currentItems);
   if (next.has(item)) {
     next.delete(item);
   } else {
     next.add(item);
   }
+  currentItems = next;
   setDoneItems(next);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(next)));
 }
 
 export function checklistDoneCount(): number {
-  return doneItems().size;
+  doneItems();
+  return currentItems.size;
 }

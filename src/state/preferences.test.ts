@@ -1,4 +1,15 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+it('preserves multiple preference changes made in the same turn', async () => {
+  localStorage.clear();
+  vi.resetModules();
+  const { setPreferences } = await import('./preferences');
+  setPreferences({ hideTitles: true });
+  setPreferences({ showTimelineTags: true });
+  const saved = JSON.parse(localStorage.getItem('preferences') ?? '{}') as Record<string, unknown>;
+  expect(saved.hideTitles).toBe(true);
+  expect(saved.showTimelineTags).toBe(true);
+});
 import type { ToolbarItem } from './preferences';
 
 // preferences.ts reads localStorage at module init via loadPreferences().

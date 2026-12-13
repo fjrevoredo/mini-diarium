@@ -6,7 +6,7 @@ import {
   FileUp,
   FileDown,
   MessageSquare,
-} from 'lucide-solid';
+} from '@lucide/solid';
 import {
   setIsFeedbackOpen,
   setIsPreferencesOpen,
@@ -17,6 +17,7 @@ import {
   setIsMoreMenuOpen,
 } from '../../state/ui';
 import { useI18n } from '../../i18n';
+import { keepFocusOutside } from '../../lib/focus-guard';
 
 export default function HeaderMoreMenu() {
   const t = useI18n();
@@ -33,6 +34,7 @@ export default function HeaderMoreMenu() {
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           data-testid="header-more-menu-content"
+          ref={keepFocusOutside}
           class="z-50 min-w-[10rem] rounded-lg bg-primary p-1 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
           style={{ 'box-shadow': 'var(--shadow-lg)' }}
         >

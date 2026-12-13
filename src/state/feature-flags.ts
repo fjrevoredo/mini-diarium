@@ -74,7 +74,8 @@ function saveFlags(flags: Record<string, boolean>) {
   }
 }
 
-const [flags, setFlags] = createSignal<Record<string, boolean>>(loadFlags());
+let currentFlags = loadFlags();
+const [flags, setFlags] = createSignal<Record<string, boolean>>(currentFlags);
 
 /**
  * Reactive read — a missing key falls back to its default. The trailing `?? false`
@@ -82,14 +83,13 @@ const [flags, setFlags] = createSignal<Record<string, boolean>>(loadFlags());
  * flags are off until something explicitly turns them on.
  */
 export function isFeatureEnabled(flag: FeatureFlag): boolean {
-  return flags()[flag] ?? DEFAULTS[flag] ?? false;
+  flags();
+  return currentFlags[flag] ?? DEFAULTS[flag] ?? false;
 }
 
 /** Set a flag and persist it. */
 export function setFeatureFlag(flag: FeatureFlag, enabled: boolean): void {
-  setFlags((prev) => {
-    const updated = { ...prev, [flag]: enabled };
-    saveFlags(updated);
-    return updated;
-  });
+  currentFlags = { ...currentFlags, [flag]: enabled };
+  saveFlags(currentFlags);
+  setFlags(currentFlags);
 }

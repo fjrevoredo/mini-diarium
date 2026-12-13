@@ -1,4 +1,4 @@
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import {
   isConfirmDialogOpen,
   confirmDialogMessage,

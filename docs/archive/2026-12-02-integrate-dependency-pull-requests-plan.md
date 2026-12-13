@@ -2,7 +2,8 @@
 
 ## Metadata
 
-- Plan Status: BLOCKED
+- Plan Status: COMPLETED
+- Archived: 2026-12-13. The open items (CI and the Nix hash) are closed: the work is on `master` and every CI job, with the Nix build, passed on `3ca2e0fc`. The task statuses below are as they were when the work stopped.
 - Plan Format: manual-planning v2.1.0
 - Template: simple
 - Tracking: tracked

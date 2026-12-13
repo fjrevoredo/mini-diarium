@@ -8,8 +8,26 @@ const storageKey = () => {
 
 export type OnboardingMode = 'tour' | 'minimized' | 'dismissed';
 
-const [onboardingMode, setOnboardingMode] = createSignal<OnboardingMode>('dismissed');
-const [onboardingStep, setOnboardingStep] = createSignal(0);
+let currentMode: OnboardingMode = 'dismissed';
+let currentStep = 0;
+const [modeSignal, setModeSignal] = createSignal<OnboardingMode>(currentMode);
+const [stepSignal, setStepSignal] = createSignal(currentStep);
+const onboardingMode = () => {
+  modeSignal();
+  return currentMode;
+};
+const onboardingStep = () => {
+  stepSignal();
+  return currentStep;
+};
+const setOnboardingMode = (mode: OnboardingMode) => {
+  currentMode = mode;
+  setModeSignal(mode);
+};
+const setOnboardingStep = (step: number) => {
+  currentStep = step;
+  setStepSignal(step);
+};
 
 export function startOnboarding(): void {
   setOnboardingStep(0);
@@ -23,12 +41,12 @@ export function showOnboardingIfFirstRun(): void {
 }
 
 export function nextStep(total: number): void {
-  if (onboardingStep() < total - 1) setOnboardingStep((s) => s + 1);
+  if (currentStep < total - 1) setOnboardingStep(currentStep + 1);
   else dismissOnboarding();
 }
 
 export function prevStep(): void {
-  setOnboardingStep((s) => Math.max(0, s - 1));
+  setOnboardingStep(Math.max(0, currentStep - 1));
 }
 
 export function minimizeOnboarding(): void {

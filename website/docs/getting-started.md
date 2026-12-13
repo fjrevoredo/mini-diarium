@@ -73,7 +73,7 @@ You can maintain separate journals for different purposes: personal, work, trave
 
   The 200-byte limit applies when you add a journal. A journal that is already in your list can have a name of up to 233 bytes, so a journal added by an older version with a longer name still opens. If a journal shows "Invalid journal filename", do these steps: close Fenmark, give the journal's `.db` file a shorter name, open the app, add the file again with **Open existing**, and remove the old list entry. Your entries are in the file, so nothing is lost. These steps work for journals that use a password or a key file. Do not rename the file of a local-only journal: its key is saved with the old list entry, so the new entry cannot unlock it. To get help instead, email minidiarium@gmail.com or open an issue on GitHub.
 
-**Switching journals:** Open the Journal Picker, choose the journal you want, and then unlock it. On a shared device, this lets each person select their own journal before any authentication prompt appears.
+**Switching journals:** You do not need to quit Fenmark to change journals. Click the lock icon in the header to lock the current journal, then click **← Back to Journals** on the unlock screen. The Journal Picker opens: choose the journal you want, and then unlock it. On a shared device, this lets each person select their own journal before any authentication prompt appears.
 
 **Removing a journal:** Remove a journal entry from the Journal Picker. This only removes it from the configured list; the journal files on disk are not deleted. Removing the last configured journal is allowed and leaves the picker in an empty state.
 

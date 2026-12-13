@@ -1,4 +1,4 @@
-import { Match, Show, Switch, createEffect, onCleanup, onMount } from 'solid-js';
+import { Match, Show, Switch, createEffect, onSettled } from 'solid-js';
 import { authState, initializeAuth, lockJournal, setupAuthEventListeners } from './state/auth';
 import { initializeTheme } from './lib/theme';
 import { createLogger } from './lib/logger';
@@ -27,55 +27,67 @@ function App() {
   // Sync locale signal from persisted preference — runs immediately on mount
   // and re-runs whenever preferences().language changes.
   // Also updates native OS menu labels via the backend command.
-  createEffect(() => {
-    const lang = preferences().language;
-    setLocale(lang);
-    void updateMenuLocale(lang);
-  });
+  createEffect(
+    () => preferences().language,
+    (lang) => {
+      setLocale(lang);
+      void updateMenuLocale(lang);
+    },
+  );
 
   // Push the spellcheck preference down to the WebView itself. The HTML `spellcheck`
   // attribute in the editor is enough on Windows/macOS, but WebKitGTK runs no checker
   // until it is enabled on the web context — see src-tauri/src/spellcheck.rs. Kept
   // separate from the locale effect: different concern, and it must re-run on either input.
-  createEffect(() => {
-    const { enableSpellcheck, language } = preferences();
-    void setSpellcheckEnabled(enableSpellcheck, language);
-  });
+  createEffect(
+    () => ({ enableSpellcheck: preferences().enableSpellcheck, language: preferences().language }),
+    ({ enableSpellcheck, language }) => {
+      void setSpellcheckEnabled(enableSpellcheck, language);
+    },
+  );
 
-  createEffect(() => {
-    const { autoLockEnabled, autoLockTimeout } = preferences();
-    const state = authState();
+  createEffect(
+    () => ({
+      autoLockEnabled: preferences().autoLockEnabled,
+      autoLockTimeout: preferences().autoLockTimeout,
+      state: authState(),
+    }),
+    ({ autoLockEnabled, autoLockTimeout, state }) => {
+      if (!autoLockEnabled || state !== 'unlocked') return;
 
-    if (!autoLockEnabled || state !== 'unlocked') return;
-
-    function handleActivity() {
-      if (idleTimer !== null) clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => void lockJournal(), autoLockTimeout * 1000);
-    }
-
-    handleActivity(); // start initial timer
-    ACTIVITY_EVENTS.forEach((e) => document.addEventListener(e, handleActivity, { passive: true }));
-
-    onCleanup(() => {
-      if (idleTimer !== null) {
-        clearTimeout(idleTimer);
-        idleTimer = null;
+      function handleActivity() {
+        if (idleTimer !== null) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => void lockJournal(), autoLockTimeout * 1000);
       }
-      ACTIVITY_EVENTS.forEach((e) => document.removeEventListener(e, handleActivity));
-    });
-  });
+
+      handleActivity(); // start initial timer
+      ACTIVITY_EVENTS.forEach((e) =>
+        document.addEventListener(e, handleActivity, { passive: true }),
+      );
+
+      return () => {
+        if (idleTimer !== null) {
+          clearTimeout(idleTimer);
+          idleTimer = null;
+        }
+        ACTIVITY_EVENTS.forEach((e) => document.removeEventListener(e, handleActivity));
+      };
+    },
+  );
 
   // Records the journal's first-seen timestamp once, then recomputes whether a
   // support-milestone rung is pending. Runs once per unlock (not per keystroke) —
   // see docs/archive/project-support-overlay-plan.md Assumptions.
-  createEffect(() => {
-    if (authState() !== 'unlocked') return;
-    const journalId = activeJournalId();
-    if (journalId === null) return;
+  createEffect(
+    () => ({ state: authState(), journalId: activeJournalId() }),
+    ({ state, journalId }) => {
+      if (state !== 'unlocked') return;
+      if (journalId === null) return;
 
-    recordFirstSeenIfAbsent(journalId);
-    void checkSupportMilestone();
-  });
+      recordFirstSeenIfAbsent(journalId);
+      void checkSupportMilestone();
+    },
+  );
 
   createFocusLossAutoLock({
     enabled: () => preferences().autoLockOnFocusLoss,
@@ -83,24 +95,27 @@ function App() {
     lock: () => void lockJournal(),
   });
 
-  onMount(() => {
+  onSettled(() => {
     initializeAuth();
     initializeTheme();
     void loadNotifications();
 
     let cleanupAuthListeners: (() => void) | undefined;
+    let disposed = false;
     void setupAuthEventListeners()
       .then((cleanup) => {
-        cleanupAuthListeners = cleanup;
+        if (disposed) cleanup();
+        else cleanupAuthListeners = cleanup;
       })
       .catch((error) => {
         // Listener setup failure should not block app startup.
         log.error('Failed to setup auth event listeners:', error);
       });
 
-    onCleanup(() => {
+    return () => {
+      disposed = true;
       cleanupAuthListeners?.();
-    });
+    };
   });
 
   return (

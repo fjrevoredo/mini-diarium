@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
+import { screen, waitFor } from '@solidjs/testing-library';
+import { fireEvent } from '../../test/fire-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import ImagePickerOverlay from './ImagePickerOverlay';

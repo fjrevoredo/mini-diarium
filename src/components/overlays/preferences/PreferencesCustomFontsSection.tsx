@@ -1,4 +1,5 @@
-import { For, createResource, createSignal, type Accessor } from 'solid-js';
+import { For, createSignal, type Accessor } from 'solid-js';
+import { createAsyncValue } from '../../../lib/createAsyncValue';
 import { open as openDialog } from '../../../lib/dialog';
 import { useI18n } from '../../../i18n';
 import { preferences, setPreferences } from '../../../state/preferences';
@@ -27,7 +28,7 @@ function inferFamilyNameFromPath(path: string): string {
 
 export default function PreferencesCustomFontsSection(props: PreferencesCustomFontsSectionProps) {
   const t = useI18n();
-  const [customFonts] = createResource(customFontsVersion, () => listCustomFonts());
+  const customFonts = createAsyncValue(customFontsVersion, () => listCustomFonts());
   const [uploadFamily, setUploadFamily] = createSignal('');
   const [uploadRegularPath, setUploadRegularPath] = createSignal('');
   const [uploadBoldPath, setUploadBoldPath] = createSignal('');
@@ -114,7 +115,7 @@ export default function PreferencesCustomFontsSection(props: PreferencesCustomFo
       </h3>
       <p class="text-xs text-tertiary leading-relaxed mb-3">{t('prefs.writing.customFontsHint')}</p>
 
-      <For each={customFonts() ?? []}>
+      <For each={customFonts.value() ?? []}>
         {(font) => (
           <div class="flex items-center justify-between py-2 border-b border-primary last:border-b-0">
             <div class="flex flex-col gap-0.5">

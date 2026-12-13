@@ -1,11 +1,11 @@
 import { defineConfig, configDefaults } from 'vitest/config';
-import solid from 'vite-plugin-solid';
+import solid from '@solidjs/vite-plugin';
 import UnoCSS from '@unocss/vite';
 
 export default defineConfig({
   plugins: [
     solid({
-      hot: false, // Disable HMR for tests
+      refresh: false, // Disable HMR for tests
     }),
     UnoCSS(),
   ],

@@ -1,4 +1,4 @@
-import { createSignal, onMount, For, Show } from 'solid-js';
+import { createSignal, onSettled, For, Show } from 'solid-js';
 import { confirm, open, save } from '../../lib/dialog';
 import {
   journals,
@@ -34,7 +34,7 @@ export default function JournalPicker() {
   const [renamingId, setRenamingId] = createSignal<string | null>(null);
   const [renameValue, setRenameValue] = createSignal('');
 
-  onMount(() => {
+  onSettled(() => {
     void loadPlatformInfo();
   });
 

@@ -39,7 +39,7 @@ These are not optional unless there is a deliberate, documented reason to change
 - The Flathub PR manifest must be the same file rewritten to a pinned `type: git` source.
 - The manifest documents the Chinese and Japanese spell-check dictionary exceptions; keep these aligned with the locale registry and preferences guide.
 - The runtime is currently `org.gnome.Platform//50` with `org.gnome.Sdk//50`.
-- The matching SDK extensions are currently `org.freedesktop.Sdk.Extension.rust-stable` and `org.freedesktop.Sdk.Extension.node20` on branch `25.08`.
+- The matching SDK extensions are currently `org.freedesktop.Sdk.Extension.rust-stable` and `org.freedesktop.Sdk.Extension.node24` on branch `25.08`.
 - The build commands are:
   - `npm ci --offline --legacy-peer-deps`
   - `npm run build`
@@ -186,7 +186,7 @@ Diagnosis steps:
    extension; a publish shortly before the failures started is the trigger.
 
 Mitigation in `.github/workflows/ci.yml`: the `flatpak` job pre-installs all four refs
-(GNOME Platform/Sdk plus the `rust-stable` and `node20` extensions) with five attempts and
+(GNOME Platform/Sdk plus the `rust-stable` and `node24` extensions) with five attempts and
 increasing backoff before invoking the pinned `flatpak-builder` action, which installs dependencies
 only once with no retry of its own. Retries absorb short CDN hiccups; a persistently broken object
 still fails loudly after ~5 minutes of backoff.

@@ -40,6 +40,7 @@ Template:
 - **Local development**: Added a read-only environment check, isolated Windows desktop sessions with automatic port selection, synthetic journal fixtures, controlled IPC timing and a dry-run retention report. See the [developer guide](docs/agent-development.md).
 
 ### Fixed
+- **Search results after a lock**: A search that was still running when the journal locked, or when you cleared the search box, can no longer put its results back.
 - **Local development**: The Windows agent launcher now keeps Tauri and its child tools in a dedicated hidden console to prevent intermittent startup interruptions.
 - **Website links and missing pages**: Links between sections on the website's Navigating docs page open the correct page again. An address that does not exist now shows a "Page not found" page instead of the homepage.
 
@@ -47,7 +48,7 @@ Template:
 - **The old website address forwards to fenmark.app**: The `mini-diarium.com` homepage now forwards directly to [fenmark.app](https://fenmark.app/), like all its other pages. The website footer keeps a "formerly Mini Diarium" note, and links in the app's notifications point to fenmark.app.
 
 ### Internal
-- **Dependency updates**: Update Tiptap, Tauri, rusqlite, env_logger, frontend tooling, the SignPath and Nix installer actions, and development dependencies flagged by Dependabot. Solid 2, i18n 3, and jest-dom 8 remain pending compatibility checks.
+- **Dependency updates**: Update Tiptap, Tauri, Solid, frontend tooling, rusqlite, env_logger, and CI actions. Align Node and Linux WebKit bindings with the updated production build toolchain. Preserve live localization of attachment references and use a fixed viewport for both desktop E2E modes. Key the apt cache by Ubuntu release, and install the Linux build packages with apt-get. Keep the UI working when a font, spellcheck, or timeline load fails.
 
 ## [0.9.0] - 01-12-2026
 

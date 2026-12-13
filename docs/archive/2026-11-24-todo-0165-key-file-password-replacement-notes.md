@@ -1,0 +1,10 @@
+# Notes — 2026-11-24-todo-0165-key-file-password-replacement-plan.md
+
+Append-only evidence and run ledger for [2026-11-24-todo-0165-key-file-password-replacement-plan.md](2026-11-24-todo-0165-key-file-password-replacement-plan.md), written by `plan-status.py note`. The plan keeps at most 3 result lines per task.
+
+- 2026-11-25 20:20 UTC — Task 2: cargo test -p mini-diarium-core replace_password: 13 passed. cargo test -p mini-diarium replace: 14 passed. cargo test --workspace: 334+609+42 passed. cargo clippy --workspace --all-targets -D warnings: clean. cargo fmt --all applied.
+- 2026-11-25 20:26 UTC — Task 3: bun run test:run -- ChangePasswordForm PreferencesSecurityTab auth.test errors: 5 files, 117 passed. bun run validate:locales: all 10 locales OK (748 keys). bun run type-check: clean. bun run lint: 0 errors (warnings pre-existing; mapTauriError complexity warning grows).
+- 2026-11-25 20:28 UTC — Task 4: Docs: 07-preferences (new section + anchor), 09-backups (three restore cases), 10-faq (master-key wrapping corrected), SECURITY.md (threat model, password auth, limitations), security-stance SKILL.md §2 row 3, §4, §5, CHANGELOG 0.8.2 Added + Security. website:build-static: only docs/preferences, backups, faq, hub, llms-full.txt, sitemap.xml changed; anchors resolve.
+- 2026-11-25 20:29 UTC — Task 5: Removed scratchpad t0/t1/t1b.js, t1-registered.key, edit scripts, and the mutation .bak copies. cdp-eval.mjs kept for Task 6 live check. git status shows only intended files; git diff --check clean.
+- 2026-11-25 20:52 UTC — Task 6: 2026-11-25 Final Verification passed live (sandbox port 9333, CDP helper, UI form with faked picker); test:e2e:local blocked by msedgedriver download (DEC-009); TODO-0165 archived in TODO_ARCHIVE.md.
+- 2026-11-25 21:08 UTC — Task 4: Review fix (docs): 09-backups.md now says a snapshot preserves its authentication slots and accepts the credentials registered when it was taken; regenerated with website:build-static (backups, llms-full, sitemap lastmod only).

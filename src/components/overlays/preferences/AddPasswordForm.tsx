@@ -18,8 +18,8 @@ export function AddPasswordForm(props: AddPasswordFormProps) {
   const [addPasswordError, setAddPasswordError] = createSignal<string | null>(null);
   const [addPasswordSuccess, setAddPasswordSuccess] = createSignal(false);
 
-  createEffect(() => {
-    if (props.isOpen()) {
+  createEffect(props.isOpen, (isOpen) => {
+    if (isOpen) {
       setAddPasswordNew('');
       setAddPasswordConfirm('');
       setAddPasswordError(null);

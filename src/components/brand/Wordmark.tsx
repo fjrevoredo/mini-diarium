@@ -1,4 +1,4 @@
-import type { JSX } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 import { For } from 'solid-js';
 
 /** Path data copied from `docs/brand/fenmark-wordmark-dark.svg`; `Wordmark.test.tsx` checks it against the master. */

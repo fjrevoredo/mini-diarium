@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createImmediateValue } from './createImmediateValue';
 import { createLogger } from './logger';
 import { applyThemeOverrides } from './theme-overrides';
 
@@ -11,10 +11,11 @@ const THEME_STORAGE_KEY = 'theme-preference';
 const DEFAULT_THEME: ThemePreference = 'auto';
 
 // Signal for theme preference ('auto', 'light', or 'dark')
-const [themePreference, setThemePreference] = createSignal<ThemePreference>(loadThemePreference());
+const [themePreference, setThemePreference] =
+  createImmediateValue<ThemePreference>(loadThemePreference());
 
 // Signal for resolved/active theme ('light' or 'dark')
-const [activeTheme, setActiveTheme] = createSignal<ResolvedTheme>('light');
+const [activeTheme, setActiveTheme] = createImmediateValue<ResolvedTheme>('light');
 
 /**
  * Load theme preference from localStorage

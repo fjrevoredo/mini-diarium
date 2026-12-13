@@ -24,8 +24,8 @@ export function AuthMethodsList(props: AuthMethodsListProps) {
   // its own.
   const [showRemovedNotice, setShowRemovedNotice] = createSignal(false);
 
-  createEffect(() => {
-    if (props.isOpen()) {
+  createEffect(props.isOpen, (isOpen) => {
+    if (isOpen) {
       setRemovePassword('');
       setRemoveError(null);
       setShowRemovedNotice(false);

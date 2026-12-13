@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js';
-import { Lock, Unlock } from 'lucide-solid';
+import { Lock, Unlock } from '@lucide/solid';
 import { useI18n } from '../../i18n';
 
 interface EntryNavBarProps {

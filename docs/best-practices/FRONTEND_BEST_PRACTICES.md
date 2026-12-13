@@ -30,7 +30,9 @@ Solid components execute once. Reactive updates happen through signal reads insi
 - Do not treat components like React render functions. A top-level signal read is a snapshot unless it is inside a tracked context.
 - Use `createMemo` for derived values used in JSX, especially translated option arrays and filtered lists.
 - Use `<Show>`, `<For>`, and `<Switch>/<Match>` for reactive control flow instead of ternaries or `.map()` in JSX.
-- Use `onMount` or `createResource` for async startup work. Do not use top-level `await` in components.
+- Use `onSettled` for one-time startup work that needs mounted DOM. Follow `src/lib/createAsyncValue.ts` for data that reloads with reactive inputs.
+- Do not let a failed load throw from a signal, memo, or JSX read. Without an error boundary, Solid 2 stops all later UI updates (`REACTIVITY_HALTED`). Read `error()` from `createAsyncValue`, or catch the error and store it in a signal.
+- In `createEffect(compute, effect)`, read every reactive input in `compute`, including values read by helpers such as translators. Pass the derived values to the effect callback.
 
 Diagnostic checks:
 
@@ -141,6 +143,13 @@ Current references:
 - `src/components/editor/DiaryEditor.tsx`
 - `src/components/layout/EditorPanel.tsx`
 - `src/components/layout/editor-panel/`
+
+### Overlay Focus — Use The Guarded Components
+
+Kobalte moves focus two animation frames after an overlay opens or closes, and it does not check where focus is at that time. On a busy machine those frames can come more than a second late, and the rest of the user's typing then goes to another element.
+
+- Import `Dialog` from `src/components/ui/Dialog.tsx`, never from `@kobalte/core/dialog` (lint enforces this).
+- Give each `DropdownMenu.Content` `ref={keepFocusOutside}` from `src/lib/focus-guard.ts`.
 
 ### Controlled Dialog Lifecycle — Reset On Open
 
@@ -508,7 +517,7 @@ Suggested investigation commands:
 rg -n "const \{.*\} = props" src
 rg -n "invoke\\(" src
 rg -n "mapTauriError|set[A-Za-z]*Error" src
-rg -n "createEffect|onMount|createResource|createMemo" src/components src/state
+rg -n "createEffect|onSettled|createAsyncValue|createMemo" src/components src/state
 rg -n "data-testid" src e2e
 ```
 

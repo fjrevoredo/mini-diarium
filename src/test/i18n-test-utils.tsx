@@ -1,6 +1,6 @@
 import { render } from '@solidjs/testing-library';
 import { I18nProvider } from '../i18n';
-import type { JSX } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 
 /**
  * Renders a SolidJS component wrapped in I18nProvider.

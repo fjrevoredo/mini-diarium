@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createImmediateBoolean, createImmediateValue } from '../lib/createImmediateValue';
 import type { SearchResult } from '../lib/tauri';
 import { containsCjk } from '../lib/cjk';
 
@@ -17,19 +17,19 @@ export function meetsMinQueryLength(query: string): boolean {
 }
 
 // Search query
-const [searchQuery, setSearchQuery] = createSignal<string>('');
+const [searchQuery, setSearchQuery] = createImmediateValue<string>('');
 
 // Search results
-const [searchResults, setSearchResults] = createSignal<SearchResult[]>([]);
+const [searchResults, setSearchResults] = createImmediateValue<SearchResult[]>([]);
 
 // Loading state
-const [isSearching, setIsSearching] = createSignal(false);
+const [isSearching, setIsSearching] = createImmediateBoolean(false);
 
 // Total matches before MAX_RESULTS truncation
-const [totalMatches, setTotalMatches] = createSignal<number>(0);
+const [totalMatches, setTotalMatches] = createImmediateValue<number>(0);
 
 // Keyboard navigation: -1 means input focused, ≥0 means result at that index is focused
-const [focusedResultIndex, setFocusedResultIndex] = createSignal<number>(-1);
+const [focusedResultIndex, setFocusedResultIndex] = createImmediateValue<number>(-1);
 
 export function resetSearchState(): void {
   setSearchQuery('');

@@ -8,11 +8,11 @@ import { type AttachmentSummary, listEntryAttachments } from '../lib/tauri';
  *
  * Metadata only: attachment bytes never reach the frontend.
  */
-const [entryAttachments, setEntryAttachments] = createSignal<AttachmentSummary[]>([]);
-const [attachmentsEntryId, setAttachmentsEntryId] = createSignal<number | null>(null);
+const [attachmentsSignal, setEntryAttachments] = createSignal<AttachmentSummary[]>([]);
+const [entryIdSignal, setAttachmentsEntryId] = createSignal<number | null>(null);
 // False while a load is in flight, so the NodeView does not flag a ref as missing
 // before the list for its entry has arrived.
-const [attachmentsLoaded, setAttachmentsLoaded] = createSignal(false);
+const [loadedSignal, setAttachmentsLoaded] = createSignal(false);
 // Bumped by resetEntryAttachmentsState() so a still-mounted strip reloads (e.g. after a
 // whole-journal restore, where the open entry id can stay the same).
 const [attachmentsVersion, setAttachmentsVersion] = createSignal(0);
@@ -23,6 +23,23 @@ let revision = 0;
 // The revision of the newest load. A load whose revision is no longer this one was
 // superseded by a newer load or a clear and must drop its reply.
 let activeLoad = 0;
+// Persistence decisions can run before Solid's staged signal writes settle. Keep
+// an immediate copy for those decisions and for mutations arriving in the same turn.
+let currentEntryId: number | null = null;
+let currentAttachments: AttachmentSummary[] = [];
+let currentLoaded = false;
+const entryAttachments = () => {
+  attachmentsSignal();
+  return currentAttachments;
+};
+const attachmentsEntryId = () => {
+  entryIdSignal();
+  return currentEntryId;
+};
+const attachmentsLoaded = () => {
+  loadedSignal();
+  return currentLoaded;
+};
 
 /**
  * Loads the list for `entryId`, latest call wins. If an add or remove changes the list
@@ -33,6 +50,9 @@ let activeLoad = 0;
 export async function loadEntryAttachments(entryId: number): Promise<void> {
   let rev = ++revision;
   activeLoad = rev;
+  currentEntryId = entryId;
+  currentAttachments = [];
+  currentLoaded = false;
   setAttachmentsEntryId(entryId);
   setAttachmentsLoaded(false);
   setEntryAttachments([]);
@@ -46,6 +66,8 @@ export async function loadEntryAttachments(entryId: number): Promise<void> {
     }
     if (activeLoad !== rev) return; // a newer load or a clear owns the list now
     if (revision === rev) {
+      currentAttachments = list;
+      currentLoaded = true;
       setEntryAttachments(list);
       setAttachmentsLoaded(true);
       return;
@@ -57,25 +79,28 @@ export async function loadEntryAttachments(entryId: number): Promise<void> {
 
 /** Adds or replaces one attachment in the list (backend dedup can return an existing one). */
 export function upsertEntryAttachment(entryId: number, attachment: AttachmentSummary): void {
-  if (attachmentsEntryId() !== entryId) return;
+  if (currentEntryId !== entryId) return;
   revision++;
-  setEntryAttachments((prev) =>
-    prev.some((a) => a.id === attachment.id)
-      ? prev.map((a) => (a.id === attachment.id ? attachment : a))
-      : [...prev, attachment],
-  );
+  currentAttachments = currentAttachments.some((a) => a.id === attachment.id)
+    ? currentAttachments.map((a) => (a.id === attachment.id ? attachment : a))
+    : [...currentAttachments, attachment];
+  setEntryAttachments(currentAttachments);
 }
 
 export function removeEntryAttachmentFromList(entryId: number, attachmentId: number): void {
-  if (attachmentsEntryId() !== entryId) return;
+  if (currentEntryId !== entryId) return;
   revision++;
-  setEntryAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
+  currentAttachments = currentAttachments.filter((a) => a.id !== attachmentId);
+  setEntryAttachments(currentAttachments);
 }
 
 /** Clears the list without asking a mounted strip to reload (entry closed). */
 export function clearEntryAttachments(): void {
   revision++;
   activeLoad = 0;
+  currentEntryId = null;
+  currentAttachments = [];
+  currentLoaded = false;
   setEntryAttachments([]);
   setAttachmentsEntryId(null);
   setAttachmentsLoaded(false);
@@ -111,9 +136,9 @@ export { entryAttachments, attachmentsEntryId, attachmentsLoaded, attachmentsVer
  */
 export function attachmentPresence(entryId: number): 'has' | 'none' | 'unknown' {
   return untrack(() => {
-    if (attachmentsEntryId() !== entryId) return 'unknown';
-    if (entryAttachments().length > 0) return 'has';
-    return attachmentsLoaded() ? 'none' : 'unknown';
+    if (currentEntryId !== entryId) return 'unknown';
+    if (currentAttachments.length > 0) return 'has';
+    return currentLoaded ? 'none' : 'unknown';
   });
 }
 

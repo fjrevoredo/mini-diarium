@@ -1,4 +1,4 @@
-import { createEffect, onCleanup } from 'solid-js';
+import { createEffect } from 'solid-js';
 import { listen } from '@tauri-apps/api/event';
 import { isDialogOpen } from './dialog';
 
@@ -39,62 +39,65 @@ export interface FocusLossAutoLockOptions {
 // "which process owns the active window" check, which is unreliable on
 // Linux/Wayland.
 export function createFocusLossAutoLock(options: FocusLossAutoLockOptions): void {
-  createEffect(() => {
-    if (!options.enabled() || !options.isUnlocked()) return;
+  createEffect(
+    () => options.enabled() && options.isUnlocked(),
+    (active) => {
+      if (!active) return;
 
-    let disposed = false;
-    let unlistenUnfocused: (() => void) | undefined;
-    let unlistenFocused: (() => void) | undefined;
-    let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+      let disposed = false;
+      let unlistenUnfocused: (() => void) | undefined;
+      let unlistenFocused: (() => void) | undefined;
+      let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
-    function clearDebounce() {
-      if (debounceTimer !== undefined) {
-        clearTimeout(debounceTimer);
-        debounceTimer = undefined;
-      }
-    }
-
-    function scheduleCheck(delay: number) {
-      debounceTimer = setTimeout(() => {
-        debounceTimer = undefined;
-        if (isDialogOpen()) {
-          // Our own dialog (or an external-link handoff) still owns focus —
-          // reschedule instead of abandoning the check, so a long-open dialog
-          // delays the lock rather than disabling it.
-          scheduleCheck(options.debounceMs ?? FOCUS_LOSS_DEBOUNCE_MS);
-          return;
+      function clearDebounce() {
+        if (debounceTimer !== undefined) {
+          clearTimeout(debounceTimer);
+          debounceTimer = undefined;
         }
-        if (!options.isUnlocked()) return; // inline guard: state may have changed during the wait
-        options.lock();
-      }, delay);
-    }
-
-    void listen('window-unfocused', () => {
-      clearDebounce();
-      scheduleCheck(options.debounceMs ?? FOCUS_LOSS_DEBOUNCE_MS);
-    }).then((fn) => {
-      if (disposed) {
-        fn();
-      } else {
-        unlistenUnfocused = fn;
       }
-    });
 
-    void listen('window-focused', () => {
-      clearDebounce(); // focus returned before the debounce fired — cancel the pending lock
-    }).then((fn) => {
-      if (disposed) {
-        fn();
-      } else {
-        unlistenFocused = fn;
+      function scheduleCheck(delay: number) {
+        debounceTimer = setTimeout(() => {
+          debounceTimer = undefined;
+          if (isDialogOpen()) {
+            // Our own dialog (or an external-link handoff) still owns focus —
+            // reschedule instead of abandoning the check, so a long-open dialog
+            // delays the lock rather than disabling it.
+            scheduleCheck(options.debounceMs ?? FOCUS_LOSS_DEBOUNCE_MS);
+            return;
+          }
+          if (!options.isUnlocked()) return; // inline guard: state may have changed during the wait
+          options.lock();
+        }, delay);
       }
-    });
 
-    onCleanup(() => {
-      disposed = true;
-      clearDebounce();
-      unlistenUnfocused?.();
-      unlistenFocused?.();
-    });
-  });
+      void listen('window-unfocused', () => {
+        clearDebounce();
+        scheduleCheck(options.debounceMs ?? FOCUS_LOSS_DEBOUNCE_MS);
+      }).then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlistenUnfocused = fn;
+        }
+      });
+
+      void listen('window-focused', () => {
+        clearDebounce(); // focus returned before the debounce fired — cancel the pending lock
+      }).then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlistenFocused = fn;
+        }
+      });
+
+      return () => {
+        disposed = true;
+        clearDebounce();
+        unlistenUnfocused?.();
+        unlistenFocused?.();
+      };
+    },
+  );
 }

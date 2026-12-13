@@ -1,5 +1,6 @@
-import { createMemo, createResource, For, Show } from 'solid-js';
-import { ChevronUp, ChevronDown } from 'lucide-solid';
+import { createMemo, For, Show } from 'solid-js';
+import { createAsyncValue } from '../../../lib/createAsyncValue';
+import { ChevronUp, ChevronDown } from '@lucide/solid';
 import { useI18n } from '../../../i18n';
 import { preferences, setPreferences } from '../../../state/preferences';
 import type { DateFormatStyle, ToolbarItem, ToolbarItemKey } from '../../../state/preferences';
@@ -13,7 +14,8 @@ const SPELLCHECK_SETUP_GUIDE = 'https://fenmark.app/docs/preferences/#spell-chec
 
 export default function PreferencesWritingTab(_props: TabProps) {
   const t = useI18n();
-  const [spellcheckStatus] = createResource(() => preferences().language, getSpellcheckStatus);
+  const spellcheckStatus = createAsyncValue(() => preferences().language, getSpellcheckStatus);
+  const language = createMemo(() => preferences().language);
 
   const FIRST_DAY_OPTIONS = createMemo(() => [
     { value: 'null', label: t('prefs.writing.firstDaySystem') },
@@ -30,7 +32,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
   // translated names carry the whole explanation and re-render when the language changes.
   const DATE_FORMAT_OPTIONS = createMemo(() => {
     const sample = getTodayString();
-    const locale = preferences().language;
+    const locale = language();
     return (
       [
         ['full', t('prefs.writing.timelineDateFormatFull')],
@@ -75,7 +77,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
   // Japanese has no bundled dictionary; Chinese is also a Flatpak exception.
   // Neither should receive the generic Flatpak repair advice.
   const spellcheckWarningKey = () => {
-    const status = spellcheckStatus();
+    const status = spellcheckStatus.value();
     if (status?.language.startsWith('ja_'))
       return 'prefs.writing.spellcheckDictionaryMissing' as const;
     if (!status?.isFlatpak) return 'prefs.writing.spellcheckDictionaryMissing' as const;
@@ -119,7 +121,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
       id="pref-panel-writing"
       role="tabpanel"
       aria-labelledby="pref-tab-writing"
-      tabIndex={0}
+      tabindex={0}
       class="space-y-6 focus:outline-none"
     >
       {/* First Day of Week */}
@@ -221,7 +223,10 @@ export default function PreferencesWritingTab(_props: TabProps) {
           {t('prefs.writing.spellcheckHint')}
         </p>
         <Show
-          when={preferences().enableSpellcheck && spellcheckStatus()?.dictionaryAvailable === false}
+          when={
+            preferences().enableSpellcheck &&
+            spellcheckStatus.value()?.dictionaryAvailable === false
+          }
         >
           <p class="ml-7 text-xs text-amber-600 dark:text-amber-400 leading-relaxed" role="alert">
             {t(spellcheckWarningKey())}

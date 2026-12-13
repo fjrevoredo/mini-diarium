@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import type { Editor } from '@tiptap/core';
 import { useI18n } from '../../i18n';
 import { preferences, setPreferences } from '../../state/preferences';

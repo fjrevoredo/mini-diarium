@@ -1,5 +1,5 @@
-import { createEffect, onCleanup } from 'solid-js';
-import { X } from 'lucide-solid';
+import { createEffect, onSettled } from 'solid-js';
+import { X } from '@lucide/solid';
 import {
   searchQuery,
   setSearchQuery,
@@ -49,20 +49,28 @@ export default function SearchBar() {
 
   const debouncedSearch = debounce(performSearch, 500);
 
+  // Drop the queued search and ignore a reply still in flight. Without this, a reply that
+  // arrives after the journal locks puts decrypted snippets back into shared state.
+  const discardSearch = () => {
+    debouncedSearch.cancel();
+    searchSeq++;
+    setIsSearching(false);
+    setSearchResults([]);
+    setTotalMatches(0);
+  };
+
   // Search when query meets the minimum length; clear immediately when it drops below.
-  createEffect(() => {
-    const query = searchQuery();
+  createEffect(searchQuery, (query) => {
     if (meetsMinQueryLength(query)) {
       debouncedSearch(query);
     } else {
-      setSearchResults([]);
-      setTotalMatches(0);
+      discardSearch();
     }
   });
 
   // When keyboard focus returns to the input (index -1), actually focus the element.
-  createEffect(() => {
-    if (focusedResultIndex() === -1) {
+  createEffect(focusedResultIndex, (index) => {
+    if (index === -1) {
       inputRef?.focus();
     }
   });
@@ -89,10 +97,9 @@ export default function SearchBar() {
   };
 
   // Cleanup on unmount
-  onCleanup(() => {
+  onSettled(() => () => {
+    discardSearch();
     setSearchQuery('');
-    setSearchResults([]);
-    setTotalMatches(0);
     setFocusedResultIndex(-1);
   });
 

@@ -1,4 +1,5 @@
-import { type JSX, type ParentProps } from 'solid-js';
+import type { ParentProps } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 
 interface FloatingTooltipProps extends ParentProps {
   x: number;

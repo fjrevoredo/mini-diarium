@@ -1,5 +1,5 @@
 /* @refresh reload */
-import { render } from 'solid-js/web';
+import { render } from '@solidjs/web';
 // Import critical CSS first for instant auth screen styling
 import './styles/critical-auth.css';
 import './index.css';

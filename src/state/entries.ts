@@ -1,14 +1,15 @@
 import { createSignal } from 'solid-js';
+import { createImmediateValue } from '../lib/createImmediateValue';
 import { getLockedEntryDates } from '../lib/tauri';
 
 // List of all entry dates
-const [entryDates, setEntryDates] = createSignal<string[]>([]);
+const [entryDates, setEntryDates] = createImmediateValue<string[]>([]);
 
 // Dates (YYYY-MM-DD) that have at least one locked entry — feeds calendar/timeline indicators.
-const [lockedDates, setLockedDates] = createSignal<string[]>([]);
+const [lockedDates, setLockedDates] = createImmediateValue<string[]>([]);
 
 // Monotonic counter bumped on every lock toggle so resources keyed on it refetch.
-const [lockVersion, setLockVersion] = createSignal(0);
+const [lockVersion, setLockVersion] = createImmediateValue<number>(0);
 
 // Save state
 const [isSaving, setIsSaving] = createSignal(false);
@@ -21,7 +22,7 @@ export async function refreshLockedDates(): Promise<void> {
   } catch {
     // Non-fatal: indicators are cosmetic. Leave the previous set in place.
   }
-  setLockVersion((v) => v + 1);
+  setLockVersion(lockVersion() + 1);
 }
 
 export function resetEntriesState(): void {
@@ -32,15 +33,17 @@ export function resetEntriesState(): void {
 }
 
 // Cleanup callback system
-const [cleanupCallbacks, setCleanupCallbacks] = createSignal<(() => void | Promise<void>)[]>([]);
+let cleanupCallbacks: (() => void | Promise<void>)[] = [];
 
 export function registerCleanupCallback(callback: () => void | Promise<void>): () => void {
-  setCleanupCallbacks((prev) => [...prev, callback]);
-  return () => setCleanupCallbacks((prev) => prev.filter((cb) => cb !== callback));
+  cleanupCallbacks.push(callback);
+  return () => {
+    cleanupCallbacks = cleanupCallbacks.filter((registered) => registered !== callback);
+  };
 }
 
 export async function executeCleanupCallbacks(): Promise<void> {
-  for (const callback of cleanupCallbacks()) {
+  for (const callback of [...cleanupCallbacks]) {
     await callback();
   }
 }
@@ -56,15 +59,17 @@ export async function executeCleanupCallbacks(): Promise<void> {
  * `clearEntryFromEditor`, which nulls `pendingEntryId` and makes any incidental flush that
  * follows a no-op — see `useEntryPersistence`'s hydration-identity guard) before it re-fetches.
  */
-const [reloadCallbacks, setReloadCallbacks] = createSignal<(() => void | Promise<void>)[]>([]);
+let reloadCallbacks: (() => void | Promise<void>)[] = [];
 
 export function registerReloadCallback(callback: () => void | Promise<void>): () => void {
-  setReloadCallbacks((prev) => [...prev, callback]);
-  return () => setReloadCallbacks((prev) => prev.filter((cb) => cb !== callback));
+  reloadCallbacks.push(callback);
+  return () => {
+    reloadCallbacks = reloadCallbacks.filter((registered) => registered !== callback);
+  };
 }
 
 export async function executeReloadCallbacks(): Promise<void> {
-  for (const callback of reloadCallbacks()) {
+  for (const callback of [...reloadCallbacks]) {
     await callback();
   }
 }
@@ -80,11 +85,13 @@ export async function executeReloadCallbacks(): Promise<void> {
  * keeps this consistent with `registerCleanupCallback`/`registerReloadCallback` rather
  * than introducing a single-callback special case.
  */
-const [navigationGuards, setNavigationGuards] = createSignal<(() => Promise<boolean>)[]>([]);
+let navigationGuards: (() => Promise<boolean>)[] = [];
 
 export function registerNavigationGuard(callback: () => Promise<boolean>): () => void {
-  setNavigationGuards((prev) => [...prev, callback]);
-  return () => setNavigationGuards((prev) => prev.filter((cb) => cb !== callback));
+  navigationGuards.push(callback);
+  return () => {
+    navigationGuards = navigationGuards.filter((registered) => registered !== callback);
+  };
 }
 
 /**
@@ -93,7 +100,7 @@ export function registerNavigationGuard(callback: () => Promise<boolean>): () =>
  * registry is empty or every guard approves.
  */
 export async function requestNavigationConsent(): Promise<boolean> {
-  for (const guard of navigationGuards()) {
+  for (const guard of [...navigationGuards]) {
     if (!(await guard())) return false;
   }
   return true;

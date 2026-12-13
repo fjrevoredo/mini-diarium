@@ -1,6 +1,6 @@
 /* eslint-disable solid/reactivity -- intentional test shim, not a reactive component */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createEffect, onCleanup } from 'solid-js';
+import { createEffect, onCleanup, onSettled } from 'solid-js';
 import { screen, waitFor, fireEvent } from '@solidjs/testing-library';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import type { DiaryEntry } from '../../lib/tauri';
@@ -27,6 +27,8 @@ const bus = vi.hoisted(() => {
     onUpdate: null as ((html: string) => void) | null,
     onSetContent: null as ((isEmpty: boolean) => void) | null,
     onImportMarkdown: null as (() => void) | null,
+    onEntryMetadataChange: null as
+      ((meta: import('../../lib/tauri').EntryMetadata | null) => void) | null,
     lastContent: '' as string,
     mockEditor: null as unknown as {
       isEmpty: boolean;
@@ -115,6 +117,7 @@ vi.mock('../editor/DiaryEditor', () => {
       bus.onUpdate = props.onUpdate ?? null;
       bus.onSetContent = props.onSetContent ?? null;
       bus.onImportMarkdown = props.onImportMarkdown ?? null;
+      bus.onEntryMetadataChange = props.onEntryMetadataChange ?? null;
 
       // Wire a mock editor that mirrors the surface EditorPanel reads.
       const editor = {
@@ -149,17 +152,21 @@ vi.mock('../editor/DiaryEditor', () => {
       };
       bus.mockEditor = editor;
       bus.lastContent = props.content;
-      props.onEditorReady?.(editor);
+      onSettled(() => {
+        props.onEditorReady?.(editor);
+      });
 
       // Mirror DiaryEditor's own content-sync effect: a programmatic content change is
       // applied to the document and reported via onSetContent (never via onUpdate).
-      createEffect(() => {
-        const next = props.content;
-        if (editor.isDestroyed || next === bus.lastContent) return;
-        bus.lastContent = next;
-        editor.isEmpty = isBlankHtml(next);
-        props.onSetContent?.(editor.isEmpty);
-      });
+      createEffect(
+        () => props.content,
+        (next) => {
+          if (editor.isDestroyed || next === bus.lastContent) return;
+          bus.lastContent = next;
+          editor.isEmpty = isBlankHtml(next);
+          props.onSetContent?.(editor.isEmpty);
+        },
+      );
 
       onCleanup(() => {
         editor.isDestroyed = true;
@@ -174,7 +181,7 @@ vi.mock('../editor/DiaryEditor', () => {
 
 import EditorPanel from './EditorPanel';
 import { setSelectedDate, selectedEntryId, setSelectedEntryId } from '../../state/ui';
-import { setIsSaving, requestNavigationConsent } from '../../state/entries';
+import { setIsSaving, requestNavigationConsent, executeReloadCallbacks } from '../../state/entries';
 import { setHasFocusedEditorOnUnlock } from '../../state/session';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -616,6 +623,28 @@ describe('EditorPanel integration', () => {
     expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
   });
 
+  it('discards a queued edit on whole-journal restore and reopens the restored body', async () => {
+    const original = makeEntry({ id: 61, title: 'Journal', text: '<p>Original</p>' });
+    const restored = makeEntry({ id: 61, title: 'Journal', text: '<p>Restored</p>' });
+    mocks.getEntriesForDate.mockResolvedValue([original]);
+    const { unmount } = renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(bus.lastContent).toBe('<p>Original</p>'));
+
+    typeIntoEditor('<p>Unsaved before restore</p>');
+    mocks.getEntriesForDate.mockResolvedValue([restored]);
+    await executeReloadCallbacks();
+    await waitFor(() => expect(bus.lastContent).toBe('<p>Restored</p>'));
+    await vi.advanceTimersByTimeAsync(1000);
+    unmount();
+    await flushMicrotasks();
+    expect(
+      mocks.saveEntry.mock.calls.some((call) => call[2] === '<p>Unsaved before restore</p>'),
+    ).toBe(false);
+
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(bus.lastContent).toBe('<p>Restored</p>'));
+  });
+
   it('type-before-load: a keystroke racing the initial load creates no entry and no wrong-id save', async () => {
     const existing = makeEntry({ id: 71, title: 'Loaded', text: '<p>Loaded body</p>' });
     let resolveLoad!: (entries: DiaryEntry[]) => void;
@@ -710,6 +739,31 @@ describe('EditorPanel integration', () => {
       fontFamily: 'Merriweather',
       fontSize: 18,
     });
+  });
+
+  it.each([
+    { name: 'setting', before: null, after: { fontFamily: 'Merriweather', fontSize: 18 } },
+    { name: 'clearing', before: { fontFamily: 'Merriweather', fontSize: 18 }, after: null },
+  ])('entry-metadata-change: $name the default font saves the new value', async (change) => {
+    const existing = makeEntry({
+      id: 42,
+      title: 'Styled',
+      text: '<p>Body</p>',
+      metadata: change.before ?? undefined,
+    });
+    mocks.getEntriesForDate.mockResolvedValue([existing]);
+
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await flushMicrotasks();
+
+    // No later keystroke: the metadata change alone must carry the new value.
+    bus.onEntryMetadataChange?.(change.after);
+    await vi.advanceTimersByTimeAsync(600);
+    await flushMicrotasks();
+
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(1);
+    expect(mocks.saveEntry).toHaveBeenCalledWith(42, 'Styled', '<p>Body</p>', change.after);
   });
 
   it("metadata-cleared-on-delete: after deleting entry-with-metadata, the next save uses the remaining entry's own metadata (null)", async () => {

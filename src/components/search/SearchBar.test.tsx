@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent } from '@solidjs/testing-library';
+import { flush } from 'solid-js';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import type { SearchResult, SearchResponse } from '../../lib/tauri';
 
@@ -138,6 +139,27 @@ describe('SearchBar stale-response guard', () => {
     expect(isSearching()).toBe(false);
   });
 
+  it.each([
+    { name: 'the search closes', stop: (unmount: () => void) => unmount() },
+    { name: 'the query is cleared', stop: () => setSearchQuery('') },
+  ])('ignores a reply that arrives after $name', async ({ stop }) => {
+    const { unmount } = renderWithI18n(() => <SearchBar />);
+    setSearchQuery('alpha');
+    await flushMicrotasks();
+    expect(harness.deferreds).toHaveLength(1);
+
+    // Locking the journal closes the search, so a late reply would put decrypted
+    // snippets back into shared state.
+    stop(unmount);
+    await flushMicrotasks();
+    harness.deferreds[0].resolve({ results: [makeResult(1, 'alpha')], totalMatches: 1 });
+    await flushMicrotasks();
+
+    expect(searchResults()).toEqual([]);
+    expect(totalMatches()).toBe(0);
+    expect(isSearching()).toBe(false);
+  });
+
   it('clears results and totalMatches on a non-stale rejection', async () => {
     renderWithI18n(() => <SearchBar />);
     await flushMicrotasks();
@@ -176,8 +198,10 @@ describe('SearchBar keyboard navigation', () => {
     // doesn't overwrite them before we dispatch the keydown.
     setSearchResults([makeResult(1, 'alpha'), makeResult(2, 'beta')]);
     setTotalMatches(2);
+    flush();
     const input = container.querySelector('input')!;
     fireEvent.keyDown(input, { key: 'ArrowDown' });
+    flush();
     expect(focusedResultIndex()).toBe(0);
   });
 
@@ -191,8 +215,10 @@ describe('SearchBar keyboard navigation', () => {
   it('handleInput resets focusedResultIndex to -1', () => {
     const { container } = renderWithI18n(() => <SearchBar />);
     setFocusedResultIndex(1);
+    flush();
     const input = container.querySelector('input')!;
     fireEvent.input(input, { target: { value: 'hello' } });
+    flush();
     expect(focusedResultIndex()).toBe(-1);
   });
 
@@ -201,8 +227,10 @@ describe('SearchBar keyboard navigation', () => {
     setSearchQuery('alpha');
     setTotalMatches(5);
     setFocusedResultIndex(2);
+    flush();
     const clearButton = container.querySelector('button')!;
     fireEvent.click(clearButton);
+    flush();
     expect(totalMatches()).toBe(0);
     expect(focusedResultIndex()).toBe(-1);
   });

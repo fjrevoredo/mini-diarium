@@ -1,4 +1,4 @@
-import { createSignal, createEffect, on, onCleanup, Show } from 'solid-js';
+import { createSignal, createEffect, onCleanup, Show } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import * as tauri from '../../../lib/tauri';
 import { open } from '../../../lib/dialog';
@@ -45,7 +45,7 @@ export function RotateMasterKeyForm(props: RotateMasterKeyFormProps) {
   };
   onCleanup(() => generation++);
 
-  createEffect(on(() => [props.isOpen(), authState(), proof()] as const, resetForm));
+  createEffect(() => [props.isOpen(), authState(), proof()] as const, resetForm);
 
   const handleBrowseKeyFile = async () => {
     if (isSubmitting()) return;

@@ -1,13 +1,6 @@
-import {
-  Show,
-  For,
-  createSignal,
-  createEffect,
-  onCleanup,
-  createResource,
-  createMemo,
-} from 'solid-js';
-import type { JSX } from 'solid-js';
+import { Show, For, createSignal, createEffect, onSettled, createMemo } from 'solid-js';
+import type { JSX } from '@solidjs/web';
+import { createAsyncValue } from '../../lib/createAsyncValue';
 import type { Editor } from '@tiptap/core';
 import { preferences } from '../../state/preferences';
 import type { EntryMetadata } from '../../lib/tauri';
@@ -47,7 +40,7 @@ import {
   Clock,
   PilcrowLeft,
   PilcrowRight,
-} from 'lucide-solid';
+} from '@lucide/solid';
 
 const FONT_SIZES = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] as const;
 
@@ -64,10 +57,10 @@ interface EditorToolbarProps {
 
 export default function EditorToolbar(props: EditorToolbarProps) {
   const t = useI18n();
-  const [bundledFonts] = createResource(listBundledFonts);
-  const [customFonts] = createResource(customFontsVersion, () => listCustomFonts());
+  const bundledFonts = createAsyncValue(() => true, listBundledFonts);
+  const customFonts = createAsyncValue(customFontsVersion, () => listCustomFonts());
   const selectableCustomFonts = createMemo(() =>
-    (customFonts() ?? []).filter((font) => font.has_regular),
+    (customFonts.value() ?? []).filter((font) => font.has_regular),
   );
 
   // Reactive signals for active states
@@ -93,70 +86,72 @@ export default function EditorToolbar(props: EditorToolbarProps) {
   const [activeFontSizeStr, setActiveFontSizeStr] = createSignal<string>('');
 
   // Update active states when editor changes
-  createEffect(() => {
-    const editor = props.editor;
-    if (!editor) return;
+  createEffect(
+    () => props.editor,
+    (editor) => {
+      if (!editor) return;
 
-    const updateActiveStates = () => {
-      setIsBoldActive(editor.isActive('bold'));
-      setIsItalicActive(editor.isActive('italic'));
-      setIsUnderlineActive(editor.isActive('underline'));
-      setIsStrikeActive(editor.isActive('strike'));
-      setIsBulletListActive(editor.isActive('bulletList'));
-      setIsOrderedListActive(editor.isActive('orderedList'));
-      setIsBlockquoteActive(editor.isActive('blockquote'));
-      setIsCodeActive(editor.isActive('code'));
-      setIsHighlightActive(editor.isActive('highlight'));
-      setIsLinkActive(editor.isActive('link'));
-      setActiveTextColor(editor.getAttributes('textStyle').color ?? null);
-      setActiveHighlightColor(editor.getAttributes('highlight').color ?? null);
-      setActiveHeadingLevel(
-        editor.isActive('heading', { level: 1 })
-          ? 1
-          : editor.isActive('heading', { level: 2 })
-            ? 2
-            : editor.isActive('heading', { level: 3 })
-              ? 3
-              : 0,
-      );
-      const dir = editor.getAttributes('paragraph').dir ?? editor.getAttributes('heading').dir;
-      const isRtlDefault = dir === 'rtl';
-      setIsRtlActive(isRtlDefault);
-      setActiveAlignment(
-        editor.isActive({ textAlign: 'center' })
-          ? 'center'
-          : editor.isActive({ textAlign: 'right' })
-            ? 'right'
-            : editor.isActive({ textAlign: 'justify' })
-              ? 'justify'
-              : editor.isActive({ textAlign: 'left' })
-                ? 'left'
-                : isRtlDefault
-                  ? 'right'
-                  : 'left',
-      );
-      setActiveFontFamily(
-        (editor.getAttributes('textStyle').fontFamily as string | undefined) ?? '',
-      );
-      const rawFontSize = editor.getAttributes('textStyle').fontSize as string | undefined;
-      // '' = no inline override; otherwise parse the px value
-      setActiveFontSizeStr(rawFontSize ? String(parseInt(rawFontSize)) : '');
-    };
+      const updateActiveStates = () => {
+        setIsBoldActive(editor.isActive('bold'));
+        setIsItalicActive(editor.isActive('italic'));
+        setIsUnderlineActive(editor.isActive('underline'));
+        setIsStrikeActive(editor.isActive('strike'));
+        setIsBulletListActive(editor.isActive('bulletList'));
+        setIsOrderedListActive(editor.isActive('orderedList'));
+        setIsBlockquoteActive(editor.isActive('blockquote'));
+        setIsCodeActive(editor.isActive('code'));
+        setIsHighlightActive(editor.isActive('highlight'));
+        setIsLinkActive(editor.isActive('link'));
+        setActiveTextColor(editor.getAttributes('textStyle').color ?? null);
+        setActiveHighlightColor(editor.getAttributes('highlight').color ?? null);
+        setActiveHeadingLevel(
+          editor.isActive('heading', { level: 1 })
+            ? 1
+            : editor.isActive('heading', { level: 2 })
+              ? 2
+              : editor.isActive('heading', { level: 3 })
+                ? 3
+                : 0,
+        );
+        const dir = editor.getAttributes('paragraph').dir ?? editor.getAttributes('heading').dir;
+        const isRtlDefault = dir === 'rtl';
+        setIsRtlActive(isRtlDefault);
+        setActiveAlignment(
+          editor.isActive({ textAlign: 'center' })
+            ? 'center'
+            : editor.isActive({ textAlign: 'right' })
+              ? 'right'
+              : editor.isActive({ textAlign: 'justify' })
+                ? 'justify'
+                : editor.isActive({ textAlign: 'left' })
+                  ? 'left'
+                  : isRtlDefault
+                    ? 'right'
+                    : 'left',
+        );
+        setActiveFontFamily(
+          (editor.getAttributes('textStyle').fontFamily as string | undefined) ?? '',
+        );
+        const rawFontSize = editor.getAttributes('textStyle').fontSize as string | undefined;
+        // '' = no inline override; otherwise parse the px value
+        setActiveFontSizeStr(rawFontSize ? String(parseInt(rawFontSize)) : '');
+      };
 
-    updateActiveStates();
+      updateActiveStates();
 
-    editor.on('selectionUpdate', updateActiveStates);
-    editor.on('transaction', updateActiveStates);
+      editor.on('selectionUpdate', updateActiveStates);
+      editor.on('transaction', updateActiveStates);
 
-    onCleanup(() => {
-      editor.off('selectionUpdate', updateActiveStates);
-      editor.off('transaction', updateActiveStates);
-    });
-  });
+      return () => {
+        editor.off('selectionUpdate', updateActiveStates);
+        editor.off('transaction', updateActiveStates);
+      };
+    },
+  );
 
   // The dialog signals are module state (src/state/ui.ts), so they outlive this toolbar.
   // Clear them on unmount; a stale `true` would block every global shortcut and Escape.
-  onCleanup(() => {
+  onSettled(() => () => {
     setIsLinkDialogOpen(false);
     setIsTimestampDialogOpen(false);
   });
@@ -165,14 +160,16 @@ export default function EditorToolbar(props: EditorToolbarProps) {
   // The storage object is created by the extension and owned by the editor;
   // overwriting the callback when the editor changes is safe — no manual cleanup
   // is needed because the storage is destroyed with the editor instance.
-  createEffect(() => {
-    const editor = props.editor;
-    if (!editor) return;
-    const storage = (editor.storage as { link?: LinkWithDialogStorage } | undefined) ?? {};
-    if (storage.link) {
-      storage.link.openLinkDialog = () => setIsLinkDialogOpen(true);
-    }
-  });
+  createEffect(
+    () => props.editor,
+    (editor) => {
+      if (!editor) return;
+      const storage = (editor.storage as { link?: LinkWithDialogStorage } | undefined) ?? {};
+      if (storage.link) {
+        storage.link.openLinkDialog = () => setIsLinkDialogOpen(true);
+      }
+    },
+  );
 
   const btnBase =
     'rounded p-2 transition-colors text-secondary hover:bg-tertiary hover:text-primary';
@@ -240,7 +237,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             class={btnClass(isUnderlineActive())}
             title={t('editor.toolbar.underline')}
             aria-label={t('editor.toolbar.underline')}
-            aria-pressed={isUnderlineActive()}
+            aria-pressed={isUnderlineActive() ? 'true' : 'false'}
           >
             <Underline size={18} />
           </button>
@@ -252,7 +249,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             class={btnClass(isStrikeActive())}
             title={t('editor.toolbar.strikethrough')}
             aria-label={t('editor.toolbar.strikethrough')}
-            aria-pressed={isStrikeActive()}
+            aria-pressed={isStrikeActive() ? 'true' : 'false'}
           >
             <Strikethrough size={18} />
           </button>
@@ -264,7 +261,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             class={btnClass(!!activeTextColor())}
             title={t('editor.toolbar.textColor')}
             aria-label={t('editor.toolbar.textColor')}
-            aria-pressed={!!activeTextColor()}
+            aria-pressed={activeTextColor() ? 'true' : 'false'}
           >
             <span class="relative inline-flex flex-col items-center">
               <Type size={18} />
@@ -284,7 +281,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             class={btnClass(isHighlightActive())}
             title={t('editor.toolbar.highlightColor')}
             aria-label={t('editor.toolbar.highlightColor')}
-            aria-pressed={isHighlightActive()}
+            aria-pressed={isHighlightActive() ? 'true' : 'false'}
           >
             <span class="relative inline-flex flex-col items-center">
               <Highlighter size={18} />
@@ -304,7 +301,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             class={btnClass(isBlockquoteActive())}
             title={t('editor.toolbar.blockquote')}
             aria-label={t('editor.toolbar.blockquote')}
-            aria-pressed={isBlockquoteActive()}
+            aria-pressed={isBlockquoteActive() ? 'true' : 'false'}
           >
             <Quote size={18} />
           </button>
@@ -316,7 +313,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             class={btnClass(isCodeActive())}
             title={t('editor.toolbar.inlineCode')}
             aria-label={t('editor.toolbar.inlineCode')}
-            aria-pressed={isCodeActive()}
+            aria-pressed={isCodeActive() ? 'true' : 'false'}
           >
             <Code size={18} />
           </button>
@@ -328,7 +325,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             class={btnClass(isLinkActive())}
             title={t('editor.toolbar.linkTitle')}
             aria-label={t('editor.toolbar.link')}
-            aria-pressed={isLinkActive()}
+            aria-pressed={isLinkActive() ? 'true' : 'false'}
             data-testid="insert-link-button"
           >
             <LinkIcon size={18} />
@@ -341,7 +338,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             class={btnClass(isBulletListActive())}
             title={t('editor.toolbar.bulletList')}
             aria-label={t('editor.toolbar.bulletList')}
-            aria-pressed={isBulletListActive()}
+            aria-pressed={isBulletListActive() ? 'true' : 'false'}
           >
             <List size={18} />
           </button>
@@ -353,7 +350,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             class={btnClass(isOrderedListActive())}
             title={t('editor.toolbar.numberedList')}
             aria-label={t('editor.toolbar.numberedList')}
-            aria-pressed={isOrderedListActive()}
+            aria-pressed={isOrderedListActive() ? 'true' : 'false'}
           >
             <ListOrdered size={18} />
           </button>
@@ -429,7 +426,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             class={btnClass(isRtlActive())}
             title={t('editor.toolbar.textDirectionTitle')}
             aria-label={t('editor.toolbar.textDirection')}
-            aria-pressed={isRtlActive()}
+            aria-pressed={isRtlActive() ? 'true' : 'false'}
           >
             {isRtlActive() ? <PilcrowLeft size={18} /> : <PilcrowRight size={18} />}
           </button>
@@ -443,7 +440,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
               class={btnClass(activeAlignment() === 'left')}
               title={t('editor.toolbar.alignLeft')}
               aria-label={t('editor.toolbar.alignLeft')}
-              aria-pressed={activeAlignment() === 'left'}
+              aria-pressed={activeAlignment() === 'left' ? 'true' : 'false'}
             >
               <AlignLeft size={18} />
             </button>
@@ -452,7 +449,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
               class={btnClass(activeAlignment() === 'center')}
               title={t('editor.toolbar.alignCenter')}
               aria-label={t('editor.toolbar.alignCenter')}
-              aria-pressed={activeAlignment() === 'center'}
+              aria-pressed={activeAlignment() === 'center' ? 'true' : 'false'}
             >
               <AlignCenter size={18} />
             </button>
@@ -461,7 +458,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
               class={btnClass(activeAlignment() === 'right')}
               title={t('editor.toolbar.alignRight')}
               aria-label={t('editor.toolbar.alignRight')}
-              aria-pressed={activeAlignment() === 'right'}
+              aria-pressed={activeAlignment() === 'right' ? 'true' : 'false'}
             >
               <AlignRight size={18} />
             </button>
@@ -470,7 +467,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
               class={btnClass(activeAlignment() === 'justify')}
               title={t('editor.toolbar.justify')}
               aria-label={t('editor.toolbar.justify')}
-              aria-pressed={activeAlignment() === 'justify'}
+              aria-pressed={activeAlignment() === 'justify' ? 'true' : 'false'}
             >
               <AlignJustify size={18} />
             </button>
@@ -490,12 +487,12 @@ export default function EditorToolbar(props: EditorToolbarProps) {
                 }
               }}
               class="h-8 rounded border border-primary bg-primary px-2 text-sm text-primary transition-colors hover:bg-tertiary focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)]"
-              disabled={bundledFonts.loading || customFonts.loading}
+              disabled={bundledFonts.loading() || customFonts.loading()}
             >
               <option value="" selected={!activeFontFamily()}>
                 {t('prefs.writing.fontFamilySystemDefault')}
               </option>
-              <For each={bundledFonts() ?? []}>
+              <For each={bundledFonts.value() ?? []}>
                 {(font) => (
                   <option value={font} selected={activeFontFamily() === font}>
                     {font}
@@ -572,12 +569,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
         data-tour-target="toolbar"
         aria-label={t('editor.toolbar.aria')}
         aria-disabled={props.locked ? 'true' : undefined}
-        classList={{
-          'flex flex-wrap items-center gap-1 border-b border-primary bg-tertiary px-3 py-2 sticky top-0 z-10 rounded-t-lg': true,
-          // Locked entries are read-only: block all pointer interaction with formatting
-          // controls and dim the toolbar so the read-only state is visible (TODO-0071).
-          'pointer-events-none opacity-50': !!props.locked,
-        }}
+        class={`flex flex-wrap items-center gap-1 border-b border-primary bg-tertiary px-3 py-2 sticky top-0 z-10 rounded-t-lg ${props.locked ? 'pointer-events-none opacity-50' : ''}`}
       >
         {/* Hidden inputs — always rendered so refs are valid for click triggers */}
         <input
@@ -614,7 +606,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
           class={btnClass(isBoldActive())}
           title={t('editor.toolbar.boldTitle')}
           aria-label={t('editor.toolbar.bold')}
-          aria-pressed={isBoldActive()}
+          aria-pressed={isBoldActive() ? 'true' : 'false'}
         >
           <Bold size={18} />
         </button>
@@ -623,7 +615,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
           class={btnClass(isItalicActive())}
           title={t('editor.toolbar.italicTitle')}
           aria-label={t('editor.toolbar.italic')}
-          aria-pressed={isItalicActive()}
+          aria-pressed={isItalicActive() ? 'true' : 'false'}
         >
           <Italic size={18} />
         </button>

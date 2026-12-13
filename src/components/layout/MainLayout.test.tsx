@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { flush } from 'solid-js';
 import { waitFor } from '@solidjs/testing-library';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import { mockTauriBarrel } from '../../test/mock-tauri';
@@ -86,7 +87,7 @@ vi.mock('../overlays/TagManager', () => ({ default: () => null }));
 vi.mock('../overlays/OnboardingOverlay', () => ({ default: () => null }));
 vi.mock('../search/SearchOverlay', () => ({ default: () => null }));
 
-import { delegateEvents } from 'solid-js/web';
+import { delegateEvents } from '@solidjs/web';
 import { Editor as TiptapEditor, type Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import MainLayout from './MainLayout';
@@ -171,6 +172,7 @@ describe('MainLayout global keydown guards', () => {
         <Overlay editor={dialogEditor} isOpen={isOpen()} onClose={() => setOpen(false)} />
       ));
       setOpen(true);
+      flush(); // The Escape key is a later user event than opening the dialog.
 
       const dialog = document.querySelector('[role="dialog"]')!;
       dialog.dispatchEvent(

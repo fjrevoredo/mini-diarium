@@ -40,9 +40,9 @@ The canonical `data-testid` inventory lives in [`src/CLAUDE.md — data-testid A
 
 ## Gotchas and Pitfalls
 
-1. **E2E mode contracts:** Default E2E uses clean-room mode (`E2E_MODE=clean`) and sets both `MINI_DIARIUM_DATA_DIR` (fresh temp diary path) and `MINI_DIARIUM_E2E=1` (backend disables `tauri-plugin-window-state` so host window geometry does not leak into tests). Stateful lane (`bun run test:e2e:stateful`) uses a repo-local persistent root (`.e2e-stateful/`, optionally overridden by `E2E_STATEFUL_ROOT`) for persistence-specific checks.
+1. **E2E mode contracts:** Both lanes set `MINI_DIARIUM_E2E=1` so the backend uses the fixed test viewport and disables window-state persistence. Clean mode uses fresh temporary app, diary and WebView paths. Stateful mode (`bun run test:e2e:stateful`) persists those paths under `.e2e-stateful/` or `E2E_STATEFUL_ROOT`.
 
-2. **Sidebar is always in mobile/overlay mode during E2E**: Default clean mode runs at 800×660 px — below the `lg` breakpoint (1024 px). The sidebar uses `lg:relative lg:translate-x-0`, so calendar day elements are only reachable after opening the sidebar. Any change to `isSidebarCollapsed` default or `resetUiState()` WILL break E2E tests. When frontend UI visibility signal defaults change, audit specs here.
+2. **Sidebar is always in mobile/overlay mode during E2E**: Both E2E modes run at 800×660 px — below the `lg` breakpoint (1024 px). The sidebar uses `lg:relative lg:translate-x-0`, so calendar day elements are only reachable after opening the sidebar. Any change to `isSidebarCollapsed` default or `resetUiState()` WILL break E2E tests. When frontend UI visibility signal defaults change, audit specs here.
 
 3. **E2E viewport sizing — three rules that must hold:**
    - **Why this keeps breaking:** WebView2 captures CSS viewport values (`100vh`, `window.innerHeight`) at first paint. Any resize after `win.show()` leaves those values stale, producing a white gap above vertically-centred content. This has broken three times (v0.4.3, v0.4.9 ×2); the root cause is always the same pattern.

@@ -1,4 +1,4 @@
-import { batch, type Accessor, type Setter } from 'solid-js';
+import { type Accessor, type Setter } from 'solid-js';
 import { createEntry, deleteEntry, getEntriesForDate, getAllEntryDates } from '../../../lib/tauri';
 import type { DiaryEntry } from '../../../lib/tauri';
 import { setEntryDates } from '../../../state/entries';
@@ -49,6 +49,7 @@ export interface MultiEntryNavHook {
 
 export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHook {
   let navToken = 0;
+  let addInFlight = false;
 
   const navigateToEntry = async (newIndex: number) => {
     const token = ++navToken;
@@ -102,7 +103,7 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
   };
 
   const addEntry = async () => {
-    if (opts.isCreatingEntry()) return;
+    if (addInFlight || opts.isCreatingEntry()) return;
     // Only allow adding a second entry when the current one has real content.
     // An empty pendingEntryId means no entry yet (typing auto-creates the first one).
     // An empty title+body means the entry hasn't been filled in yet.
@@ -110,6 +111,7 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
     const id = opts.pendingEntryId();
     if (id === null || (opts.emptyCheck.isContentEmpty() && attachmentPresence(id) !== 'has'))
       return;
+    addInFlight = true;
     opts.setIsCreatingEntry(true);
 
     try {
@@ -147,6 +149,7 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
     } catch (error) {
       log.error('Failed to add entry:', error);
     } finally {
+      addInFlight = false;
       opts.setIsCreatingEntry(false);
     }
   };
@@ -183,10 +186,8 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
         // Resolve the body BEFORE committing anything — see commitEntryToEditor.
         const html = await resolveEntryHtml(entry);
         if (opts.lifecycle.isDisposed()) return;
-        batch(() => {
-          opts.setDayEntries(refreshed);
-          commitEntryToEditor(opts.lifecycle.entryCommitTargets, entry, html, newIndex);
-        });
+        opts.setDayEntries(refreshed);
+        commitEntryToEditor(opts.lifecycle.entryCommitTargets, entry, html, newIndex);
       }
     } catch (error) {
       log.error('Failed to delete entry:', error);

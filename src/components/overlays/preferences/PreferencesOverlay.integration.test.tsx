@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { screen, fireEvent } from '@solidjs/testing-library';
+import { screen, waitFor } from '@solidjs/testing-library';
+import { fireEvent } from '../../../test/fire-event';
 import { renderWithI18n } from '../../../test/i18n-test-utils';
 import { createSignal } from 'solid-js';
 import * as authModule from '../../../state/auth';
@@ -89,7 +90,7 @@ describe('PreferencesOverlay — immediate persistence lifecycle', () => {
     expect(stored.escAction).toBe('lock');
   });
 
-  it('persists Security auto-lock changes immediately and closes via close button only', () => {
+  it('persists Security auto-lock changes immediately and closes via close button only', async () => {
     const onClose = vi.fn();
     const [isOpen, setIsOpen] = createSignal(true);
     renderWithI18n(() => (
@@ -120,6 +121,8 @@ describe('PreferencesOverlay — immediate persistence lifecycle', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('heading', { name: 'Preferences' })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Preferences' })).not.toBeInTheDocument(),
+    );
   });
 });
