@@ -49,13 +49,22 @@ export default function SearchBar() {
 
   const debouncedSearch = debounce(performSearch, 500);
 
+  // Drop the queued search and ignore a reply still in flight. Without this, a reply that
+  // arrives after the journal locks puts decrypted snippets back into shared state.
+  const discardSearch = () => {
+    debouncedSearch.cancel();
+    searchSeq++;
+    setIsSearching(false);
+    setSearchResults([]);
+    setTotalMatches(0);
+  };
+
   // Search when query meets the minimum length; clear immediately when it drops below.
   createEffect(searchQuery, (query) => {
     if (meetsMinQueryLength(query)) {
       debouncedSearch(query);
     } else {
-      setSearchResults([]);
-      setTotalMatches(0);
+      discardSearch();
     }
   });
 
@@ -89,9 +98,8 @@ export default function SearchBar() {
 
   // Cleanup on unmount
   onSettled(() => () => {
+    discardSearch();
     setSearchQuery('');
-    setSearchResults([]);
-    setTotalMatches(0);
     setFocusedResultIndex(-1);
   });
 

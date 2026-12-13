@@ -139,6 +139,27 @@ describe('SearchBar stale-response guard', () => {
     expect(isSearching()).toBe(false);
   });
 
+  it.each([
+    { name: 'the search closes', stop: (unmount: () => void) => unmount() },
+    { name: 'the query is cleared', stop: () => setSearchQuery('') },
+  ])('ignores a reply that arrives after $name', async ({ stop }) => {
+    const { unmount } = renderWithI18n(() => <SearchBar />);
+    setSearchQuery('alpha');
+    await flushMicrotasks();
+    expect(harness.deferreds).toHaveLength(1);
+
+    // Locking the journal closes the search, so a late reply would put decrypted
+    // snippets back into shared state.
+    stop(unmount);
+    await flushMicrotasks();
+    harness.deferreds[0].resolve({ results: [makeResult(1, 'alpha')], totalMatches: 1 });
+    await flushMicrotasks();
+
+    expect(searchResults()).toEqual([]);
+    expect(totalMatches()).toBe(0);
+    expect(isSearching()).toBe(false);
+  });
+
   it('clears results and totalMatches on a non-stale rejection', async () => {
     renderWithI18n(() => <SearchBar />);
     await flushMicrotasks();
