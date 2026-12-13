@@ -47,10 +47,11 @@ function mirrorIssues() {
 }
 export function doctor() {
   const checks = [];
+  const failureStatus = (warn) => (warn ? 'warning' : 'fail');
   const check = (name, ok, detail, fix, warn = false) =>
     checks.push({
       name,
-      status: ok ? 'pass' : warn ? 'warning' : 'fail',
+      status: ok ? 'pass' : failureStatus(warn),
       detail,
       ...(!ok && { fix }),
     });
@@ -77,7 +78,7 @@ export function doctor() {
     rustc: rust,
     git: null,
   })) {
-    const version = output(name, '--version')?.match(/\d+\.\d+\.\d+/)?.[0];
+    const version = output(name, '--version')?.match(/\d{1,6}\.\d{1,6}\.\d{1,6}/)?.[0];
     const ok = version && (!expected || (version + '.').startsWith(expected + '.'));
     check(
       name,
@@ -145,7 +146,7 @@ export function doctor() {
   const runtime =
     windows &&
     ps(
-      "Get-ItemProperty 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\*','HKCU:\\SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\*' -ErrorAction SilentlyContinue | Where-Object name -Match WebView2 | Select-Object -First 1 -ExpandProperty pv",
+      String.raw`Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\*','HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\*' -ErrorAction SilentlyContinue | Where-Object name -Match WebView2 | Select-Object -First 1 -ExpandProperty pv`,
     );
   check(
     'WebView2',

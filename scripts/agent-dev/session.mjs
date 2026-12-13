@@ -1,6 +1,6 @@
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { resolve, win32 } from 'node:path';
 import {
@@ -12,7 +12,6 @@ import {
   renameSync,
   mkdirSync,
 } from 'node:fs';
-import { randomUUID } from 'node:crypto';
 import { root, tools } from './doctor.mjs';
 
 export const dir = resolve(root, '.agent-dev');
@@ -29,7 +28,7 @@ export function guard(path) {
     lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ||
     (existsSync(path) && realpathSync.native(path) !== path)
   )
-    throw Error('refusing redirected path');
+    throw new Error('refusing redirected path');
 }
 export function guardRoots() {
   for (const path of [dir, sandbox, appDir, dataDir, profile, statePath]) guard(path);
@@ -52,7 +51,7 @@ export function readState() {
     !Number.isInteger(s.pid) ||
     s.pid < 0
   )
-    throw Error('invalid or legacy state; inspect ownership manually');
+    throw new Error('invalid or legacy state; inspect ownership manually');
   return s;
 }
 export const validId = (id) =>
@@ -62,7 +61,7 @@ export function lease(name) {
   const key = createHash('sha256').update(name).digest('hex').slice(0, 32);
   const endpoint =
     process.platform === 'win32'
-      ? '\\\\.\\pipe\\fenmark-' + key
+      ? String.raw`\\.\pipe\fenmark-` + key
       : resolve(tmpdir(), 'fenmark-' + key + '.sock');
   const server = createServer((socket) => socket.destroy());
   return new Promise((ok, fail) => {
@@ -91,10 +90,10 @@ export async function reserve(start, explicit, taken, releases) {
 }
 const validPort = (p) => Number.isInteger(p) && p > 0 && p <= 65535;
 export function selectPort(p, taken, explicit = false) {
-  if (!validPort(p)) throw Error('invalid port');
-  if (explicit && taken.has(p)) throw Error('port occupied');
+  if (!validPort(p)) throw new Error('invalid port');
+  if (explicit && taken.has(p)) throw new Error('port occupied');
   while (taken.has(p)) p++;
-  if (!validPort(p)) throw Error('ports exhausted');
+  if (!validPort(p)) throw new Error('ports exhausted');
   return p;
 }
 // Never search the checkout or PATH for process-management utilities.
@@ -110,7 +109,7 @@ export function listeners() {
     windowsHide: true,
     timeout: 5000,
   });
-  if (p.status !== 0) throw Error('listener discovery failed');
+  if (p.status !== 0) throw new Error('listener discovery failed');
   return parseListeners(p.stdout);
 }
 export function parseListeners(text) {
@@ -133,19 +132,42 @@ export function inventory(s) {
     timeout: 10000,
     env: { ...process.env, FENMARK_PIDS: ids.join(',') },
   });
-  if (p.status !== 0) throw Error('process discovery failed');
+  if (p.status !== 0) throw new Error('process discovery failed');
   return { ports, processes: JSON.parse(p.stdout) };
 }
-export function verifyOwner(
-  s,
-  { processes, ports },
-  policy = {
+function ownershipPolicy(s) {
+  return {
     config: config(s.id),
     cli,
     app: resolve(root, 'target/debug/mini-diarium.exe'),
     profile,
-  },
-) {
+  };
+}
+function usesProfile(command, path) {
+  const folder = win32.join(path, 'EBWebView');
+  return (
+    command.includes('--user-data-dir="' + folder + '"') ||
+    command.includes('--user-data-dir=' + folder + ' ')
+  );
+}
+function ownedListener(listener, s, byPid, leader, policy) {
+  let current = byPid.get(listener.pid);
+  if (!listener.local || !current) return false;
+  const debugging = listener.port === s.port;
+  if (debugging && s.mode === 'sandbox' && !usesProfile(current.command ?? '', policy.profile))
+    return false;
+  const seen = new Set();
+  let app = false;
+  while (current && current !== leader && !seen.has(current.pid)) {
+    seen.add(current.pid);
+    if (current.exe === policy.app) app = true;
+    const parent = byPid.get(current.parent);
+    if (parent && parent.born > current.born) return false;
+    current = parent;
+  }
+  return current === leader && (!debugging || app);
+}
+export function verifyOwner(s, { processes, ports }, policy = ownershipPolicy(s)) {
   const byPid = new Map(processes.map((p) => [p.pid, p]));
   const leader = s.pid ? byPid.get(s.pid) : null;
   if (!leader)
@@ -157,38 +179,15 @@ export function verifyOwner(
     !leader.command.includes(policy.config)
   )
     return 'foreign';
-  for (const l of ports) {
-    let current = byPid.get(l.pid);
-    if (!l.local || !current) return 'foreign';
-    if (l.port === s.port && s.mode === 'sandbox') {
-      const command = current.command ?? '';
-      if (
-        !command.includes('--user-data-dir="' + policy.profile + '\\EBWebView"') &&
-        !command.includes('--user-data-dir=' + policy.profile + '\\EBWebView ')
-      )
-        return 'foreign';
-    }
-    const seen = new Set();
-    let app = false;
-    while (current && current !== leader && !seen.has(current.pid)) {
-      seen.add(current.pid);
-      if (current.exe === policy.app) app = true;
-      const parent = byPid.get(current.parent);
-      if (parent && parent.born > current.born) return 'foreign';
-      current = parent;
-    }
-    if (current !== leader || (l.port === s.port && !app)) return 'foreign';
-  }
+  if (!ports.every((l) => ownedListener(l, s, byPid, leader, policy))) return 'foreign';
   return [s.port, s.vite].every((port) => ports.some((l) => l.port === port))
     ? 'ready'
     : 'starting';
 }
-export const phaseFor = (text) =>
-  /Running .*mini-diarium\.exe/.test(text)
-    ? 'webview'
-    : /Compiling|Building|Finished .*profile/.test(text)
-      ? 'building'
-      : 'starting';
+export function phaseFor(text) {
+  if (/Running .*mini-diarium\.exe/.test(text)) return 'webview';
+  return /Compiling|Building|Finished .*profile/.test(text) ? 'building' : 'starting';
+}
 // WebView2 exposes local CDP without TLS. Only accept canonical page endpoints
 // on the verified session port, without credentials, redirects or extra paths.
 function localPageEndpoint(value, port) {
