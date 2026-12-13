@@ -10,7 +10,7 @@
 
 use serde::Serialize;
 
-use crate::db::{get_all_entries, DatabaseConnection};
+use crate::db::{queries::entries::read::visit_entries, DatabaseConnection};
 
 mod text;
 
@@ -41,13 +41,25 @@ pub const MAX_RESULTS: usize = 200;
 /// Entries are field-level encrypted (`title_encrypted` / `text_encrypted`) while the
 /// SQLite file itself is plaintext at rest. We therefore decrypt in memory and never
 /// persist a plaintext index — honoring the project rule that search must not store
-/// plaintext on disk. This reuses `db::get_all_entries` (the same decrypt path
+/// plaintext on disk. This reuses the entry visitor (the same decrypt path
 /// used by export/stats) rather than touching the crypto layer directly.
 ///
 /// This is an in-memory linear scan (no FTS/index), which is acceptable for the
 /// personal-journal scale this app targets: the cost is paid per query, debounced on
 /// the client, and nothing sensitive is written to disk.
 pub fn search_entries(db: &DatabaseConnection, query: &str) -> Result<SearchResponse, String> {
+    search_entries_cancellable(db, query, || false)
+}
+
+/// The caller can invalidate a queued or running scan without acquiring the DB mutex.
+pub fn search_entries_cancellable(
+    db: &DatabaseConnection,
+    query: &str,
+    cancelled: impl Fn() -> bool,
+) -> Result<SearchResponse, String> {
+    if cancelled() {
+        return Err("Search cancelled".into());
+    }
     let terms = normalize_terms(query);
     if terms.is_empty() {
         return Ok(SearchResponse {
@@ -56,10 +68,8 @@ pub fn search_entries(db: &DatabaseConnection, query: &str) -> Result<SearchResp
         });
     }
 
-    let entries = get_all_entries(db)?;
-
     let mut results: Vec<SearchResult> = Vec::new();
-    for entry in &entries {
+    visit_entries(db, &cancelled, |entry| {
         // `entry.text` is raw TipTap HTML (`editor.getHTML()`). Match and snippet over the
         // visible prose, not the markup, so terms like "p"/"strong"/"em" don't hit tag
         // names in every entry. Titles are plain text and need no stripping.
@@ -68,7 +78,7 @@ pub fn search_entries(db: &DatabaseConnection, query: &str) -> Result<SearchResp
         let (text_lc, text_map) = lower_with_map(&text_plain);
 
         if !matches_all(&title_lc, &text_lc, &terms) {
-            continue;
+            return;
         }
 
         // Prefer a body snippet; fall back to the title.
@@ -78,10 +88,13 @@ pub fn search_entries(db: &DatabaseConnection, query: &str) -> Result<SearchResp
 
         results.push(SearchResult {
             id: entry.id,
-            date: entry.date.clone(),
-            title: entry.title.clone(),
+            date: entry.date,
+            title: entry.title,
             snippet,
         });
+    })?;
+    if cancelled() {
+        return Err("Search cancelled".into());
     }
 
     // ISO dates → lexicographic == chronological; newest first.
@@ -136,6 +149,27 @@ mod db_tests {
             metadata: None,
             locked: false,
         }
+    }
+
+    #[test]
+    fn cancellation_discards_partial_results_and_allows_next_scan() {
+        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
+        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        for day in 1..=4 {
+            insert_entry(
+                &db,
+                &make_entry(&format!("2024-01-0{day}"), "match", "body"),
+            )
+            .unwrap();
+        }
+        let checks = std::cell::Cell::new(0);
+        let result = search_entries_cancellable(&db, "match", || {
+            checks.set(checks.get() + 1);
+            checks.get() == 3
+        });
+        assert_eq!(result.unwrap_err(), "Search cancelled");
+        assert_eq!(checks.get(), 3);
+        assert_eq!(search_entries(&db, "match").unwrap().total_matches, 4);
     }
 
     #[test]

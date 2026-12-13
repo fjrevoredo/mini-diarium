@@ -390,6 +390,7 @@ image row; `db::queries` re-exports it internally under the historical names.
 ## `search` — in-memory full-text search
 
 - `SearchResult`, `SearchResponse`, `MAX_RESULTS`
+- `search_entries_cancellable(db, query, cancelled)` checks the predicate before decryption of each row and discards partial results on cancellation.
 - `search_entries(db, query) -> Result<SearchResponse, String>`
 
 The scan decrypts entries in memory per query and never persists a plaintext index.

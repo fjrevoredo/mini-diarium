@@ -384,6 +384,7 @@ pub fn run() {
             commands::entries::recalculate_word_counts,
             // Search
             commands::search::search_entries,
+            commands::search::cancel_search,
             // Navigation
             commands::navigation::navigate_previous_day,
             commands::navigation::navigate_next_day,

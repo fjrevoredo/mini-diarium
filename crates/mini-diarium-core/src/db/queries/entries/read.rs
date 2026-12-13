@@ -158,12 +158,23 @@ pub fn get_all_entry_dates(db: &DatabaseConnection) -> Result<Vec<String>, Strin
 /// # Returns
 /// A vector of all diary entries sorted chronologically (date ASC, id ASC)
 pub fn get_all_entries(db: &DatabaseConnection) -> Result<Vec<DiaryEntry>, String> {
+    let mut entries = Vec::new();
+    visit_entries(db, || false, |entry| entries.push(entry))?;
+    Ok(entries)
+}
+
+/// Check for cancellation before decrypting each row, even during a large scan.
+pub(crate) fn visit_entries(
+    db: &DatabaseConnection,
+    cancelled: impl Fn() -> bool,
+    mut visit: impl FnMut(DiaryEntry),
+) -> Result<(), String> {
     let mut stmt = db
         .conn()
         .prepare(&format!("{} ORDER BY date ASC, id ASC", ENTRY_SELECT))
         .map_err(|e| format!("Failed to prepare query: {}", e))?;
 
-    let raw: Vec<EntryRow> = stmt
+    let rows = stmt
         .query_map([], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
@@ -177,11 +188,17 @@ pub fn get_all_entries(db: &DatabaseConnection) -> Result<Vec<DiaryEntry>, Strin
                 row.get::<_, bool>(8)?,
             ))
         })
-        .map_err(|e| format!("Failed to query entries: {}", e))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to read row: {}", e))?;
-
-    raw.into_iter().map(|row| row_to_entry(db, row)).collect()
+        .map_err(|e| format!("Failed to query entries: {}", e))?;
+    for row in rows {
+        if cancelled() {
+            return Err("Search cancelled".into());
+        }
+        visit(row_to_entry(
+            db,
+            row.map_err(|e| format!("Failed to read row: {e}"))?,
+        )?);
+    }
+    Ok(())
 }
 
 pub fn get_entries_in_range(

@@ -159,6 +159,7 @@ pub(crate) fn take_connection_and_snapshot(
 ) -> Option<mpsc::Receiver<()>> {
     let mut poisoned = false;
 
+    state.searches.cancel();
     let backup_ops = state.backup_ops.lock().unwrap_or_else(|e| {
         poisoned = true;
         e.into_inner()
