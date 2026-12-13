@@ -2,7 +2,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { resolve, win32 } from 'node:path';
 import {
   existsSync,
   readFileSync,
@@ -97,9 +97,15 @@ export function selectPort(p, taken, explicit = false) {
   if (!validPort(p)) throw Error('ports exhausted');
   return p;
 }
+// Never search the checkout or PATH for process-management utilities.
+export function system32(...parts) {
+  const windows = process.env.SystemRoot;
+  if (!windows || !/^[a-z]:\\/i.test(windows)) throw new Error('invalid Windows directory');
+  return win32.join(windows, 'System32', ...parts);
+}
 export function listeners() {
   // The remote port of a listening TCP socket is zero, independent of OS locale.
-  const p = spawnSync('netstat.exe', ['-ano'], {
+  const p = spawnSync(system32('netstat.exe'), ['-ano'], {
     encoding: 'utf8',
     windowsHide: true,
     timeout: 5000,
@@ -120,7 +126,8 @@ export function inventory(s) {
   // Only retrieve command lines for the launcher and its listener processes.
   const ids = [s.pid, ...ports.map((l) => l.pid)];
   const script = readFileSync(new URL('./processes.ps1', import.meta.url), 'utf8');
-  const p = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+  const powershell = system32('WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const p = spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', script], {
     encoding: 'utf8',
     windowsHide: true,
     timeout: 10000,
@@ -182,20 +189,38 @@ export const phaseFor = (text) =>
     : /Compiling|Building|Finished .*profile/.test(text)
       ? 'building'
       : 'starting';
+// WebView2 exposes local CDP without TLS. Only accept canonical page endpoints
+// on the verified session port, without credentials, redirects or extra paths.
+function localPageEndpoint(value, port) {
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (
+    url.href === value &&
+    url.protocol === 'ws:' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+    url.port === String(port) &&
+    !url.username &&
+    !url.password &&
+    !url.search &&
+    !url.hash &&
+    /^\/devtools\/page\/[\w-]+$/.test(url.pathname)
+  );
+}
 export function matchingPage(pages, s) {
   return pages.find(
     (p) =>
       p.type === 'page' &&
       p.url === 'http://localhost:' + s.vite + '/' &&
-      ['localhost', '127.0.0.1', '[::1]'].some((host) =>
-        p.webSocketDebuggerUrl?.startsWith('ws://' + host + ':' + s.port + '/devtools/page/'),
-      ),
+      localPageEndpoint(p.webSocketDebuggerUrl, s.port),
   );
 }
 export async function pageFor(s) {
-  for (const host of ['127.0.0.1', '[::1]']) {
+  if (!Number.isInteger(s.port) || s.port < 1 || s.port > 65535) return null;
+  for (const base of ['http://127.0.0.1/json/list', 'http://[::1]/json/list']) {
     try {
-      const response = await fetch('http://' + host + ':' + s.port + '/json/list', {
+      const endpoint = new URL(base);
+      endpoint.port = String(s.port);
+      const response = await fetch(endpoint, {
         signal: AbortSignal.timeout(1500),
         redirect: 'error',
       });

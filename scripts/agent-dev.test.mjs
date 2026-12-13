@@ -14,7 +14,38 @@ test('missing local binaries are reported before launch', () => {
     [],
   );
 });
-import { selectPort, verifyOwner, matchingPage, phaseFor } from './agent-dev/session.mjs';
+import {
+  selectPort,
+  verifyOwner,
+  matchingPage,
+  phaseFor,
+  pageFor,
+  system32,
+} from './agent-dev/session.mjs';
+import { createServer } from 'node:http';
+test('Windows utilities never fall back to PATH', (t) => {
+  const previous = process.env.SystemRoot;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SystemRoot;
+    else process.env.SystemRoot = previous;
+  });
+  process.env.SystemRoot = 'D:\\Windows';
+  assert.equal(system32('netstat.exe'), 'D:\\Windows\\System32\\netstat.exe');
+  process.env.SystemRoot = 'relative';
+  assert.throws(() => system32('taskkill.exe'));
+});
+test('debug discovery refuses redirects and malformed ports', async (t) => {
+  let requests = 0;
+  const server = createServer((req, res) => {
+    requests++;
+    res.writeHead(302, { Location: '/redirected' }).end();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  assert.equal(await pageFor({ port: '9222@remote' }), null);
+  assert.equal(await pageFor({ port: server.address().port }), null);
+  assert.equal(requests, 1);
+});
 test('foreign listener rejected or skipped, including unrelated loopback family', () => {
   assert.throws(() => selectPort(9222, new Set([9222]), true));
   assert.equal(selectPort(9222, new Set([9222])), 9223);
@@ -59,6 +90,15 @@ test('late page requires exact origin and a live CDP page', () => {
     webSocketDebuggerUrl: 'ws://localhost:9223/devtools/page/123',
   };
   assert.equal(matchingPage([page], session), page);
+  for (const webSocketDebuggerUrl of [
+    'ws://remote:9223/devtools/page/123',
+    'ws://localhost:9224/devtools/page/123',
+    'ws://user@localhost:9223/devtools/page/123',
+    'ws://localhost:9223/devtools/page/../browser/123',
+    'ws://localhost:9223/devtools/page/123?extra',
+    'invalid',
+  ])
+    assert.equal(matchingPage([{ ...page, webSocketDebuggerUrl }], session), undefined);
   assert.equal(phaseFor('Compiling a crate'), 'building');
 });
 import { parseListeners, validId } from './agent-dev/session.mjs';

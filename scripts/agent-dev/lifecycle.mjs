@@ -30,6 +30,7 @@ import {
   inventory,
   listeners,
   pageFor,
+  system32,
   phaseFor,
   readState,
   reserve,
@@ -196,7 +197,7 @@ async function stop(keep) {
   const owner = verifyOwner(s, inventory(s));
   if (owner === 'foreign') throw Error('unverified ownership');
   if (owner !== 'stale') {
-    const result = spawnSync('taskkill.exe', ['/F', '/T', '/PID', String(s.pid)], {
+    const result = spawnSync(system32('taskkill.exe'), ['/F', '/T', '/PID', String(s.pid)], {
       windowsHide: true,
       timeout: 15000,
     });
