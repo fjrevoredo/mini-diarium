@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createSignal, flush } from 'solid-js';
 import { renderWithI18n } from './test/i18n-test-utils';
 import type { AuthState } from './state/auth';
@@ -128,6 +128,73 @@ describe('App — focus-loss auto-lock wiring (TODO-0068)', () => {
 
     options.lock();
     expect(mockLockJournal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('App — idle auto-lock', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mockAuthState.mockReturnValue('unlocked');
+    setPreferenceState({ ...DEFAULT_PREFERENCES, autoLockEnabled: true, autoLockTimeout: 60 });
+    flush();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('locks after the timeout without activity', () => {
+    renderWithI18n(() => <App />);
+    flush();
+
+    vi.advanceTimersByTime(59_999);
+    expect(mockLockJournal).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(mockLockJournal).toHaveBeenCalledTimes(1);
+  });
+
+  it('restarts the timeout on activity', () => {
+    renderWithI18n(() => <App />);
+    flush();
+
+    vi.advanceTimersByTime(59_000);
+    document.dispatchEvent(new KeyboardEvent('keydown'));
+    vi.advanceTimersByTime(59_000);
+    expect(mockLockJournal).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    expect(mockLockJournal).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies a changed timeout and drops the old timer', () => {
+    renderWithI18n(() => <App />);
+    flush();
+
+    setPreferenceState({ ...DEFAULT_PREFERENCES, autoLockEnabled: true, autoLockTimeout: 120 });
+    flush();
+    vi.advanceTimersByTime(119_999);
+    expect(mockLockJournal).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(mockLockJournal).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops when the preference is turned off, and activity does not restart it', () => {
+    renderWithI18n(() => <App />);
+    flush();
+
+    setPreferenceState({ ...DEFAULT_PREFERENCES, autoLockEnabled: false });
+    flush();
+    document.dispatchEvent(new KeyboardEvent('keydown'));
+    vi.advanceTimersByTime(600_000);
+    expect(mockLockJournal).not.toHaveBeenCalled();
+  });
+
+  it('does not run while the journal is locked', () => {
+    mockAuthState.mockReturnValue('locked');
+    renderWithI18n(() => <App />);
+    flush();
+
+    vi.advanceTimersByTime(600_000);
+    expect(mockLockJournal).not.toHaveBeenCalled();
   });
 });
 
