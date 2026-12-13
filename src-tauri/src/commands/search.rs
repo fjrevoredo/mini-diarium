@@ -20,7 +20,7 @@ impl SearchGeneration {
         self.0.fetch_add(1, Ordering::SeqCst);
     }
 
-    fn current(&self) -> u64 {
+    pub(crate) fn current(&self) -> u64 {
         self.0.load(Ordering::SeqCst)
     }
 }

@@ -299,6 +299,57 @@ mod tests {
     }
 
     #[test]
+    fn cancellation_frees_the_scan_guard_for_a_dirty_save_before_lock() {
+        use crate::commands::auth::with_unlocked_db;
+        use crate::commands::entries::{save_entry_inner, EditorSession};
+        use std::sync::mpsc::channel;
+
+        let (_fixture, state, path, _) = make_state("scan_save_lock");
+        let db = create_database(&path, "test".to_string()).unwrap();
+        let id = insert_entry(&db, &entry("Seed")).unwrap();
+        let session = EditorSession::try_from(db.session_id().to_string()).unwrap();
+        *state.db.lock().unwrap() = Some(db);
+
+        let generation = state.searches.current();
+        let (entered, scanning) = channel();
+        let (release, stalled) = channel();
+        let (started, queued) = channel();
+        let limit = Duration::from_secs(10);
+        let shared = &state;
+        std::thread::scope(|scope| {
+            let scan = scope.spawn(move || {
+                with_unlocked_db(shared, |db| {
+                    let first = std::cell::Cell::new(true);
+                    crate::search::search_entries_cancellable(db, "Seed", || {
+                        if first.replace(false) {
+                            entered.send(()).unwrap();
+                            stalled.recv_timeout(limit).unwrap();
+                        }
+                        shared.searches.current() != generation
+                    })
+                })
+            });
+            scanning.recv_timeout(limit).unwrap();
+            let save = scope.spawn(move || {
+                assert!(shared.db.try_lock().is_err());
+                started.send(()).unwrap();
+                save_entry_inner(id, "Updated", "body", None, session, shared)
+            });
+            queued.recv_timeout(limit).unwrap();
+            state.searches.cancel();
+            release.send(()).unwrap();
+            assert_eq!(scan.join().unwrap().unwrap_err(), "Search cancelled");
+            assert!(matches!(
+                save.join().unwrap(),
+                Ok(crate::db::SaveOutcome::Saved)
+            ));
+        });
+        let done = take_connection_and_snapshot(&state, SnapshotTrigger::Lock).unwrap();
+        assert!(state.db.lock().unwrap().is_none());
+        done.recv_timeout(limit).unwrap();
+    }
+
+    #[test]
     fn test_taking_the_connection_locks_the_journal_before_the_snapshot_finishes() {
         let (_fixture, state, db_path, _backups) = make_state("snapshot_takes_conn");
         let db = create_database(&db_path, "test".to_string()).unwrap();
