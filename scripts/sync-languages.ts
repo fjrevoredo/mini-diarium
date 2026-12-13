@@ -3,7 +3,7 @@
  * website/index.html based on AVAILABLE_LOCALES from src/i18n/locales/index.ts.
  *
  * Usage:
- *   npx tsx scripts/sync-languages.ts
+ *   bun scripts/sync-languages.ts
  *   bun run sync-languages
  *
  * Exit codes:
@@ -24,7 +24,7 @@ let localesModule: any;
 try {
   localesModule = await import('../src/i18n/locales/index.js');
 } catch {
-  // tsx resolves .ts directly; the .js extension is required for Node ESM resolution
+  // Bun maps the .js specifier to the .ts source; this fallback serves runtimes that do not
   localesModule = await import('../src/i18n/locales/index.ts');
 }
 

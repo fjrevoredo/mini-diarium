@@ -94,7 +94,7 @@ Updates `README.md` and `website/index.html`. Mandatory per `docs/TRANSLATIONS.m
 
 If no output is shown (known issue with `cmd.exe /c bun run ...` in this environment), run directly:
 ```bash
-npx tsx scripts/sync-languages.ts
+bun scripts/sync-languages.ts
 ```
 
 ## Step 7: Validate
@@ -108,7 +108,7 @@ bun run format             # No diff
 
 If `validate:locales` produces no output (known issue with `cmd.exe /c bun run ...`), run directly:
 ```bash
-npx tsx scripts/validate-locales.ts
+bun scripts/validate-locales.ts
 ```
 Expected output: `validate-locales: [{code}.json] OK (N keys)` where N is the current key count.
 
@@ -121,5 +121,5 @@ Expected output: `validate-locales: [{code}.json] OK (N keys)` where N is the cu
 5. **Forgotten sync** — `sync-languages` required after updating `AVAILABLE_LOCALES`
 6. **Locale-code shape** — `preferences().language` is a BCP 47 tag, not necessarily a two-letter language code: `'fr'` and `'pt-BR'` are both valid. Keep the exact code aligned across `AVAILABLE_LOCALES`, `localeMap`, native-menu labels, and the spellcheck resolver.
 7. **Missing Rust menu arm** — the most commonly forgotten step. `labels_for_locale()` in `src-tauri/src/commands/menu.rs` silently falls back to English if no arm is added for the new locale; there is no compile error or runtime warning.
-8. **Silent script output** — `bun run validate:locales` and `bun run sync-languages` may produce no visible output when run via `cmd.exe /c` in this WSL-over-Windows environment. Run `npx tsx scripts/validate-locales.ts` and `npx tsx scripts/sync-languages.ts` directly to confirm they executed and see their output.
+8. **Silent script output** — `bun run validate:locales` and `bun run sync-languages` may produce no visible output when run via `cmd.exe /c` in this WSL-over-Windows environment. Run `bun scripts/validate-locales.ts` and `bun scripts/sync-languages.ts` directly to confirm they executed and see their output.
 9. **ASCII double-quotes inside JSON string values** — JSON string delimiters are `"` (U+0022). If a translation value contains a `"` (U+0022) character, it will silently terminate the string and corrupt the JSON. When a language conventionally quotes terms with `„…"` or `"…"`, verify the inner characters are Unicode typographic quotes (U+201C `"`, U+201D `"`, U+201E `„`), not ASCII U+0022. Safest approach: avoid quoting UI terms in translation strings entirely (e.g., `gehen Sie zum Tab Erweitert` instead of `gehen Sie zum Tab „Erweitert"`). If the Edit tool produces JSON parse errors on a line you just wrote, use PowerShell to inspect the raw bytes: `sed -n 'Np' file.json | xxd | head` — ASCII `22` hex is the problem character.

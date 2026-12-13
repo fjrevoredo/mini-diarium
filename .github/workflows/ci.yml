@@ -30,20 +30,15 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
-          toolchain: stable
+          toolchain: "1.95"
           components: clippy, rustfmt
-
-      - name: Cache bun dependencies
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
 
       - name: Cache Rust artifacts
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: . -> target
+          # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
           cache-on-failure: true
 
       # The apt cache key omits the Ubuntu release. Without it, a cache made before
@@ -77,6 +72,10 @@ jobs:
         # Fails when a *.test.* / *.spec.* file sits outside every runner's include list.
         run: bun run check:test-runners
 
+      - name: Rust toolchain pin sync
+        # Fails when a workflow installs a toolchain other than the rust-toolchain.toml channel.
+        run: bun run check:rust-toolchain
+
       - name: CRAP normalizer self-test
         run: node scripts/normalize-crap-baseline.mjs --self-test
 
@@ -93,43 +92,6 @@ jobs:
       - name: Rustfmt
         working-directory: src-tauri
         run: cargo fmt --all --check
-
-      - name: Cache D2 binary
-        id: cache-d2
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.local/bin/d2
-          key: d2-v0.7.1-linux  # bump this key when upgrading D2
-
-      - name: Install D2
-        if: steps.cache-d2.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          # Follow each redirect explicitly and reject non-HTTPS targets (S6506).
-          D2_URL="https://github.com/terrastruct/d2/releases/download/v0.7.1/d2-v0.7.1-linux-amd64.tar.gz"
-          for attempt in 1 2 3 4 5; do
-            case "$D2_URL" in
-              https://*) ;;
-              *) echo "D2 download requires HTTPS" >&2; exit 1 ;;
-            esac
-            response="$(curl -fsS --proto '=https' --retry 3 -o /tmp/d2.tar.gz -w '%{http_code} %{redirect_url}' "$D2_URL")"
-            case "$response" in
-              '200 ') break ;;
-              3[0-9][0-9]' 'https://*) D2_URL="${response#* }" ;;
-              *) echo "Unexpected D2 download response: ${response%% *}" >&2; exit 1 ;;
-            esac
-          done
-          if [ "$response" != '200 ' ]; then
-            echo "D2 download exceeded the redirect limit" >&2
-            exit 1
-          fi
-          tar -xzf /tmp/d2.tar.gz -C /tmp
-          mkdir -p ~/.local/bin
-          install /tmp/d2-v0.7.1/bin/d2 ~/.local/bin/d2
-          ~/.local/bin/d2 --version | grep -Eq '0\.7\.1'
-
-      - name: Add D2 to PATH
-        run: echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Verify diagrams are up-to-date
         run: bun run diagrams:check
@@ -150,20 +112,15 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
-          toolchain: stable
+          toolchain: "1.95"
           components: llvm-tools-preview
-
-      - name: Cache bun dependencies
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
 
       - name: Cache Rust artifacts
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: . -> target
+          # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
           cache-on-failure: true
 
       # The apt cache key omits the Ubuntu release. Without it, a cache made before
@@ -188,8 +145,9 @@ jobs:
           path: ~/.cache/ms-playwright
           # The version suffix ties the cache to the exact Playwright version
           # installed below. Bump BOTH this key suffix AND the install pin
-          # alongside the @playwright/test dependency in package.json.
-          key: playwright-chromium-1.65.1-${{ hashFiles('bun.lock') }}
+          # alongside the @playwright/test dependency in package.json. The key has no
+          # lockfile hash: unrelated dependency changes do not change the browser.
+          key: playwright-chromium-1.65.1-${{ runner.os }}
           restore-keys: playwright-chromium-
 
       - name: Install Playwright Chromium
@@ -380,21 +338,16 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
-          toolchain: stable
+          toolchain: "1.95"
 
       - name: Cache Rust artifacts
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: . -> target
+          # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
           cache-targets: false   # release+LTO artifacts too large; not incrementally reusable
           cache-on-failure: false
-
-      - name: Cache bun dependencies
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
 
       - name: Install Linux system dependencies
         # Use apt-get directly. On a cache hit, cache-apt-pkgs-action restores packages without
@@ -449,7 +402,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
-          toolchain: stable
+          toolchain: "1.95"
 
       - name: Fix cargo PATH (macOS arm64 workaround)
         if: runner.os == 'macOS'
@@ -462,15 +415,10 @@ jobs:
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: . -> target
+          # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
           cache-targets: false   # release+LTO artifacts too large; not incrementally reusable
           cache-on-failure: false
-
-      - name: Cache bun dependencies
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
@@ -608,7 +556,7 @@ jobs:
         if: steps.cache-tauri-driver.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
-          toolchain: stable
+          toolchain: "1.95"
 
       - name: Install tauri-driver
         if: steps.cache-tauri-driver.outputs.cache-hit != 'true'
