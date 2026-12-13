@@ -92,6 +92,7 @@ export interface EntryPersistenceHook {
   /** Records the entry whose body has actually reached the editor. */
   setHydratedEntryId: (id: number | null) => void;
   getHydratedEntryId: () => number | null;
+  dirty: () => boolean;
   isDisposed: () => boolean;
   /** Flips the disposal flag and invalidates every in-flight write. */
   markDisposed: () => void;
@@ -288,6 +289,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
       setIsSaving(false);
     },
     getHydratedEntryId: () => hydratedEntryId,
+    dirty: () => record.dirty(),
     isDisposed,
     markDisposed: () => {
       disposed = true;

@@ -1,6 +1,7 @@
 vi.mock('../../state/editorSession', () => ({
   captureEditorSession: () => '91',
   editorSession: () => '91',
+  drainEditor: (run: () => Promise<boolean>) => run(),
 }));
 /* eslint-disable solid/reactivity -- intentional test shim, not a reactive component */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -423,6 +424,7 @@ describe('EditorPanel integration', () => {
     typeIntoEditor('<p>keep this</p>');
     await flushMicrotasks();
     expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved');
+    expect(await requestNavigationConsent()).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(600);
@@ -625,6 +627,38 @@ describe('EditorPanel integration', () => {
     expect(call).toBeDefined();
     expect(call![3]).toContain('image-id://5');
     expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+  });
+
+  it('keeps the editor mounted while a navigation save stalls or fails and permits retry', async () => {
+    const existing = makeEntry({ id: 61, title: 'Journal', text: '<p>Original</p>' });
+    mocks.getEntriesForDate.mockResolvedValue([existing]);
+
+    const { unmount } = renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
+    await flushMicrotasks();
+
+    let fail!: () => void;
+    mocks.saveEntry.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        fail = reject;
+      }),
+    );
+    typeIntoEditor('<p>Still here</p>');
+    const pending = requestNavigationConsent();
+    await flushMicrotasks();
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(1);
+    fail();
+    expect(await pending).toBe(false);
+    expect(await requestNavigationConsent()).toBe(true);
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.saveEntry).toHaveBeenLastCalledWith(
+      '91',
+      61,
+      'Journal',
+      '<p>Still here</p>',
+      null,
+    );
+    unmount();
   });
 
   it('unmount with a pending debounce: the queued content is flushed, not dropped', async () => {

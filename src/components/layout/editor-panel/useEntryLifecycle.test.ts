@@ -1,6 +1,7 @@
 vi.mock('../../../state/editorSession', () => ({
   captureEditorSession: () => '91',
   editorSession: () => '91',
+  drainEditor: (run: () => Promise<boolean>) => run(),
 }));
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createSignal } from 'solid-js';
@@ -31,6 +32,7 @@ vi.mock('../../../lib/tauri', async () => {
     ...actual,
     createEntry: mocks.createEntry,
     deleteEntry: mocks.deleteEntry,
+    deleteEntryIfEmpty: vi.fn(async () => true),
     entryHasContent: mocks.entryHasContent,
     getAllEntryDates: mocks.getAllEntryDates,
     getEntriesForDate: mocks.getEntriesForDate,

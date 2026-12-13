@@ -84,6 +84,17 @@ export default function EditorPanel() {
     lifecycle,
   });
 
+  // Keep the old document read-only through the refetch and HTML resolution.
+  const [moves, setMoves] = createSignal(0);
+  const move = async (operation: Promise<void>) => {
+    setMoves((n) => n + 1);
+    try {
+      await operation;
+    } finally {
+      setMoves((n) => n - 1);
+    }
+  };
+
   createEffect(selectedDate, (date) => {
     void lifecycle.loadEntriesForDate(date);
   });
@@ -99,7 +110,7 @@ export default function EditorPanel() {
     const idx = untrack(() => dayEntries().findIndex((e) => e.id === targetId));
     if (idx >= 0) {
       setSelectedEntryId(null);
-      void nav.navigateToEntry(idx);
+      void move(nav.navigateToEntry(idx));
     }
   });
 
@@ -207,9 +218,6 @@ export default function EditorPanel() {
         // editor (pendingEntryId -> null) — there is nothing left to lock. Bail rather
         // than calling setEntryLocked on a now-deleted id.
         if (pendingEntryId() !== id) return;
-        // Flush current content before locking. The entry is still unlocked in the DB
-        // here, so the save succeeds and no in-flight edit is lost.
-        await lifecycle.flushCurrent('toggleLock');
       }
       if (lifecycle.isDisposed()) return;
       await serialized(session, () => setEntryLocked(session, id, next));
@@ -281,14 +289,14 @@ export default function EditorPanel() {
   });
 
   return (
-    <div class="flex h-full flex-col">
+    <div class="flex h-full flex-col" inert={moves() > 0 || lifecycle.isLoadInFlight()}>
       <EntryNavBar
         total={dayEntries().length}
         index={currentIndex()}
-        onPrev={() => void nav.navigateToEntry(currentIndex() - 1)}
-        onNext={() => void nav.navigateToEntry(currentIndex() + 1)}
-        onGoTo={(idx) => void nav.navigateToEntry(idx)}
-        onAdd={() => void nav.addEntry()}
+        onPrev={() => void move(nav.navigateToEntry(currentIndex() - 1))}
+        onNext={() => void move(nav.navigateToEntry(currentIndex() + 1))}
+        onGoTo={(idx) => void move(nav.navigateToEntry(idx))}
+        onAdd={() => void move(nav.addEntry())}
         addDisabled={isCreatingEntry() || pendingEntryId() === null || isEntryBlank()}
         addTitle={
           isCreatingEntry()
@@ -300,7 +308,7 @@ export default function EditorPanel() {
         onDelete={nav.handleDeleteEntry}
         deleteDisabled={isCreatingEntry() || dayEntries().length <= 1 || currentLocked()}
         deleteTitle={t('editor.deleteEntry')}
-        onToggleLock={() => void handleToggleLock()}
+        onToggleLock={() => void move(handleToggleLock())}
         locked={currentLocked()}
         lockDisabled={isCreatingEntry() || pendingEntryId() === null}
         lockTitle={currentLocked() ? t('editor.unlockEntry') : t('editor.lockEntry')}

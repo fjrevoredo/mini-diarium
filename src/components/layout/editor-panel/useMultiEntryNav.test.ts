@@ -144,7 +144,7 @@ describe('navigateToEntry — canLeaveCurrentEntry gate (TODO-0104)', () => {
 
     await nav.navigateToEntry(1);
 
-    expect(flushCurrent).toHaveBeenCalledWith('navigateToEntry');
+    expect(flushCurrent).not.toHaveBeenCalled(); // the guard owns the flush
     expect(currentIndex()).toBe(1);
   });
 

@@ -1,5 +1,5 @@
 import { retryBusy, serialized, saveNotice, setSaveNotice } from './saveQueue';
-import { captureEditorSession } from '../../../state/editorSession';
+import { captureEditorSession, editorSession, drainEditor } from '../../../state/editorSession';
 import { flush, createSignal, untrack, type Accessor, type Setter } from 'solid-js';
 import type { Editor } from '@tiptap/core';
 import { createEntry, deleteEntry, entryHasContent, getAllEntryDates } from '../../../lib/tauri';
@@ -69,8 +69,8 @@ export interface EntryLifecycleHook {
    */
   discardAndReload: () => Promise<void>;
   /**
-   * Asks "may I leave the current entry?" (TODO-0104). Returns `true` immediately when
-   * there is nothing to protect (no pending entry, or an ordinary save). When leaving
+   * Asks "may I leave the current entry?" (TODO-0104). Waits for pending creation and
+   * durable edits before allowing navigation. When leaving
    * would silently erase real on-disk content, shows the in-app confirm dialog and:
    * on cancel, returns `false` (deny); on confirm, hard-deletes the entry, clears the
    * editor, and returns `true` (allow). Also registered as a navigation guard so
@@ -402,7 +402,17 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
   // Claim the in-flight creation and retain its ID for retry while still mounted.
   // Capture the draft before awaiting creation. Navigation can replace the editor
   // while the backend is still assigning the new entry its ID.
-  const flushPendingCreation = async (): Promise<void> => {
+  let creationFlush: Promise<void> | null = null;
+  const flushPendingCreation = (): Promise<void> => {
+    if (creationFlush) return creationFlush;
+    if (!pendingCreationPromise && !failedCreationDate) return Promise.resolve();
+    creationFlush = claimCreation().finally(() => {
+      creationFlush = null;
+    });
+    return creationFlush;
+  };
+
+  const claimCreation = async (): Promise<void> => {
     const creationPromise = pendingCreationPromise;
     if (creationPromise === null) {
       if (failedCreationDate) throw new Error('Entry creation failed');
@@ -455,13 +465,38 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     if (leaveCheckInFlight) return leaveCheckInFlight;
     const run = async (): Promise<boolean> => {
       try {
-        return await checkCanLeaveCurrentEntry(path);
+        return await drainEditor(async () => {
+          await flushPendingCreation();
+          if (!current()) return false;
+          const allowed = await checkCanLeaveCurrentEntry(path);
+          return allowed && current();
+        });
+      } catch {
+        return false;
       } finally {
         leaveCheckInFlight = null;
       }
     };
     leaveCheckInFlight = run();
     return leaveCheckInFlight;
+  };
+
+  const current = () => !persistence.isDisposed() && editorSession() === session;
+
+  const flushDraft = async (path: string) => {
+    await persistence.flushCurrent(path);
+    if (!current() || persistence.dirty()) throw new Error('Save not confirmed');
+  };
+
+  // The debounce may already have removed a blank placeholder. Other errors must
+  // block the transition because we cannot tell whether there is content to protect.
+  const storedContent = async (id: number) => {
+    try {
+      return (await entryHasContent(session, id)) ? 'present' : 'blank';
+    } catch (error) {
+      if (/entry not found/i.test(String(error))) return 'gone';
+      throw error;
+    }
   };
 
   const checkCanLeaveCurrentEntry = async (path: string): Promise<boolean> => {
@@ -474,29 +509,23 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       // Without that, a cleared entry whose files were not listed yet would reach the
       // hard-delete consent below, and "Delete entry" would silently take its files too.
       const shouldDelete = await isBlankEntry(snap.entryId, snap.title, snap.isEmpty);
-      if (!shouldDelete) return true;
-
-      let hasContent: boolean;
-      try {
-        hasContent = await entryHasContent(session, snap.entryId);
-      } catch (error) {
-        // The entry can legitimately be gone by the time this runs: the debounced
-        // autosave (independent of this guard) may already have auto-deleted it via
-        // deleteEntryIfEmpty in the ~500ms before this call. "Entry not found" means
-        // there is nothing left to protect — allow navigation rather than denying it,
-        // or every such race would silently freeze the calling UI action (e.g. leave
-        // the Sidebar open on a denied calendar-day click). Any other failure still
-        // falls through to the outer catch and denies.
-        const message =
-          typeof error === 'string' ? error : error instanceof Error ? error.message : '';
-        if (/entry not found/i.test(message)) return true;
-        throw error;
+      if (!shouldDelete) {
+        if (persistence.dirty()) await flushDraft(path);
+        return true;
       }
-      if (!hasContent) return true; // on-disk row is already blank — nothing to protect
+
+      const stored = await storedContent(snap.entryId);
+      if (stored === 'gone') return true;
+      if (!current()) return false;
+      if (stored === 'blank') {
+        await flushDraft(path);
+        return true;
+      }
 
       const confirmed = await confirmInApp(opts.t('editor.deleteConfirmMessage'), {
         title: opts.t('editor.deleteConfirmTitle'),
       });
+      if (!current()) return false;
       if (!confirmed) {
         await restoreEntryFromDisk(snap.entryId);
         log.info(
@@ -507,6 +536,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
 
       persistence.debouncedSave.cancel();
       await serialized(session, () => deleteEntry(session, snap.entryId));
+      if (!current()) return false;
       clearEntryFromEditor(entryCommitTargets);
       // Mirrors saveCurrentById's soft-delete branch: the calendar/timeline indicators
       // read entryDates as a separate global signal, so a hard delete outside that path
@@ -515,8 +545,8 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       if (!persistence.isDisposed()) setEntryDates(dates);
       log.info(`${path}: canLeaveCurrentEntry confirmed delete of entry ${snap.entryId}`);
       return true;
-    } catch (error) {
-      log.error(`${path}: canLeaveCurrentEntry failed — denying navigation:`, error);
+    } catch {
+      log.warn(`${path}: editor navigation cancelled`);
       return false;
     }
   };
@@ -526,7 +556,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
 
   const unregister = registerCleanupCallback(async () => {
     await flushPendingCreation();
-    await persistence.flushCurrent('lockCleanup');
+    await flushDraft('lockCleanup');
   });
 
   // Register the discard-and-reload callback (Task 4.2). Unlike the cleanup callback above,
@@ -552,9 +582,9 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     unregister();
     unregisterReload();
     unregisterNavigationGuard();
-    // Unmount must flush, not drop: the <Show> swap in MainLayout is the Timeline toggle,
-    // and every other navigation-away path already flushes before proceeding. writeSnapshot
-    // has no disposal guard for exactly this reason.
+    // Elective transitions already drained the queue. Only a same-session unexpected
+    // unmount can still need a final submission to the session's revision queue.
+    if (session !== editorSession()) return;
     void (async () => {
       await flushPendingCreation();
       if (snapshot !== null) await persistence.writeSnapshot(snapshot, 'dispose');

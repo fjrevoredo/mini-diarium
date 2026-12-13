@@ -62,24 +62,9 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
     // landing on the entry they actually clicked instead of its new neighbor. See TODO-0104.
     const targetEntryId = opts.dayEntries()[newIndex]?.id ?? null;
 
-    // Flush an in-flight createEntry() first — defensive: pendingEntryId is null while a
-    // creation is in flight, so the currentId flush below would otherwise no-op and any
-    // typed content would be lost/misattributed. See TODO-0089.
-    await opts.lifecycle.flushPendingCreation();
-    if (opts.lifecycle.isDisposed() || token !== navToken) return;
-
-    // Ask before silently erasing real content (TODO-0104). flushCurrent still runs
-    // after this — canLeaveCurrentEntry only writes on its own delete-and-confirmed branch.
+    if (targetEntryId === null) return;
     if (!(await opts.lifecycle.canLeaveCurrentEntry('navigateToEntry'))) return;
     if (opts.lifecycle.isDisposed() || token !== navToken) return;
-
-    // Save current first — snapshot-based, so the id, title, body, and the
-    // save-vs-delete decision all come from the same instant.
-    await opts.lifecycle.flushCurrent('navigateToEntry');
-    if (opts.lifecycle.isDisposed() || token !== navToken) return;
-
-    const entries = opts.dayEntries();
-    if (newIndex < 0 || newIndex >= entries.length) return;
 
     try {
       const refreshed = await fetchEntriesOrdered(session, opts.selectedDate());
@@ -88,7 +73,7 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
 
       // Prefer the target's own id — correct even when canLeaveCurrentEntry deleted the
       // entry that used to sit before it, which the clamp below cannot detect on its own.
-      const byId = targetEntryId !== null ? refreshed.findIndex((e) => e.id === targetEntryId) : -1;
+      const byId = refreshed.findIndex((e) => e.id === targetEntryId);
       const validIndex = byId >= 0 ? byId : Math.min(newIndex, refreshed.length - 1);
       if (validIndex < 0) {
         clearEntryFromEditor(opts.lifecycle.entryCommitTargets);
@@ -122,10 +107,6 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
       // navigateToEntry/toggleLock — the isContentEmpty() gate above already keeps this
       // guard's delete branch unreachable through normal UI flow.
       if (!(await opts.lifecycle.canLeaveCurrentEntry('addEntry'))) return;
-      if (opts.lifecycle.isDisposed()) return;
-
-      // Save current first — snapshot-based, see navigateToEntry.
-      await opts.lifecycle.flushCurrent('addEntry');
       if (opts.lifecycle.isDisposed()) return;
 
       const date = opts.selectedDate();
