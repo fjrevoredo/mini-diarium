@@ -30,15 +30,20 @@ vi.mock('../../lib/tauri', () => ({
   getAllEntryDates: mockGetAllEntryDates,
 }));
 
-const { mockSetEntryDates, mockRefreshLockedDates, mockExecuteReloadCallbacks } = vi.hoisted(
-  () => ({
-    mockSetEntryDates: vi.fn(),
-    mockRefreshLockedDates: vi.fn(),
-    mockExecuteReloadCallbacks: vi.fn(),
-  }),
-);
+const {
+  mockExecuteCleanupCallbacks,
+  mockSetEntryDates,
+  mockRefreshLockedDates,
+  mockExecuteReloadCallbacks,
+} = vi.hoisted(() => ({
+  mockExecuteCleanupCallbacks: vi.fn(),
+  mockSetEntryDates: vi.fn(),
+  mockRefreshLockedDates: vi.fn(),
+  mockExecuteReloadCallbacks: vi.fn(),
+}));
 
 vi.mock('../../state/entries', () => ({
+  executeCleanupCallbacks: mockExecuteCleanupCallbacks,
   setEntryDates: mockSetEntryDates,
   refreshLockedDates: mockRefreshLockedDates,
   executeReloadCallbacks: mockExecuteReloadCallbacks,
@@ -143,6 +148,36 @@ describe('BackupInspectDialog', () => {
     fireEvent.click(screen.getByTestId('backup-inspect-select-all'));
 
     await waitFor(() => expect(screen.getByText('2 entries selected')).toBeInTheDocument());
+  });
+
+  it('waits for same-day drafts and preserves the editor on a failed flush', async () => {
+    let fail!: () => void;
+    mockExecuteCleanupCallbacks.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        fail = reject;
+      }),
+    );
+    renderWithI18n(() => (
+      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
+    ));
+
+    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
+      target: { value: 'pw' },
+    });
+    fireEvent.click(screen.getByText('View entries'));
+    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId('backup-inspect-select-all'));
+    await waitFor(() => expect(screen.getByText('2 entries selected')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId('backup-inspect-restore-button'));
+
+    await waitFor(() => expect(mockExecuteCleanupCallbacks).toHaveBeenCalled());
+    expect(mockRestoreEntriesFromBackup).not.toHaveBeenCalled();
+    fail();
+    await waitFor(() => expect(screen.getByTestId('backup-inspect-restore-button')).toBeEnabled());
+    expect(mockRestoreEntriesFromBackup).not.toHaveBeenCalled();
+    expect(mockExecuteReloadCallbacks).not.toHaveBeenCalled();
   });
 
   it('restores the selected entries and reports how many were added, without overwriting', async () => {

@@ -55,7 +55,7 @@ This lock guards against accidental edits. It is not a security feature, and it 
 
 ## Auto-Save
 
-Fenmark saves edits after you pause for half a second. Saves run in order, and browsing an unchanged entry leaves its last-edited time alone. If a save fails, keep the entry open and choose **Save** to try again.
+Fenmark saves edits after you pause for half a second. Saves run in order, and browsing an unchanged entry leaves its last-edited time alone. Fenmark waits for pending edits before changing days, entering Timeline, or restoring entries to the open day. If saving fails, the editor stays on the current entry. Choose **Save** to try again.
 
 Clearing both the title and body of a saved entry keeps the original text until you confirm deletion when leaving. Unused blank entries are cleaned up automatically. Entries with file attachments are kept even when the title and body are empty.
 

@@ -6,7 +6,13 @@ import type { BackupEntryDiff, SnapshotMeta } from '../../lib/tauri';
 import { mapTauriError } from '../../lib/errors';
 import { useI18n } from '../../i18n';
 import { preferences } from '../../state/preferences';
-import { setEntryDates, refreshLockedDates, executeReloadCallbacks } from '../../state/entries';
+import { drainEditor, editorSession } from '../../state/editorSession';
+import {
+  executeCleanupCallbacks,
+  setEntryDates,
+  refreshLockedDates,
+  executeReloadCallbacks,
+} from '../../state/entries';
 import { loadAllTags } from '../../state/tags';
 import { selectedDate } from '../../state/ui';
 import { open as openFileDialog } from '../../lib/dialog';
@@ -204,11 +210,14 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
     // so the restored ids can be mapped to the *dates* that gained a new entry.
     const dateById = new Map(entries().map((entry) => [entry.id, entry.date]));
 
-    setIsRestoring(true);
-    setRestoreError(null);
-    setRestoreSuccess(null);
-    try {
+    const session = editorSession();
+    const applyRestore = async () => {
+      if (ids.some((id) => dateById.get(id) === selectedDate())) {
+        await executeCleanupCallbacks();
+      }
+      if (session !== editorSession()) return;
       const summary = await tauri.restoreEntriesFromBackup(ids);
+      if (session !== editorSession()) return;
       // A partial restore keeps the failed entry and the ones after it selected, so a retry
       // never adds the already-restored entries a second time.
       const restoredIds = new Set(summary.restored_ids);
@@ -231,7 +240,9 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
         // whole-journal restore this does not unconditionally discard the editor's held entry
         // — only the date list and tags, which the newly added entries may have changed.
         try {
-          setEntryDates(await tauri.getAllEntryDates());
+          const dates = await tauri.getAllEntryDates();
+          if (session !== editorSession()) return;
+          setEntryDates(dates);
           await Promise.all([refreshLockedDates(), loadAllTags()]);
 
           // The one case that does need a nudge: a restored entry landed on the date already
@@ -243,7 +254,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
           // unconditionally, because `executeReloadCallbacks` cancels any in-flight debounced
           // save on the currently open (unrelated) entry — a cost worth paying only when the
           // editor is actually stale.
-          if (restoredDates.has(selectedDate())) {
+          if (session === editorSession() && restoredDates.has(selectedDate())) {
             await executeReloadCallbacks();
           }
         } catch (err) {
@@ -260,6 +271,12 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
         );
         await loadEntries();
       }
+    };
+    setIsRestoring(true);
+    setRestoreError(null);
+    setRestoreSuccess(null);
+    try {
+      await drainEditor(applyRestore);
     } catch (err) {
       setRestoreError(mapTauriError(err, t));
     } finally {
