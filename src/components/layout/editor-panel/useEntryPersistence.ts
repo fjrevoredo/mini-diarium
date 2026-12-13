@@ -1,3 +1,4 @@
+import { captureEditorSession, editorSession } from '../../../state/editorSession';
 import { untrack, type Accessor, type Setter } from 'solid-js';
 import type { Editor } from '@tiptap/core';
 import { saveEntry, deleteEntryIfEmpty, getAllEntryDates } from '../../../lib/tauri';
@@ -105,7 +106,9 @@ export interface EntryPersistenceHook {
  * coordinator; nothing else may reach it.
  */
 export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPersistenceHook {
-  let isDisposed = false;
+  const session = captureEditorSession();
+  let disposed = false;
+  const isDisposed = () => disposed || editorSession() !== session;
   let saveRequestId = 0;
   /**
    * The entry whose body has actually been applied to the editor. `pendingEntryId` alone
@@ -182,13 +185,14 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
    * land in the DB. Deliberately has no `isDisposed` guard — that is the whole point.
    */
   const writeSnapshot = async (snap: SaveSnapshot, path: string): Promise<void> => {
+    if (editorSession() !== session) return;
     try {
       if (await isBlankEntry(snap.entryId, snap.title, snap.isEmpty)) {
         logWrite(path, 'deleteEntryIfEmpty', snap.entryId, snap.title, snap.content, true);
-        await deleteEntryIfEmpty(snap.entryId, snap.title, snap.content);
+        await deleteEntryIfEmpty(session, snap.entryId, snap.title, snap.content);
       } else {
         logWrite(path, 'saveEntry', snap.entryId, snap.title, snap.content, snap.isEmpty);
-        await saveEntry(snap.entryId, snap.title, snap.content, snap.metadata);
+        await saveEntry(session, snap.entryId, snap.title, snap.content, snap.metadata);
       }
     } catch (error) {
       log.warn(`${path}: failed to write entry ${snap.entryId}:`, error);
@@ -203,7 +207,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
     metadata: EntryMetadata | null,
     path = 'saveCurrentById',
   ) => {
-    if (isDisposed) return;
+    if (isDisposed()) return;
     // Belt to the atomic-commit braces: refuse to write a body for an entry whose own
     // content never reached the editor. Without this, a superseded or failed load leaves
     // pendingEntryId/title pointing at a real entry while the document is still blank,
@@ -215,7 +219,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
       return;
     }
     const requestId = ++saveRequestId;
-    const isStale = () => isDisposed || requestId !== saveRequestId;
+    const isStale = () => isDisposed() || requestId !== saveRequestId;
 
     // save-vs-delete comes from the caller's snapshot, never from a live re-read: the
     // debounce fires up to 500 ms after the payload was captured. (Attachments are resolved
@@ -227,7 +231,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
         logWrite(path, 'deleteEntryIfEmpty', entryId, currentTitle, currentContent, true);
         // Pass the real content, not '': the backend re-checks emptiness and is the last
         // line of defence against a wrong-context delete.
-        const deleted = await deleteEntryIfEmpty(entryId, currentTitle, currentContent);
+        const deleted = await deleteEntryIfEmpty(session, entryId, currentTitle, currentContent);
         if (isStale()) return;
         if (!deleted) {
           log.warn(`${path}: backend refused to delete entry ${entryId} — content was not blank`);
@@ -250,7 +254,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
     try {
       setIsSaving(true);
       logWrite(path, 'saveEntry', entryId, currentTitle, currentContent, isEmpty);
-      await saveEntry(entryId, currentTitle, currentContent, metadata);
+      await saveEntry(session, entryId, currentTitle, currentContent, metadata);
       if (isStale()) return;
 
       const dates = await getAllEntryDates();
@@ -323,9 +327,9 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
       hydratedEntryId = id;
     },
     getHydratedEntryId: () => hydratedEntryId,
-    isDisposed: () => isDisposed,
+    isDisposed,
     markDisposed: () => {
-      isDisposed = true;
+      disposed = true;
       // Invalidate every in-flight write so a late continuation cannot touch UI state
       // after teardown.
       saveRequestId += 1;

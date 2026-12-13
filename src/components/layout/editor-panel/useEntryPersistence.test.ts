@@ -1,3 +1,7 @@
+vi.mock('../../../state/editorSession', () => ({
+  captureEditorSession: () => '91',
+  editorSession: () => '91',
+}));
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRoot, createSignal, flush } from 'solid-js';
 import type { Editor } from '@tiptap/core';
@@ -180,7 +184,7 @@ describe('useEntryPersistence', () => {
       s.setContent('<p></p>');
       await vi.advanceTimersByTimeAsync(600);
       expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
-      expect(mocks.saveEntry).toHaveBeenCalledWith(7, '', '<p>real content</p>', null);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, '', '<p>real content</p>', null);
       s.dispose();
     });
 
@@ -194,7 +198,7 @@ describe('useEntryPersistence', () => {
       s.hook.debouncedSave(7, '', '<p>body</p>', false, queued);
       s.setEntryMetadata(later);
       await vi.advanceTimersByTimeAsync(600);
-      expect(mocks.saveEntry).toHaveBeenCalledWith(7, '', '<p>body</p>', queued);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, '', '<p>body</p>', queued);
       s.dispose();
     });
 
@@ -206,7 +210,7 @@ describe('useEntryPersistence', () => {
       s.hook.debouncedSave(7, 'Kept by title', '<p></p>', true, null);
       await vi.advanceTimersByTimeAsync(600);
       expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
-      expect(mocks.saveEntry).toHaveBeenCalledWith(7, 'Kept by title', '<p></p>', null);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, 'Kept by title', '<p></p>', null);
       s.dispose();
     });
   });
@@ -220,7 +224,7 @@ describe('useEntryPersistence', () => {
       s.hook.debouncedSave(7, '', '<p></p>', true, null);
       await vi.advanceTimersByTimeAsync(600);
 
-      expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith(7, '', '<p></p>');
+      expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 7, '', '<p></p>');
       // The deleted entry is dropped from the day's list by the coordinator...
       expect(s.dayEntries().map((e) => e.id)).toEqual([9]);
       // ...and only "which entry shows now" is delegated.
@@ -269,7 +273,7 @@ describe('useEntryPersistence', () => {
       expect(snap).not.toBeNull();
       s.hook.markDisposed();
       await s.hook.writeSnapshot(snap!, 'dispose');
-      expect(mocks.saveEntry).toHaveBeenCalledWith(7, '', '<p>hello</p>', null);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, '', '<p>hello</p>', null);
       s.dispose();
     });
 
@@ -287,7 +291,7 @@ describe('useEntryPersistence', () => {
       s.hook.setHydratedEntryId(7);
       const snap = s.hook.captureCurrentSnapshot();
       await s.hook.writeSnapshot(snap!, 'dispose');
-      expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith(7, '', '<p></p>');
+      expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 7, '', '<p></p>');
       expect(mocks.saveEntry).not.toHaveBeenCalled();
       s.dispose();
     });
@@ -302,7 +306,7 @@ describe('useEntryPersistence', () => {
       await s.hook.flushCurrent('navigateToEntry');
       await vi.advanceTimersByTimeAsync(600);
       expect(mocks.saveEntry).toHaveBeenCalledTimes(1);
-      expect(mocks.saveEntry).toHaveBeenCalledWith(7, '', '<p>body</p>', null);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, '', '<p>body</p>', null);
       s.dispose();
     });
 

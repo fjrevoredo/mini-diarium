@@ -3,7 +3,7 @@ title: Backups
 slug: backups
 description: Fenmark snapshots your journal before risky changes, restores the whole journal or specific entries in-app, and keeps tiered history going back a year.
 order: 10
-updated: 2026-11-25
+updated: 2026-12-13
 tags: backups, data safety, backup rotation, storage, snapshots
 ---
 
@@ -98,6 +98,8 @@ The panel replaces "Backups are working." with a plain-language cause when it ca
 Restoring is now built into the app, in two forms, both reachable from **Preferences → Backups**.
 
 **Whole-journal restore** rolls your entire journal back to the moment a snapshot was taken. Click **Restore** on a backup: Fenmark names the date, warns that entries written since then will be replaced, and takes a safety snapshot of your *current* state before touching anything — so restoring is reversible even if you picked the wrong one. No password or key file is asked for: a password change only re-wraps your existing key, so whatever unlocked the journal a moment ago also opens every snapshot it produced since the last [encryption-key replacement](/docs/preferences/#replace-the-encryption-key).
+
+After a whole-journal restore, Fenmark reloads the editor before you can type again. Edits queued against the old journal cannot overwrite restored entries.
 
 Fenmark refuses a whole-journal restore of two kinds of snapshot, and says so before it changes anything:
 

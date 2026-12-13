@@ -1,3 +1,4 @@
+import { captureEditorSession } from '../../state/editorSession';
 import { createSignal, createEffect, onSettled, Show, untrack } from 'solid-js';
 import { Editor } from '@tiptap/core';
 import { createLogger } from '../../lib/logger';
@@ -27,6 +28,7 @@ import { hasFocusedEditorOnUnlock, setHasFocusedEditorOnUnlock } from '../../sta
 const log = createLogger('Editor');
 
 export default function EditorPanel() {
+  const session = captureEditorSession();
   const t = useI18n();
   const [title, setTitle] = createSignal('');
   const [content, setContent] = createSignal('');
@@ -208,7 +210,9 @@ export default function EditorPanel() {
         // here, so the save succeeds and no in-flight edit is lost.
         await lifecycle.flushCurrent('toggleLock');
       }
-      await setEntryLocked(id, next);
+      if (lifecycle.isDisposed()) return;
+      await setEntryLocked(session, id, next);
+      if (lifecycle.isDisposed()) return;
       // Update the local entry so currentLocked() flips and the editor becomes read-only
       // (or editable) immediately, without a full reload.
       setDayEntries((prev) => prev.map((e) => (e.id === id ? { ...e, locked: next } : e)));

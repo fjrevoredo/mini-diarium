@@ -1,4 +1,4 @@
-use crate::commands::auth::{with_unlocked_db, DiaryState};
+use crate::commands::auth::{with_same_session, with_unlocked_db, DiaryState};
 use crate::db::{self, DiaryEntry, EntryMetadata};
 use log::debug;
 use serde::Serialize;
@@ -19,10 +19,51 @@ pub struct TimelineEntry {
     pub tag_ids: Vec<i64>,
 }
 
+/// The decimal wire format prevents JavaScript rounding a connection id.
+/// The id detects stale work. Access still requires an unlocked database.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(try_from = "String")]
+pub struct EditorSession(u64);
+
+impl TryFrom<String> for EditorSession {
+    type Error = &'static str;
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        value
+            .parse::<u64>()
+            .ok()
+            .filter(|id| *id != 0 && id.to_string() == value)
+            .map(Self)
+            .ok_or("Invalid editor session")
+    }
+}
+
+impl EditorSession {
+    fn access<T>(
+        self,
+        state: &DiaryState,
+        f: impl FnOnce(&db::DatabaseConnection) -> Result<T, String>,
+    ) -> Result<T, String> {
+        with_same_session(state, self.0, "Journal session changed", f)
+    }
+}
+
+#[tauri::command]
+pub fn editor_session(state: State<DiaryState>) -> Result<Option<String>, String> {
+    let guard = state
+        .db
+        .lock()
+        .map_err(|_| "Journal state lock failed".to_string())?;
+    Ok(guard.as_ref().map(|db| db.session_id().to_string()))
+}
+
 /// Creates a new blank diary entry for the given date and returns it with its assigned id
 #[tauri::command]
-pub fn create_entry(date: String, state: State<DiaryState>) -> Result<DiaryEntry, String> {
-    with_unlocked_db(&state, |db| {
+pub fn create_entry(
+    date: String,
+    session: EditorSession,
+    state: State<DiaryState>,
+) -> Result<DiaryEntry, String> {
+    session.access(&state, |db| {
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -49,9 +90,10 @@ pub(crate) fn save_entry_inner(
     title: &str,
     text: &str,
     metadata: Option<EntryMetadata>,
+    session: EditorSession,
     state: &DiaryState,
 ) -> Result<(), String> {
-    with_unlocked_db(state, |db| {
+    session.access(state, |db| {
         // Core refuses a locked entry with `db::ERR_ENTRY_LOCKED`. The UI already gates
         // editing, so this is the safety net against, for example, a raced autosave.
         db::update_entry_with_images(db, id, title, text, metadata)?;
@@ -67,18 +109,20 @@ pub fn save_entry(
     title: String,
     text: String,
     metadata: Option<EntryMetadata>,
+    session: EditorSession,
     state: State<DiaryState>,
 ) -> Result<(), String> {
-    save_entry_inner(id, &title, &text, metadata, &state)
+    save_entry_inner(id, &title, &text, metadata, session, &state)
 }
 
 /// Gets all diary entries for a specific date, newest-first
 #[tauri::command]
 pub fn get_entries_for_date(
     date: String,
+    session: EditorSession,
     state: State<DiaryState>,
 ) -> Result<Vec<DiaryEntry>, String> {
-    with_unlocked_db(&state, |db| db::get_entries_by_date(db, &date))
+    session.access(&state, |db| db::get_entries_by_date(db, &date))
 }
 
 /// Pure inner of `delete_entry_if_empty` — takes `&DiaryState` so it can be tested without Tauri.
@@ -94,9 +138,10 @@ pub(crate) fn delete_entry_if_empty_inner(
     id: i64,
     title: &str,
     text: &str,
+    session: EditorSession,
     state: &DiaryState,
 ) -> Result<bool, String> {
-    with_unlocked_db(state, |db| {
+    session.access(state, |db| {
         if !db::is_blank_entry_text(title, text) {
             debug!("Refusing to delete non-empty entry id={}", id);
             return Ok(false);
@@ -132,14 +177,19 @@ pub fn delete_entry_if_empty(
     id: i64,
     title: String,
     text: String,
+    session: EditorSession,
     state: State<DiaryState>,
 ) -> Result<bool, String> {
-    delete_entry_if_empty_inner(id, &title, &text, &state)
+    delete_entry_if_empty_inner(id, &title, &text, session, &state)
 }
 
 /// Pure inner of `delete_entry` — takes `&DiaryState` so it can be tested without Tauri.
-pub(crate) fn delete_entry_inner(id: i64, state: &DiaryState) -> Result<(), String> {
-    with_unlocked_db(state, |db| {
+pub(crate) fn delete_entry_inner(
+    id: i64,
+    session: EditorSession,
+    state: &DiaryState,
+) -> Result<(), String> {
+    session.access(state, |db| {
         // Core refuses a locked entry with `db::ERR_ENTRY_LOCKED`. The frontend matches that
         // string exactly, so it passes through unwrapped; every other error gets context.
         let deleted = db::delete_entry_by_id(db, id).map_err(|e| {
@@ -158,13 +208,21 @@ pub(crate) fn delete_entry_inner(id: i64, state: &DiaryState) -> Result<(), Stri
 
 /// Deletes an entry by id
 #[tauri::command]
-pub fn delete_entry(id: i64, state: State<DiaryState>) -> Result<(), String> {
-    delete_entry_inner(id, &state)
+pub fn delete_entry(
+    id: i64,
+    session: EditorSession,
+    state: State<DiaryState>,
+) -> Result<(), String> {
+    delete_entry_inner(id, session, &state)
 }
 
 /// Pure inner of `entry_has_content` — takes `&DiaryState` so it can be tested without Tauri.
-pub(crate) fn entry_has_content_inner(id: i64, state: &DiaryState) -> Result<bool, String> {
-    with_unlocked_db(state, |db| {
+pub(crate) fn entry_has_content_inner(
+    id: i64,
+    session: EditorSession,
+    state: &DiaryState,
+) -> Result<bool, String> {
+    session.access(state, |db| {
         db::entry_is_empty(db, id)?
             .map(|empty| !empty)
             .ok_or_else(|| "Entry not found".to_string())
@@ -176,16 +234,25 @@ pub(crate) fn entry_has_content_inner(id: i64, state: &DiaryState) -> Result<boo
 /// Read-only — mutates nothing. Lets the frontend guard check before deciding whether to
 /// show a confirm dialog, without trusting its own possibly-stale in-memory copy (TODO-0104).
 #[tauri::command]
-pub fn entry_has_content(id: i64, state: State<DiaryState>) -> Result<bool, String> {
-    entry_has_content_inner(id, &state)
+pub fn entry_has_content(
+    id: i64,
+    session: EditorSession,
+    state: State<DiaryState>,
+) -> Result<bool, String> {
+    entry_has_content_inner(id, session, &state)
 }
 
 /// Sets the per-entry `locked` flag (UX affordance against accidental edits).
 ///
 /// Targeted UPDATE that never re-encrypts entry content — see `db::set_entry_locked`.
 #[tauri::command]
-pub fn set_entry_locked(id: i64, locked: bool, state: State<DiaryState>) -> Result<(), String> {
-    with_unlocked_db(&state, |db| {
+pub fn set_entry_locked(
+    id: i64,
+    locked: bool,
+    session: EditorSession,
+    state: State<DiaryState>,
+) -> Result<(), String> {
+    session.access(&state, |db| {
         db::set_entry_locked(db, id, locked)?;
         debug!("Set entry id={} locked={}", id, locked);
         Ok(())
@@ -249,6 +316,81 @@ pub fn get_timeline_entries(state: State<DiaryState>) -> Result<Vec<TimelineEntr
 mod tests {
     use super::*;
     use crate::db::create_database;
+
+    fn current(state: &DiaryState) -> EditorSession {
+        EditorSession(state.db.lock().unwrap().as_ref().unwrap().session_id())
+    }
+
+    #[test]
+    fn editor_session_requires_canonical_nonzero_decimal_strings() {
+        for invalid in [
+            "null",
+            "1",
+            r#""0""#,
+            r#""+1""#,
+            r#""01""#,
+            r#""""#,
+            r#""18446744073709551616""#,
+        ] {
+            assert!(serde_json::from_str::<EditorSession>(invalid).is_err());
+        }
+        assert_eq!(
+            serde_json::from_str::<EditorSession>(r#""18446744073709551615""#)
+                .unwrap()
+                .0,
+            u64::MAX
+        );
+    }
+
+    #[test]
+    fn old_editor_cannot_access_a_replacement_or_reopened_journal() {
+        let tmp = tempfile::tempdir().unwrap();
+        let a = tmp.path().join("a.db");
+        let b = tmp.path().join("b.db");
+        let state = DiaryState::new(a.clone(), tmp.path().join("backups"), tmp.path().to_owned());
+        let make = |path: &std::path::Path| {
+            let db = create_database(path, "test".into()).unwrap();
+            let now = chrono::Utc::now().to_rfc3339();
+            let id = db::insert_entry(
+                &db,
+                &DiaryEntry {
+                    id: 0,
+                    date: "2026-01-02".into(),
+                    title: "marker".into(),
+                    text: String::new(),
+                    word_count: 0,
+                    date_created: now.clone(),
+                    date_updated: now,
+                    metadata: None,
+                    locked: false,
+                },
+            )
+            .unwrap();
+            (db, id)
+        };
+        let (first, id) = make(&a);
+        let old = EditorSession(first.session_id());
+        *state.db.lock().unwrap() = Some(first);
+        let (other, other_id) = make(&b);
+        assert_eq!(id, other_id);
+        let check = |db: db::DatabaseConnection| {
+            *state.db.lock().unwrap() = Some(db);
+            assert_eq!(
+                save_entry_inner(id, "stale", "", None, old, &state).unwrap_err(),
+                "Journal session changed"
+            );
+            assert!(delete_entry_inner(id, old, &state).is_err());
+            assert!(delete_entry_if_empty_inner(id, "", "", old, &state).is_err());
+            assert!(entry_has_content_inner(id, old, &state).is_err());
+            let row = current(&state)
+                .access(&state, |db| db::get_entry_by_id(db, id))
+                .unwrap()
+                .unwrap();
+            assert_eq!(row.title, "marker");
+        };
+        check(other);
+        check(db::open_database(&a, "test".into(), tmp.path().join("backups")).unwrap());
+    }
 
     // Note: Command-level tests would require Tauri test infrastructure
     // The workflow tests below verify the underlying logic
@@ -404,8 +546,14 @@ mod tests {
         *state.db.lock().unwrap() = Some(db);
 
         // Blank title but a real body → refused.
-        let deleted =
-            delete_entry_if_empty_inner(entry_id, "", "<p>Real content</p>", &state).unwrap();
+        let deleted = delete_entry_if_empty_inner(
+            entry_id,
+            "",
+            "<p>Real content</p>",
+            current(&state),
+            &state,
+        )
+        .unwrap();
         assert!(!deleted, "non-empty text must not be deleted");
         {
             let guard = state.db.lock().unwrap();
@@ -417,7 +565,8 @@ mod tests {
         // TODO-0104: blank incoming args alone are no longer sufficient — the on-disk row
         // still holds "Real content" at this point, so this must also be refused. This is
         // the exact silent-content-loss case Milestone 1 closes.
-        let deleted = delete_entry_if_empty_inner(entry_id, "", "<p></p>", &state).unwrap();
+        let deleted =
+            delete_entry_if_empty_inner(entry_id, "", "<p></p>", current(&state), &state).unwrap();
         assert!(
             !deleted,
             "blank args must not delete an entry whose on-disk row still has content"
@@ -430,8 +579,9 @@ mod tests {
         }
 
         // Once the on-disk row itself is actually blank, the same blank args do delete it.
-        save_entry_inner(entry_id, "", "<p></p>", None, &state).unwrap();
-        let deleted = delete_entry_if_empty_inner(entry_id, "", "<p></p>", &state).unwrap();
+        save_entry_inner(entry_id, "", "<p></p>", None, current(&state), &state).unwrap();
+        let deleted =
+            delete_entry_if_empty_inner(entry_id, "", "<p></p>", current(&state), &state).unwrap();
         assert!(
             deleted,
             "empty HTML shell must auto-delete once on-disk row is blank"
@@ -472,7 +622,8 @@ mod tests {
         *state.db.lock().unwrap() = Some(db);
 
         // Simulate a stale/blank frontend payload for an entry that still has real content.
-        let deleted = delete_entry_if_empty_inner(entry_id, "", "", &state).unwrap();
+        let deleted =
+            delete_entry_if_empty_inner(entry_id, "", "", current(&state), &state).unwrap();
         assert!(
             !deleted,
             "must refuse when the on-disk row still has content"
@@ -513,7 +664,8 @@ mod tests {
         );
         *state.db.lock().unwrap() = Some(db);
 
-        let deleted = delete_entry_if_empty_inner(entry_id, "", "", &state).unwrap();
+        let deleted =
+            delete_entry_if_empty_inner(entry_id, "", "", current(&state), &state).unwrap();
         assert!(deleted, "a genuinely blank entry must still auto-delete");
 
         let guard = state.db.lock().unwrap();
@@ -552,8 +704,9 @@ mod tests {
         );
         *state.db.lock().unwrap() = Some(db);
 
-        assert!(entry_has_content_inner(entry_id, &state).unwrap());
-        let deleted = delete_entry_if_empty_inner(entry_id, "", "", &state).unwrap();
+        assert!(entry_has_content_inner(entry_id, current(&state), &state).unwrap());
+        let deleted =
+            delete_entry_if_empty_inner(entry_id, "", "", current(&state), &state).unwrap();
         assert!(!deleted, "an attachment-only entry must not auto-delete");
 
         let guard = state.db.lock().unwrap();
@@ -589,7 +742,7 @@ mod tests {
         );
         *state.db.lock().unwrap() = Some(db);
 
-        let has_content = entry_has_content_inner(entry_id, &state).unwrap();
+        let has_content = entry_has_content_inner(entry_id, current(&state), &state).unwrap();
         assert!(has_content);
     }
 
@@ -620,7 +773,7 @@ mod tests {
         );
         *state.db.lock().unwrap() = Some(db);
 
-        let has_content = entry_has_content_inner(entry_id, &state).unwrap();
+        let has_content = entry_has_content_inner(entry_id, current(&state), &state).unwrap();
         assert!(!has_content);
     }
 
@@ -638,7 +791,7 @@ mod tests {
         );
         *state.db.lock().unwrap() = Some(db);
 
-        let err = entry_has_content_inner(9999, &state).unwrap_err();
+        let err = entry_has_content_inner(9999, current(&state), &state).unwrap_err();
         assert!(err.contains("Entry not found"), "got: {}", err);
     }
 
@@ -669,7 +822,9 @@ mod tests {
         );
         *state.db.lock().unwrap() = Some(db);
 
-        let deleted = delete_entry_if_empty_inner(entry_id, "Titled", "<p></p>", &state).unwrap();
+        let deleted =
+            delete_entry_if_empty_inner(entry_id, "Titled", "<p></p>", current(&state), &state)
+                .unwrap();
         assert!(!deleted, "a titled entry must not be auto-deleted");
     }
 
@@ -760,7 +915,7 @@ mod tests {
             PathBuf::from("test_save_entry_locked_backups"),
             PathBuf::from("."),
         );
-        let err = save_entry_inner(1, "Title", "Text", None, &state).unwrap_err();
+        let err = save_entry_inner(1, "Title", "Text", None, EditorSession(1), &state).unwrap_err();
         assert!(err.contains("Journal must be unlocked"), "got: {}", err);
     }
 
@@ -789,7 +944,14 @@ mod tests {
             PathBuf::from("."),
         );
         *state.db.lock().unwrap() = Some(db);
-        let result = save_entry_inner(entry_id, "My Title", "My content here", None, &state);
+        let result = save_entry_inner(
+            entry_id,
+            "My Title",
+            "My content here",
+            None,
+            current(&state),
+            &state,
+        );
         assert!(result.is_ok(), "err: {:?}", result.err());
         let db_guard = state.db.lock().unwrap();
         let retrieved = db::get_entry_by_id(db_guard.as_ref().unwrap(), entry_id)
@@ -827,7 +989,15 @@ mod tests {
         );
         *state.db.lock().unwrap() = Some(db);
 
-        let err = save_entry_inner(entry_id, "Hacked", "Hacked content", None, &state).unwrap_err();
+        let err = save_entry_inner(
+            entry_id,
+            "Hacked",
+            "Hacked content",
+            None,
+            current(&state),
+            &state,
+        )
+        .unwrap_err();
         assert_eq!(err, "entry is locked");
 
         // Content must be unchanged.
@@ -868,7 +1038,8 @@ mod tests {
         );
         *state.db.lock().unwrap() = Some(db);
 
-        let deleted = delete_entry_if_empty_inner(entry_id, "", "<p></p>", &state).unwrap();
+        let deleted =
+            delete_entry_if_empty_inner(entry_id, "", "<p></p>", current(&state), &state).unwrap();
         assert!(!deleted, "a locked blank entry must not be auto-deleted");
 
         let guard = state.db.lock().unwrap();
@@ -908,11 +1079,11 @@ mod tests {
         *state.db.lock().unwrap() = Some(db);
 
         assert_eq!(
-            delete_entry_inner(entry_id, &state).unwrap_err(),
+            delete_entry_inner(entry_id, current(&state), &state).unwrap_err(),
             "entry is locked"
         );
         assert_eq!(
-            delete_entry_inner(9999, &state).unwrap_err(),
+            delete_entry_inner(9999, current(&state), &state).unwrap_err(),
             "Entry not found"
         );
         let guard = state.db.lock().unwrap();

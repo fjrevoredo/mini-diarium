@@ -370,6 +370,7 @@ pub fn run() {
             commands::auth::unlock_diary_all_methods,
             commands::auth::set_require_all_auth,
             // Entries
+            commands::entries::editor_session,
             commands::entries::create_entry,
             commands::entries::save_entry,
             commands::entries::get_entries_for_date,

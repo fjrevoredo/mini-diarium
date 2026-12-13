@@ -1,3 +1,7 @@
+vi.mock('../../../state/editorSession', () => ({
+  captureEditorSession: () => '91',
+  editorSession: () => '91',
+}));
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createSignal } from 'solid-js';
 import type { Editor } from '@tiptap/core';
@@ -177,7 +181,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
     const { lifecycle } = makeLifecycle({ pendingEntryId: 2, title: '', content: '' });
     const result = await lifecycle.canLeaveCurrentEntry('test');
     expect(result).toBe(true);
-    expect(mocks.entryHasContent).toHaveBeenCalledWith(2);
+    expect(mocks.entryHasContent).toHaveBeenCalledWith('91', 2);
     expect(mocks.confirmInApp).not.toHaveBeenCalled();
     expect(mocks.deleteEntry).not.toHaveBeenCalled();
   });
@@ -208,7 +212,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
 
     expect(result).toBe(false);
     expect(mocks.deleteEntry).not.toHaveBeenCalled();
-    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-01-01');
+    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-01-01');
     expect(title()).toBe('Real title');
     expect(content()).toBe('<p>Real content</p>');
     expect(currentIndex()).toBe(0);
@@ -278,7 +282,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
     // not a restore was ever attempted. Assert the restore fetch actually ran — that is
     // the only way this test can fail against the pre-fix implementation, which never
     // calls getEntriesForDate from the cancel branch at all.
-    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-01-01');
+    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-01-01');
     expect(title()).toBe('');
     expect(content()).toBe('');
   });
@@ -299,7 +303,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
     // Same reasoning as the previous test: assert the restore was actually attempted
     // (this is what makes the test meaningful pre- vs. post-fix), not just that nothing
     // crashed — a no-op cancel branch would also trivially satisfy the assertions below.
-    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-01-01');
+    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-01-01');
     // The restore itself failed — this degrades to the pre-fix visual state (blank, but
     // nothing was deleted) rather than throwing past the caller. Deliberate, narrow
     // fallback: this failure is rare, and the entry is still safe on disk regardless —
@@ -316,7 +320,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
     const { lifecycle } = makeLifecycle({ pendingEntryId: 4, title: '', content: '' });
     const result = await lifecycle.canLeaveCurrentEntry('test');
     expect(result).toBe(true);
-    expect(mocks.deleteEntry).toHaveBeenCalledWith(4);
+    expect(mocks.deleteEntry).toHaveBeenCalledWith('91', 4);
     // Regression: a confirmed hard delete must refresh entryDates the same way the
     // soft-delete path does, or the calendar's "has entry" indicator goes stale for
     // this date (caught by e2e/specs/backup-restore.spec.ts).

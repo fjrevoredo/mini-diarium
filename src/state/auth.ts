@@ -1,3 +1,4 @@
+import { bootstrapEditorSession, invalidateEditorSession, drainEditor } from './editorSession';
 import { createSignal, untrack } from 'solid-js';
 import { createImmediateValue } from '../lib/createImmediateValue';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
@@ -32,13 +33,15 @@ export function resetAuthTransientState(): void {
   setAuthMethods([]);
 }
 
-function resetForLockedSession(): void {
+export function resetForLockedSession(): void {
+  invalidateEditorSession();
   resetSessionState();
   resetAuthTransientState();
   setAuthState('locked');
 }
 
-function prepareUnlockedSession(): void {
+async function prepareUnlockedSession(): Promise<void> {
+  await bootstrapEditorSession();
   resetSessionState();
   resetAuthTransientState();
   setLockNotice(null);
@@ -53,6 +56,7 @@ export async function refreshAuthState(): Promise<void> {
   try {
     const exists = await tauri.journalExists();
     if (!exists) {
+      invalidateEditorSession();
       resetSessionState();
       resetAuthTransientState();
       setAuthState('no-journal');
@@ -61,6 +65,7 @@ export async function refreshAuthState(): Promise<void> {
 
     const unlocked = await tauri.isJournalUnlocked();
     if (unlocked) {
+      await bootstrapEditorSession();
       setAuthState('unlocked');
     } else {
       resetForLockedSession();
@@ -94,7 +99,7 @@ export async function initializeAuth(): Promise<void> {
           return;
         }
         await tauri.unlockJournalAuto();
-        prepareUnlockedSession();
+        await prepareUnlockedSession();
         const dates = await tauri.getAllEntryDates();
         setEntryDates(dates);
         await loadAllTags();
@@ -119,7 +124,7 @@ export async function createJournalAutoProtected(): Promise<void> {
     // password form instead of auto-unlocking (journals() would be stale).
     await loadJournals();
     startOnboarding();
-    prepareUnlockedSession();
+    await prepareUnlockedSession();
     log.info('Local-only journal created');
     const dates = await tauri.getAllEntryDates();
     setEntryDates(dates);
@@ -135,7 +140,7 @@ export async function unlockJournalAutoProtected(): Promise<void> {
   try {
     setError(null);
     await tauri.unlockJournalAuto();
-    prepareUnlockedSession();
+    await prepareUnlockedSession();
     log.info('Local-only journal auto-unlocked');
     const dates = await tauri.getAllEntryDates();
     setEntryDates(dates);
@@ -157,6 +162,7 @@ export async function loadAuthMethods(): Promise<void> {
 
 // Navigate back to the journal picker (e.g. from PasswordPrompt or PasswordCreation).
 export function goToJournalPicker(): void {
+  invalidateEditorSession();
   resetAuthTransientState();
   setLockNotice(null);
   setAuthState('journal-select');
@@ -168,7 +174,7 @@ export async function createJournal(password: string): Promise<void> {
     setError(null);
     await tauri.createJournal(password);
     startOnboarding();
-    prepareUnlockedSession();
+    await prepareUnlockedSession();
     log.info('Journal created');
 
     // Fetch entry dates after creating diary
@@ -187,7 +193,7 @@ export async function unlockJournal(password: string): Promise<void> {
   try {
     setError(null);
     await tauri.unlockJournal(password);
-    prepareUnlockedSession();
+    await prepareUnlockedSession();
     log.info('Journal unlocked');
 
     // Fetch entry dates after unlocking diary
@@ -206,7 +212,7 @@ export async function unlockWithKeypair(keyPath: string): Promise<void> {
   try {
     setError(null);
     await tauri.unlockJournalWithKeypair(keyPath);
-    prepareUnlockedSession();
+    await prepareUnlockedSession();
     log.info('Journal unlocked with key file');
 
     const dates = await tauri.getAllEntryDates();
@@ -224,7 +230,7 @@ export async function unlockAllMethods(credentials: tauri.MultiAuthCredential[])
   try {
     setError(null);
     await tauri.unlockJournalAllMethods(credentials);
-    prepareUnlockedSession();
+    await prepareUnlockedSession();
     log.info('Journal unlocked via multi-auth');
 
     const dates = await tauri.getAllEntryDates();
@@ -249,7 +255,7 @@ let lockInFlight: Promise<void> | null = null;
 // Lock journal
 export function lockJournal(): Promise<void> {
   if (lockInFlight) return lockInFlight;
-  lockInFlight = performLock().finally(() => {
+  lockInFlight = drainEditor(performLock).finally(() => {
     lockInFlight = null;
   });
   return lockInFlight;
@@ -263,6 +269,7 @@ async function performLock(): Promise<void> {
       (async () => {
         await executeCleanupCallbacks();
         await tauri.lockJournal();
+        invalidateEditorSession();
       })(),
       new Promise<void>((resolve) => setTimeout(resolve, LOCK_ANIMATION_MS)),
     ]);

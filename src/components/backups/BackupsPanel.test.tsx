@@ -1,3 +1,6 @@
+import { invoke } from '@tauri-apps/api/core';
+import { bootstrapEditorSession } from '../../state/editorSession';
+vi.mock('../../state/auth', () => ({ resetForLockedSession: vi.fn() }));
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createSignal, flush } from 'solid-js';
 import { screen, waitFor, within } from '@solidjs/testing-library';
@@ -139,7 +142,9 @@ function deferred<T>() {
 }
 
 describe('BackupsPanel', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.mocked(invoke).mockResolvedValueOnce('90');
+    await bootstrapEditorSession();
     vi.clearAllMocks();
     mockJournals.mockReturnValue([{ id: 'j1', auto_protected: false }]);
     mockActiveJournalId.mockReturnValue('j1');
@@ -442,6 +447,7 @@ describe('BackupsPanel', () => {
       mockListBackups.mockResolvedValue([snapshot()]);
       mockGetBackupHealth.mockResolvedValue(health());
       vi.spyOn(window, 'confirm').mockReturnValue(true);
+      vi.mocked(invoke).mockResolvedValueOnce('90');
       mockRestoreBackup.mockRejectedValue('This backup could not be restored: wrong key.');
 
       renderWithI18n(() => <BackupsPanel isVisible={visible} />);

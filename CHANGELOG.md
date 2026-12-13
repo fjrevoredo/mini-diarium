@@ -40,6 +40,7 @@ Template:
 - **Local development**: Added a read-only environment check, isolated Windows desktop sessions with automatic port selection, synthetic journal fixtures, controlled IPC timing and a dry-run retention report. See the [developer guide](docs/agent-development.md).
 
 ### Fixed
+- **Journal isolation**: A delayed editor operation can no longer read or change an entry with the same ID in a switched, reopened or restored journal.
 - **Search while typing**: Changing the query immediately removes old results. A delayed reply can no longer make an entry from the previous search selectable.
 - **Search results after a lock**: A search that was still running when the journal locked, or when you cleared the search box, can no longer put its results back.
 - **Local development**: The Windows agent launcher now keeps Tauri and its child tools in a dedicated hidden console to prevent intermittent startup interruptions.

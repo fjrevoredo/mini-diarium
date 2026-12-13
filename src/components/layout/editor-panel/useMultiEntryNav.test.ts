@@ -1,3 +1,7 @@
+vi.mock('../../../state/editorSession', () => ({
+  captureEditorSession: () => '91',
+  editorSession: () => '91',
+}));
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createSignal } from 'solid-js';
 import type { Editor } from '@tiptap/core';
@@ -201,7 +205,7 @@ describe('addEntry — canLeaveCurrentEntry gate (TODO-0104)', () => {
 
     await nav.addEntry();
 
-    expect(mocks.createEntry).toHaveBeenCalledWith('2026-01-01');
+    expect(mocks.createEntry).toHaveBeenCalledWith('91', '2026-01-01');
     expect(dayEntries().some((e) => e.id === 2)).toBe(true);
   });
 });

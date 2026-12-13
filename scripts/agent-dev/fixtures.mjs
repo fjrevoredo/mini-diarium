@@ -98,7 +98,7 @@ async function exerciseJournal(preset, suffix, { invoke, journals, checkPath, ve
     await invoke('create_diary_auto');
     try {
       await checkPath(filename);
-      await seed(preset, label, size, invoke);
+      await seed(preset, label, size, invoke, await invoke('editor_session'));
     } finally {
       await invoke('lock_diary');
     }
@@ -114,7 +114,8 @@ async function exerciseJournal(preset, suffix, { invoke, journals, checkPath, ve
   }
 }
 async function verifyRows(preset, label, size, invoke) {
-  const rows = await invoke('get_entries_for_date', { date });
+  const session = await invoke('editor_session');
+  const rows = await invoke('get_entries_for_date', { session, date });
   const count = { empty: 0, multi: 2, shared: 2, large: size }[preset] ?? 1;
   requireCheck(rows.length === count, 'row count');
   if (preset === 'pair') {
@@ -143,10 +144,11 @@ async function verifyRows(preset, label, size, invoke) {
     );
   return { id: rows[0]?.id, count };
 }
-async function seed(preset, label, size, invoke) {
+async function seed(preset, label, size, invoke, session) {
   const add = async (title, text) => {
-    const entry = await invoke('create_entry', { date });
-    if (title || text) await invoke('save_entry', { id: entry.id, title, text, metadata: null });
+    const entry = await invoke('create_entry', { session, date });
+    if (title || text)
+      await invoke('save_entry', { session, id: entry.id, title, text, metadata: null });
     return entry.id;
   };
   switch (preset) {
@@ -179,7 +181,7 @@ async function seed(preset, label, size, invoke) {
     case 'snapshot': {
       const id = await add(label, '<p>snapshot</p>');
       const snapshot = await invoke('create_backup_now');
-      await invoke('save_entry', { id, title: 'changed', text: '', metadata: null });
+      await invoke('save_entry', { session, id, title: 'changed', text: '', metadata: null });
       await invoke('restore_backup', { fileName: snapshot.file_name });
       break;
     }

@@ -1,5 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 
+// Read only at session boundaries, never to authorize already queued work.
+export async function readEditorSession(): Promise<string | null> {
+  const id = await invoke<string | null>('editor_session');
+  if (id !== null && (typeof id !== 'string' || !/^[1-9]\d*$/.test(id)))
+    throw new Error('Invalid editor session');
+  return id;
+}
+
 // Entry commands
 export interface EntryMetadata {
   fontFamily?: string | null;
@@ -19,43 +27,45 @@ export interface DiaryEntry {
   locked: boolean;
 }
 
-export async function createEntry(date: string): Promise<DiaryEntry> {
-  return await invoke('create_entry', { date });
+export async function createEntry(session: string, date: string): Promise<DiaryEntry> {
+  return await invoke('create_entry', { session, date });
 }
 
 export async function saveEntry(
+  session: string,
   id: number,
   title: string,
   text: string,
   metadata?: EntryMetadata | null,
 ): Promise<void> {
-  await invoke('save_entry', { id, title, text, metadata: metadata ?? null });
+  await invoke('save_entry', { session, id, title, text, metadata: metadata ?? null });
 }
 
-export async function getEntriesForDate(date: string): Promise<DiaryEntry[]> {
-  return await invoke('get_entries_for_date', { date });
+export async function getEntriesForDate(session: string, date: string): Promise<DiaryEntry[]> {
+  return await invoke('get_entries_for_date', { session, date });
 }
 
 export async function deleteEntryIfEmpty(
+  session: string,
   id: number,
   title: string,
   text: string,
 ): Promise<boolean> {
-  return await invoke('delete_entry_if_empty', { id, title, text });
+  return await invoke('delete_entry_if_empty', { session, id, title, text });
 }
 
-export async function deleteEntry(id: number): Promise<void> {
-  return invoke('delete_entry', { id });
+export async function deleteEntry(session: string, id: number): Promise<void> {
+  return invoke('delete_entry', { session, id });
 }
 
 /** Read-only: whether an entry's on-disk row currently holds real content. See TODO-0104. */
-export async function entryHasContent(id: number): Promise<boolean> {
-  return await invoke('entry_has_content', { id });
+export async function entryHasContent(session: string, id: number): Promise<boolean> {
+  return await invoke('entry_has_content', { session, id });
 }
 
 /** Toggle the per-entry lock flag. Targeted UPDATE — does not re-encrypt entry content. */
-export async function setEntryLocked(id: number, locked: boolean): Promise<void> {
-  await invoke('set_entry_locked', { id, locked });
+export async function setEntryLocked(session: string, id: number, locked: boolean): Promise<void> {
+  await invoke('set_entry_locked', { session, id, locked });
 }
 
 /** Distinct dates (YYYY-MM-DD) that have at least one locked entry — feeds indicators. */

@@ -1,3 +1,4 @@
+import { captureEditorSession } from '../../../state/editorSession';
 import { flush, createSignal, untrack, type Accessor, type Setter } from 'solid-js';
 import type { Editor } from '@tiptap/core';
 import { createEntry, deleteEntry, entryHasContent, getAllEntryDates } from '../../../lib/tauri';
@@ -98,6 +99,7 @@ export interface EntryLifecycleHook {
  * nothing else may reach.
  */
 export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycleHook {
+  const session = captureEditorSession();
   let loadRequestId = 0;
   let pendingCreationPromise: Promise<DiaryEntry> | null = null;
   let creationInFlight = false;
@@ -224,7 +226,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       await persistence.flushCurrent('loadEntriesForDate');
       if (persistence.isDisposed() || requestId !== loadRequestId) return;
 
-      const entries = await fetchEntriesOrdered(date);
+      const entries = await fetchEntriesOrdered(session, date);
       if (persistence.isDisposed() || requestId !== loadRequestId) return;
 
       opts.setDayEntries(entries);
@@ -303,7 +305,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     const requestId = ++loadRequestId;
     const isStale = () => persistence.isDisposed() || requestId !== loadRequestId;
     const date = untrack(opts.selectedDate);
-    const entries = await fetchEntriesOrdered(date);
+    const entries = await fetchEntriesOrdered(session, date);
     if (isStale()) return;
     opts.setDayEntries(entries);
     const idx = entries.findIndex((e) => e.id === entryId);
@@ -336,7 +338,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     log.info(`${reason}: pendingEntryId null — creating entry for date ${date}`);
     creationInFlight = true;
     opts.setIsCreatingEntry(true);
-    const creationPromise = createEntry(date);
+    const creationPromise = createEntry(session, date);
     pendingCreationPromise = creationPromise;
     void (async () => {
       try {
@@ -361,7 +363,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
         // triggered the creation — so id and hydration land together.
         opts.setPendingEntryId(newEntry.id);
         persistence.setHydratedEntryId(newEntry.id);
-        const refreshed = await fetchEntriesOrdered(date);
+        const refreshed = await fetchEntriesOrdered(session, date);
         if (persistence.isDisposed()) return;
         opts.setDayEntries(refreshed);
         // Snapshot rather than re-read live signals field by field: captureCurrentSnapshot
@@ -457,7 +459,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
 
       let hasContent: boolean;
       try {
-        hasContent = await entryHasContent(snap.entryId);
+        hasContent = await entryHasContent(session, snap.entryId);
       } catch (error) {
         // The entry can legitimately be gone by the time this runs: the debounced
         // autosave (independent of this guard) may already have auto-deleted it via
@@ -485,7 +487,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       }
 
       persistence.debouncedSave.cancel();
-      await deleteEntry(snap.entryId);
+      await deleteEntry(session, snap.entryId);
       clearEntryFromEditor(entryCommitTargets);
       // Mirrors saveCurrentById's soft-delete branch: the calendar/timeline indicators
       // read entryDates as a separate global signal, so a hard delete outside that path

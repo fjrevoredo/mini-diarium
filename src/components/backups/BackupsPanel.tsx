@@ -7,10 +7,9 @@ import { preferences } from '../../state/preferences';
 import { journals, activeJournalId } from '../../state/journals';
 import { executeCleanupCallbacks } from '../../state/entries';
 import { refreshAfterRestore } from '../../state/session';
-import { createLogger } from '../../lib/logger';
+import { drainEditor, reconcileRestore } from '../../state/editorSession';
+import { resetForLockedSession } from '../../state/auth';
 import BackupInspectDialog from './BackupInspectDialog';
-
-const log = createLogger('BackupsPanel');
 
 /**
  * The Backups panel, shared by Preferences → Backups and the unlock screen.
@@ -219,21 +218,14 @@ export default function BackupsPanel(props: BackupsPanelProps) {
       // Flush any pending edit into the live journal first, so it is captured by the safety
       // snapshot the backend takes before swapping the file. Without this, unsaved typing
       // would simply vanish — captured by neither the restored content nor the safety copy.
-      await executeCleanupCallbacks();
-
-      const result = await tauri.restoreBackup(snapshot.file_name);
-
-      // The restore is committed and irreversible from this point on — a failure below is
-      // cosmetic (a stale view) next to that, and must never land in the same `role="alert"`
-      // slot as a failed restore, or a successful restore would read to the user as failed.
-      try {
-        // The journal now holds different content, but the app's in-memory state (entries,
-        // the open editor, tags) still reflects the pre-restore journal. Discard and refetch
-        // it before anything else can flush stale content back over the restored entry.
-        await refreshAfterRestore();
-      } catch (err) {
-        log.warn('refreshAfterRestore failed after a successful restore:', err);
-      }
+      const result = await drainEditor(async () => {
+        await executeCleanupCallbacks();
+        return reconcileRestore(
+          () => tauri.restoreBackup(snapshot.file_name),
+          refreshAfterRestore,
+          resetForLockedSession,
+        );
+      });
       // `load()` catches and reports its own errors via `error()` — it never throws, so a
       // failed list refresh cannot be conflated with a failed restore below.
       await load();

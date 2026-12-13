@@ -1,3 +1,4 @@
+import { drainEditor, invalidateEditorSession } from './editorSession';
 import { createSignal } from 'solid-js';
 import { createImmediateBoolean } from '../lib/createImmediateValue';
 import * as tauri from '../lib/tauri';
@@ -19,8 +20,11 @@ export async function switchJournal(id: string): Promise<void> {
   switchInFlight = true;
   setIsSwitching(true);
   try {
-    await executeCleanupCallbacks();
-    await tauri.switchJournal(id);
+    await drainEditor(async () => {
+      await executeCleanupCallbacks();
+      await tauri.switchJournal(id);
+      invalidateEditorSession();
+    });
     setActiveJournalId(id);
   } finally {
     switchInFlight = false;
