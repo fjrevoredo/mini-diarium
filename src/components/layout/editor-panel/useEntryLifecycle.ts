@@ -213,6 +213,14 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     startEntryCreation(`${queued} (deferred)`);
   };
 
+  // Search deep links are consumed once. Entries are ordered oldest first.
+  const takeStartingIndex = (entries: DiaryEntry[]): number => {
+    const target = untrack(selectedEntryId);
+    if (target !== null) setSelectedEntryId(null);
+    const index = entries.findIndex((entry) => entry.id === target);
+    return index >= 0 ? index : entries.length - 1;
+  };
+
   const loadEntriesForDate = async (date: string) => {
     const requestId = ++loadRequestId;
     const superseded = () => persistence.isDisposed() || requestId !== loadRequestId;
@@ -235,17 +243,8 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
 
       opts.setDayEntries(entries);
 
-      // One-shot deep-link from search: open the requested entry within the day rather
-      // than the day's newest. Read+clear under untrack (we are still in the calling
-      // effect's tracking scope before the first await above has rerun this block).
-      const targetEntryId = untrack(selectedEntryId);
-      if (targetEntryId !== null) setSelectedEntryId(null);
-
-      if (entries.length > 0) {
-        const targetIndex =
-          targetEntryId !== null ? entries.findIndex((e) => e.id === targetEntryId) : -1;
-        // newest entry is last in chronological order; fall back to it when no deep-link match
-        const startIndex = targetIndex >= 0 ? targetIndex : entries.length - 1;
+      const startIndex = takeStartingIndex(entries);
+      if (startIndex >= 0) {
         const entry = entries[startIndex];
         // Resolve everything the commit needs BEFORE touching a single signal — see
         // commitEntryToEditor's contract.
@@ -401,10 +400,8 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
   };
 
   // Claim the in-flight creation and retain its ID for retry while still mounted.
-  // Teardown uses the captured payload without updating UI. See TODO-0089: without this,
-  // content typed into a brand-new entry is lost the instant the user navigates away before
-  // createEntry() resolves, because startEntryCreation's own continuation either finds
-  // isDisposed=true (unmount) or writes UI state for the wrong context (date/entry switch).
+  // Capture the draft before awaiting creation. Navigation can replace the editor
+  // while the backend is still assigning the new entry its ID.
   const flushPendingCreation = async (): Promise<void> => {
     const creationPromise = pendingCreationPromise;
     if (creationPromise === null) {

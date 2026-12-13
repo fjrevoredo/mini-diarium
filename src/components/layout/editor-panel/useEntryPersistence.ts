@@ -84,7 +84,7 @@ export interface EntryPersistenceHook {
   /**
    * The single entry point for every "flush before navigating away" path: cancels the
    * debounce and persists the current revision when dirty. The id and payload
-   * are captured together before the first await. See TODO-0089.
+   * are captured together before the first await so they cannot drift apart.
    */
   flushCurrent: (path: string) => Promise<void>;
   captureCurrentSnapshot: () => SaveSnapshot | null;
