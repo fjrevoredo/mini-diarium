@@ -49,11 +49,6 @@ vi.mock('@tauri-apps/plugin-opener', () => ({
   openUrl: vi.fn(() => Promise.resolve()),
 }));
 
-// happy-dom does not implement the modal dialogs. vi.spyOn can replace only a function that
-// exists, so define the same results that a browser gives when the user dismisses each dialog.
-if (typeof window.confirm !== 'function') window.confirm = () => false;
-if (typeof window.alert !== 'function') window.alert = () => {};
-
 // jsdom does not implement matchMedia; theme.ts depends on it
 if (typeof window.matchMedia !== 'function') {
   Object.defineProperty(window, 'matchMedia', {

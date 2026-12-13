@@ -1,6 +1,3 @@
-// @vitest-environment jsdom
-// DOMPurify supports jsdom but does not consider happy-dom safe, so sanitizer output is only
-// meaningful here.
 import { test } from 'vitest';
 import { parseMarkdownToHtml } from './markdown';
 

@@ -47,9 +47,9 @@ function renderTab() {
   return renderWithI18n(() => <PreferencesDataTab isOpen={isOpen} onClose={() => {}} />);
 }
 
-// Swaps the whole `location` object. `window.location.reload` is non-configurable in jsdom,
-// where neither `vi.spyOn` nor `Object.defineProperty` on `location` can replace it, so this
-// form works in either test environment.
+// jsdom's `window.location.reload` is non-configurable, so neither `vi.spyOn` nor
+// `Object.defineProperty` on `location` itself can replace it — the whole `location`
+// object has to be swapped out instead.
 function stubLocationReload() {
   const reload = vi.fn();
   Object.defineProperty(window, 'location', {

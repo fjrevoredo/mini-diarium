@@ -55,7 +55,6 @@ Template:
     - **CI caches**: Remove the Bun download cache and the unused D2 install. Only `master` saves Rust caches, and a daily job deletes the caches of closed pull requests. Dependabot groups the updates for GitHub Actions.
     - **Rust toolchain check**: Workflows install the version that `rust-toolchain.toml` pins, and `bun run check:rust-toolchain` fails when they differ.
     - **Flatpak sources**: `flatpak/generate-node-sources.mjs` requests package sizes in parallel and retries temporary network failures. Its output is byte-identical.
-    - **Frontend tests**: Vitest uses `happy-dom` by default. The Markdown sanitizer tests and benchmark stay on `jsdom`.
 
 ## [0.9.0] - 01-12-2026
 
