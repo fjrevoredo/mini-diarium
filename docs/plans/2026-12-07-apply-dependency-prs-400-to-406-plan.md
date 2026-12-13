@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-08 00:44 UTC
-- State: Dependency integration and local validation recorded for draft PR #407.
-- Green / Red: 1,383 frontend, 1,046 Rust, 99 script tests; clean and fixed-viewport stateful Windows E2E each 6/6; Node 24 npm build and pinned Nix prefetch.
+- Updated: 2026-12-13 14:20 UTC
+- State: The independent review findings for draft PR #407 are handled in the working tree. Not yet committed or pushed.
+- Green / Red: 1,396 frontend and 115 script tests, patch coverage 96.8%, type-check, lint and format pass. Hosted CI: 16/16 on 48bb57e3.
 - Next runnable: 8
 - Live environment: none
-- Next IDs: Task 10; DEC-009
-- Risks: Stock stateful Windows restores host window geometry. Hosted Linux and macOS builds, Flatpak, Nix and apt-cache validation are pending.
-- Stop: limit — Review hosted checks on draft PR #407 before merge.
+- Next IDs: Task 10; DEC-010
+- Risks: OS auto-lock loses a pending edit (TODO-0170, also on master). Auto-lock was checked in the dev app, not in a packaged build.
+- Stop: ask — The maintainer must approve the commit and push, then CI must pass on the new head before merge.
 
 ## Context For A Clean Session
 
@@ -203,7 +203,7 @@ Integrate the seven dependency PRs in draft PR #407, including an application-le
 - [x] `cargo fmt --all --check`
 - [x] `cmd.exe /c bun run build`
 - [x] Fresh release build via `bun run test:e2e:local`, then `bun run test:e2e --logLevel warn` on that binary (6/6 in a full clean rerun).
-- [ ] Stock `bun run test:e2e:stateful` clean pass. Windows restored a desktop-width window that hid the sidebar toggle. All six specs passed with identical stateful persistence and a temporary fixed-viewport configuration.
+- [x] `bun run test:e2e:stateful` on a fresh data root (6/6, 2026-12-13). With data from earlier runs, `backup-restore` and `search` fail because WebdriverIO strict selectors match more than one row; the specs and the WebdriverIO version are the same on master.
 - [x] `actionlint .github/workflows/codeql.yml .github/workflows/release.yml .github/workflows/nix.yml .github/workflows/ci.yml .github/workflows/benchmark.yml`
 - [x] `cmd.exe /c bun run test:scripts` (99 passed) and `cmd.exe /c bun run check:test-runners` (145 tracked test files).
 
@@ -264,6 +264,13 @@ Integrate the seven dependency PRs in draft PR #407, including an application-le
 - Task: 3
 - Decision: Use Tauri 2.13 and the dialog plugin 2.9 on both sides of IPC, with Linux webkit2gtk 3.
 - Rationale: The Tauri CLI refused to build npm API 2.13 with Rust 2.12. The dialog upgrade resolves the shared Linux native bindings.
+
+### DEC-009 — Keep jest-dom 8 with an npm override
+
+- Date: 2026-12-13
+- Task: 8
+- Decision: Keep @testing-library/jest-dom 8 and override the peer range of @solidjs/vite-plugin. Import the /vitest entry in the test setup and remove the local type shim.
+- Rationale: jest-dom 8 is the version that supports Vitest 5. No @solidjs/vite-plugin release accepts 8 as its optional peer, so plain npm install failed with ERESOLVE. The plugin uses only the /vitest entry, which version 8 still has.
 
 ## Final Verification
 

@@ -13,11 +13,15 @@ TODO entry format:
 - After creating a new TODO, update the `Latest TODO ID` marker to reflect the new highest ID
 - Use the `todo-manager` skill (`.agents/skills/todo-manager/`) for creation, tracking, archival, and validation
 
-**Latest TODO ID: TODO-0166** — next new TODO should be TODO-0167
+**Latest TODO ID: TODO-0170** — next new TODO should be TODO-0171
 
 ---
 
 ## High Priority
+
+---
+
+- [ ] **TODO-0170: Save the pending edit before an OS event locks the journal** — when the OS session locks, logs off or suspends, `auto_lock_diary_if_unlocked` (called from `src-tauri/src/screen_lock.rs`) emits `journal-locking` and closes the database at once. The frontend flush that listens to this event (`src/state/auth.ts`) then saves to a closed journal, so text that autosave did not write yet is lost. Continuous typing moves the 500 ms debounce forward, so more than 500 ms of text can be lost. The idle and focus-loss locks are not affected: they flush before they lock. Found in the PR #407 review and reproduced in the Windows dev app with a simulated `WTS_SESSION_LOCK` message (2026-12-13): one second of continuous typing was lost. The code is the same on `master`. Done when the backend waits for a frontend acknowledgement with a short upper limit, then locks in all cases (the lock must never depend on a frontend that does not respond), and tests cover the saved edit and the timeout. Load the `security-stance` skill first
 
 ---
 
