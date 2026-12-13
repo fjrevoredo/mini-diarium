@@ -58,7 +58,7 @@ export default function Header(props: HeaderProps) {
 
   const handleLock = async () => {
     if (isLocking()) return;
-    await lockJournal();
+    await lockJournal().catch(() => undefined);
   };
 
   return (

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     unlockJournal: vi.fn(),
     unlockJournalWithKeypair: vi.fn(),
     lockJournal: vi.fn(),
+    cancelSearch: vi.fn(async () => undefined),
     getAllEntryDates: vi.fn(),
     getAllTags: vi.fn(),
   },
@@ -109,6 +110,7 @@ describe('auth session boundary reset', () => {
   });
 
   it('clears transient state on manual lock', async () => {
+    await unlockJournal('pw');
     primeTransientState();
 
     await lockJournal();

@@ -57,7 +57,10 @@ function App() {
 
       function handleActivity() {
         if (idleTimer !== null) clearTimeout(idleTimer);
-        idleTimer = setTimeout(() => void lockJournal(), autoLockTimeout * 1000);
+        idleTimer = setTimeout(
+          () => void lockJournal('unattended').catch(() => undefined),
+          autoLockTimeout * 1000,
+        );
       }
 
       handleActivity(); // start initial timer
@@ -92,7 +95,7 @@ function App() {
   createFocusLossAutoLock({
     enabled: () => preferences().autoLockOnFocusLoss,
     isUnlocked: () => authState() === 'unlocked',
-    lock: () => void lockJournal(),
+    lock: () => void lockJournal('unattended').catch(() => undefined),
   });
 
   onSettled(() => {
@@ -136,6 +139,18 @@ function App() {
 
         <Match when={authState() === 'no-journal'}>
           <PasswordCreation />
+        </Match>
+
+        <Match when={authState() === 'lock-failed'}>
+          <div class="flex h-screen items-center justify-center">
+            <button
+              type="button"
+              class="btn-primary"
+              onClick={() => void lockJournal('unattended').catch(() => undefined)}
+            >
+              {t('layout.header.lockJournal')}
+            </button>
+          </div>
         </Match>
 
         <Match when={authState() === 'locked'}>

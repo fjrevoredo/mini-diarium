@@ -1,5 +1,11 @@
-import { bootstrapEditorSession, invalidateEditorSession, drainEditor } from './editorSession';
-import { createSignal, untrack } from 'solid-js';
+import {
+  abortEditorDrain,
+  editorDraining,
+  bootstrapEditorSession,
+  invalidateEditorSession,
+  drainEditor,
+} from './editorSession';
+import { createSignal } from 'solid-js';
 import { createImmediateValue } from '../lib/createImmediateValue';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import * as tauri from '../lib/tauri';
@@ -14,14 +20,14 @@ import { startOnboarding } from './onboarding';
 const log = createLogger('Auth');
 
 export type AuthState =
-  'checking' | 'journal-select' | 'no-journal' | 'locked' | 'locking' | 'unlocked';
+  'checking' | 'journal-select' | 'no-journal' | 'locked' | 'locking' | 'lock-failed' | 'unlocked';
 
 const [authState, setAuthState] = createImmediateValue<AuthState>('checking');
 const [error, setError] = createSignal<string | null>(null);
 const [authMethods, setAuthMethods] = createImmediateValue<tauri.AuthMethodInfo[]>([]);
 
 /** Why the backend locked the journal, when the unlock screen must say so. */
-export type LockNotice = 'background-task-failed';
+export type LockNotice = 'background-task-failed' | 'save-unconfirmed';
 const [lockNotice, setLockNotice] = createSignal<LockNotice | null>(null);
 
 interface JournalLockedEventPayload {
@@ -250,39 +256,105 @@ export async function setRequireAllAuth(enabled: boolean): Promise<void> {
 }
 
 const LOCK_ANIMATION_MS = 700;
-let lockInFlight: Promise<void> | null = null;
+const LOCK_FLUSH_MS = 1000;
+type LockMode = 'manual' | 'unattended';
+type LockAttempt = {
+  mandatory: boolean;
+  missed: boolean;
+  stop: () => void;
+  deadline: Promise<void>;
+  timer?: ReturnType<typeof setTimeout>;
+  result: Promise<void>;
+};
+let activeLock: LockAttempt | undefined;
 
-// Lock journal
-export function lockJournal(): Promise<void> {
-  if (lockInFlight) return lockInFlight;
-  lockInFlight = drainEditor(performLock).finally(() => {
-    lockInFlight = null;
-  });
-  return lockInFlight;
+function requireLock(attempt: LockAttempt) {
+  if (attempt.mandatory) return;
+  attempt.mandatory = true;
+  attempt.timer = setTimeout(attempt.stop, LOCK_FLUSH_MS);
 }
 
-async function performLock(): Promise<void> {
+function releaseAttempt(attempt: LockAttempt) {
+  clearTimeout(attempt.timer);
+  attempt.stop();
+  if (activeLock === attempt) activeLock = undefined;
+}
+
+export function lockJournal(mode: LockMode = 'manual'): Promise<void> {
+  if (activeLock) {
+    if (mode === 'unattended') requireLock(activeLock);
+    return activeLock.result;
+  }
+  const retry = authState() === 'lock-failed';
+  if (!retry && authState() !== 'unlocked') return Promise.resolve();
+  let stop!: () => void;
+  const deadline = new Promise<void>((resolve) => {
+    stop = resolve;
+  });
+  const attempt: LockAttempt = {
+    mandatory: false,
+    missed: retry,
+    deadline,
+    stop,
+    result: Promise.resolve(),
+  };
+  activeLock = attempt;
+  if (mode === 'unattended') requireLock(attempt);
+  const run = () => performLock(attempt);
+  // An elective transition cannot veto an unattended lock.
+  const operation = attempt.mandatory && editorDraining() ? run() : drainEditor(run);
+  attempt.result = operation.finally(() => releaseAttempt(attempt));
+  return attempt.result;
+}
+
+async function flushForLock(attempt: LockAttempt) {
+  // Dispatch before cleanup. Waiting for cancellation itself would introduce a new lock dependency.
+  void tauri.cancelSearch().catch(() => log.warn('Search cancellation unavailable'));
+  const cleanup = executeCleanupCallbacks().then(() => true);
+  try {
+    attempt.missed = !(await Promise.race([cleanup, attempt.deadline]));
+  } catch (err) {
+    if (!attempt.mandatory) throw err;
+    attempt.missed = true;
+  } finally {
+    clearTimeout(attempt.timer);
+  }
+}
+
+async function performLock(attempt: LockAttempt): Promise<void> {
   try {
     setError(null);
     setAuthState('locking');
-    await Promise.all([
-      (async () => {
-        await executeCleanupCallbacks();
-        await tauri.lockJournal();
-        invalidateEditorSession();
-      })(),
-      new Promise<void>((resolve) => setTimeout(resolve, LOCK_ANIMATION_MS)),
-    ]);
-    if (authState() === 'locking') {
-      resetForLockedSession();
-      log.info('Journal locked');
-    }
+    const animation = new Promise<void>((resolve) => setTimeout(resolve, LOCK_ANIMATION_MS));
+    if (!attempt.missed) await flushForLock(attempt);
+    if (activeLock !== attempt) return;
+    if (attempt.missed) invalidateEditorSession();
+    await tauri.lockJournal();
+    if (activeLock !== attempt) return;
+    invalidateEditorSession();
+    await animation;
+    if (activeLock === attempt) confirmLock();
   } catch (err) {
-    if (authState() === 'locking') setAuthState('unlocked');
+    if (activeLock !== attempt) return;
+    if (attempt.mandatory) {
+      invalidateEditorSession();
+      resetSessionState();
+      setAuthState('lock-failed');
+    } else setAuthState('unlocked');
     const message = mapTauriError(err);
     setError(message);
     throw new Error(message, { cause: err });
   }
+}
+
+let osFlushPending: symbol | undefined;
+function confirmLock() {
+  const missed = activeLock?.missed || osFlushPending;
+  osFlushPending = undefined;
+  if (activeLock) releaseAttempt(activeLock);
+  abortEditorDrain();
+  resetForLockedSession();
+  if (missed) setLockNotice('save-unconfirmed');
 }
 
 // Listen for backend-originated lock events (e.g. OS session lock).
@@ -292,7 +364,14 @@ export async function setupAuthEventListeners(): Promise<() => void> {
     async (event) => {
       const reason = event.payload ?? 'unknown';
       log.info(`Journal locking by backend (${reason})`);
-      await executeCleanupCallbacks();
+      const token = Symbol();
+      osFlushPending = token;
+      try {
+        await executeCleanupCallbacks();
+        if (osFlushPending === token) osFlushPending = undefined;
+      } catch {
+        log.warn('Save before system lock was not confirmed');
+      }
     },
   );
 
@@ -300,11 +379,8 @@ export async function setupAuthEventListeners(): Promise<() => void> {
     'journal-locked',
     (event) => {
       const reason = event.payload?.reason ?? 'unknown';
-      // If already in 'locking', the animation timer in lockJournal() owns the transition.
-      // Only force-transition for OS-initiated locks (screen lock, suspend) where authState is 'unlocked'.
-      if (untrack(authState) !== 'locking') {
-        resetForLockedSession();
-      }
+      // Native confirmation owns the boundary, even during a stalled manual flush.
+      confirmLock();
       // Set after the reset: resetForLockedSession clears transient auth state.
       if (reason === 'background-task-failed') {
         setLockNotice('background-task-failed');

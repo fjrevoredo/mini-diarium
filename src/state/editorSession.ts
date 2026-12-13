@@ -7,6 +7,12 @@ const [editorSession, publish] = createImmediateValue<string | null>(null);
 const [editorDraining, setDraining] = createImmediateBoolean(false);
 export { editorSession, editorDraining };
 let generation = 0;
+let drainId = 0;
+
+export function abortEditorDrain(): void {
+  drainId++;
+  setDraining(false);
+}
 
 // One identity for the entire lifetime of the mounted editor, including teardown.
 export function captureEditorSession(): string {
@@ -29,11 +35,12 @@ export async function bootstrapEditorSession(): Promise<void> {
 
 export async function drainEditor<T>(operation: () => Promise<T>): Promise<T> {
   if (editorDraining()) throw new Error('Journal transition already in progress');
+  const id = ++drainId;
   setDraining(true);
   try {
     return await operation();
   } finally {
-    setDraining(false);
+    if (drainId === id) setDraining(false);
   }
 }
 

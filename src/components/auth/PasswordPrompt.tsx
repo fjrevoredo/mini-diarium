@@ -211,6 +211,12 @@ export default function PasswordPrompt() {
             </button>
           </div>
 
+          <Show when={lockNotice() === 'save-unconfirmed'}>
+            <div role="status" class="mb-4 rounded-md bg-warning p-3 text-sm text-warning">
+              {t('errors.saveUnconfirmed')}
+            </div>
+          </Show>
+
           <Show when={lockNotice() === 'background-task-failed'}>
             <div role="status" class="mb-4 rounded-md bg-warning p-3 text-sm text-warning">
               {t('errors.backgroundTaskFailed')}

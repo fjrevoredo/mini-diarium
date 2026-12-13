@@ -40,6 +40,7 @@ Template:
 - **Local development**: Added a read-only environment check, isolated Windows desktop sessions with automatic port selection, synthetic journal fixtures, controlled IPC timing and a dry-run retention report. See the [developer guide](docs/agent-development.md).
 
 ### Fixed
+- **Automatic locking**: Idle and focus-loss locks interrupt searches and limit the wait for pending edits. A warning on unlock tells you when the last save could not be confirmed.
 - **Auto-save**: Writes run in order, unchanged entries keep their timestamps, and a failed save offers a retry. Blank saves cannot silently overwrite stored text in entries without attachments.
 - **Journal isolation**: A delayed editor operation can no longer read or change an entry with the same ID in a switched, reopened or restored journal.
 - **Search while typing**: Changing the query immediately removes old results. A delayed reply can no longer make an entry from the previous search selectable.

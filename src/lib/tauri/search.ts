@@ -1,5 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 
+export async function cancelSearch(): Promise<void> {
+  await invoke('cancel_search');
+}
+
 // Search commands
 export interface SearchResult {
   id: number;

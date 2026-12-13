@@ -128,6 +128,7 @@ describe('App — focus-loss auto-lock wiring (TODO-0068)', () => {
 
     options.lock();
     expect(mockLockJournal).toHaveBeenCalledTimes(1);
+    expect(mockLockJournal).toHaveBeenCalledWith('unattended');
   });
 });
 
@@ -151,6 +152,7 @@ describe('App — idle auto-lock', () => {
     expect(mockLockJournal).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(mockLockJournal).toHaveBeenCalledTimes(1);
+    expect(mockLockJournal).toHaveBeenCalledWith('unattended');
   });
 
   it('restarts the timeout on activity', () => {
@@ -163,6 +165,7 @@ describe('App — idle auto-lock', () => {
     expect(mockLockJournal).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1_000);
     expect(mockLockJournal).toHaveBeenCalledTimes(1);
+    expect(mockLockJournal).toHaveBeenCalledWith('unattended');
   });
 
   it('applies a changed timeout and drops the old timer', () => {
@@ -175,6 +178,7 @@ describe('App — idle auto-lock', () => {
     expect(mockLockJournal).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(mockLockJournal).toHaveBeenCalledTimes(1);
+    expect(mockLockJournal).toHaveBeenCalledWith('unattended');
   });
 
   it('stops when the preference is turned off, and activity does not restart it', () => {

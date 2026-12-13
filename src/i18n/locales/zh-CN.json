@@ -841,6 +841,7 @@
     "journalAlreadyRegistered": "此日记已在您的列表中。请从上面的列表打开它，而不是重新添加。",
     "invalidJournalFilename": "此文件名不能用于日记。请使用更短的名称，且不含 / 或 * 等特殊字符。",
     "noBackupsYet": "暂无备份。首次备份后会出现该文件夹。",
+    "saveUnconfirmed": "日记在确认最后一次保存之前已锁定。解锁后请检查最近的更改。",
     "backgroundTaskFailed": "后台操作出现异常，为安全起见日记已被锁定。请解锁后继续。",
     "internalError": "发生内部错误。",
     "unexpectedError": "发生意外错误。"
