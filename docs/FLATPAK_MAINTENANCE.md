@@ -222,7 +222,7 @@ check fails with `url-not-reachable`. Add `--no-net` to validate the file conten
 
 ### Refreshing the Flathub screenshots
 
-The metainfo file pins three screenshots in `public/promotional/flatpak/` (`main.png`,
+The metainfo file pins three screenshots in `docs/archive/assets/promotional/flatpak/` (`main.png`,
 `calendar.png`, `preferences.png`) by commit SHA. A new set reaches Flathub only with the next
 release, because Flathub reads the metainfo file from the release commit.
 
@@ -246,8 +246,10 @@ Steps:
    option). Keep the file names: `main.png` (the editor with an entry), `calendar.png` (the
    calendar with several days that have entries), `preferences.png` (Preferences open).
 4. Commit the three PNG files and push. Write down the commit SHA.
-5. In a second commit, set each `<image>` URL to that SHA, and set `width`/`height` to the
-   real pixel size of each file (`file public/promotional/flatpak/*.png`). Then run
+5. In a second commit, set each `<image>` URL to that SHA and to the path
+   `docs/archive/assets/promotional/flatpak/`. The URLs pinned before the files moved still use
+   `public/promotional/flatpak/`, which is correct for their older commit. Also set `width`/`height` to the
+   real pixel size of each file (`file docs/archive/assets/promotional/flatpak/*.png`). Then run
    `appstreamcli validate --no-net data/linux/io.github.fjrevoredo.mini-diarium.metainfo.xml`.
 
 ## Local Validation Checklist

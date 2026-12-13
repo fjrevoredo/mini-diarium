@@ -1,0 +1,37 @@
+name: Cache cleanup
+
+# A cache written by a PR run is scoped to that PR's merge ref, so nothing can read it after
+# the PR closes. It still counts against the repository's 10 GiB quota until GitHub evicts it.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Delete caches of closed PRs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Delete caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          failed=0
+          prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --state closed --limit 50 --json number --jq '.[].number')"
+          for pr in $prs; do
+            echo "PR #$pr"
+            gh cache delete --all --ref "refs/pull/$pr/merge" --repo "$GITHUB_REPOSITORY" --succeed-on-no-caches || failed=1
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '"Active caches: \(.active_caches_count), \(.active_caches_size_in_bytes) bytes"'
+          exit "$failed"

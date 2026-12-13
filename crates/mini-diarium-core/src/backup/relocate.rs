@@ -297,6 +297,26 @@ mod tests {
         }
     }
 
+    /// Renames the single snapshot in `backups_dir`, on disk and in its manifest record, to a
+    /// fixed past timestamp. File names have one-second resolution, so two journals seeded
+    /// back to back can otherwise produce the same name.
+    fn backdate_snapshot(backups_dir: &Path) -> String {
+        let file_name = "backup-2024-02-01-12h00m00.db".to_string();
+        let store = FsSnapshotStore::new(backups_dir);
+        let mut manifest = manifest::load_reconciled(backups_dir, &store);
+        assert_eq!(manifest.snapshots.len(), 1);
+        let record = &mut manifest.snapshots[0];
+        fs::rename(
+            backups_dir.join(&record.file_name),
+            backups_dir.join(&file_name),
+        )
+        .unwrap();
+        record.file_name = file_name.clone();
+        record.created_at = "2024-02-01T12:00:00Z".parse().unwrap();
+        manifest::save(backups_dir, &manifest).unwrap();
+        file_name
+    }
+
     #[test]
     fn test_relocate_backups_preserves_trigger_and_verified_fields() {
         let seeded = seed("preserve");
@@ -355,14 +375,23 @@ mod tests {
     fn test_relocate_backups_merges_into_a_destination_that_already_has_snapshots() {
         let seeded = seed("merge-src");
         let dest_seed = seed("merge-dest");
+        let source_name = list_snapshots(&seeded.backups_dir).unwrap()[0]
+            .file_name
+            .clone();
+        let dest_name = backdate_snapshot(&dest_seed.backups_dir);
 
         relocate_backups(&seeded.backups_dir, &dest_seed.backups_dir).unwrap();
 
         let merged = list_snapshots(&dest_seed.backups_dir).unwrap();
+        let names: Vec<_> = merged.iter().map(|s| s.file_name.as_str()).collect();
         assert_eq!(
-            merged.len(),
-            2,
+            names,
+            [source_name.as_str(), dest_name.as_str()],
             "both the pre-existing destination snapshot and the relocated one must be present"
+        );
+        assert!(
+            merged.iter().all(|s| s.trigger == SnapshotTrigger::Manual),
+            "neither snapshot may lose its manifest record in the merge"
         );
         assert!(!seeded.backups_dir.exists());
     }

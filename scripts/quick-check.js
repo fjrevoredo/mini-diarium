@@ -121,6 +121,18 @@ if (testRunners.success) {
   log(testRunners.output, 'red');
 }
 
+// Rust toolchain pin guard
+process.stdout.write('Rust toolchain pins... ');
+const rustToolchain = run('bun run check:rust-toolchain');
+if (rustToolchain.success) {
+  log('✓', 'green');
+  results.passed.push('Rust toolchain pins');
+} else {
+  log('✗', 'red');
+  results.failed.push('Rust toolchain pins');
+  log(rustToolchain.output, 'red');
+}
+
 // Summary
 console.log();
 if (results.failed.length === 0) {

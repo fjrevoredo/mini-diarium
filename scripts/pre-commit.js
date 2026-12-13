@@ -154,6 +154,17 @@ async function main() {
     results.failed.push('Test Runner Ownership');
   }
 
+  // 5e. Rust toolchain pin guard
+  header('Rust Toolchain Pins');
+  const rustToolchain = run('bun run check:rust-toolchain', 'Checking workflow toolchain pins');
+  if (rustToolchain.success) {
+    success('Workflow Rust toolchains match rust-toolchain.toml');
+    results.passed.push('Rust Toolchain Pins');
+  } else {
+    error('Workflow Rust toolchain differs from rust-toolchain.toml');
+    results.failed.push('Rust Toolchain Pins');
+  }
+
   // 6. Frontend Tests (with coverage)
   header('Frontend Tests');
   const frontendTest = run('bun run test:coverage', 'Running tests with coverage');

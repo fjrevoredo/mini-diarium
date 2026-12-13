@@ -3,7 +3,7 @@
  * src/i18n/locales/ has all the same keys as the canonical en.ts source.
  *
  * Usage:
- *   npx tsx scripts/validate-locales.ts
+ *   bun scripts/validate-locales.ts
  *   bun run validate:locales
  *
  * Exit codes:
@@ -37,13 +37,13 @@ function flattenKeys(obj: Record<string, unknown>, prefix = ''): string[] {
   return keys;
 }
 
-// Dynamic import of en.ts via require (tsx handles TypeScript)
+// Dynamic import of en.ts via require (Bun handles TypeScript)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let enModule: any;
 try {
   enModule = await import('../src/i18n/locales/en.js');
 } catch {
-  // tsx resolves .ts directly; the .js extension is required for Node ESM resolution
+  // Bun maps the .js specifier to the .ts source; this fallback serves runtimes that do not
   enModule = await import('../src/i18n/locales/en.ts');
 }
 

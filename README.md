@@ -28,7 +28,7 @@ Free, open source, and never touches the internet.
 
 [fenmark.app](https://fenmark.app) · [Download](#download) · [Documentation](https://fenmark.app/docs) · [Features](#features) · [Philosophy](PHILOSOPHY.md) · [Benchmarks](https://fjrevoredo.github.io/mini-diarium/benchmarks/)
 
-<img src="public/demo.gif" alt="Demo" width="768" />
+<img src="docs/archive/assets/demo.gif" alt="Demo" width="768" />
 
 ## ☕ Support the Project
 
