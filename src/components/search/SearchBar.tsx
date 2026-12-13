@@ -2,6 +2,8 @@ import { createEffect, onSettled } from 'solid-js';
 import { X } from '@lucide/solid';
 import {
   searchQuery,
+  searchRequest,
+  resetSearchState,
   setSearchQuery,
   searchResults,
   setSearchResults,
@@ -21,51 +23,31 @@ const log = createLogger('Search');
 export default function SearchBar() {
   const t = useI18n();
 
-  // eslint-disable-next-line no-unassigned-vars
   let inputRef: HTMLInputElement | undefined;
 
-  // Monotonic token so a slow query can't overwrite a newer query's results: only the
-  // latest invocation is allowed to commit to the result/loading signals.
-  let searchSeq = 0;
-
-  // Debounced search function — only called from the createEffect when query is non-empty.
-  const performSearch = async (query: string) => {
-    const seq = ++searchSeq;
+  const performSearch = async (request: ReturnType<typeof searchRequest>) => {
+    if (request !== searchRequest()) return;
+    const [query] = request;
     try {
-      setIsSearching(true);
       const { results, totalMatches } = await searchEntries(query);
-      if (seq !== searchSeq) return;
+      if (request !== searchRequest()) return;
       setSearchResults(results);
       setTotalMatches(totalMatches);
     } catch (error) {
-      if (seq !== searchSeq) return;
+      if (request !== searchRequest()) return;
       log.error('Search failed:', error);
       setSearchResults([]);
       setTotalMatches(0);
     } finally {
-      if (seq === searchSeq) setIsSearching(false);
+      if (request === searchRequest()) setIsSearching(false);
     }
   };
 
   const debouncedSearch = debounce(performSearch, 500);
 
-  // Drop the queued search and ignore a reply still in flight. Without this, a reply that
-  // arrives after the journal locks puts decrypted snippets back into shared state.
-  const discardSearch = () => {
-    debouncedSearch.cancel();
-    searchSeq++;
-    setIsSearching(false);
-    setSearchResults([]);
-    setTotalMatches(0);
-  };
-
-  // Search when query meets the minimum length; clear immediately when it drops below.
-  createEffect(searchQuery, (query) => {
-    if (meetsMinQueryLength(query)) {
-      debouncedSearch(query);
-    } else {
-      discardSearch();
-    }
+  createEffect(searchRequest, (request) => {
+    if (meetsMinQueryLength(request[0])) debouncedSearch(request);
+    return () => debouncedSearch.cancel();
   });
 
   // When keyboard focus returns to the input (index -1), actually focus the element.
@@ -77,7 +59,6 @@ export default function SearchBar() {
 
   const handleInput = (e: InputEvent) => {
     const target = e.target as HTMLInputElement;
-    setFocusedResultIndex(-1);
     setSearchQuery(target.value);
   };
 
@@ -89,19 +70,11 @@ export default function SearchBar() {
   };
 
   const handleClear = () => {
-    setSearchQuery('');
-    setSearchResults([]);
-    setTotalMatches(0);
-    setFocusedResultIndex(-1);
+    resetSearchState();
     inputRef?.focus();
   };
 
-  // Cleanup on unmount
-  onSettled(() => () => {
-    discardSearch();
-    setSearchQuery('');
-    setFocusedResultIndex(-1);
-  });
+  onSettled(() => resetSearchState);
 
   return (
     <div class="relative">

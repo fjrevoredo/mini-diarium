@@ -3,13 +3,15 @@ title: Search
 slug: search
 description: Full-text search across every encrypted entry via the search overlay or Ctrl+F, with instant highlighted results, and how it stays fully encrypted and offline.
 order: 4
-updated: 2026-11-01
+updated: 2026-12-13
 tags: search, find, full-text, encrypted
 ---
 
 ## Search Your Entries
 
 Fenmark includes full-text search across every entry in the current journal. Open the search overlay from the magnifier button in the header, or press **Ctrl+F** (Cmd+F on macOS). Type at least three characters and matching entries appear, newest first, with the matching text highlighted in a short snippet. Nothing is searched until the query reaches that minimum — no results appear for one or two characters. For Chinese and Japanese text, the minimum drops to a single character, since many complete words in those languages are one or two characters long.
+
+When you change the query, the previous results disappear immediately. Fenmark waits half a second after your last keystroke before searching.
 
 Clicking a result jumps straight to that entry in the editor, even on a day that holds several entries.
 

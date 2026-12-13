@@ -4,13 +4,6 @@ import { flush } from 'solid-js';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import type { SearchResult, SearchResponse } from '../../lib/tauri';
 
-/**
- * Tests for the monotonic latest-wins guard in SearchBar's performSearch
- * (SearchBar.tsx:17-41). The guard is reachable only via the query-change
- * createEffect → debouncedSearch, so we drive it through setSearchQuery and
- * resolve backend promises out of order.
- */
-
 // ── Hoisted mocks ─────────────────────────────────────────────────────────────
 
 const harness = vi.hoisted(() => {
@@ -39,13 +32,6 @@ vi.mock('../../lib/tauri', async () => {
   return { ...actual, searchEntries: harness.searchEntries };
 });
 
-// Pass-through debounce so performSearch fires synchronously — isolates the seq
-// guard from timer/flush fragility (debounce itself is not under test here).
-vi.mock('../../lib/debounce', () => ({
-  debounce: (fn: (...args: unknown[]) => unknown) =>
-    Object.assign((...args: unknown[]) => fn(...args), { cancel: () => {} }),
-}));
-
 // ── Import-after-mock ─────────────────────────────────────────────────────────
 
 import SearchBar from './SearchBar';
@@ -67,36 +53,92 @@ function makeResult(id: number, title: string): SearchResult {
   return { id, date: '2026-04-23', title, snippet: `<mark>${title}</mark>` };
 }
 
-/** Flush pending microtasks so the query effect runs and awaits settle. */
-async function flushMicrotasks() {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
-  });
+async function advance(ms = 0) {
+  flush();
+  await vi.advanceTimersByTimeAsync(ms);
+  flush();
 }
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.clearAllMocks();
+  harness.deferreds.length = 0;
+  resetSearchState();
+});
+
+afterEach(() => {
+  resetSearchState();
+  vi.useRealTimers();
+});
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('SearchBar stale-response guard', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    harness.deferreds.length = 0;
+  it.each(['resolve', 'reject'])(
+    'invalidates an old %s before the replacement dispatches',
+    async (outcome) => {
+      renderWithI18n(() => <SearchBar />);
+      setSearchQuery('alpha');
+      await advance(500);
+      expect(isSearching()).toBe(true);
+      setSearchQuery('beta');
+      expect(isSearching()).toBe(true);
+      const old = harness.deferreds[0];
+      if (outcome === 'resolve')
+        old.resolve({ results: [makeResult(1, 'alpha')], totalMatches: 1 });
+      else old.reject(new Error('obsolete'));
+      await advance(499);
+      expect(harness.searchEntries).toHaveBeenCalledTimes(1);
+      expect(isSearching()).toBe(true);
+      expect(searchResults()).toEqual([]);
+      expect(totalMatches()).toBe(0);
+      await advance(1);
+      expect(harness.searchEntries).toHaveBeenLastCalledWith('beta');
+      expect(isSearching()).toBe(true);
+    },
+  );
+
+  it('removes selectable hits immediately and cancels queued work on reset', async () => {
+    renderWithI18n(() => <SearchBar />);
+    setSearchQuery('alpha');
+    await advance(500);
+    harness.deferreds[0].resolve({ results: [makeResult(1, 'alpha')], totalMatches: 1 });
+    await advance();
+    setFocusedResultIndex(0);
+    setSearchQuery('beta');
+    expect(searchResults()).toEqual([]);
+    expect(totalMatches()).toBe(0);
+    expect(focusedResultIndex()).toBe(-1);
+    await advance(499);
     resetSearchState();
+    await advance(500);
+    expect(harness.searchEntries).toHaveBeenCalledTimes(1);
   });
 
-  afterEach(() => {
-    resetSearchState();
+  it('does not restore a previous session after reopening with the same query', async () => {
+    const { unmount } = renderWithI18n(() => <SearchBar />);
+    setSearchQuery('東');
+    await advance(500);
+    unmount();
+    renderWithI18n(() => <SearchBar />);
+    setSearchQuery('東');
+    harness.deferreds[0].resolve({ results: [makeResult(1, 'old')], totalMatches: 1 });
+    await advance(500);
+    expect(harness.searchEntries).toHaveBeenCalledTimes(2);
+    expect(searchResults()).toEqual([]);
+    expect(isSearching()).toBe(true);
   });
 
   it('ignores a stale resolve so the newer query wins', async () => {
     renderWithI18n(() => <SearchBar />);
-    await flushMicrotasks();
+    await advance();
 
-    // Start query A (seq 1, pending).
+    // Start query A.
     setSearchQuery('alpha');
-    await flushMicrotasks();
-    // Start query B (seq 2, pending).
+    await advance(500);
+    // Start query B.
     setSearchQuery('beta');
-    await flushMicrotasks();
+    await advance(500);
 
     expect(harness.deferreds).toHaveLength(2);
     const [deferredA, deferredB] = harness.deferreds;
@@ -105,10 +147,10 @@ describe('SearchBar stale-response guard', () => {
 
     // Resolve B (newest) first — it commits.
     deferredB.resolve({ results: resultsB, totalMatches: resultsB.length });
-    await flushMicrotasks();
+    await advance();
     // Then resolve A (stale) — must be ignored.
     deferredA.resolve({ results: resultsA, totalMatches: resultsA.length });
-    await flushMicrotasks();
+    await advance();
 
     expect(searchResults()).toEqual(resultsB);
     // The stale resolve's finally guard must not leave isSearching stuck on.
@@ -117,12 +159,12 @@ describe('SearchBar stale-response guard', () => {
 
   it('ignores a stale rejection so it cannot clobber the newer success', async () => {
     renderWithI18n(() => <SearchBar />);
-    await flushMicrotasks();
+    await advance();
 
     setSearchQuery('alpha');
-    await flushMicrotasks();
+    await advance(500);
     setSearchQuery('beta');
-    await flushMicrotasks();
+    await advance(500);
 
     expect(harness.deferreds).toHaveLength(2);
     const [deferredA, deferredB] = harness.deferreds;
@@ -130,10 +172,10 @@ describe('SearchBar stale-response guard', () => {
 
     // Newer query B succeeds and commits.
     deferredB.resolve({ results: resultsB, totalMatches: resultsB.length });
-    await flushMicrotasks();
+    await advance();
     // Older query A rejects afterwards — its catch must bail before setSearchResults([]).
     deferredA.reject(new Error('stale failure'));
-    await flushMicrotasks();
+    await advance();
 
     expect(searchResults()).toEqual(resultsB);
     expect(isSearching()).toBe(false);
@@ -145,15 +187,15 @@ describe('SearchBar stale-response guard', () => {
   ])('ignores a reply that arrives after $name', async ({ stop }) => {
     const { unmount } = renderWithI18n(() => <SearchBar />);
     setSearchQuery('alpha');
-    await flushMicrotasks();
+    await advance(500);
     expect(harness.deferreds).toHaveLength(1);
 
     // Locking the journal closes the search, so a late reply would put decrypted
     // snippets back into shared state.
     stop(unmount);
-    await flushMicrotasks();
+    await advance();
     harness.deferreds[0].resolve({ results: [makeResult(1, 'alpha')], totalMatches: 1 });
-    await flushMicrotasks();
+    await advance();
 
     expect(searchResults()).toEqual([]);
     expect(totalMatches()).toBe(0);
@@ -162,18 +204,18 @@ describe('SearchBar stale-response guard', () => {
 
   it('clears results and totalMatches on a non-stale rejection', async () => {
     renderWithI18n(() => <SearchBar />);
-    await flushMicrotasks();
+    await advance();
 
     // Pre-populate so we can verify they are cleared on rejection.
     setSearchResults([makeResult(1, 'old result')]);
     setTotalMatches(1);
 
     setSearchQuery('alpha');
-    await flushMicrotasks();
+    await advance(500);
 
     expect(harness.deferreds).toHaveLength(1);
     harness.deferreds[0].reject(new Error('server error'));
-    await flushMicrotasks();
+    await advance();
 
     expect(searchResults()).toEqual([]);
     expect(totalMatches()).toBe(0);
@@ -182,16 +224,6 @@ describe('SearchBar stale-response guard', () => {
 });
 
 describe('SearchBar keyboard navigation', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    harness.deferreds.length = 0;
-    resetSearchState();
-  });
-
-  afterEach(() => {
-    resetSearchState();
-  });
-
   it('ArrowDown on the input sets focusedResultIndex to 0 when results exist', () => {
     const { container } = renderWithI18n(() => <SearchBar />);
     // Set results AFTER mount so the component's initial clear-on-empty-query effect
@@ -237,10 +269,10 @@ describe('SearchBar keyboard navigation', () => {
 
   it('query shorter than the minimum length does not trigger a search', async () => {
     renderWithI18n(() => <SearchBar />);
-    await flushMicrotasks();
+    await advance();
 
     setSearchQuery('ab');
-    await flushMicrotasks();
+    await advance(500);
 
     expect(harness.deferreds).toHaveLength(0);
     expect(searchResults()).toEqual([]);
@@ -248,10 +280,10 @@ describe('SearchBar keyboard navigation', () => {
 
   it('a 2-character CJK query triggers a search (CJK minimum is 1 character)', async () => {
     renderWithI18n(() => <SearchBar />);
-    await flushMicrotasks();
+    await advance();
 
     setSearchQuery('你好');
-    await flushMicrotasks();
+    await advance(500);
 
     expect(harness.deferreds).toHaveLength(1);
   });

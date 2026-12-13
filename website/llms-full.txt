@@ -388,6 +388,8 @@ Source: https://fenmark.app/docs/search/
 
 Fenmark includes full-text search across every entry in the current journal. Open the search overlay from the magnifier button in the header, or press **Ctrl+F** (Cmd+F on macOS). Type at least three characters and matching entries appear, newest first, with the matching text highlighted in a short snippet. Nothing is searched until the query reaches that minimum — no results appear for one or two characters. For Chinese and Japanese text, the minimum drops to a single character, since many complete words in those languages are one or two characters long.
 
+When you change the query, the previous results disappear immediately. Fenmark waits half a second after your last keystroke before searching.
+
 Clicking a result jumps straight to that entry in the editor, even on a day that holds several entries.
 
 The overlay displays the total number of results found ("12 results found"). When results exceed 200, a truncation notice appears: "Showing first 200 — refine your query to see more". This cap keeps search responsive on large journals; refining with additional keywords narrows results.

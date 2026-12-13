@@ -16,8 +16,18 @@ export function meetsMinQueryLength(query: string): boolean {
   return trimmed.length >= min;
 }
 
-// Search query
-const [searchQuery, setSearchQuery] = createImmediateValue<string>('');
+// The identity of each request changes synchronously, including clear/reopen
+// with identical text. A stale completion must lose ownership before debounce.
+const [searchRequest, publishRequest] = createImmediateValue<readonly [string]>(['']);
+const searchQuery = () => searchRequest()[0];
+
+function setSearchQuery(query: string): void {
+  publishRequest([query]);
+  setSearchResults([]);
+  setTotalMatches(0);
+  setFocusedResultIndex(-1);
+  setIsSearching(meetsMinQueryLength(query));
+}
 
 // Search results
 const [searchResults, setSearchResults] = createImmediateValue<SearchResult[]>([]);
@@ -33,13 +43,10 @@ const [focusedResultIndex, setFocusedResultIndex] = createImmediateValue<number>
 
 export function resetSearchState(): void {
   setSearchQuery('');
-  setSearchResults([]);
-  setIsSearching(false);
-  setTotalMatches(0);
-  setFocusedResultIndex(-1);
 }
 
 export {
+  searchRequest,
   searchQuery,
   setSearchQuery,
   searchResults,
