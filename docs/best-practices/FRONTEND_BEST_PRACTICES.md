@@ -31,6 +31,7 @@ Solid components execute once. Reactive updates happen through signal reads insi
 - Use `createMemo` for derived values used in JSX, especially translated option arrays and filtered lists.
 - Use `<Show>`, `<For>`, and `<Switch>/<Match>` for reactive control flow instead of ternaries or `.map()` in JSX.
 - Use `onSettled` for one-time startup work that needs mounted DOM. Follow `src/lib/createAsyncValue.ts` for data that reloads with reactive inputs.
+- Do not let a failed load throw from a signal, memo, or JSX read. Without an error boundary, Solid 2 stops all later UI updates (`REACTIVITY_HALTED`). Read `error()` from `createAsyncValue`, or catch the error and store it in a signal.
 - In `createEffect(compute, effect)`, read every reactive input in `compute`, including values read by helpers such as translators. Pass the derived values to the effect callback.
 
 Diagnostic checks:

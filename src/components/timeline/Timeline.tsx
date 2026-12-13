@@ -6,6 +6,7 @@ import type { Tag, TimelineEntry } from '../../lib/tauri';
 import { requestDateAndViewChange, setSelectedEntryId } from '../../state/ui';
 import { entryDates, lockVersion } from '../../state/entries';
 import { activeTagFilter, allTags, clearTagFilter, setTagFilter } from '../../state/tags';
+import { mapTauriError } from '../../lib/errors';
 import { formatDate, formatDateWithStyle } from '../../lib/dates';
 import { preferences } from '../../state/preferences';
 import { useI18n } from '../../i18n';
@@ -87,9 +88,22 @@ export default function Timeline() {
           )}
         </Show>
 
+        {/* A failed refresh keeps the last list visible below this message. */}
+        <Show when={entries.error()}>
+          {(error) => (
+            <div role="alert" class="mb-4 rounded-md bg-error p-3">
+              <p class="text-sm text-error">{mapTauriError(error(), t)}</p>
+            </div>
+          )}
+        </Show>
+
         <Show
           when={entries.value() !== undefined}
-          fallback={<p class="text-sm text-tertiary">{t('layout.loading')}</p>}
+          fallback={
+            <Show when={!entries.error()}>
+              <p class="text-sm text-tertiary">{t('layout.loading')}</p>
+            </Show>
+          }
         >
           <Show
             when={(entries.value() ?? []).length > 0}

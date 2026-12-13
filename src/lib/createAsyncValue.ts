@@ -1,6 +1,15 @@
 import { createEffect, createSignal, type Accessor } from 'solid-js';
+import { createLogger } from './logger';
 
-/** Load independently of Solid's held async updates, discarding stale responses. */
+const log = createLogger('AsyncValue');
+
+/**
+ * Load independently of Solid's held async updates, discarding stale responses.
+ *
+ * `value()` never throws. Without an error boundary, an error thrown into Solid's
+ * scheduler stops every later UI update. After a failed load, `value()` keeps the last
+ * good result and `error()` holds the reason.
+ */
 export function createAsyncValue<K, T>(source: Accessor<K>, load: (key: K) => Promise<T>) {
   const [state, setState] = createSignal<{
     value: T | undefined;
@@ -19,8 +28,9 @@ export function createAsyncValue<K, T>(source: Accessor<K>, load: (key: K) => Pr
           if (request === generation) setState({ value, loading: false, error: undefined });
         },
         (error: unknown) => {
-          if (request === generation)
-            setState((previous) => ({ ...previous, loading: false, error }));
+          if (request !== generation) return;
+          log.error('Load failed:', error);
+          setState((previous) => ({ ...previous, loading: false, error }));
         },
       );
     return () => {
@@ -29,11 +39,8 @@ export function createAsyncValue<K, T>(source: Accessor<K>, load: (key: K) => Pr
   });
 
   return {
-    value: () => {
-      const current = state();
-      if (current.error !== undefined) throw current.error;
-      return current.value;
-    },
+    value: () => state().value,
     loading: () => state().loading,
+    error: () => state().error,
   };
 }

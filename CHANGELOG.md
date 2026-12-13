@@ -46,7 +46,7 @@ Template:
 - **The old website address forwards to fenmark.app**: The `mini-diarium.com` homepage now forwards directly to [fenmark.app](https://fenmark.app/), like all its other pages. The website footer keeps a "formerly Mini Diarium" note, and links in the app's notifications point to fenmark.app.
 
 ### Internal
-- **Dependency updates**: Update Tiptap, Tauri, Solid, frontend tooling, rusqlite, env_logger, and CI actions. Align Node and Linux WebKit bindings with the updated production build toolchain. Preserve live localization of attachment references and use a fixed viewport for both desktop E2E modes. Key the Linux apt cache by Ubuntu release so mixed runner images do not share packages.
+- **Dependency updates**: Update Tiptap, Tauri, Solid, frontend tooling, rusqlite, env_logger, and CI actions. Align Node and Linux WebKit bindings with the updated production build toolchain. Preserve live localization of attachment references and use a fixed viewport for both desktop E2E modes. Key the apt cache by Ubuntu release, and install the Linux build packages with apt-get. Keep the UI working when a font, spellcheck, or timeline load fails.
 
 ## [0.9.0] - 01-12-2026
 

@@ -48,4 +48,31 @@ describe('createAsyncValue', () => {
     flush();
     expect(state.result.value()).toBeUndefined();
   });
+
+  it('reports a rejected load without throwing, and recovers on the next load', async () => {
+    const failure = new Error('load failed');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const load = vi.fn((key: number) =>
+      key === 2 ? Promise.reject(failure) : Promise.resolve(`value ${key}`),
+    );
+    const state = createRoot((dispose) => {
+      const [key, setKey] = createSignal(1);
+      return { result: createAsyncValue(key, load), setKey, dispose };
+    });
+    flush();
+    await vi.waitFor(() => expect(state.result.value()).toBe('value 1'));
+
+    state.setKey(2);
+    flush();
+    await vi.waitFor(() => expect(state.result.error()).toBe(failure));
+    expect(state.result.value()).toBe('value 1');
+    expect(state.result.loading()).toBe(false);
+
+    state.setKey(3);
+    flush();
+    await vi.waitFor(() => expect(state.result.value()).toBe('value 3'));
+    expect(state.result.error()).toBeUndefined();
+    state.dispose();
+    consoleError.mockRestore();
+  });
 });

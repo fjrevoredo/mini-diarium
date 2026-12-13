@@ -82,6 +82,22 @@ describe('Timeline', () => {
     });
   });
 
+  it('shows an error when loading fails, then recovers on the next load', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.getTimelineEntries.mockRejectedValueOnce('Journal must be unlocked to view entries');
+    mocks.getTimelineEntries.mockResolvedValue(ENTRIES);
+
+    renderWithI18n(() => <Timeline />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please unlock your journal first.');
+    expect(screen.queryByText('No entries yet.')).not.toBeInTheDocument();
+
+    setEntryDates(['2026-01-01']);
+    await waitFor(() => expect(screen.getByText('Second entry')).toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
   it('clicking an entry navigates to it in the editor', async () => {
     mocks.getTimelineEntries.mockResolvedValue([
       { id: 1, date: '2026-03-15', title: 'Test', preview: 'Preview text' },
