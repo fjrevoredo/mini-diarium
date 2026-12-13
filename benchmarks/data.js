@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797185989820,
+  "lastUpdate": 1797203508084,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41524,6 +41524,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 647000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39350477+fjrevoredo@users.noreply.github.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c6ab6afc1fb737e9aff070e67b53ab1c00bb4b0f",
+          "message": "Speed up tests and CI builds (pipeline optimization, phase 1) (#420)\n\n## Summary\n\nFirst phase of the pipeline optimization work: faster local test runs,\nless wasted CI cache, and one Rust version everywhere. No change to\nproduction crypto parameters or to `[profile.release]`.\n\n## Changes\n\n- **Rust tests:** the nine crypto dependencies build with `opt-level =\n3` in the dev profile. Argon2id parameters are unchanged. A backup\nrelocate test that depended on the wall clock now uses a fixed\ntimestamp.\n- **App crate:** `crate-type` is only `rlib`. The `staticlib` and\n`cdylib` outputs were for mobile targets that this project does not\nbuild.\n- **Assets:** unused files moved from `public/` to\n`docs/archive/assets/`, so they are no longer embedded in the app.\n- **CI:**\n  - Removed the Bun dependency caches and the unused D2 install steps.\n  - Rust caches are saved only from `master`.\n- All workflows pin Rust 1.95, and a new check compares them with\n`rust-toolchain.toml`.\n  - New `cache-cleanup.yml` deletes the caches of closed PRs each day.\n  - Dependabot groups GitHub Actions updates.\n- **Flatpak:** `generate-node-sources.mjs` downloads in parallel with\nretries. The output is byte-identical to the previous generator.\n- **Docs:** adds the pipeline optimization plan, its notes and the\nproposal.\n\nA switch of Vitest to happy-dom was measured on this PR and then\nreverted, because it gave no visible gain on CI.\n\n## Local measurements (Windows, 16 threads)\n\n| Step | Before | After |\n|---|---|---|\n| Backend coverage run | 160 s | 22.6 s |\n| Flatpak npm source list | 96 s | 14–17 s |\n\n## CI measurements\n\nOne run of this PR (`4a479e76`) against the last five green `master`\nruns:\n\n| Step | `master` | This PR |\n|---|---|---|\n| Full run | 28–36 min | 21 min 49 s |\n| `Test` job | 9:41–18:15 | 5:09 |\n| Backend tests | 419–858 s | 136 s |\n| Windows build job | 9:22–17:21 | 9:22 |\n| Flatpak npm source list | 47–81 s | 2 s |\n\n## Testing\n\n- [x] `bun run lint` passes\n- [x] `bun run format:check` passes\n- [x] `bun run type-check` passes\n- [x] `bun run test:run` passes\n- [x] `cargo test --workspace` passes (app crate + `mini-diarium-core`)\n- [x] `cargo clippy --workspace --all-targets -- -D warnings` passes\n- [ ] Manual testing done\n\nE2E and print tests were not run locally.\n\n## Related Issues\n\nNone.",
+          "timestamp": "2026-12-13T23:59:10+01:00",
+          "tree_id": "26be17d0d0be0494e5e6a41dfd80bdd03446164f",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/c6ab6afc1fb737e9aff070e67b53ab1c00bb4b0f"
+        },
+        "date": 1797203506671,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 747000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
