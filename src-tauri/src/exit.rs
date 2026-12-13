@@ -2,7 +2,7 @@
 //! a durable editor receipt. The snapshot budget only starts after that receipt.
 use crate::{backup, commands::backup_triggers, DiaryState};
 use log::warn;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tauri::{Emitter, Listener, Manager, WebviewWindow};
 
@@ -76,7 +76,7 @@ pub(crate) fn install(window: &WebviewWindow) {
         };
         // Even a duplicate must be prevented, or it bypasses the pending save.
         api.prevent_close();
-        let Some(id) = gate.lock().unwrap_or_else(|e| e.into_inner()).begin() else {
+        let Some(id) = gate.lock().unwrap_or_else(PoisonError::into_inner).begin() else {
             return;
         };
         let window = target.clone();
@@ -87,7 +87,10 @@ pub(crate) fn install(window: &WebviewWindow) {
                 return;
             }
             let _ = window.emit("exit-cancelled", id.to_string());
-            owner.lock().unwrap_or_else(|e| e.into_inner()).cancel(id);
+            owner
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .cancel(id);
         });
     });
 }

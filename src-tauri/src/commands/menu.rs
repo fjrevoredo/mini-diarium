@@ -13,68 +13,25 @@ struct MenuLabels {
 /// added to `src/i18n/locales/` — the key must match the locale code used in
 /// the frontend `localeMap` in `src/i18n/index.ts`.
 fn labels_for_locale(locale: &str) -> MenuLabels {
-    match locale {
-        "es" => MenuLabels {
-            quit: "Salir",
-            preferences: "Preferencias...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "Archivo",
-        },
-        "de" => MenuLabels {
-            quit: "Beenden",
-            preferences: "Einstellungen...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "Datei",
-        },
-        "it" => MenuLabels {
-            quit: "Esci",
-            preferences: "Preferenze...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "File",
-        },
-        "hi" => MenuLabels {
-            quit: "बाहर निकलें",
-            preferences: "प्राथमिकताएं...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "फ़ाइल",
-        },
-        "ja" => MenuLabels {
-            quit: "終了",
-            preferences: "環境設定...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "ファイル",
-        },
-        "pt-BR" => MenuLabels {
-            quit: "Sair",
-            preferences: "Preferências...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "Arquivo",
-        },
-        "ru" => MenuLabels {
-            quit: "Выйти",
-            preferences: "Настройки...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "Файл",
-        },
-        "zh-CN" => MenuLabels {
-            quit: "退出",
-            preferences: "首选项...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "文件",
-        },
-        "fr" => MenuLabels {
-            quit: "Quitter",
-            preferences: "Préférences...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "Fichier",
-        },
-        // Default / fallback — English for any unknown locale code
-        _ => MenuLabels {
-            quit: "Quit",
-            preferences: "Preferences...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "File",
-        },
+    let (quit, preferences, file_menu) = match locale {
+        "es" => ("Salir", "Preferencias...", "Archivo"),
+        "de" => ("Beenden", "Einstellungen...", "Datei"),
+        "it" => ("Esci", "Preferenze...", "File"),
+        "hi" => ("बाहर निकलें", "प्राथमिकताएं...", "फ़ाइल"),
+        "ja" => ("終了", "環境設定...", "ファイル"),
+        "pt-BR" => ("Sair", "Preferências...", "Arquivo"),
+        "ru" => ("Выйти", "Настройки...", "Файл"),
+        "zh-CN" => ("退出", "首选项...", "文件"),
+        "fr" => ("Quitter", "Préférences...", "Fichier"),
+        _ => ("Quit", "Preferences...", "File"),
+    };
+    #[cfg(target_os = "macos")]
+    let _ = file_menu;
+    MenuLabels {
+        quit,
+        preferences,
+        #[cfg(not(target_os = "macos"))]
+        file_menu,
     }
 }
 
