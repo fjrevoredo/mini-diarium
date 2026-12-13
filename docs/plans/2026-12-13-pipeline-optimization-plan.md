@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-13 22:26 UTC
-- State: PR #420 is open. Task 1.6 was reverted (DEC-005). CI must pass on the new head. Task 1.7 step 4 runs after the merge.
-- Green / Red: Green: type-check, lint, format, 1401 frontend tests and bench after the revert (2026-12-13)
+- Updated: 2026-12-13 22:37 UTC
+- State: PR #420 was reviewed from a clean session and the findings are fixed. The maintainer authorized the merge when CI is green. Task 1.7 step 4 runs after the merge.
+- Green / Red: Green: test:scripts 129/129, check:rust-toolchain (2026-12-13)
 - Next runnable: 1.7
 - Live environment: Worktree D:/Repos/fenmark-pipeline-exploration; heavy commands use the lock folder D:/Repos/mini-diarium/.git/heavy-work.lock
 - Next IDs: Task 1.8; DEC-006
-- Risks: master c2cf2c36 is red (HeaderMoreMenu focus test); CHANGELOG can conflict with PRs 413-417
-- Stop: gate — User review and merge of PR #420
+- Risks: Cache target <5 GiB needs deletion of superseded master caches; HeaderMoreMenu focus test failed once on master; CHANGELOG can conflict with PRs 413-417
+- Stop: gate — CI on the new head of PR #420, then merge
 
 ## Context For A Clean Session
 
