@@ -154,7 +154,11 @@ mod db_tests {
     #[test]
     fn cancellation_discards_partial_results_and_allows_next_scan() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = create_database(
+            tmp.path().to_str().unwrap(),
+            rand::random::<u128>().to_string(),
+        )
+        .unwrap();
         for day in 1..=4 {
             insert_entry(
                 &db,

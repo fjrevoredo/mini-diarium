@@ -131,7 +131,11 @@ mod tests {
     #[test]
     fn editor_protects_title_and_body_and_preserves_timestamp() {
         let tmp = tempfile::tempdir().unwrap();
-        let db = create_database(tmp.path().join("editor.db"), "test".into()).unwrap();
+        let db = create_database(
+            tmp.path().join("editor.db"),
+            rand::random::<u128>().to_string(),
+        )
+        .unwrap();
         for (title, text) in [("title", ""), ("", "<p>text</p>")] {
             let mut entry = create_test_entry("2024-02-10");
             entry.title = title.into();

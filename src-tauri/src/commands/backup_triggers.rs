@@ -305,7 +305,7 @@ mod tests {
         use std::sync::mpsc::channel;
 
         let (_fixture, state, path, _) = make_state("scan_save_lock");
-        let db = create_database(&path, "test".to_string()).unwrap();
+        let db = create_database(&path, rand::random::<u128>().to_string()).unwrap();
         let id = insert_entry(&db, &entry("Seed")).unwrap();
         let session = EditorSession::try_from(db.session_id().to_string()).unwrap();
         *state.db.lock().unwrap() = Some(db);

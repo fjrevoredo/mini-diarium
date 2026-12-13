@@ -335,8 +335,8 @@ mod tests {
         let a = tmp.path().join("a.db");
         let b = tmp.path().join("b.db");
         let state = DiaryState::new(a.clone(), tmp.path().join("backups"), tmp.path().to_owned());
-        let make = |path: &std::path::Path| {
-            let db = create_database(path, "test".into()).unwrap();
+        let make = |path: &std::path::Path, password: String| {
+            let db = create_database(path, password).unwrap();
             let now = chrono::Utc::now().to_rfc3339();
             let id = db::insert_entry(
                 &db,
@@ -355,10 +355,11 @@ mod tests {
             .unwrap();
             (db, id)
         };
-        let (first, id) = make(&a);
+        let password = rand::random::<u128>().to_string();
+        let (first, id) = make(&a, password.clone());
         let old = EditorSession(first.session_id());
         *state.db.lock().unwrap() = Some(first);
-        let (other, other_id) = make(&b);
+        let (other, other_id) = make(&b, rand::random::<u128>().to_string());
         assert_eq!(id, other_id);
         let check = |db: db::DatabaseConnection| {
             *state.db.lock().unwrap() = Some(db);
@@ -376,7 +377,7 @@ mod tests {
             assert_eq!(row.title, "marker");
         };
         check(other);
-        check(db::open_database(&a, "test".into(), tmp.path().join("backups")).unwrap());
+        check(db::open_database(&a, password, tmp.path().join("backups")).unwrap());
     }
 
     // Note: Command-level tests would require Tauri test infrastructure
