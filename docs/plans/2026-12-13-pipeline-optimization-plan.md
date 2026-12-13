@@ -114,7 +114,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 ### Milestone 1: Phase 1 — Low-Risk High-Impact Wins
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Purpose: Eliminate zero-architecture-risk wastes (debug Argon2id tests, dead `staticlib`/`cdylib`, dead `public/` assets, Windows bun cache, 99.97% cache quota, sequential `generate-node-sources.mjs`, `jsdom` Vitest overhead, `npx tsx`, double Rust toolchain sync, ungrouped Dependabot) in one PR merged to `master`.
 - Exit Criteria: Phase 1 PR is merged to `master`, warm post-merge `ci.yml` on `master` passes with Linux CRAP gate clean, `ci.yml` warm wall clock drops from ~35.2m to ~21-22m (-38% to -40%), `flathub-publish.yml` / Flatpak `generate-node-sources.mjs` drops from 59-74s to <=20s, `cache-cleanup.yml` runs on `master` bringing Actions cache usage below 50% of the 10 GiB limit, and local `bun run pre-commit` passes cleanly.
 
@@ -198,7 +198,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 1.6: Switch Vitest Default Environment to `happy-dom` While Pinning DOMPurify to `jsdom`
 
-- Status: COMPLETED
+- Status: SKIPPED
 - Depends On: none
 - Objective: Cut local `bun run test:coverage` by ~68% (`127.4s -> ~40s`) and CI `Frontend tests` by ~50-60s while preserving `jsdom` for DOMPurify sanitization tests and benchmarks.
 - Steps:
