@@ -14,15 +14,7 @@ import { I18nProvider } from './i18n';
 const root = document.getElementById('root') as HTMLElement;
 
 // One listener for the lifetime of the WebView, independent of editor mounts.
-async function registerExitHandler() {
-  try {
-    const dispose = await installExitHandler();
-    import.meta.hot?.dispose(dispose);
-  } catch {
-    createLogger('App').error('Could not register the native exit handler');
-  }
-}
-void registerExitHandler();
+const exitHandler = installExitHandler();
 
 // Render the app
 render(
@@ -48,3 +40,10 @@ requestAnimationFrame(() => {
     root.classList.add('loaded');
   }
 });
+
+try {
+  const dispose = await exitHandler;
+  import.meta.hot?.dispose(dispose);
+} catch {
+  createLogger('App').error('Could not register the native exit handler');
+}
