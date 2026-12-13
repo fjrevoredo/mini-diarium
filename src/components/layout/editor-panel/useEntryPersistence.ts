@@ -1,3 +1,4 @@
+import { revisions, setSaveNotice, type SaveReceipt } from './saveQueue';
 import { captureEditorSession, editorSession } from '../../../state/editorSession';
 import { untrack, type Accessor, type Setter } from 'solid-js';
 import type { Editor } from '@tiptap/core';
@@ -82,13 +83,12 @@ export interface EntryPersistenceHook {
   debouncedSave: DebouncedSaveFn;
   /**
    * The single entry point for every "flush before navigating away" path: cancels the
-   * debounce, snapshots the live editor, and writes it. The raw `saveCurrentById` is
-   * deliberately NOT exposed — going through it directly is how a caller ends up pairing
-   * an id with a body that is not its own. See TODO-0089.
+   * debounce and persists the current revision when dirty. The id and payload
+   * are captured together before the first await. See TODO-0089.
    */
   flushCurrent: (path: string) => Promise<void>;
   captureCurrentSnapshot: () => SaveSnapshot | null;
-  writeSnapshot: (snap: SaveSnapshot, path: string) => Promise<void>;
+  writeSnapshot: (snap: SaveSnapshot, path: string, created?: boolean) => Promise<void>;
   /** Records the entry whose body has actually reached the editor. */
   setHydratedEntryId: (id: number | null) => void;
   getHydratedEntryId: () => number | null;
@@ -110,6 +110,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
   let disposed = false;
   const isDisposed = () => disposed || editorSession() !== session;
   let saveRequestId = 0;
+  let record = revisions();
   /**
    * The entry whose body has actually been applied to the editor. `pendingEntryId` alone
    * is not enough: it says which entry we *intend* to edit, this says which entry the
@@ -117,31 +118,6 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
    */
   let hydratedEntryId: number | null = null;
   let pendingSnapshot: SaveSnapshot | null = null;
-
-  /**
-   * Write-audit trail (TODO-0089). Deliberately `info`, not `debug`: `createLogger`
-   * compiles `debug` out of production builds, and a console record of every write is
-   * the only way to confirm or refute a body-wipe recurrence in a release build.
-   * Lengths only — never the title or body text (Security Rules).
-   *
-   * `isEmpty` is the emptiness verdict for the body, NOT the save-vs-delete decision —
-   * those differ whenever a blank body is kept alive by a non-empty title, and `op`
-   * already reports the decision. Logging the decision here instead reads as "the body
-   * had content" on exactly the writes that wipe one, which is how a body-wipe
-   * investigation gets sent in the wrong direction.
-   */
-  const logWrite = (
-    path: string,
-    op: 'saveEntry' | 'deleteEntryIfEmpty',
-    entryId: number,
-    title: string,
-    content: string,
-    isEmpty: boolean,
-  ) => {
-    log.info(
-      `write op=${op} path=${path} entryId=${entryId} titleLen=${title.length} contentLen=${content.length} isEmpty=${isEmpty}`,
-    );
-  };
 
   /**
    * Snapshots the editor's current state, or returns null when there is nothing safe to
@@ -177,96 +153,60 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
       };
     });
 
-  /**
-   * Writes a captured snapshot straight to the backend, touching no UI state.
-   *
-   * Used by the teardown paths (dispose, flushPendingCreation) which run after the
-   * component is gone: there is nothing left to update, but the typed content must still
-   * land in the DB. Deliberately has no `isDisposed` guard — that is the whole point.
-   */
-  const writeSnapshot = async (snap: SaveSnapshot, path: string): Promise<void> => {
-    if (editorSession() !== session) return;
-    try {
-      if (await isBlankEntry(snap.entryId, snap.title, snap.isEmpty)) {
-        logWrite(path, 'deleteEntryIfEmpty', snap.entryId, snap.title, snap.content, true);
-        await deleteEntryIfEmpty(session, snap.entryId, snap.title, snap.content);
-      } else {
-        logWrite(path, 'saveEntry', snap.entryId, snap.title, snap.content, snap.isEmpty);
-        await saveEntry(session, snap.entryId, snap.title, snap.content, snap.metadata);
-      }
-    } catch (error) {
-      log.warn(`${path}: failed to write entry ${snap.entryId}:`, error);
+  const write = async (snap: SaveSnapshot): Promise<SaveReceipt> => {
+    const { entryId, title, content, isEmpty, metadata } = snap;
+    if (await isBlankEntry(entryId, title, isEmpty)) {
+      if (await deleteEntryIfEmpty(session, entryId, title, content)) return 'deleted';
+      return 'refused';
     }
+    const result = await saveEntry(session, entryId, title, content, metadata);
+    if (result === 'ProtectedClear') return 'protected';
+    return result === 'Saved' ? 'saved' : 'failed';
   };
 
-  const saveCurrentById = async (
-    entryId: number,
-    currentTitle: string,
-    currentContent: string,
-    isEmpty: boolean,
-    metadata: EntryMetadata | null,
-    path = 'saveCurrentById',
-  ) => {
-    if (isDisposed()) return;
-    // Belt to the atomic-commit braces: refuse to write a body for an entry whose own
-    // content never reached the editor. Without this, a superseded or failed load leaves
-    // pendingEntryId/title pointing at a real entry while the document is still blank,
-    // and the next flush persists that blank as the entry's body. See TODO-0089.
-    if (hydratedEntryId !== entryId) {
-      log.warn(
-        `${path}: refusing to write entry ${entryId} — editor is hydrated for ${hydratedEntryId}`,
-      );
-      return;
-    }
+  const persist = async (snap: SaveSnapshot, path: string): Promise<SaveReceipt> => {
+    const owner = record;
     const requestId = ++saveRequestId;
-    const isStale = () => isDisposed() || requestId !== saveRequestId;
-
-    // save-vs-delete comes from the caller's snapshot, never from a live re-read: the
-    // debounce fires up to 500 ms after the payload was captured. (Attachments are resolved
-    // per entry id — see isBlankEntry — and may ask the backend, hence the await.)
-    const shouldDelete = await isBlankEntry(entryId, currentTitle, isEmpty);
-    if (isStale()) return;
-    if (shouldDelete) {
-      try {
-        logWrite(path, 'deleteEntryIfEmpty', entryId, currentTitle, currentContent, true);
-        // Pass the real content, not '': the backend re-checks emptiness and is the last
-        // line of defence against a wrong-context delete.
-        const deleted = await deleteEntryIfEmpty(session, entryId, currentTitle, currentContent);
-        if (isStale()) return;
-        if (!deleted) {
-          log.warn(`${path}: backend refused to delete entry ${entryId} — content was not blank`);
-          return;
-        }
-        const updatedEntries = opts.dayEntries().filter((e) => e.id !== entryId);
-        opts.setDayEntries(updatedEntries);
-        const dates = await getAllEntryDates();
-        if (isStale()) return;
-        setEntryDates(dates);
-        // Which entry the editor shows next is the lifecycle hook's call — it owns
-        // currentIndex and the atomic commit helpers.
-        await opts.onEmptyEntryDeleted(updatedEntries, isStale);
-      } catch (error) {
-        log.error('Failed to delete empty entry:', error);
-      }
-      return;
+    const stale = () => isDisposed() || owner !== record || requestId !== saveRequestId;
+    if (!stale()) setIsSaving(true);
+    const receipt = await owner.submit(session, () => write(snap));
+    if (stale()) return receipt;
+    setIsSaving(false);
+    if (receipt === 'failed') {
+      setSaveNotice('failed');
+      log.warn(path + ': entry save failed');
+      return receipt;
     }
-
+    if (receipt === 'protected' || receipt === 'refused') {
+      setSaveNotice('protected');
+      return receipt;
+    }
+    setSaveNotice(null);
+    // Refresh failures do not change the durable receipt.
     try {
-      setIsSaving(true);
-      logWrite(path, 'saveEntry', entryId, currentTitle, currentContent, isEmpty);
-      await saveEntry(session, entryId, currentTitle, currentContent, metadata);
-      if (isStale()) return;
-
-      const dates = await getAllEntryDates();
-      if (isStale()) return;
-      setEntryDates(dates);
-    } catch (error) {
-      log.error('Failed to save entry:', error);
-    } finally {
-      if (!isStale()) {
-        setIsSaving(false);
+      if (receipt === 'deleted') {
+        const remaining = opts.dayEntries().filter((e) => e.id !== snap.entryId);
+        opts.setDayEntries(remaining);
+        await opts.onEmptyEntryDeleted(remaining, stale);
       }
+      const dates = await getAllEntryDates();
+      if (!stale()) setEntryDates(dates);
+    } catch {
+      log.warn('Entry saved but refresh failed');
     }
+    return receipt;
+  };
+
+  const writeSnapshot = async (
+    snap: SaveSnapshot,
+    path: string,
+    created = false,
+  ): Promise<void> => {
+    if (editorSession() !== session) return;
+    if (created) record.edit();
+    if (!record.dirty()) return;
+    const result = await persist(snap, path);
+    if (result === 'failed') throw new Error('Entry save failed');
   };
 
   const scheduleSave = debounce(
@@ -278,7 +218,17 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
       metadataArg: EntryMetadata | null,
     ) => {
       pendingSnapshot = null;
-      void saveCurrentById(entryId, titleArg, contentArg, isEmptyArg, metadataArg, 'debouncedSave');
+      if (isDisposed() || hydratedEntryId !== entryId) return;
+      void persist(
+        {
+          entryId,
+          title: titleArg,
+          content: contentArg,
+          isEmpty: isEmptyArg,
+          metadata: metadataArg,
+        },
+        'debouncedSave',
+      );
     },
     500,
   );
@@ -290,6 +240,9 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
       isEmpty: boolean,
       metadata: EntryMetadata | null,
     ) => {
+      if (isDisposed() || hydratedEntryId !== entryId) return;
+      record.edit();
+      setSaveNotice(null);
       pendingSnapshot = { entryId, title, content, isEmpty, metadata };
       scheduleSave(entryId, title, content, isEmpty, metadata);
     },
@@ -312,10 +265,15 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
   const flushCurrent = async (path: string): Promise<void> => {
     const snap = captureCurrentSnapshot();
     debouncedSave.cancel();
-    if (snap === null) return;
-    await untrack(() =>
-      saveCurrentById(snap.entryId, snap.title, snap.content, snap.isEmpty, snap.metadata, path),
-    );
+    if (snap === null || isDisposed()) return;
+    const owner = record;
+    // Unfilled placeholder entries still need the existing guarded cleanup on leave.
+    if (!owner.dirty()) {
+      if (!(await isBlankEntry(snap.entryId, snap.title, snap.isEmpty))) return;
+      if (owner !== record || isDisposed() || owner.dirty()) return;
+      owner.edit();
+    }
+    await untrack(() => writeSnapshot(snap, path));
   };
 
   return {
@@ -325,6 +283,9 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
     writeSnapshot,
     setHydratedEntryId: (id) => {
       hydratedEntryId = id;
+      record = revisions();
+      setSaveNotice(null);
+      setIsSaving(false);
     },
     getHydratedEntryId: () => hydratedEntryId,
     isDisposed,

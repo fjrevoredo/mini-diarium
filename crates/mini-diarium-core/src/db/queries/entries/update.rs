@@ -5,6 +5,38 @@ use crate::db::queries::with_write_transaction;
 use crate::db::schema::DatabaseConnection;
 use rusqlite::params;
 
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub enum SaveOutcome {
+    Saved,
+    ProtectedClear,
+}
+
+/// An automatic editor save cannot silently clear persisted text. The check
+/// and image/link replacement share a transaction, including attachment changes.
+pub fn save_editor_entry(
+    db: &DatabaseConnection,
+    id: i64,
+    title: &str,
+    text: &str,
+    metadata: Option<EntryMetadata>,
+) -> Result<SaveOutcome, String> {
+    if !super::is_blank_entry_text(title, text) {
+        update_entry_with_images(db, id, title, text, metadata)?;
+        return Ok(SaveOutcome::Saved);
+    }
+    with_write_transaction(db, || {
+        ensure_entry_unlocked(db, id)?;
+        let stored = get_entry_by_id(db, id)?.ok_or("Entry not found")?;
+        if !super::is_blank_entry_text(&stored.title, &stored.text)
+            && !crate::db::queries::attachments::entry_has_attachments(db, id)?
+        {
+            return Ok(SaveOutcome::ProtectedClear);
+        }
+        update_entry_with_images(db, id, title, text, metadata)?;
+        Ok(SaveOutcome::Saved)
+    })
+}
+
 /// Updates an entry and atomically extracts any embedded images.
 ///
 /// Refuses a locked entry with `Err(ERR_ENTRY_LOCKED)` and changes nothing.
@@ -95,6 +127,38 @@ mod tests {
     use super::super::*;
     use crate::db::schema::create_database;
     use rusqlite::params;
+
+    #[test]
+    fn editor_protects_title_and_body_and_preserves_timestamp() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = create_database(tmp.path().join("editor.db"), "test".into()).unwrap();
+        for (title, text) in [("title", ""), ("", "<p>text</p>")] {
+            let mut entry = create_test_entry("2024-02-10");
+            entry.title = title.into();
+            entry.text = text.into();
+            let id = insert_entry(&db, &entry).unwrap();
+            assert_eq!(
+                save_editor_entry(&db, id, "", "<p><br></p>", None).unwrap(),
+                SaveOutcome::ProtectedClear
+            );
+            let unchanged = get_entry_by_id(&db, id).unwrap().unwrap();
+            assert_eq!(unchanged.title, title);
+            assert_eq!(unchanged.text, text);
+            assert_eq!(unchanged.date_updated, entry.date_updated);
+            let metadata = Some(EntryMetadata {
+                font_family: None,
+                font_size: Some(18.0),
+            });
+            assert_eq!(
+                save_editor_entry(&db, id, title, text, metadata.clone()).unwrap(),
+                SaveOutcome::Saved
+            );
+            assert_eq!(
+                get_entry_by_id(&db, id).unwrap().unwrap().metadata,
+                metadata
+            );
+        }
+    }
 
     #[test]
     fn test_update_entry_by_id() {

@@ -236,6 +236,8 @@
     "titleOptionalPlaceholder": "Titolo (opzionale)",
     "editorPlaceholder": "Cosa hai in mente oggi?",
     "saving": "Salvataggio...",
+    "notSaved": "Modifiche non salvate. Riprova prima di uscire.",
+    "clearProtected": "La voce originale è ancora salvata. Conferma la cancellazione prima di uscire.",
     "timestampCreated": "Creato: {{ timestamp }}",
     "timestampUpdated": "Aggiornato: {{ timestamp }}",
     "deleteConfirmMessage": "Sei sicuro di voler eliminare questa voce?",

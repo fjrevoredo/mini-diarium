@@ -28,7 +28,7 @@ pub use queries::{
     count_words, delete_entry_by_id, get_all_entries, get_all_entry_dates, get_entries_by_date,
     get_entries_for_timeline, get_entries_in_range, get_entry_by_id, get_locked_entry_dates,
     insert_entry_with_images, is_entry_locked, recalculate_all_word_counts, set_entry_locked,
-    update_entry_with_images,
+    update_entry_with_images, save_editor_entry, SaveOutcome, delete_blank_entry,
     ERR_ENTRY_LOCKED, ERR_KEY_REPLACED_ELSEWHERE,
     // Entry-empty rule
     entry_is_empty, is_blank_entry_text,

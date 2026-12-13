@@ -3,6 +3,16 @@ use crate::db::queries::with_write_transaction;
 use crate::db::schema::DatabaseConnection;
 use rusqlite::params;
 
+/// Blank cleanup must not race an attachment add or a write on another connection.
+pub fn delete_blank_entry(db: &DatabaseConnection, id: i64) -> Result<bool, String> {
+    with_write_transaction(db, || {
+        if super::entry_is_empty(db, id)? != Some(true) {
+            return Ok(false);
+        }
+        delete_entry_by_id(db, id)
+    })
+}
+
 /// Deletes an entry from the database by id, removing any now-orphaned images and
 /// attachments.
 ///

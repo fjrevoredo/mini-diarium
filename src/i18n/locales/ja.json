@@ -264,6 +264,8 @@
     "titleOptionalPlaceholder": "タイトル（任意）",
     "editorPlaceholder": "今日は何を考えていますか？",
     "saving": "保存中…",
+    "notSaved": "変更を保存できませんでした。移動する前に再試行してください。",
+    "clearProtected": "元の日記は保存されています。移動時に削除を確認してください。",
     "timestampCreated": "作成日時：{{ timestamp }}",
     "timestampUpdated": "更新日時：{{ timestamp }}",
     "deleteConfirmMessage": "このエントリーを削除しますか？",

@@ -37,8 +37,8 @@ export async function saveEntry(
   title: string,
   text: string,
   metadata?: EntryMetadata | null,
-): Promise<void> {
-  await invoke('save_entry', { session, id, title, text, metadata: metadata ?? null });
+): Promise<'Saved' | 'ProtectedClear'> {
+  return await invoke('save_entry', { session, id, title, text, metadata: metadata ?? null });
 }
 
 export async function getEntriesForDate(session: string, date: string): Promise<DiaryEntry[]> {

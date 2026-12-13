@@ -1,3 +1,4 @@
+import { serialized } from './saveQueue';
 import { captureEditorSession } from '../../../state/editorSession';
 import { type Accessor, type Setter } from 'solid-js';
 import { createEntry, deleteEntry, getEntriesForDate, getAllEntryDates } from '../../../lib/tauri';
@@ -127,7 +128,8 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
       await opts.lifecycle.flushCurrent('addEntry');
       if (opts.lifecycle.isDisposed()) return;
 
-      const newEntry = await createEntry(session, opts.selectedDate());
+      const date = opts.selectedDate();
+      const newEntry = await serialized(session, () => createEntry(session, date));
       if (opts.lifecycle.isDisposed()) return;
 
       const refreshed = await fetchEntriesOrdered(session, opts.selectedDate());
@@ -171,7 +173,7 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
 
       // The entry is about to disappear — do not let a queued save fire against it.
       opts.lifecycle.debouncedSave.cancel();
-      await deleteEntry(session, entryToDelete.id);
+      await serialized(session, () => deleteEntry(session, entryToDelete.id));
 
       const refreshed = await fetchEntriesOrdered(session, opts.selectedDate());
       if (opts.lifecycle.isDisposed()) return;

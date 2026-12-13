@@ -92,13 +92,13 @@ pub(crate) fn save_entry_inner(
     metadata: Option<EntryMetadata>,
     session: EditorSession,
     state: &DiaryState,
-) -> Result<(), String> {
+) -> Result<db::SaveOutcome, String> {
     session.access(state, |db| {
         // Core refuses a locked entry with `db::ERR_ENTRY_LOCKED`. The UI already gates
         // editing, so this is the safety net against, for example, a raced autosave.
-        db::update_entry_with_images(db, id, title, text, metadata)?;
-        debug!("Saved entry id={}", id);
-        Ok(())
+        let outcome = db::save_editor_entry(db, id, title, text, metadata)?;
+
+        Ok(outcome)
     })
 }
 
@@ -111,7 +111,7 @@ pub fn save_entry(
     metadata: Option<EntryMetadata>,
     session: EditorSession,
     state: State<DiaryState>,
-) -> Result<(), String> {
+) -> Result<db::SaveOutcome, String> {
     save_entry_inner(id, &title, &text, metadata, session, &state)
 }
 
@@ -146,20 +146,7 @@ pub(crate) fn delete_entry_if_empty_inner(
             debug!("Refusing to delete non-empty entry id={}", id);
             return Ok(false);
         }
-        // The on-disk check includes attachments: an attachment-only entry is not empty.
-        match db::entry_is_empty(db, id)? {
-            None => return Ok(false),
-            Some(false) => {
-                debug!(
-                    "Refusing to delete entry id={} — on-disk row still has content",
-                    id
-                );
-                return Ok(false);
-            }
-            Some(true) => {}
-        }
-        debug!("Deleting empty entry id={}", id);
-        match db::delete_entry_by_id(db, id) {
+        match db::delete_blank_entry(db, id) {
             Err(e) if e == db::ERR_ENTRY_LOCKED => {
                 debug!("Refusing to delete locked entry id={}", id);
                 Ok(false)
@@ -579,7 +566,15 @@ mod tests {
         }
 
         // Once the on-disk row itself is actually blank, the same blank args do delete it.
-        save_entry_inner(entry_id, "", "<p></p>", None, current(&state), &state).unwrap();
+        assert_eq!(
+            save_entry_inner(entry_id, "", "<p></p>", None, current(&state), &state).unwrap(),
+            db::SaveOutcome::ProtectedClear
+        );
+        current(&state)
+            .access(&state, |db| {
+                db::update_entry_with_images(db, entry_id, "", "<p></p>", None)
+            })
+            .unwrap();
         let deleted =
             delete_entry_if_empty_inner(entry_id, "", "<p></p>", current(&state), &state).unwrap();
         assert!(
@@ -704,6 +699,15 @@ mod tests {
         );
         *state.db.lock().unwrap() = Some(db);
 
+        let session = current(&state);
+        assert_eq!(
+            save_entry_inner(entry_id, "title", "", None, session, &state).unwrap(),
+            db::SaveOutcome::Saved
+        );
+        assert_eq!(
+            save_entry_inner(entry_id, "", "<p></p>", None, session, &state).unwrap(),
+            db::SaveOutcome::Saved
+        );
         assert!(entry_has_content_inner(entry_id, current(&state), &state).unwrap());
         let deleted =
             delete_entry_if_empty_inner(entry_id, "", "", current(&state), &state).unwrap();

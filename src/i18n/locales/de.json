@@ -236,6 +236,8 @@
     "titleOptionalPlaceholder": "Titel (optional)",
     "editorPlaceholder": "Was hast du heute im Kopf?",
     "saving": "Speichere...",
+    "notSaved": "Änderungen wurden nicht gespeichert. Versuche es vor dem Verlassen erneut.",
+    "clearProtected": "Der ursprüngliche Eintrag bleibt gespeichert. Bestätige das Löschen beim Verlassen.",
     "timestampCreated": "Erstellt: {{ timestamp }}",
     "timestampUpdated": "Aktualisiert: {{ timestamp }}",
     "deleteConfirmMessage": "Möchtest du diesen Eintrag wirklich löschen?",

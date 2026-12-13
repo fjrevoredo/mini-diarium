@@ -236,6 +236,8 @@
     "titleOptionalPlaceholder": "标题（可选）",
     "editorPlaceholder": "今天有什么想法？",
     "saving": "保存中...",
+    "notSaved": "更改未保存。请在离开前重试。",
+    "clearProtected": "原条目仍已保存。请在离开时确认删除。",
     "timestampCreated": "创建时间：{{ timestamp }}",
     "timestampUpdated": "更新时间：{{ timestamp }}",
     "deleteConfirmMessage": "确定要删除这条记录吗？",

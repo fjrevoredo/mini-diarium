@@ -236,6 +236,8 @@
     "titleOptionalPlaceholder": "Titre (optionnel)",
     "editorPlaceholder": "Qu'avez-vous en tête aujourd'hui ?",
     "saving": "Enregistrement...",
+    "notSaved": "Modifications non enregistrées. Réessayez avant de quitter.",
+    "clearProtected": "L’entrée originale est conservée. Confirmez sa suppression en quittant.",
     "timestampCreated": "Créé : {{ timestamp }}",
     "timestampUpdated": "Mis à jour : {{ timestamp }}",
     "deleteConfirmMessage": "Êtes-vous sûr de vouloir supprimer cette entrée ?",

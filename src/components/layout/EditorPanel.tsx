@@ -1,3 +1,4 @@
+import { saveNotice, serialized } from './editor-panel/saveQueue';
 import { captureEditorSession } from '../../state/editorSession';
 import { createSignal, createEffect, onSettled, Show, untrack } from 'solid-js';
 import { Editor } from '@tiptap/core';
@@ -211,7 +212,7 @@ export default function EditorPanel() {
         await lifecycle.flushCurrent('toggleLock');
       }
       if (lifecycle.isDisposed()) return;
-      await setEntryLocked(session, id, next);
+      await serialized(session, () => setEntryLocked(session, id, next));
       if (lifecycle.isDisposed()) return;
       // Update the local entry so currentLocked() flips and the editor becomes read-only
       // (or editable) immediately, without a full reload.
@@ -419,6 +420,28 @@ export default function EditorPanel() {
       <div class="border-t border-primary bg-tertiary px-6 py-2">
         <div class="flex items-center justify-between">
           <WordCount count={wordCount()} />
+          <Show when={saveNotice()}>
+            {(notice) => (
+              <p role="alert" class="text-sm text-error">
+                {notice() === 'failed' ? t('editor.notSaved') : t('editor.clearProtected')}
+              </p>
+            )}
+          </Show>
+          <Show when={saveNotice() === 'failed'}>
+            <button
+              type="button"
+              class="text-sm underline"
+              onClick={() => {
+                if (pendingEntryId() === null) lifecycle.startEntryCreation('retry');
+                else
+                  void lifecycle
+                    .flushCurrent('retry')
+                    .catch(() => setImportError(t('editor.notSaved')));
+              }}
+            >
+              {t('common.save')}
+            </button>
+          </Show>
           {isSaving() && <p class="text-sm text-tertiary">{t('editor.saving')}</p>}
         </div>
       </div>

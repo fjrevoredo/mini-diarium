@@ -236,6 +236,8 @@
     "titleOptionalPlaceholder": "Заголовок (необязательно)",
     "editorPlaceholder": "Что у вас на уме сегодня?",
     "saving": "Сохранение...",
+    "notSaved": "Изменения не сохранены. Повторите попытку перед выходом.",
+    "clearProtected": "Исходная запись сохранена. Подтвердите удаление при выходе.",
     "timestampCreated": "Создано: {{ timestamp }}",
     "timestampUpdated": "Обновлено: {{ timestamp }}",
     "deleteConfirmMessage": "Вы уверены, что хотите удалить эту запись?",

@@ -128,6 +128,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
 
     lifecycle.startEntryCreation('first edit');
     lifecycle.startEntryCreation('second edit');
+    await Promise.resolve();
     expect(mocks.createEntry).toHaveBeenCalledTimes(1);
 
     resolveCreation({

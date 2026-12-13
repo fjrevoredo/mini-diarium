@@ -322,6 +322,8 @@ const en = {
     editorPlaceholder: "What's on your mind today?",
     /** EditorPanel — saving status */
     saving: 'Saving...',
+    notSaved: 'Changes were not saved. Try again before leaving.',
+    clearProtected: 'The original entry is still saved. Confirm deletion when leaving.',
     /** EditorPanel — entry timestamps */
     timestampCreated: 'Created: {{ timestamp }}',
     timestampUpdated: 'Updated: {{ timestamp }}',

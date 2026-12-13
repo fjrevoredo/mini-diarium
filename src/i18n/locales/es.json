@@ -236,6 +236,8 @@
     "titleOptionalPlaceholder": "Título (opcional)",
     "editorPlaceholder": "¿Qué tienes en mente hoy?",
     "saving": "Guardando...",
+    "notSaved": "No se guardaron los cambios. Inténtalo de nuevo antes de salir.",
+    "clearProtected": "Se conserva la entrada original. Confirma la eliminación al salir.",
     "timestampCreated": "Creado: {{ timestamp }}",
     "timestampUpdated": "Actualizado: {{ timestamp }}",
     "deleteConfirmMessage": "¿Estás seguro de que quieres eliminar esta entrada?",

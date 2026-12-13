@@ -108,7 +108,7 @@ function setup(initial?: { entryId?: number | null; content?: string; title?: st
 describe('useEntryPersistence', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.saveEntry.mockResolvedValue(undefined);
+    mocks.saveEntry.mockResolvedValue('Saved');
     mocks.deleteEntryIfEmpty.mockResolvedValue(true);
     mocks.getAllEntryDates.mockResolvedValue([]);
   });
@@ -270,6 +270,8 @@ describe('useEntryPersistence', () => {
       const s = setup({ entryId: 7 });
       s.hook.setHydratedEntryId(7);
       const snap = s.hook.captureCurrentSnapshot();
+      s.hook.debouncedSave(7, snap!.title, snap!.content, snap!.isEmpty, snap!.metadata);
+      s.hook.debouncedSave.cancel();
       expect(snap).not.toBeNull();
       s.hook.markDisposed();
       await s.hook.writeSnapshot(snap!, 'dispose');
@@ -290,11 +292,26 @@ describe('useEntryPersistence', () => {
       const s = setup({ entryId: 7, content: '<p></p>' });
       s.hook.setHydratedEntryId(7);
       const snap = s.hook.captureCurrentSnapshot();
+      s.hook.debouncedSave(7, snap!.title, snap!.content, snap!.isEmpty, snap!.metadata);
+      s.hook.debouncedSave.cancel();
       await s.hook.writeSnapshot(snap!, 'dispose');
       expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 7, '', '<p></p>');
       expect(mocks.saveEntry).not.toHaveBeenCalled();
       s.dispose();
     });
+  });
+
+  it('keeps a failed flush dirty, then preserves its receipt if date refresh fails', async () => {
+    const s = setup({ entryId: 7 });
+    s.hook.setHydratedEntryId(7);
+    s.hook.debouncedSave(7, '', '<p>hello</p>', false, null);
+    mocks.saveEntry.mockRejectedValueOnce(new Error('terminal'));
+    await expect(s.hook.flushCurrent('first')).rejects.toThrow('Entry save failed');
+    mocks.getAllEntryDates.mockRejectedValueOnce(new Error('refresh'));
+    await s.hook.flushCurrent('retry');
+    await s.hook.flushCurrent('clean');
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(2);
+    s.dispose();
   });
 
   describe('flushCurrent', () => {

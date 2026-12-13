@@ -231,7 +231,7 @@ describe('EditorPanel integration', () => {
     mocks.getEntriesForDate.mockResolvedValue([]);
     mocks.getAllEntryDates.mockResolvedValue([]);
     mocks.getEntryImages.mockResolvedValue([]);
-    mocks.saveEntry.mockResolvedValue(undefined);
+    mocks.saveEntry.mockResolvedValue('Saved');
     mocks.deleteEntryIfEmpty.mockResolvedValue(true);
     mocks.deleteEntry.mockResolvedValue(undefined);
     mocks.entryHasContent.mockResolvedValue(false);
@@ -295,8 +295,8 @@ describe('EditorPanel integration', () => {
     });
     await flushMicrotasks();
 
-    // Locking first flushes the current content (by id + title) so nothing in-flight is lost.
-    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 55, 'Keep me', expect.any(String), null);
+    // Locking a clean entry must not bump its last-edited timestamp.
+    expect(mocks.saveEntry).not.toHaveBeenCalled();
     // Indicators refresh after the toggle.
     expect(mocks.getLockedEntryDates).toHaveBeenCalled();
 
@@ -410,6 +410,24 @@ describe('EditorPanel integration', () => {
     });
     await flushMicrotasks();
     expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-24');
+  });
+
+  it('keeps the first edit available for retry when creation fails', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    mocks.createEntry
+      .mockRejectedValueOnce(new Error('synthetic failure'))
+      .mockResolvedValueOnce(makeEntry({ id: 93, date: '2026-04-23', title: '', text: '' }));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    typeIntoEditor('<p>keep this</p>');
+    await flushMicrotasks();
+    expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mocks.createEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 93, '', '<p>keep this</p>', null);
   });
 
   it('create-on-first-keystroke: creates a new entry and debounces the save', async () => {
@@ -596,7 +614,9 @@ describe('EditorPanel integration', () => {
       expect((screen.getByTestId('title-input') as HTMLInputElement).value).toBe('Has image'),
     );
 
-    // A flush after that failure must carry the real body, never an empty one.
+    // A title edit after that failure must carry the real body, never an empty one.
+    fireEvent.input(screen.getByTestId('title-input'), { target: { value: 'Retitled' } });
+    await flushMicrotasks();
     setSelectedDate('2026-04-24');
     await waitFor(() => expect(mocks.saveEntry).toHaveBeenCalled());
     await flushMicrotasks();
@@ -732,7 +752,7 @@ describe('EditorPanel integration', () => {
       metadata: { fontFamily: 'Merriweather', fontSize: 18 },
     });
     mocks.getEntriesForDate.mockResolvedValue([existing]);
-    mocks.saveEntry.mockResolvedValue(undefined);
+    mocks.saveEntry.mockResolvedValue('Saved');
     mocks.getAllEntryDates.mockResolvedValue(['2026-04-23']);
 
     renderWithI18n(() => <EditorPanel />);

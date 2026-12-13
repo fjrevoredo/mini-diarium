@@ -236,6 +236,8 @@
     "titleOptionalPlaceholder": "शीर्षक (वैकल्पिक)",
     "editorPlaceholder": "आज आपके मन में क्या है?",
     "saving": "सेव हो रहा है...",
+    "notSaved": "बदलाव सहेजे नहीं गए। जाने से पहले फिर कोशिश करें।",
+    "clearProtected": "मूल प्रविष्टि अभी भी सहेजी हुई है। जाते समय हटाने की पुष्टि करें।",
     "timestampCreated": "बनाया गया: {{ timestamp }}",
     "timestampUpdated": "अपडेट किया गया: {{ timestamp }}",
     "deleteConfirmMessage": "क्या आप वाकई इस एंट्री को हटाना चाहते हैं?",
