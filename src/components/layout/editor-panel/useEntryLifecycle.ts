@@ -69,12 +69,10 @@ export interface EntryLifecycleHook {
    */
   discardAndReload: () => Promise<void>;
   /**
-   * Asks "may I leave the current entry?" (TODO-0104). Waits for pending creation and
-   * durable edits before allowing navigation. When leaving
-   * would silently erase real on-disk content, shows the in-app confirm dialog and:
-   * on cancel, returns `false` (deny); on confirm, hard-deletes the entry, clears the
-   * editor, and returns `true` (allow). Also registered as a navigation guard so
-   * out-of-`EditorPanel` navigation call sites (Phase 2) go through it too.
+   * Wait for creation and durable edits before leaving the entry. If leaving
+   * would erase stored content, ask for confirmation. Cancel restores the
+   * original entry and keeps it open. Confirm deletes it and clears the editor.
+   * The navigation guard also covers callers outside EditorPanel.
    */
   canLeaveCurrentEntry: (path: string) => Promise<boolean>;
   debouncedSave: DebouncedSaveFn;

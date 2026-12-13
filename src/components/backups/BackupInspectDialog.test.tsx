@@ -75,6 +75,16 @@ const diffs: BackupEntryDiff[] = [
   { id: 3, date: '2024-02-01', title: 'Safe', preview: 'still there', status: 'present' },
 ];
 
+async function openSnapshotEntries() {
+  renderWithI18n(() => <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />);
+
+  fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
+    target: { value: 'pw' },
+  });
+  fireEvent.click(screen.getByText('View entries'));
+  await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+}
+
 describe('BackupInspectDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -135,15 +145,7 @@ describe('BackupInspectDialog', () => {
   });
 
   it('selectAllMissing selects only missing and shorter entries, not already-present ones', async () => {
-    renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
-      target: { value: 'pw' },
-    });
-    fireEvent.click(screen.getByText('View entries'));
-    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+    await openSnapshotEntries();
 
     fireEvent.click(screen.getByTestId('backup-inspect-select-all'));
 
@@ -157,15 +159,7 @@ describe('BackupInspectDialog', () => {
         fail = reject;
       }),
     );
-    renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
-      target: { value: 'pw' },
-    });
-    fireEvent.click(screen.getByText('View entries'));
-    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+    await openSnapshotEntries();
 
     fireEvent.click(screen.getByTestId('backup-inspect-select-all'));
     await waitFor(() => expect(screen.getByText('2 entries selected')).toBeInTheDocument());
@@ -188,15 +182,7 @@ describe('BackupInspectDialog', () => {
       error: null,
     });
 
-    renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
-      target: { value: 'pw' },
-    });
-    fireEvent.click(screen.getByText('View entries'));
-    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+    await openSnapshotEntries();
 
     fireEvent.click(screen.getByTestId('backup-inspect-select-all'));
     await waitFor(() => expect(screen.getByText('2 entries selected')).toBeInTheDocument());
@@ -228,15 +214,7 @@ describe('BackupInspectDialog', () => {
       error: null,
     });
 
-    renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
-      target: { value: 'pw' },
-    });
-    fireEvent.click(screen.getByText('View entries'));
-    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+    await openSnapshotEntries();
 
     fireEvent.click(screen.getByLabelText('Gone'));
     fireEvent.click(screen.getByTestId('backup-inspect-restore-button'));
@@ -259,15 +237,7 @@ describe('BackupInspectDialog', () => {
       error: 'injected',
     });
 
-    renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
-      target: { value: 'pw' },
-    });
-    fireEvent.click(screen.getByText('View entries'));
-    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+    await openSnapshotEntries();
 
     fireEvent.click(screen.getByTestId('backup-inspect-select-all'));
     await waitFor(() => expect(screen.getByText('2 entries selected')).toBeInTheDocument());
@@ -300,15 +270,7 @@ describe('BackupInspectDialog', () => {
       error: 'injected',
     });
 
-    renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
-      target: { value: 'pw' },
-    });
-    fireEvent.click(screen.getByText('View entries'));
-    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+    await openSnapshotEntries();
 
     fireEvent.click(screen.getByLabelText('Gone'));
     fireEvent.click(screen.getByTestId('backup-inspect-restore-button'));
