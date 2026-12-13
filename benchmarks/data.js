@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797101249679,
+  "lastUpdate": 1797167157816,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41278,6 +41278,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 596000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39350477+fjrevoredo@users.noreply.github.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "95d621a33a78bb31fc62f925db844363e2ebdefb",
+          "message": "Isolate Windows agent sessions and verify fixtures in the real desktop app (#410)\n\n## Summary\n\nAgents can run Fenmark side by side from separate checkouts, detect\nlocal setup problems and reproduce desktop workflows with synthetic\njournals.\n\n`doctor → reserve ports → launch isolated Tauri → verify fixtures → stop\nowned session`\n\n## Changes\n\n- Add a read-only environment doctor, checkout-specific session state\nand verified process ownership for launch, probe, stop and retention.\n- Add seven fixture presets and scoped IPC delay and failure controls\nthrough the existing desktop interface.\n- Update the development guide, skill, implementation plan, tests and\nchangelog. No runtime, dependency or lockfile changes.\n\n## Evidence\n\nBefore this change two cold starts could choose the same debugging port.\nWith reservations, simultaneous Windows checkouts used Vite 1420/1421\nand CDP 9223/9224 while an unrelated listener kept 9222. Stopping either\nleft the other responsive. Cargo took 94 seconds cold and under a second\nwarm on this machine.\n\n## Testing\n\n- [x] Lint (16 existing warnings), format check, type check, production\nbuild and test discovery\n- [x] 113 script tests and 1,371 frontend tests. One dependency scan\ntimed out once and passed alone and on full rerun.\n- [x] Real Windows desktop runs including collisions, timeout, retained\nrestart, fixture reopen, snapshot restore, 1,000 mixed-language entries\nand all three IPC modes\n- [x] Strict plan validation and clean checkout doctor\n- Rust workspace tests and Clippy left to CI. No Rust changes.\n\n## Merge danger\n\nThe affected surface is local Windows development tooling. Automation\nusing the old launcher should follow the updated guide. Unverified\nownership blocks teardown and may require manual inspection. One\nretained restart hit a Tauri CLI panic. The launcher reported the\nfailure and retry preserved the data. Reverting restores the previous\nscripts without changing the app or journal format.",
+          "timestamp": "2026-12-13T13:55:58+01:00",
+          "tree_id": "e3cfeb1b73949c80dd7ffaccb14133f04d6100df",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/95d621a33a78bb31fc62f925db844363e2ebdefb"
+        },
+        "date": 1797167156456,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 589000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
