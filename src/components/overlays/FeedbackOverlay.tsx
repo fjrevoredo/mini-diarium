@@ -1,6 +1,6 @@
 import { createSignal, createEffect, For } from 'solid-js';
 import type { JSX } from '@solidjs/web';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import { getVersion } from '@tauri-apps/api/app';
 import { useI18n } from '../../i18n';
 import { X, Bug, Lightbulb, Mail } from '@lucide/solid';

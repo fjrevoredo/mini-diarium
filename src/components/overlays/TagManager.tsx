@@ -1,5 +1,5 @@
 import { createSignal, createEffect, For, Show } from 'solid-js';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import { useI18n } from '../../i18n';
 import { type Tag, renameTag, deleteTag } from '../../lib/tauri';
 import { allTags, loadAllTags, activeTagFilter, clearTagFilter } from '../../state/tags';

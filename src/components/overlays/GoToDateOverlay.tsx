@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import { isGoToDateOpen, setIsGoToDateOpen, selectedDate, requestDateChange } from '../../state/ui';
 import { getTodayString, isValidDate } from '../../lib/dates';
 import { preferences } from '../../state/preferences';

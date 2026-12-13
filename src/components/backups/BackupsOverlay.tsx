@@ -1,4 +1,4 @@
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import { X } from '@lucide/solid';
 import BackupsPanel from './BackupsPanel';
 import { useI18n } from '../../i18n';

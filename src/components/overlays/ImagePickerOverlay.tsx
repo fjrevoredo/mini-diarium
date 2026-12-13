@@ -1,4 +1,4 @@
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import { Check, LoaderCircle, X } from '@lucide/solid';
 import { createEffect, createMemo, createSignal, onSettled, Show } from 'solid-js';
 import {

@@ -23,6 +23,24 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/components/ui/Dialog.tsx'],
+    rules: {
+      // Kobalte's own Dialog can take focus from a field while the user types in it.
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@kobalte/core/dialog',
+              message: 'Import Dialog from src/components/ui/Dialog instead.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.test.ts', '**/*.test.tsx', '**/*.spec.ts', '**/*.spec.tsx'],
     rules: {
       complexity: 'off',

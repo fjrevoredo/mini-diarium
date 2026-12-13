@@ -1,5 +1,5 @@
 import { createSignal, createEffect, onCleanup, Show, For } from 'solid-js';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import { X } from '@lucide/solid';
 import * as tauri from '../../lib/tauri';
 import type { BackupEntryDiff, SnapshotMeta } from '../../lib/tauri';

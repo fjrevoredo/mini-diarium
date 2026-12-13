@@ -144,6 +144,13 @@ Current references:
 - `src/components/layout/EditorPanel.tsx`
 - `src/components/layout/editor-panel/`
 
+### Overlay Focus — Use The Guarded Components
+
+Kobalte moves focus two animation frames after an overlay opens or closes, and it does not check where focus is at that time. On a busy machine those frames can come more than a second late, and the rest of the user's typing then goes to another element.
+
+- Import `Dialog` from `src/components/ui/Dialog.tsx`, never from `@kobalte/core/dialog` (lint enforces this).
+- Give each `DropdownMenu.Content` `ref={keepFocusOutside}` from `src/lib/focus-guard.ts`.
+
 ### Controlled Dialog Lifecycle — Reset On Open
 
 All overlay dialogs in this project use Kobalte's **controlled** `Dialog` (`<Dialog open={props.isOpen}>`). Kobalte's controlled Dialog does **not** fire `onOpenChange` when the parent externally sets `open={false}`. This means cleanup on close is unreliable — avoid it.
