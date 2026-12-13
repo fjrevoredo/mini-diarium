@@ -78,7 +78,7 @@ The duration step uses `if: always()` so it runs even after earlier steps fail. 
 
 3. **CI numbers ≠ developer numbers** — GitHub Actions shared runners have variable CPU performance. Absolute numbers are not meaningful; only the trend over time matters.
 
-4. **`jsdom` environment is required for `markdown.bench.ts`** — DOMPurify calls `window.document.createElement`. Vitest's default `jsdom` environment (set in `vitest.config.ts`) provides this. Do not add a `@vitest-environment` override — it would be redundant and could cause confusion.
+4. **`markdown.bench.ts` must keep its `// @vitest-environment jsdom` line** — `vitest.config.ts` defaults to `happy-dom`, which DOMPurify does not consider a safe DOM. `markdown.bench.ts` and `markdown.test.ts` override the default so that the sanitizer always runs under `jsdom`.
 
 5. **Keep `NamedTempFile` alive in `iter_batched` setups** — `tempfile::NamedTempFile` deletes its file on `Drop`. In `iter_batched`, the setup closure must return both `(tmp, db)` so the file outlives the benchmark iteration. Dropping `tmp` before the iteration runs will cause SQLite to open a deleted file. **Exception:** the three mutating benches (`db_insert_entry`, `db_update_entry`, `db_delete_entry`) now use `create_database(":memory:", …)` and carry no tempfile, so this rule no longer applies to them — it still governs the read/search benches that seed a file-backed DB.
 
