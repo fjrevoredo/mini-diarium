@@ -40,12 +40,11 @@ pub use mini_diarium_core::search::{SearchResponse, SearchResult};
 #[tauri::command]
 pub async fn search_entries(query: String, app: AppHandle) -> Result<SearchResponse, String> {
     let generation = app.state::<DiaryState>().searches.current();
-    tauri::async_runtime::spawn_blocking(move || {
+    super::run_blocking(app, move |app| {
         let state = app.state::<DiaryState>();
         run_search(&state, generation, &query)
     })
     .await
-    .map_err(|_| "Search worker failed".to_string())?
 }
 
 fn run_search(state: &DiaryState, generation: u64, query: &str) -> Result<SearchResponse, String> {

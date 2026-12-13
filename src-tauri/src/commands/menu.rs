@@ -43,22 +43,15 @@ pub fn update_menu_locale(
     locale: String,
     state: State<TranslatableMenuItems>,
 ) -> Result<(), String> {
-    let l = labels_for_locale(&locale);
-    state.quit.set_text(l.quit).map_err(|e| e.to_string())?;
-
-    state
-        .preferences
-        .set_text(l.preferences)
-        .map_err(|e| e.to_string())?;
+    let labels = labels_for_locale(&locale);
+    let result = state
+        .quit
+        .set_text(labels.quit)
+        .and_then(|()| state.preferences.set_text(labels.preferences));
     #[cfg(not(target_os = "macos"))]
-    {
-        state
-            .file_menu
-            .set_text(l.file_menu)
-            .map_err(|e| e.to_string())?;
-    }
+    let result = result.and_then(|()| state.file_menu.set_text(labels.file_menu));
 
-    Ok(())
+    result.map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
