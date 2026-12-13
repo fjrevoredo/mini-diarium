@@ -55,7 +55,7 @@ export async function deleteEntryIfEmpty(
 }
 
 export async function deleteEntry(session: string, id: number): Promise<void> {
-  return invoke('delete_entry', { session, id });
+  await invoke('delete_entry', { session, id });
 }
 
 /** Read-only: whether an entry's on-disk row currently holds real content. See TODO-0104. */
