@@ -49,6 +49,13 @@ Template:
 
 ### Internal
 - **Dependency updates**: Update Tiptap, Tauri, Solid, frontend tooling, rusqlite, env_logger, and CI actions. Align Node and Linux WebKit bindings with the updated production build toolchain. Preserve live localization of attachment references and use a fixed viewport for both desktop E2E modes. Key the apt cache by Ubuntu release, and install the Linux build packages with apt-get. Keep the UI working when a font, spellcheck, or timeline load fails.
+- **Faster tests and CI builds**: Shorten the backend test suite, the CI workflow, and the Flatpak source generation. Production encryption settings do not change.
+    - **Backend tests**: Compile nine third-party crypto crates with optimization in development builds. Give the backup relocation test distinct snapshot names, because two snapshots made in the same second collided.
+    - **Smaller builds**: Build the app library only as a Rust library, without the mobile library types. Move unused images from `public/` to `docs/archive/assets/`, so installers no longer contain them.
+    - **CI caches**: Remove the Bun download cache and the unused D2 install. Only `master` saves Rust caches, and a daily job deletes the caches of closed pull requests. Dependabot groups the updates for GitHub Actions.
+    - **Rust toolchain check**: Workflows install the version that `rust-toolchain.toml` pins, and `bun run check:rust-toolchain` fails when they differ.
+    - **Flatpak sources**: `flatpak/generate-node-sources.mjs` requests package sizes in parallel and retries temporary network failures. Its output is byte-identical.
+    - **Frontend tests**: Vitest uses `happy-dom` by default. The Markdown sanitizer tests and benchmark stay on `jsdom`.
 
 ## [0.9.0] - 01-12-2026
 
