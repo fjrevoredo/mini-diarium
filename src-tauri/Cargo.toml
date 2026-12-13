@@ -17,7 +17,9 @@ workspace = true
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "mini_diarium_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# rlib only: the app ships for desktop, where the bin links the lib statically. staticlib and
+# cdylib are needed only by the Tauri mobile targets.
+crate-type = ["rlib"]
 bench = false  # criterion benches live in benches/; lib has no #[bench] items and libtest rejects --output-format bencher
 
 [[bin]]
