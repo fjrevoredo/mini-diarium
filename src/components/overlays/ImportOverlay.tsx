@@ -1,5 +1,5 @@
 import { createSignal, onSettled, Show, For } from 'solid-js';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import { open as openDialog } from '../../lib/dialog';
 import { createLogger } from '../../lib/logger';
 import {

@@ -1,5 +1,5 @@
 import { createSignal, createEffect, onSettled, Show, For } from 'solid-js';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import { save as saveDialog } from '../../lib/dialog';
 import { createLogger } from '../../lib/logger';
 import { generatePdfFromElement } from '../../lib/pdf';

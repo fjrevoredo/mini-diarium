@@ -1,6 +1,6 @@
 import { createSignal, createEffect, For, Show } from 'solid-js';
 import { Dynamic } from '@solidjs/web';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import { HandCoins, HandHelping, MailPlus, Share2, Star, Store, X } from '@lucide/solid';
 import { useI18n, type T } from '../../i18n';
 import { getStatistics, type Statistics } from '../../lib/tauri/statistics';

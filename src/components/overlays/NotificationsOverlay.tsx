@@ -1,5 +1,5 @@
 import { createSignal, For, Show } from 'solid-js';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { Bell, ChevronRight, ExternalLink, X } from '@lucide/solid';
 import { useI18n } from '../../i18n';

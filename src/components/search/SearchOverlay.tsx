@@ -1,5 +1,5 @@
 import { createEffect } from 'solid-js';
-import { Dialog } from '@kobalte/core/dialog';
+import { Dialog } from '../ui/Dialog';
 import SearchBar from './SearchBar';
 import SearchResults from './SearchResults';
 import { isSearchOpen, setIsSearchOpen } from '../../state/ui';
