@@ -27,6 +27,8 @@ const bus = vi.hoisted(() => {
     onUpdate: null as ((html: string) => void) | null,
     onSetContent: null as ((isEmpty: boolean) => void) | null,
     onImportMarkdown: null as (() => void) | null,
+    onEntryMetadataChange: null as
+      ((meta: import('../../lib/tauri').EntryMetadata | null) => void) | null,
     lastContent: '' as string,
     mockEditor: null as unknown as {
       isEmpty: boolean;
@@ -115,6 +117,7 @@ vi.mock('../editor/DiaryEditor', () => {
       bus.onUpdate = props.onUpdate ?? null;
       bus.onSetContent = props.onSetContent ?? null;
       bus.onImportMarkdown = props.onImportMarkdown ?? null;
+      bus.onEntryMetadataChange = props.onEntryMetadataChange ?? null;
 
       // Wire a mock editor that mirrors the surface EditorPanel reads.
       const editor = {
@@ -736,6 +739,31 @@ describe('EditorPanel integration', () => {
       fontFamily: 'Merriweather',
       fontSize: 18,
     });
+  });
+
+  it.each([
+    { name: 'setting', before: null, after: { fontFamily: 'Merriweather', fontSize: 18 } },
+    { name: 'clearing', before: { fontFamily: 'Merriweather', fontSize: 18 }, after: null },
+  ])('entry-metadata-change: $name the default font saves the new value', async (change) => {
+    const existing = makeEntry({
+      id: 42,
+      title: 'Styled',
+      text: '<p>Body</p>',
+      metadata: change.before ?? undefined,
+    });
+    mocks.getEntriesForDate.mockResolvedValue([existing]);
+
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await flushMicrotasks();
+
+    // No later keystroke: the metadata change alone must carry the new value.
+    bus.onEntryMetadataChange?.(change.after);
+    await vi.advanceTimersByTimeAsync(600);
+    await flushMicrotasks();
+
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(1);
+    expect(mocks.saveEntry).toHaveBeenCalledWith(42, 'Styled', '<p>Body</p>', change.after);
   });
 
   it("metadata-cleared-on-delete: after deleting entry-with-metadata, the next save uses the remaining entry's own metadata (null)", async () => {

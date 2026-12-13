@@ -349,7 +349,8 @@ export default function EditorPanel() {
                     title(),
                     content(),
                     computeIsEmpty(editorInstance(), content()),
-                    entryMetadata(),
+                    // Not entryMetadata(): a read right after the setter returns the old value.
+                    meta,
                   );
                 }
               }}
