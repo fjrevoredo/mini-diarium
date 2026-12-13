@@ -12,3 +12,26 @@ cognitive_complexity = { level = "warn", priority = -1 }
 [profile.release]
 opt-level = 3
 lto = true
+
+# Third-party crypto only: the tests run Argon2id with the production parameters, and at
+# opt-level 0 that work dominates the backend suite. Workspace crates stay at opt-level 0 so
+# coverage and debugging are unaffected. Listed by name, not with a wildcard, so no other
+# dependency pays the extra compile time.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+[profile.dev.package.aes]
+opt-level = 3
+[profile.dev.package.aes-gcm]
+opt-level = 3
+[profile.dev.package.ghash]
+opt-level = 3
+[profile.dev.package.polyval]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+[profile.dev.package.x25519-dalek]
+opt-level = 3
