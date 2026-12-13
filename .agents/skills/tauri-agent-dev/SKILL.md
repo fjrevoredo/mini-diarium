@@ -13,77 +13,20 @@ description: |
 
 ## Start A Session
 
-Run everything from the repo root with the Windows toolchain.
+Use Windows PowerShell at the intended checkout. See [the local setup guide](../../../docs/agent-development.md) for all commands, expected diagnostics and recovery. No launcher command downloads a runner. Run `bun run agent:doctor` first and review failures and local changes. Its checkout report is for local use only.
 
-**Use the PowerShell tool, not Bash + `cmd.exe`, for every command in this skill.** `agent:dev:start`,
-`agent:dev:probe`, `agent:dev:stop`, and `agent-browser connect` are exactly the kind of
-background-spawning / long-running commands where Bash piped through `cmd.exe` reliably returns
-only the `cmd.exe` banner with no real output — the same failure mode root `CLAUDE.md` calls out
-for `website:build-static`, but it is not specific to that one script. If a command run this way
-returns nothing but the banner, that is the signature of this issue, not a sign the command failed
-— retry it through the PowerShell tool before concluding anything is wrong.
+1. Run `bun run agent:dev:start` in a background tool session. Allow a cold compile. Use `-- --timeout 480` to extend the default 360 seconds.
+2. Run `bun run agent:dev:status` for progress and `bun run agent:dev:probe` for readiness. Wait for running true and sandbox mode. Stop on a foreign owner, failed startup or deadline. Never attach by guessing a port or by matching a page title.
+3. Use a unique agent-browser session for this checkout and the returned port. Keep the same session on subsequent calls. Verify the app page, journal path and fixture before writing. Do not copy raw WebSocket endpoints, logs, journal text or paths into evidence.
 
-**`agent:dev:start` does not return to you — always launch it with `run_in_background: true`.**
-The script itself is written to exit once CDP is up (it spawns `tauri dev`, polls, prints
-`Tauri dev running.`, and falls off the end of `main()`), but through this tool chain the call stays
-attached to the live process tree and is only reported as complete when you later run
-`agent:dev:stop`. Waiting on it in the foreground burns the entire tool timeout and teaches you
-nothing: a foreground call with a 400 s timeout will be force-backgrounded at 400 s even though the
-app window opened ~60 s in. Launch it backgrounded and use `probe` as the readiness signal:
-
-```bash
-# 1. Launch — run_in_background: true, do NOT wait on this call
-bun run agent:dev:start
-
-# 2. Readiness — this one DOES return, in well under a second
-bun run agent:dev:probe
+```powershell
+$session = node scripts/agent-dev/lifecycle.mjs probe | ConvertFrom-Json
+if (!$session.running -or $session.mode -ne 'sandbox') { throw 'No verified sandbox' }
+$env:AGENT_BROWSER_SESSION = "fenmark-$($session.id)"
+agent-browser connect $session.port
 ```
 
-The same applies to `agent-browser connect <port>`: it does not return either. Launch it
-backgrounded (or simply issue it and move on) and treat the first successful
-`agent-browser snapshot` as proof the connection is live — `snapshot` returns normally.
-
-Useful flags:
-
-```bash
-bun run agent:dev:start -- --port 9223
-bun run agent:dev:start -- --timeout 180
-bun run agent:dev:start -- --use-real-config
-```
-
-What start does:
-
-- launches `tauri dev`
-- enables WebView2 remote debugging
-- defaults to a sandbox under `.agent-dev/sandbox/`
-- seeds `.agent-dev/sandbox/app/config.json` on first run so the frontend auto-selects the sandbox journal
-- isolates WebView storage under `.agent-dev/sandbox/webview/` so `localStorage` does not leak across runs
-- writes runtime state to `.agent-dev/state.json`
-- writes logs to `.agent-dev/dev.log`
-
-**Detecting readiness:** don't grep the raw `start` output for guessed keywords ("ready", "listening",
-etc.) — per the note above, `start` never hands its output back, so its stdout is not a readiness
-signal at all through this tool chain. `agent:dev:probe` is the purpose-built readiness check and
-returns structured JSON (`{"running":true,...}`) the moment the CDP target is live. Poll it directly
-instead of building an ad hoc log-watcher:
-
-```bash
-# Poll probe every few seconds until it reports running, instead of waiting on a fixed
-# timer or grepping dev.log for inferred markers.
-until bun run agent:dev:probe 2>&1 | grep -q '"running":true'; do sleep 3; done
-```
-
-Cold builds take 30-90 seconds; pass `--timeout 180` if a Rust rebuild is expected. If the app window
-is already visibly open (the user can see it), trust that over a probe/log timeout — the window
-appearing means the session is up even if a polling loop hasn't caught up yet.
-
-After start succeeds, connect the separate browser-driving layer:
-
-```bash
-agent-browser connect 9222
-```
-
-If you changed the port, connect to that port instead.
+On a fresh sandbox, `bun run agent:dev:fixture -- all` seeds and verifies synthetic journals. Use `bun run agent:dev:fixture -- all verify` for an existing set. For race tests prefer [withIPC](../../../scripts/agent-dev/ipc.mjs) to arbitrary sleeps. `bun run agent:dev:fixture -- ipc` checks the driver against a harmless command. Keep fixtures out of personal profiles.
 
 ## Drive The UI
 
@@ -364,10 +307,10 @@ $js = @'
         { headers: { 'Content-Type': 'application/json', 'Tauri-Response': 'ok' } });
     }
     if (cmd in DELAYS) {
-      window.__ipcLog.push(`${cmd}: held ${DELAYS[cmd]} ms, args ${init?.body}`);
+      window.__ipcLog.push(cmd + " held");
       await new Promise(r => setTimeout(r, DELAYS[cmd]));
       const res = await window.__origFetch(input, init);
-      window.__ipcLog.push(`${cmd}: ${res.headers.get('Tauri-Response')} ${(await res.clone().text()).slice(0, 150)}`);
+      window.__ipcLog.push(cmd + " returned");
       return res;
     }
     return window.__origFetch(input, init);
@@ -419,7 +362,7 @@ Optional:
 bun run agent:dev:stop -- --keep-sandbox
 ```
 
-Stopping is not optional cleanup. It kills both long-lived Windows process roots and removes sandbox state unless told otherwise.
+Stop verifies the recorded process tree and both listeners. It force-stops the development tree and removes its sandbox unless explicitly retained. Test graceful exit through the native window first.
 
 If `agent:dev:stop` fails during sandbox deletion with a transient WebView file lock (`EBUSY` on a file under `.agent-dev/sandbox/webview/EBWebView/...`), immediately retry with `--keep-sandbox`. Treat that as the normal fallback: the important part is stopping the managed processes and closing the CDP port, not forcing one last WebView cache file to be deleted in the same step.
 
@@ -428,21 +371,21 @@ If `agent:dev:stop` fails during sandbox deletion with a transient WebView file 
 - Default mode is sandboxed.
 - Sandbox paths live under `.agent-dev/sandbox/`.
 - Start seeds `config.json` with a single sandbox journal on first run, so the app does not fall back to the journal picker.
-- `MINI_DIARIUM_DATA_DIR` points directly at the sandbox diary dir, while the seeded app config gives the frontend an active journal selection.
+- The launcher isolates the app directory and WebView profile and clears the inherited data directory override. Normal active-journal selection and custom filenames apply.
 - WebView storage is isolated under the sandbox too, so preferences and other `localStorage` state start clean on a fresh sandbox.
 - First launch against an empty sandbox lands on journal creation.
-- Reusing the same sandbox lands on password unlock.
-- Use `--use-real-config` only when the bug depends on the user's actual app state.
+- A retained local-only journal unlocks automatically. Verify the selected file before using it.
+- Never use `--use-real-config` for automated testing. It exposes real data to the debug session.
 
 ## Troubleshooting
 
-- Start can take 30-90 seconds on a cold build. Use `--timeout 180` if Rust rebuilds are expected.
-- **`agent:dev:start` or `agent-browser connect` "times out" / gets force-backgrounded**: expected — neither returns through this tool chain. Launch both with `run_in_background: true` and poll `bun run agent:dev:probe` for readiness. See "Start A Session".
+- Cold builds can take minutes. Use status to see the last phase.
+- A missing state record is not proof of readiness. Inspect status and the launcher exit code.
 - **Clicks report `✓ Done` but nothing happens, then the next selector is `Element not found`**: on a fresh sandbox this is the onboarding tour overlay intercepting the click, not a broken control. Check for `[data-testid=onboarding-next-btn]` and dismiss it — see "Dismiss The Onboarding Tour".
 - **`eval` fails with `'…' is not a valid selector` on JS you know is correct**: PowerShell stripped the escaped inner quotes. Re-send the script as a `@'…'@` here-string — see the PowerShell notes under "Drive The UI".
 - **A wrapper around `__TAURI_INTERNALS__.invoke` "installs" but sees no calls**: `invoke` is non-writable, so the assignment failed silently. Wrap `window.fetch` instead — see "Fake Native Dialogs And Slow Backend Calls".
 - **A click hangs the flow and the user reports an open OS file dialog**: a native dialog opened without a fake. Ask the user to click Cancel (the app treats it as "nothing picked"), then install the IPC interceptor before you click again.
-- If port `9222` is already taken, restart with `--port 9223` and connect agent-browser to that port.
+- Default ports are selected automatically. An explicitly occupied port fails. Use the returned port.
 - If start succeeds but the page target is not immediately recorded, run `bun run agent:dev:probe` (poll it — see "Detecting readiness" above). Probe resolves the current page target from the live `/json` list.
 - If probe says `cdp unreachable`, inspect `.agent-dev/dev.log`.
 - If probe says the managed PIDs are not alive, the dev session is gone. Start a new one.
