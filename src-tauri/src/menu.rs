@@ -1,11 +1,14 @@
+#[cfg(target_os = "macos")]
+use tauri::menu::PredefinedMenuItem;
 use tauri::{
-    menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder},
-    AppHandle, Emitter, Wry,
+    menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder},
+    AppHandle, Emitter, Manager, Wry,
 };
 
 /// Handles to all menu items and submenus whose text must update when the locale changes.
 /// Stored as Tauri-managed state; all Tauri menu handle types are Send + Sync.
 pub struct TranslatableMenuItems {
+    pub quit: tauri::menu::MenuItem<Wry>,
     pub preferences: tauri::menu::MenuItem<Wry>,
     #[cfg(not(target_os = "macos"))]
     pub file_menu: tauri::menu::Submenu<Wry>,
@@ -20,11 +23,12 @@ pub struct TranslatableMenuItems {
 ///
 /// # Active keyboard shortcuts
 ///
-/// Only **Preferences** (`CmdOrCtrl+,`) is still an OS-level menu accelerator, firing
-/// before the webview sees the keystroke. Every other app shortcut is a JS `keydown`
-/// handler — see `src/lib/keyboard-shortcuts.ts`, which is the canonical reference for
-/// the full list (day/month navigation, Go to Today, Go to Date, search).
+/// Preferences and Quit use native menu accelerators. Quit requests a window
+/// close so the editor can finish saving before the process terminates.
 pub fn build_menu(app: &AppHandle<Wry>) -> tauri::Result<TranslatableMenuItems> {
+    let quit = MenuItemBuilder::with_id("quit", "Quit")
+        .accelerator("CmdOrCtrl+Q")
+        .build(app)?;
     let preferences = MenuItemBuilder::with_id("preferences", "Preferences...")
         .accelerator("CmdOrCtrl+,")
         .build(app)?;
@@ -40,7 +44,7 @@ pub fn build_menu(app: &AppHandle<Wry>) -> tauri::Result<TranslatableMenuItems> 
             .item(&PredefinedMenuItem::hide_others(app, None)?)
             .item(&PredefinedMenuItem::show_all(app, None)?)
             .separator()
-            .item(&PredefinedMenuItem::quit(app, None)?)
+            .item(&quit)
             .build()?;
         let edit_menu = SubmenuBuilder::new(app, "Edit")
             .item(&PredefinedMenuItem::undo(app, None)?)
@@ -70,7 +74,7 @@ pub fn build_menu(app: &AppHandle<Wry>) -> tauri::Result<TranslatableMenuItems> 
         let file_menu = SubmenuBuilder::new(app, "File")
             .item(&preferences)
             .separator()
-            .item(&PredefinedMenuItem::quit(app, None)?)
+            .item(&quit)
             .build()?;
         let file_clone = file_menu.clone();
         let m = MenuBuilder::new(app).item(&file_menu).build()?;
@@ -83,13 +87,20 @@ pub fn build_menu(app: &AppHandle<Wry>) -> tauri::Result<TranslatableMenuItems> 
     app.set_menu(menu.clone())?;
 
     // Set up menu event handler
-    app.on_menu_event(move |app, event| {
-        if event.id().as_ref() == "preferences" {
+    app.on_menu_event(move |app, event| match event.id().as_ref() {
+        "preferences" => {
             let _ = app.emit("menu-preferences", ());
         }
+        "quit" => {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.close();
+            }
+        }
+        _ => {}
     });
 
     Ok(TranslatableMenuItems {
+        quit,
         preferences: preferences.clone(),
         #[cfg(not(target_os = "macos"))]
         file_menu: file_menu_handle,

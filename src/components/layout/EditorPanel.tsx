@@ -274,19 +274,8 @@ export default function EditorPanel() {
     }
   };
 
-  // Save on window unload
-  onSettled(() => {
-    const handleBeforeUnload = () => {
-      void lifecycle.flushCurrent('beforeunload');
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      lifecycle.dispose();
-    };
-  });
+  // The native close handshake owns saving. Unload cannot await an IPC write.
+  onSettled(() => () => lifecycle.dispose());
 
   return (
     <div class="flex h-full flex-col" inert={moves() > 0 || lifecycle.isLoadInFlight()}>
