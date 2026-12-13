@@ -18,8 +18,6 @@
  * session state.
  */
 
-import { installDiagnostics } from './diagnostics';
-
 /**
  * Navigate to the app URL and wait for the WebView to render.
  *
@@ -31,8 +29,6 @@ export async function connectToApp(): Promise<void> {
   await browser.url('tauri://localhost');
   // Give the WebView time to render the UI.
   await browser.pause(5000);
-  // TEMPORARY (PR #407): record events for the Linux E2E diagnosis.
-  await installDiagnostics();
 }
 
 /**

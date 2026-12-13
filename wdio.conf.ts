@@ -9,7 +9,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { reportDiagnostics } from './e2e/specs/diagnostics';
 
 type E2eMode = 'clean' | 'stateful';
 const e2eMode: E2eMode = process.env['E2E_MODE'] === 'stateful' ? 'stateful' : 'clean';
@@ -211,17 +210,6 @@ export const config: WebdriverIO.Config = {
     // a post-render resize leaves CSS viewport values stale and re-introduces the
     // white-gap-at-top bug. The Rust pre-show resize is the single source of truth.
 
-  },
-
-  // TEMPORARY (PR #407): report the UI state when a test fails. A diagnostics error must
-  // not hide the test failure.
-  afterTest: async (test, _context, { passed }) => {
-    if (passed) return;
-    try {
-      await reportDiagnostics(test.title);
-    } catch (error) {
-      console.warn('[e2e-diag] Failed to collect diagnostics:', error);
-    }
   },
 
   // onPrepare runs in the main process before any workers start.
