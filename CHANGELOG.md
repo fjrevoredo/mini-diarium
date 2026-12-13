@@ -41,6 +41,7 @@ Template:
 
 ### Fixed
 - **Search results after a lock**: A search that was still running when the journal locked, or when you cleared the search box, can no longer put its results back.
+- **Local development**: The Windows agent launcher now keeps Tauri and its child tools in a dedicated hidden console to prevent intermittent startup interruptions.
 - **Website links and missing pages**: Links between sections on the website's Navigating docs page open the correct page again. An address that does not exist now shows a "Page not found" page instead of the homepage.
 
 ### Changed

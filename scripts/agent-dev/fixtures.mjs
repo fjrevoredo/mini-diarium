@@ -9,12 +9,22 @@ import { withIPC } from './ipc.mjs';
 const presets = ['empty', 'pair', 'multi', 'shared', 'attachment', 'snapshot', 'large'];
 const date = '2026-01-02';
 function requireCheck(ok, label) {
-  if (!ok) throw Error(label);
+  if (!ok) throw new Error(label);
 }
 
-async function ipcChecks(page) {
-  const evidence = [];
-  for (const mode of ['request', 'response', 'fail']) {
+// A desktop session has one active journal and one IPC interceptor. Each
+// operation must finish before the next one changes that shared state.
+function inOrder(items, run) {
+  const results = [];
+  async function next(index) {
+    if (index === items.length) return results;
+    results.push(await run(items[index]));
+    return next(index + 1);
+  }
+  return next(0);
+}
+function ipcChecks(page) {
+  return inOrder(['request', 'response', 'fail'], async (mode) => {
     const events = await withIPC(page, 'get_active_journal_id', mode, async (control) => {
       const result = page.evaluate(() =>
         window.__TAURI_INTERNALS__.invoke('get_active_journal_id').then(
@@ -26,9 +36,8 @@ async function ipcChecks(page) {
       await control.release();
       requireCheck((await result) === (mode !== 'fail'), 'IPC outcome');
     });
-    evidence.push({ mode, events });
-  }
-  return evidence;
+    return { mode, events };
+  });
 }
 async function run(page, choice, verify, size) {
   const invoke = (cmd, args = {}) =>
@@ -55,74 +64,84 @@ async function run(page, choice, verify, size) {
   if (await invoke('is_diary_unlocked')) {
     // Drain the real editor before driving commands without the UI.
     await page.evaluate(async () => {
-      const auth = await import('/src/state/auth.ts');
+      const auth = await import(new URL('src/state/auth.ts', location.origin).href);
       await auth.lockJournal();
     });
 
     requireCheck(!(await invoke('is_diary_unlocked')), 'editor did not lock');
   }
-  const results = [];
-  for (const preset of choice === 'all' ? presets : [choice]) {
-    const ids = [];
-    for (const suffix of preset === 'pair' ? ['A', 'B'] : ['A']) {
-      const label = 'Fixture-' + preset + '-' + suffix;
-      const filename = label + '.db';
-      guard(resolve(dataDir, filename));
-      const existing = (await journals()).find((j) => j.db_filename === filename);
-      requireCheck(
-        verify ? existing?.name === label : !existing,
-        'fixture already exists or missing',
-      );
-      const journal =
-        existing ??
-        (await invoke('add_journal', { name: label, path: dataDir, dbFilename: filename }));
-      await invoke('switch_journal', { id: journal.id });
+  const context = { invoke, journals, checkPath, verify, size };
+  const results = await inOrder(choice === 'all' ? presets : [choice], (preset) =>
+    exercisePreset(preset, context),
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  return results.flat();
+}
+async function exercisePreset(preset, context) {
+  const suffixes = preset === 'pair' ? ['A', 'B'] : ['A'];
+  const results = await inOrder(suffixes, (suffix) => exerciseJournal(preset, suffix, context));
+  if (preset === 'pair') requireCheck(results[0].id === results[1].id, 'matching IDs');
+  return results.map((r) => r.summary);
+}
+async function exerciseJournal(preset, suffix, { invoke, journals, checkPath, verify, size }) {
+  const label = 'Fixture-' + preset + '-' + suffix;
+  const filename = label + '.db';
+  guard(resolve(dataDir, filename));
+  const existing = (await journals()).find((j) => j.db_filename === filename);
+  requireCheck(verify ? existing?.name === label : !existing, 'fixture already exists or missing');
+  const journal =
+    existing ?? (await invoke('add_journal', { name: label, path: dataDir, dbFilename: filename }));
+  await invoke('switch_journal', { id: journal.id });
+  await checkPath(filename);
+  requireCheck((await invoke('diary_exists')) === verify, 'unexpected existing database');
+  if (!verify) {
+    await invoke('create_diary_auto');
+    try {
       await checkPath(filename);
-      requireCheck((await invoke('diary_exists')) === verify, 'unexpected existing database');
-      if (!verify) {
-        await invoke('create_diary_auto');
-        await checkPath(filename);
-        await seed(preset, label, size, invoke);
-        await invoke('lock_diary');
-      }
-      await checkPath(filename);
-      await invoke('unlock_diary_auto');
-      await checkPath(filename);
-      const rows = await invoke('get_entries_for_date', { date });
-      const count = { empty: 0, multi: 2, shared: 2, large: size }[preset] ?? 1;
-      requireCheck(rows.length === count, 'row count');
-      if (preset === 'pair') {
-        requireCheck(rows[0].title === label, 'journal marker');
-        ids.push(rows[0].id);
-      }
-      if (preset === 'shared') {
-        const images = (await invoke('list_journal_image_summaries')).items;
-        requireCheck(images.length === 1 && images[0].usage_count === 2, 'image sharing');
-      }
-      if (preset === 'attachment')
-        requireCheck(
-          !rows[0].title &&
-            !rows[0].text &&
-            (await invoke('list_entry_attachments', { entryId: rows[0].id })).length === 1,
-          'attachment',
-        );
-      if (preset === 'snapshot')
-        requireCheck(
-          rows[0].title === label && (await invoke('list_backups')).length > 0,
-          'restored snapshot',
-        );
-      if (preset === 'large')
-        requireCheck(
-          (await invoke('search_entries', { query: '東京' })).totalMatches === size,
-          'mixed-language count',
-        );
-      results.push({ preset, suffix, count });
+      await seed(preset, label, size, invoke);
+    } finally {
       await invoke('lock_diary');
     }
-    if (preset === 'pair') requireCheck(ids[0] === ids[1], 'matching IDs');
   }
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  return results;
+  await checkPath(filename);
+  await invoke('unlock_diary_auto');
+  try {
+    await checkPath(filename);
+    const { id, count } = await verifyRows(preset, label, size, invoke);
+    return { id, summary: { preset, suffix, count } };
+  } finally {
+    await invoke('lock_diary');
+  }
+}
+async function verifyRows(preset, label, size, invoke) {
+  const rows = await invoke('get_entries_for_date', { date });
+  const count = { empty: 0, multi: 2, shared: 2, large: size }[preset] ?? 1;
+  requireCheck(rows.length === count, 'row count');
+  if (preset === 'pair') {
+    requireCheck(rows[0].title === label, 'journal marker');
+  }
+  if (preset === 'shared') {
+    const images = (await invoke('list_journal_image_summaries')).items;
+    requireCheck(images.length === 1 && images[0].usage_count === 2, 'image sharing');
+  }
+  if (preset === 'attachment')
+    requireCheck(
+      !rows[0].title &&
+        !rows[0].text &&
+        (await invoke('list_entry_attachments', { entryId: rows[0].id })).length === 1,
+      'attachment',
+    );
+  if (preset === 'snapshot')
+    requireCheck(
+      rows[0].title === label && (await invoke('list_backups')).length > 0,
+      'restored snapshot',
+    );
+  if (preset === 'large')
+    requireCheck(
+      (await invoke('search_entries', { query: '東京' })).totalMatches === size,
+      'mixed-language count',
+    );
+  return { id: rows[0]?.id, count };
 }
 async function seed(preset, label, size, invoke) {
   const add = async (title, text) => {
@@ -166,7 +185,10 @@ async function seed(preset, label, size, invoke) {
     }
     case 'large': {
       const text = '<p>東京 café needle ' + 'sample '.repeat(280) + '</p>';
-      for (let n = 0; n < size; n++) await add('row ' + n, text);
+      await inOrder(
+        Array.from({ length: size }, (_, i) => i),
+        (n) => add('row ' + n, text),
+      );
       break;
     }
   }
@@ -179,7 +201,7 @@ async function main() {
     !['seed', 'verify'].includes(action) ||
     args.length > 3
   )
-    throw Error('usage');
+    throw new Error('usage');
   const size = Number(rows);
   requireCheck(Number.isInteger(size) && size > 0 && size <= 10000, 'size');
   const release = await claim();
@@ -205,7 +227,9 @@ async function main() {
     release();
   }
 }
-main().catch((e) => {
+try {
+  await main();
+} catch (e) {
   // IPC errors can contain paths and content. Export only known categories.
   const allowed = [
     'usage',
@@ -231,4 +255,4 @@ main().catch((e) => {
     JSON.stringify({ error: allowed.includes(e?.message) ? e.message : 'fixture command failed' }),
   );
   process.exitCode = 1;
-});
+}

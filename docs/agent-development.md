@@ -20,6 +20,8 @@ bun run agent:dev:status
 bun run agent:dev:probe
 ```
 
+The Windows launcher gives Tauri, Vite and Cargo a dedicated hidden console. Keep that console alive for the entire session. A detached process without a console can interrupt child commands with Windows exit code `0xC000013A`. When this happens during `rustc -vV`, Tauri CLI 2.12.6 can panic before it starts Vite. Use the launcher’s stop command to verify and close the whole process tree.
+
 Start returns when the matching WebView page is available. Run it in the background if you need to watch status during compilation. Defaults begin at 9222 for DevTools and 1420 for Vite. Temporary named pipes reserve the pair between cooperating launchers until the listeners bind. The launcher clears inherited TAURI_DEV_HOST so Vite and HMR share a loopback server. Use `bun run agent:dev:start -- --port 9237 --vite 1437 --timeout 480` to require specific free ports and allow a longer build. The default timeout is 360 seconds.
 
 Status describes the observed phase. Probe exits nonzero unless running is true. Read the actual port from that session, even when using a default. See the [desktop skill](../.agents/skills/tauri-agent-dev/SKILL.md) for driving the UI. Page readiness precedes application initialization. Wait for the intended controls.
