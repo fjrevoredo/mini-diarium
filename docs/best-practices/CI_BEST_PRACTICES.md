@@ -116,6 +116,8 @@ jobs:
 
 - **Key on the lockfile hash** — cache busts automatically when deps change
 - **Add `restore-keys` fallback** — a partial cache hit is better than a cold start
+- **Measure before you keep a cache** — compare the restore time with a clean install on each OS. Unpacking many small files is slow on Windows runners, so a restore can take longer than the download it replaces
+- **Respect the repository cache quota** — when it is full, GitHub evicts old caches and useful ones are lost. Save large caches only from the default branch (pull requests can read them), and delete the caches of closed pull requests
 - **Always install with a frozen/locked flag** to prevent silent dep drift:
 
 ```bash
@@ -124,6 +126,12 @@ yarn install --frozen-lockfile  # yarn
 bun install --frozen-lockfile   # bun
 pip install --require-hashes    # pip
 ```
+
+> Mini Diarium: the workflows do not cache Bun downloads, because the restore took 4 to 7 minutes on Windows and a clean install takes less than 2. In `ci.yml`, every `Swatinem/rust-cache` step sets `save-if` so that only `master` saves. `.github/workflows/cache-cleanup.yml` deletes the caches of closed pull requests each day.
+
+**Toolchain versions:** install the version that the repository pins. If a workflow installs another one, the job downloads two toolchains and uses only the pinned one.
+
+> Mini Diarium: each `dtolnay/rust-toolchain` step must use the channel from `rust-toolchain.toml`. `bun run check:rust-toolchain` enforces this in the CI `Lint` job.
 
 **Caching external tools:**
 
@@ -142,7 +150,7 @@ pip install --require-hashes    # pip
 - **Pin tools to a specific version** in the cache key, with a comment to bump it on upgrade
 - **Only install if cache missed** — skip install entirely on a hit
 - **Disable caching for large release artifacts** (e.g. LTO/optimized builds) that are non-incrementally reusable
-- **Pin `bunx`/`npx` invocations to an exact version** matching the lockfile (e.g. `bunx playwright@1.61.1 install`), not a bare package name. A bare name resolves to whatever the registry serves today, which SonarCloud flags as `githubactions:S8543` (installing unverified releases). Bump the pin alongside the corresponding dependency in `package.json`. **Bump the cache-key suffix in the same commit** — if only `package.json`/the lockfiles move, CI installs the previous release's browser build while the test runner resolved from `node_modules` expects the new revision, and the job fails with `Executable doesn't exist at .../chromium_headless_shell-<revision>` (the cache `restore-keys` partial-hit hides the staleness because the install step still runs on a suffix miss).
+- **Pin `bunx`/`npx` invocations to an exact version** matching the lockfile (e.g. `bunx playwright@1.61.1 install`), not a bare package name. A bare name resolves to whatever the registry serves today, which SonarCloud flags as `githubactions:S8543` (installing unverified releases). Bump the pin alongside the corresponding dependency in `package.json`. **Bump the cache-key suffix in the same commit** — if only `package.json`/the lockfiles move, CI installs the previous release's browser build while the test runner resolved from `node_modules` expects the new revision, and the job fails with `Executable doesn't exist at .../chromium_headless_shell-<revision>` (the key has no lockfile hash, so the old key is still an exact hit and the install step is skipped).
 - **Never use `curl -L`/`--location` in CI downloads** (SonarCloud `githubactions:S6506`, former hotspot, flags every redirect-following `curl` invocation — and does **not** recognize `--proto-redir` as a mitigation). For GitHub release URLs (which 302 to a signed `release-assets.githubusercontent.com` URL), resolve the redirect manually with a HEAD request, assert the resolved URL is HTTPS, then GET it directly:
 
   ```bash
