@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { checkSync, findToolchainSteps, parseChannel } from './check-rust-toolchain-sync.mjs';
 
@@ -54,4 +59,19 @@ test('a step never takes the toolchain of the step after it', () => {
 test('CRLF workflows are read the same way', () => {
   const workflow = step('          toolchain: "1.95"').replaceAll('\n', '\r\n');
   assert.deepEqual(checkSync(TOML, { 'ci.yml': workflow }).violations, []);
+});
+
+test('the check runs when the script path goes through a directory link', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'toolchain-sync-'));
+  const link = join(dir, 'scripts');
+  try {
+    // Only Windows reads the type argument; a junction needs no elevated rights there.
+    symlinkSync(dirname(fileURLToPath(import.meta.url)), link, 'junction');
+    const script = join(link, 'check-rust-toolchain-sync.mjs');
+    const run = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /pins match rust-toolchain\.toml/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

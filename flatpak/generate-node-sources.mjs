@@ -483,6 +483,7 @@ async function main() {
   agent.destroy();
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// import.meta.url has links resolved and argv[1] has not, so resolve argv[1] before comparing.
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   await main();
 }

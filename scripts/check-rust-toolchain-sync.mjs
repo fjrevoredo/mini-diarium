@@ -12,7 +12,7 @@
  * Exit 0 = in sync. Exit 1 = drift found, or the scan found nothing to check.
  */
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -93,6 +93,7 @@ function main() {
   console.log(`✓ ${checked} workflow Rust toolchain pins match rust-toolchain.toml (${channel}).`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// import.meta.url has links resolved and argv[1] has not, so resolve argv[1] before comparing.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main();
 }
