@@ -407,7 +407,7 @@ Baseline mode refuses paths outside the producer root, including diagnostic path
 
 Closure branches are **not scored** in cyclomatic complexity, including `with_unlocked_db(|db| ...)`, although closure lines can affect coverage. Macros are not expanded. cfg-dead function spans in matched files can show 100% coverage. A passing gate does not prove those paths have tests. Keep `--missing pessimistic` in CI; `skip` is for diagnosis only. An all-0% table can indicate a producer-path mismatch, not absent tests. Check source/LCOV diagnostics before changing coverage or a baseline.
 
-Use the [CI gate diagnosis skill](../../.agents/skills/ci-gate-diagnosis/SKILL.md) for failure recipes and the [implementation plan](../plans/2026-10-10-crap-complexity-gates-plan.md) for Linux acceptance evidence.
+Use the [CI gate diagnosis skill](../../.agents/skills/ci-gate-diagnosis/SKILL.md) for failure recipes and the [implementation plan](../archive/2026-10-10-crap-complexity-gates-plan.md) for Linux acceptance evidence.
 
 ---
 

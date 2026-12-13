@@ -31,7 +31,7 @@ its Resume block". Stop: done | ask | gate | question | context | limit.
 ## Context For A Clean Session
 
 This plan fixes findings W-03, W-04, W-05 and W-06 of the adversarial review
-[`docs/explorations/2026-10-10-core-write-contract-adversarial-review.md`](../explorations/2026-10-10-core-write-contract-adversarial-review.md)
+[`docs/explorations/2026-10-10-core-write-contract-adversarial-review.md`](../archive/2026-10-10-core-write-contract-adversarial-review.md)
 (sections "W-03" to "W-06"). W-01, W-02, N-01 and the W-07 COMMIT/rollback tests are already
 fixed (their "Status" lines in that file). Read the four sections before you start; this plan
 restates only what you need to execute.

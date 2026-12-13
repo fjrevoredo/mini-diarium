@@ -179,7 +179,7 @@ Asked 2026-10-10 with the question tool; all answered:
      (expected TODO-0147) and updates the marker.
   2. Create Item B in `## Medium Priority`: "Journals registered by older versions with long
      filenames must still open". Acceptance from Tasks 5-7. Expected ID TODO-0148.
-  3. Add `Plan: [docs/plans/2026-10-10-final-review-follow-ups-panic-lock-and-filename-upgrade-plan.md](../plans/2026-10-10-final-review-follow-ups-panic-lock-and-filename-upgrade-plan.md)` to both entries.
+  3. Add `Plan: [docs/plans/2026-10-10-final-review-follow-ups-panic-lock-and-filename-upgrade-plan.md](../archive/2026-10-10-final-review-follow-ups-panic-lock-and-filename-upgrade-plan.md)` to both entries.
   4. Replace "Item A"/"Item B" in this plan with the real IDs (Goal, Tasks 4, 7, Commit lines).
   5. Delete `docs/todo/TEMP_HANDOFF_final-review-p2-p3.md` (untracked; this plan now holds its facts).
   6. Commit: `docs(todo): add final-review follow-ups TODO-0144..0148 and their plan` — includes the

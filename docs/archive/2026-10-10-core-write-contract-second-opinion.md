@@ -3,7 +3,7 @@
 **Artifact type:** Documentation, read-only review.
 **Date:** 2026-10-10.
 **Reviewed HEAD:** `88eb033c26c52fc11fecfbfd243dd64edbd95020` on `master`.
-**Scope:** `git diff 4627248..HEAD -- crates src-tauri/src src`, the [adversarial review](2026-10-10-core-write-contract-adversarial-review.md), and the [completed plan](../plans/2026-10-09-core-write-contract-plan.md).
+**Scope:** `git diff 4627248..HEAD -- crates src-tauri/src src`, the [adversarial review](2026-10-10-core-write-contract-adversarial-review.md), and the [completed plan](../archive/2026-10-09-core-write-contract-plan.md).
 **Method:** Full diff review, current-code review, comparison with the merge-base, caller tracing, installed dependency source, and official SQLite documentation. No application tests, builds, UI sessions, or fault probes were run. No source file was changed. No commit was made.
 
 ## Outcome
