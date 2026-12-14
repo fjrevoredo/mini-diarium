@@ -745,7 +745,9 @@ jobs:
       - name: Run E2E tests
         env:
           E2E_STATEFUL_ROOT: ${{ github.workspace }}/.e2e-stateful-ci   # the clean lane ignores it
-        run: xvfb-run --auto-servernum bun run ${{ matrix.script }}
+        run: |
+          if [ '${{ matrix.script }}' != 'test:e2e' ]; then for i in 1 2 3 4; do yes > /dev/null & done; fi
+          xvfb-run --auto-servernum bun run ${{ matrix.script }} -- --spec e2e/specs/backup-restore.spec.ts
 
   # One result for the whole workflow. A skipped job looks like a pass to GitHub, so this job
   # also fails when a job was skipped although its changes output required it.

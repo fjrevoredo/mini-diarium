@@ -200,7 +200,9 @@ describe('Backup restore round trip', () => {
           (e) => {
             const value = (e.target as HTMLInputElement).value;
             const extra =
-              type === 'input'
+              type === 'submit'
+                ? ` fieldLen=${(e.target as HTMLElement).querySelector('input')?.value.length}`
+                : type === 'input'
                 ? ` len=${value?.length}`
                 : type === 'focusin'
                   ? ` at ${(new Error().stack ?? '').split('\n').slice(1, 6).join(' < ').slice(0, 300)}`
@@ -215,7 +217,7 @@ describe('Backup restore round trip', () => {
     });
     const bad: string[] = [];
     let badCount = 0;
-    for (let n = 0; n < 30; n++) {
+    for (let n = 0; n < 45; n++) {
       await $('[data-testid="header-more-menu-trigger"]').waitForClickable({ timeout: 10000 });
       await browser.execute(() => {
         const w = window as unknown as { __t: string[]; __t0: number };
@@ -237,16 +239,26 @@ describe('Backup restore round trip', () => {
       const field = $('[data-testid="backup-inspect-dialog"] input[type="password"]');
       await field.waitForDisplayed({ timeout: 5000 });
       await field.setValue(TEST_PASSWORD);
-      const lenNow = ((await field.getValue()) ?? '').length;
-      await browser.pause(200);
-      const lenLater = ((await field.getValue()) ?? '').length;
+      await $('[data-testid="backup-inspect-open-button"]').click();
+      let outcome = 'timeout';
+      await browser
+        .waitUntil(
+          async () => {
+            if (await $('[data-testid="backup-inspect-entry-item"]').isExisting()) outcome = 'opened';
+            else if (await $('[data-testid="backup-inspect-dialog"] [role="alert"]').isExisting())
+              outcome = 'rejected';
+            return outcome !== 'timeout';
+          },
+          { timeout: 15000 },
+        )
+        .catch(() => undefined);
       const trace = await browser.execute(() =>
         (window as unknown as { __t: string[] }).__t.join('\n'),
       );
-      const isBad = lenLater !== TEST_PASSWORD.length || lenNow !== TEST_PASSWORD.length;
+      const isBad = outcome !== 'opened';
       if (isBad) badCount++;
       if (isBad || n === 0) {
-        bad.push(`iteration ${n}: lenNow=${lenNow} lenLater=${lenLater}\n${trace}`);
+        bad.push(`iteration ${n}: ${outcome}\n${trace}`);
       }
       await browser.keys(['Escape']);
       await $('[data-testid="backup-inspect-dialog"]').waitForDisplayed({
@@ -259,7 +271,7 @@ describe('Backup restore round trip', () => {
         reverse: true,
       });
     }
-    throw new Error(`DIAGTRACE ${badCount} bad of 30\n${bad.join('\n====\n')}`);
+    throw new Error(`DIAGTRACE ${badCount} bad of 45\n${bad.join('\n====\n')}`);
 
     // ── 4. Reopen Preferences → Backups and restore the entry via the inspect dialog ──
     await $('[data-testid="header-more-menu-trigger"]').waitForClickable({ timeout: 10000 });
