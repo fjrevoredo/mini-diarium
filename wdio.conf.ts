@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { SevereServiceError } from 'webdriverio';
 
 type E2eMode = 'clean' | 'stateful';
 const e2eMode: E2eMode = process.env['E2E_MODE'] === 'stateful' ? 'stateful' : 'clean';
@@ -105,7 +106,9 @@ function ensureCachedDriver(version: string): string {
   });
 
   if (result.status !== 0 || !existsSync(driverPath)) {
-    throw new Error(
+    // onPrepare calls this. The wdio launcher only logs a normal Error from that hook and then runs
+    // every spec against a driver that is not there. A SevereServiceError stops the run.
+    throw new SevereServiceError(
       `[wdio] Failed to download msedgedriver ${version}.\n` +
         `Download manually from: ${url}\n` +
         `Extract msedgedriver.exe and place it at: ${driverPath}`,
