@@ -25,3 +25,29 @@ Append-only evidence and run ledger for [2026-12-13-pipeline-optimization-plan.m
 - 2026-12-14 01:55 UTC — Task 2.6: Master CI run 49191622530: all 12 jobs green. Wall 29:02, because Flatpak took 28:44 (a slow SDK download in that run; 9:04 in the PR 428 run). All other jobs ended within 10:25.
 - 2026-12-14 01:55 UTC — Task 3.4: Nix run 49193791967 (PR 428, cold cache): green, 8:34, Build step 486 s. Cache usage 10.8 GB: 5.9 GB on master, the rest on open PRs.
 - 2026-12-14 02:07 UTC — Task 3.4: Nix run 49194919117 (PR 428, second run): green, 9:40, no cache hit. The cache action is removed (DEC-022).
+- 2026-12-14 07:15 UTC — Task 3.5: Master after PR 428 (0959dd69): CI run 49230068684 green, 10:20. CodeQL 49230068689 green, 8:15. Nix 49230068605 green, 9:00. cache-cleanup 49230163592 green; usage 10.9 GB in 32 caches (limit 7 GiB not met).
+- 2026-12-14 07:15 UTC — Task 3.2: release.yml dispatch run 49230159442 (sign_windows=false): green, 14:13 (Linux 8:41, Windows 12:19, macOS 14:08). No SignPath step, no draft, no publish. Last three tag runs: Windows 16:02-16:55, macOS 14:01-22:59.
+- 2026-12-14 07:15 UTC — Task 3.1: Local check with the windows-msix-payload artifact of run 49230159442 (21.0 MB exe): build-msix.ps1 stages 20 files, makeappx packs a valid package (identity fjrevoredo.MiniDiarium, 0.9.1.0), and the staged exe opens the Fenmark window from http://tauri.localhost/. The msstore-publish.yml dispatch is not run yet: it deletes a pending Partner Center draft, so it waits for the maintainer's answer.
+- 2026-12-14 07:15 UTC — Task 3.3: benchmark.yml on master: 8:42 with a full cache hit (run 49232304106), 12:13 with a partial one (run 49230068610). Before Phase 3: 10:01 (run 49191622539). All 26 benchmark names present in both runs.
+- 2026-12-14 08:30 UTC — Task 3.1: msstore-publish.yml dispatch run 49244221578 (master, 0.9.1, dry_run=true, release_run_id=49230159442): green, 2:07 (earlier runs 14:21-22:38, target 6:00). It downloaded the release executable and skipped the source build. The package was uploaded and the log says 'Skipping submission commit'. A 0.9.1 test draft with the status PendingCommit stays in Partner Center.
+- 2026-12-14 08:30 UTC — Task 3.1: The --verbose option of msstore publish is removed, because it prints the signed upload URL of the draft. The msstore CLI source (Program.cs) sets the log level to Critical without the option, so the line is not printed. Not checked in a live run.
+- 2026-12-14 08:30 UTC — Task 4.1: Worktree clean on 2026-12-14. No dbus-monitor or trace step in .github, scripts or e2e. The ignored outputs coverage/, lcov.info, crap-*.json and msix/dist are removed. The merged local phase branches are deleted.
+- 2026-12-14 08:30 UTC — Task 4.2: Actions caches: 10.3 GB in 30 caches. master holds 9.1 GB: the benchmark caches use 2.7 GB (two generations), backend tests 1.6 GB (two), Rust lint 1.0 GB (two), and caches of removed jobs and of the Flatpak build 2.6 GB. Open pull requests use 1.2 GB.
+- 2026-12-14 08:34 UTC — Task 4.2: Expected cache size: one generation on master needs about 3.7 GB. A change of Cargo.lock adds a second generation of about 3 GB until the old one expires after 7 days without use.
+
+## Repository facts at planning time
+
+Moved from the plan in Task 4.2 to keep the plan below its size limit.
+
+| Fact | Value | How it was verified |
+| --- | --- | --- |
+| Rust `include_str!` docs | `docs/user-plugins/USER_PLUGIN_GUIDE.md` (`rhai_loader/mod.rs:23`) and `docs/user-plugins/plain-text-timeline.rhai` (`rhai_loader/test_support.rs:7`) | `Select-String include_str!` across `crates/` and `src-tauri/` |
+| Frontend test external file | `Wordmark.test.tsx:35` reads a file from `docs/brand/` | Opus 5.5 plan review verification |
+| `dtolnay/rust-toolchain` | 8 occurrences across 4 workflows pass `toolchain: stable` while `rust-toolchain.toml:2` pins `1.95`; pinned action defaults `toolchain` to `stable` | `Select-String dtolnay/rust-toolchain .github/workflows/*.yml` |
+| Branch ruleset `12872620` | No hardcoded required status check names on `master` | `gh api repos/fjrevoredo/mini-diarium/rulesets/12872620` |
+| `nix.yml` triggers | Already path-filtered to `package-lock.json`, `nix/**`, `flake.nix`, `flake.lock`, `.github/workflows/nix.yml` | Read `.github/workflows/nix.yml:9-22` |
+| `codecov.yml:3` | `after_n_builds: 2` (`frontend` and `backend` flags) | Read `codecov.yml:1-22` |
+| `release-preflight.mjs:29` | Requires a green `push` run of `ci.yml` on `HEAD` before tagging | Read `scripts/release-preflight.mjs:29` |
+| `pre-commit.js` text test | `scripts/crap-advisory.test.mjs:138-149` inspects `scripts/pre-commit.js` markers `// 7b.`, `// 8.`, `freshBackendCoverage`, `results.warnings.push` | Opus 5.5 plan review verification |
+| Fast DB bench constructor | `mini_diarium_lib::db::create_database_auto(":memory:", &[7u8; 32])` is public, creates full schema, uses no Argon2id | Opus 5.5 plan review verification |
+| App first-paint overlay | `index.html` hides `#root` (`opacity: 0`) under `#app-loading` (`z-index: 9999`) until `src/index.tsx` adds `#root.loaded` and removes `#app-loading` | Opus 5.5 plan review verification |

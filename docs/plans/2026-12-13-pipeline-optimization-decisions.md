@@ -155,3 +155,17 @@ Companion to `docs/plans/2026-12-13-pipeline-optimization-plan.md`.
 - Task: 3.4
 - Decision: nix.yml gets no Nix cache, and nix/package.nix stays on buildRustPackage. This replaces DEC-021 and the 3-5 minute warm target. The tighter source filter stays.
 - Rationale: The action saved no derivations. Run 49193791967 uploaded nothing, and run 49194919117 built all 409 derivations again (8:37 and 9:40). The cause in the action is not known. A working cache would also help little: the workflow runs only for changes to package-lock.json, the Nix files or itself, and a change to package-lock.json rebuilds the one derivation that takes about 8 minutes. crane could reuse the compiled dependencies, but it needs a working cache and a part of the shared quota. The filter works: both runs have the same mini-diarium derivation, although the second commit changed benchmarks/ and docs/.
+
+### DEC-023 — Accept a benchmark run of about 9 minutes
+
+- Date: 2026-12-14
+- Task: 3.5
+- Decision: The 5.5 minute target for benchmark.yml is dropped. The benchmark list and the Criterion times do not change.
+- Rationale: With a full cache hit the run takes 8:42 (run 49232304106). It was 10:01 before Phase 3 and 12.3 minutes in the plan's baseline. The 26 benchmarks alone need almost 5 minutes. Shorter Criterion times would reach the target but change the measured statistics. After a change of Cargo.lock the cache does not match fully, and the run takes 12:13 (run 49230068610).
+
+### DEC-024 — Keep one macOS runner for the release build
+
+- Date: 2026-12-14
+- Task: 3.2
+- Decision: The macOS release job stays on one runner with the universal target. The plan's gate asks for a split above 14 minutes, and the job took 14:08 (run 49230159442).
+- Rationale: The result is 8 seconds above the limit, from one run. The Windows job took 12:19 in the same run, so a split can shorten the workflow by less than 2 minutes. It needs a second macOS runner, a `lipo` step, and a new signature on the combined app.
