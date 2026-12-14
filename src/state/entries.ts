@@ -1,9 +1,36 @@
-import { createSignal } from 'solid-js';
+import { createSignal, untrack } from 'solid-js';
 import { createImmediateValue } from '../lib/createImmediateValue';
-import { getLockedEntryDates } from '../lib/tauri';
+import { refreshTagFilter } from './tags';
+import { getAllEntryDates, getLockedEntryDates } from '../lib/tauri';
 
 // List of all entry dates
-const [entryDates, setEntryDates] = createImmediateValue<string[]>([]);
+const [entryDates, publishDates] = createImmediateValue<string[]>([]);
+let membershipRequest = 0;
+const [contentVersion, setContentVersion] = createImmediateValue<number>(0);
+
+export function entryContentChanged(): void {
+  setContentVersion(untrack(contentVersion) + 1);
+}
+
+function setEntryDates(dates: string[]): void {
+  membershipRequest++;
+  publishDates(dates);
+}
+
+// Only structural changes can alter calendar membership. Do not make a durable
+// write depend on a secondary read, or let an old read repopulate a locked session.
+export async function refreshEntryMembership(): Promise<void> {
+  const request = ++membershipRequest;
+  entryContentChanged();
+  const filter = refreshTagFilter();
+  try {
+    const dates = await getAllEntryDates();
+    if (request === membershipRequest) publishDates(dates);
+  } catch {
+    // Keep the last known membership until a later refresh succeeds.
+  }
+  await filter;
+}
 
 // Dates (YYYY-MM-DD) that have at least one locked entry — feeds calendar/timeline indicators.
 const [lockedDates, setLockedDates] = createImmediateValue<string[]>([]);
@@ -27,6 +54,7 @@ export async function refreshLockedDates(): Promise<void> {
 
 export function resetEntriesState(): void {
   setEntryDates([]);
+  setContentVersion(0);
   setLockedDates([]);
   setLockVersion(0);
   setIsSaving(false);
@@ -108,6 +136,7 @@ export async function requestNavigationConsent(): Promise<boolean> {
 
 export {
   entryDates,
+  contentVersion,
   setEntryDates,
   lockedDates,
   setLockedDates,

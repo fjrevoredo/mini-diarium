@@ -1,3 +1,4 @@
+import { contentVersion, entryDates, setEntryDates } from '../../../state/entries';
 vi.mock('../../../state/editorSession', () => ({
   captureEditorSession: () => '91',
   editorSession: () => '91',
@@ -234,6 +235,21 @@ describe('useEntryPersistence', () => {
       s.dispose();
     });
 
+    it.each([true, false])(
+      'reflects whether a sibling remains after deletion (%s)',
+      async (sibling) => {
+        const day = '2026-07-28';
+        setEntryDates([day]);
+        mocks.getAllEntryDates.mockResolvedValueOnce(sibling ? [day] : []);
+        const s = setup({ entryId: 7, content: '<p></p>' });
+        s.hook.setHydratedEntryId(7);
+        await s.hook.flushCurrent('cleanup');
+        expect(mocks.getAllEntryDates).toHaveBeenCalledTimes(1);
+        expect(entryDates()).toEqual(sibling ? [day] : []);
+        s.dispose();
+      },
+    );
+
     it('does not reconcile when the backend refuses the delete', async () => {
       vi.useFakeTimers();
       mocks.deleteEntryIfEmpty.mockResolvedValue(false);
@@ -244,6 +260,7 @@ describe('useEntryPersistence', () => {
       await vi.advanceTimersByTimeAsync(600);
 
       expect(s.onEmptyEntryDeleted).not.toHaveBeenCalled();
+      expect(mocks.getAllEntryDates).not.toHaveBeenCalled();
       expect(s.dayEntries().map((e) => e.id)).toEqual([7]);
       s.dispose();
     });
@@ -301,15 +318,18 @@ describe('useEntryPersistence', () => {
     });
   });
 
-  it('keeps a failed flush dirty, then preserves its receipt if date refresh fails', async () => {
+  it('invalidates previews only on a successful write and never reads dates on retry', async () => {
     const s = setup({ entryId: 7 });
     s.hook.setHydratedEntryId(7);
     s.hook.debouncedSave(7, '', '<p>hello</p>', false, null);
+    const before = contentVersion();
     mocks.saveEntry.mockRejectedValueOnce(new Error('terminal'));
     await expect(s.hook.flushCurrent('first')).rejects.toThrow('Entry save failed');
-    mocks.getAllEntryDates.mockRejectedValueOnce(new Error('refresh'));
+    expect(contentVersion()).toBe(before);
     await s.hook.flushCurrent('retry');
     await s.hook.flushCurrent('clean');
+    expect(contentVersion()).toBe(before + 1);
+    expect(mocks.getAllEntryDates).not.toHaveBeenCalled();
     expect(mocks.saveEntry).toHaveBeenCalledTimes(2);
     s.dispose();
   });

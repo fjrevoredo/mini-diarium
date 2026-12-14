@@ -62,7 +62,7 @@ Fenmark saves edits after you pause for half a second. Saves run in order, and b
 
 Closing the window or choosing **Quit** waits for pending edits, even if you just typed. If saving fails or takes longer than eight seconds, Fenmark keeps the window open. Check the entry and try closing again.
 
-Clearing both the title and body of a saved entry keeps the original text until you confirm deletion when leaving. Unused blank entries are cleaned up automatically. Entries with file attachments are kept even when the title and body are empty.
+Clearing both the title and body of a saved entry keeps the original text until you confirm deletion when leaving. Unused blank entries are cleaned up automatically. Deleting one entry keeps its calendar marker if another entry on that day matches the current filter. Entries with file attachments are kept even when the title and body are empty.
 
 ## Word Count
 

@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor } from '@solidjs/testing-library';
 import { renderWithI18n } from '../../test/i18n-test-utils';
-import { setEntryDates, registerNavigationGuard } from '../../state/entries';
+import {
+  entryContentChanged,
+  entryDates,
+  setEntryDates,
+  registerNavigationGuard,
+} from '../../state/entries';
 import { selectedDate, selectedEntryId, mainView, setMainView, resetUiState } from '../../state/ui';
 import { setPreferences } from '../../state/preferences';
 import { activeTagFilter, loadAllTags, resetTagsState, setTagFilter } from '../../state/tags';
@@ -72,6 +77,17 @@ describe('Timeline', () => {
     expect(screen.getByText('The beginning')).toBeInTheDocument();
   });
 
+  it('refreshes a preview after a content-only save without changing calendar dates', async () => {
+    const dates = entryDates();
+    mocks.getTimelineEntries.mockResolvedValueOnce(ENTRIES);
+    renderWithI18n(() => <Timeline />);
+    expect(await screen.findByText('The beginning')).toBeInTheDocument();
+    mocks.getTimelineEntries.mockResolvedValueOnce([{ ...ENTRIES[1], preview: 'Revised preview' }]);
+    entryContentChanged();
+    expect(await screen.findByText('Revised preview')).toBeInTheDocument();
+    expect(entryDates()).toBe(dates);
+  });
+
   it('renders the empty state when there are no entries', async () => {
     mocks.getTimelineEntries.mockResolvedValue([]);
 
@@ -92,7 +108,7 @@ describe('Timeline', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Please unlock your journal first.');
     expect(screen.queryByText('No entries yet.')).not.toBeInTheDocument();
 
-    setEntryDates(['2026-01-01']);
+    entryContentChanged();
     await waitFor(() => expect(screen.getByText('Second entry')).toBeInTheDocument());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     consoleError.mockRestore();

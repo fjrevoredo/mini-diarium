@@ -1,9 +1,9 @@
 import { serialized } from './saveQueue';
 import { captureEditorSession } from '../../../state/editorSession';
 import { type Accessor, type Setter } from 'solid-js';
-import { createEntry, deleteEntry, getEntriesForDate, getAllEntryDates } from '../../../lib/tauri';
+import { createEntry, deleteEntry, getEntriesForDate } from '../../../lib/tauri';
 import type { DiaryEntry } from '../../../lib/tauri';
-import { setEntryDates } from '../../../state/entries';
+import { refreshEntryMembership } from '../../../state/entries';
 import { createLogger } from '../../../lib/logger';
 import { confirmInApp } from '../../../state/confirm-dialog';
 import { attachmentPresence } from '../../../state/entryAttachments';
@@ -112,6 +112,7 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
       const date = opts.selectedDate();
       const newEntry = await serialized(session, () => createEntry(session, date));
       if (opts.lifecycle.isDisposed()) return;
+      void refreshEntryMembership();
 
       const refreshed = await fetchEntriesOrdered(session, opts.selectedDate());
       if (opts.lifecycle.isDisposed()) return;
@@ -128,9 +129,6 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
       // Cancel any previously queued debounced save from the current entry before
       // switching to the new blank entry — prevents saving the wrong entry data.
       opts.lifecycle.debouncedSave.cancel();
-
-      const dates = await getAllEntryDates();
-      if (!opts.lifecycle.isDisposed()) setEntryDates(dates);
     } catch (error) {
       log.error('Failed to add entry:', error);
     } finally {
@@ -155,6 +153,8 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
       // The entry is about to disappear — do not let a queued save fire against it.
       opts.lifecycle.debouncedSave.cancel();
       await serialized(session, () => deleteEntry(session, entryToDelete.id));
+      if (opts.lifecycle.isDisposed()) return;
+      void refreshEntryMembership();
 
       const refreshed = await fetchEntriesOrdered(session, opts.selectedDate());
       if (opts.lifecycle.isDisposed()) return;

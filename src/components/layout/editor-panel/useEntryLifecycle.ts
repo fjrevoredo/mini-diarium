@@ -2,13 +2,13 @@ import { retryBusy, serialized, saveNotice, setSaveNotice } from './saveQueue';
 import { captureEditorSession, editorSession, drainEditor } from '../../../state/editorSession';
 import { flush, createSignal, untrack, type Accessor, type Setter } from 'solid-js';
 import type { Editor } from '@tiptap/core';
-import { createEntry, deleteEntry, entryHasContent, getAllEntryDates } from '../../../lib/tauri';
+import { createEntry, deleteEntry, entryHasContent } from '../../../lib/tauri';
 import type { DiaryEntry, EntryMetadata } from '../../../lib/tauri';
 import {
   registerCleanupCallback,
   registerReloadCallback,
   registerNavigationGuard,
-  setEntryDates,
+  refreshEntryMembership,
 } from '../../../state/entries';
 import { selectedEntryId, setSelectedEntryId } from '../../../state/ui';
 import { confirmInApp } from '../../../state/confirm-dialog';
@@ -342,9 +342,11 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     creationInFlight = true;
     opts.setIsCreatingEntry(true);
     creationDate = date;
-    const creationPromise = serialized(session, () =>
-      retryBusy(session, () => createEntry(session, date)),
-    );
+    const creationPromise = serialized(session, async () => {
+      const entry = await retryBusy(session, () => createEntry(session, date));
+      if (editorSession() === session) void refreshEntryMembership();
+      return entry;
+    });
     pendingCreationPromise = creationPromise;
     void (async () => {
       try {
@@ -536,11 +538,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       await serialized(session, () => deleteEntry(session, snap.entryId));
       if (!current()) return false;
       clearEntryFromEditor(entryCommitTargets);
-      // Mirrors saveCurrentById's soft-delete branch: the calendar/timeline indicators
-      // read entryDates as a separate global signal, so a hard delete outside that path
-      // must refresh it too or "has entry" goes stale for this date.
-      const dates = await getAllEntryDates();
-      if (!persistence.isDisposed()) setEntryDates(dates);
+      void refreshEntryMembership();
       log.info(`${path}: canLeaveCurrentEntry confirmed delete of entry ${snap.entryId}`);
       return true;
     } catch {

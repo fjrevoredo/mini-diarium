@@ -9,7 +9,7 @@ import { preferences } from '../../state/preferences';
 import { drainEditor, editorSession } from '../../state/editorSession';
 import {
   executeCleanupCallbacks,
-  setEntryDates,
+  refreshEntryMembership,
   refreshLockedDates,
   executeReloadCallbacks,
 } from '../../state/entries';
@@ -240,10 +240,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
         // whole-journal restore this does not unconditionally discard the editor's held entry
         // — only the date list and tags, which the newly added entries may have changed.
         try {
-          const dates = await tauri.getAllEntryDates();
-          if (session !== editorSession()) return;
-          setEntryDates(dates);
-          await Promise.all([refreshLockedDates(), loadAllTags()]);
+          await Promise.all([refreshEntryMembership(), refreshLockedDates(), loadAllTags()]);
 
           // The one case that does need a nudge: a restored entry landed on the date already
           // open in the editor. That editor fetched its day's entries before this restore

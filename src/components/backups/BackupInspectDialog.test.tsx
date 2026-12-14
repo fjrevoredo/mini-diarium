@@ -32,19 +32,19 @@ vi.mock('../../lib/tauri', () => ({
 
 const {
   mockExecuteCleanupCallbacks,
-  mockSetEntryDates,
+  mockRefreshEntryMembership,
   mockRefreshLockedDates,
   mockExecuteReloadCallbacks,
 } = vi.hoisted(() => ({
   mockExecuteCleanupCallbacks: vi.fn(),
-  mockSetEntryDates: vi.fn(),
+  mockRefreshEntryMembership: vi.fn(),
   mockRefreshLockedDates: vi.fn(),
   mockExecuteReloadCallbacks: vi.fn(),
 }));
 
 vi.mock('../../state/entries', () => ({
   executeCleanupCallbacks: mockExecuteCleanupCallbacks,
-  setEntryDates: mockSetEntryDates,
+  refreshEntryMembership: mockRefreshEntryMembership,
   refreshLockedDates: mockRefreshLockedDates,
   executeReloadCallbacks: mockExecuteReloadCallbacks,
 }));
@@ -199,7 +199,7 @@ describe('BackupInspectDialog', () => {
     });
     // Re-lists so status badges reflect the just-restored entries.
     expect(mockListBackupEntriesWithStatus).toHaveBeenCalledTimes(2);
-    expect(mockSetEntryDates).toHaveBeenCalled();
+    expect(mockRefreshEntryMembership).toHaveBeenCalled();
     // One of the restored entries (id 1, "Gone") landed on 2024-01-15 — the date the mocked
     // editor is currently viewing — so its stale day-entry list needs a nudge to refetch.
     expect(mockExecuteReloadCallbacks).toHaveBeenCalled();
@@ -256,7 +256,7 @@ describe('BackupInspectDialog', () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Gone')).not.toBeChecked();
     expect(screen.getByLabelText('Trimmed')).toBeChecked();
-    expect(mockSetEntryDates).toHaveBeenCalled();
+    expect(mockRefreshEntryMembership).toHaveBeenCalled();
     // Only entry 1 (2024-01-15, the open date) was restored, so the editor is nudged.
     expect(mockExecuteReloadCallbacks).toHaveBeenCalled();
     expect(mockListBackupEntriesWithStatus).toHaveBeenCalledTimes(2);
@@ -284,7 +284,7 @@ describe('BackupInspectDialog', () => {
     );
     expect(screen.queryByTestId('backup-inspect-success')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Gone')).toBeChecked();
-    expect(mockSetEntryDates).not.toHaveBeenCalled();
+    expect(mockRefreshEntryMembership).not.toHaveBeenCalled();
     expect(mockExecuteReloadCallbacks).not.toHaveBeenCalled();
     expect(mockListBackupEntriesWithStatus).toHaveBeenCalledTimes(1);
   });

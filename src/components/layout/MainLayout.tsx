@@ -1,3 +1,4 @@
+import { refreshEntryMembership } from '../../state/entries';
 import { editorSession, editorDraining } from '../../state/editorSession';
 import { onSettled, Show } from 'solid-js';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
@@ -141,10 +142,7 @@ export default function MainLayout() {
       <ImportOverlay
         isOpen={isImportOpen()}
         onClose={() => setIsImportOpen(false)}
-        onImportComplete={() => {
-          // Sidebar will auto-refresh calendar dates via its own effect
-          // Just notify user visually that import succeeded (already in overlay)
-        }}
+        onImportComplete={() => void refreshEntryMembership()}
       />
       <ExportOverlay isOpen={isExportOpen()} onClose={() => setIsExportOpen(false)} />
       <NotificationsOverlay />

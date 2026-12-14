@@ -2,10 +2,10 @@ import { revisions, setSaveNotice, type SaveReceipt } from './saveQueue';
 import { captureEditorSession, editorSession } from '../../../state/editorSession';
 import { untrack, type Accessor, type Setter } from 'solid-js';
 import type { Editor } from '@tiptap/core';
-import { saveEntry, deleteEntryIfEmpty, getAllEntryDates } from '../../../lib/tauri';
+import { saveEntry, deleteEntryIfEmpty } from '../../../lib/tauri';
 import type { DiaryEntry, EntryMetadata } from '../../../lib/tauri';
 import { debounce } from '../../../lib/debounce';
-import { setEntryDates, setIsSaving } from '../../../state/entries';
+import { entryContentChanged, refreshEntryMembership, setIsSaving } from '../../../state/entries';
 import { createLogger } from '../../../lib/logger';
 import { computeIsEmpty } from './useEditorEmptyCheck';
 import { entryHasAttachments } from '../../../state/entryAttachments';
@@ -157,12 +157,15 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
   const write = async (snap: SaveSnapshot): Promise<SaveReceipt> => {
     const { entryId, title, content, isEmpty, metadata } = snap;
     if (await isBlankEntry(entryId, title, isEmpty)) {
-      if (await deleteEntryIfEmpty(session, entryId, title, content)) return 'deleted';
-      return 'refused';
+      if (!(await deleteEntryIfEmpty(session, entryId, title, content))) return 'refused';
+      if (session === editorSession()) void refreshEntryMembership();
+      return 'deleted';
     }
     const result = await saveEntry(session, entryId, title, content, metadata);
     if (result === 'ProtectedClear') return 'protected';
-    return result === 'Saved' ? 'saved' : 'failed';
+    if (result !== 'Saved') return 'failed';
+    if (session === editorSession()) entryContentChanged();
+    return 'saved';
   };
 
   const persist = async (snap: SaveSnapshot, path: string): Promise<SaveReceipt> => {
@@ -190,8 +193,6 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
         opts.setDayEntries(remaining);
         await opts.onEmptyEntryDeleted(remaining, stale);
       }
-      const dates = await getAllEntryDates();
-      if (!stale()) setEntryDates(dates);
     } catch {
       log.warn('Entry saved but refresh failed');
     }
