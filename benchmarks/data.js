@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797203508084,
+  "lastUpdate": 1797212132290,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41554,6 +41554,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 747000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39350477+fjrevoredo@users.noreply.github.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8db8ce36133ad666672b47193112d2b4d4063098",
+          "message": "Run CI jobs in parallel and fix the Linux E2E delays (pipeline optimization, phase 2) (#425)\n\n## Summary\n\nSecond phase of the pipeline optimization work, after #420. It shortens\npull request CI and the local checks. No change to application code or\nto `[profile.release]`.\n\n## Changes\n\n- **CI job graph:** lint, tests and builds start together instead of in\nsequence. Frontend and Rust work run in separate lint and test jobs.\n- **Path filters:** pull requests run only the jobs that their files can\naffect. A push to `master` still runs every job.\n- **`ci-gate` job:** fails when a job failed, was cancelled, or was\nskipped although its files required it.\n- **Pull request builds:** use a low optimization level and no LTO, and\nskip the Windows installers and the AppImage. Argon2id stays at\n`opt-level = 3`, with unchanged parameters.\n- **E2E:** the clean and stateful modes are two parallel jobs. The Linux\npackages install without `xdg-desktop-portal`, which made each app start\nwait 30 s. A readiness check replaces the fixed 5 s pause.\n- **CodeQL:** pull requests scan only the languages that they change.\nPushes, the weekly scan and manual runs scan all four.\n- **Benchmarks:** run only for changes that can affect the results, or\nmanually on `master`.\n- **Flatpak:** the build cache is off. A hit saved 11 s, and each pull\nrequest stored about 0.9 GiB of the 10 GiB quota.\n- **Local scripts:** `bun run check` and the static checks of `bun run\npre-commit` run in parallel.\n- **Docs:** CI best practices, E2E, benchmark, Flatpak and script docs\nmatch the new workflows.\n\n## Testing\n\n- `bun run pre-commit` passes (109 s).\n- Windows E2E: 6/6 spec files in three runs.\n- `actionlint` is clean. The `ci-gate` logic gave the expected result in\n8 simulated cases.\n- The live CI times are measured on this pull request. Its first run has\nno Rust caches for the renamed jobs.\n\n## Notes for review\n\n- Pull requests no longer build the MSI, NSIS and AppImage packages. The\nrun on `master` still builds them.\n- A file that no filter in the `changes` job lists starts only the lint\njob with the repository guards.",
+          "timestamp": "2026-12-14T02:25:33+01:00",
+          "tree_id": "244f4a87ee9699340afb8bc64e71fe400a5c26e7",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/8db8ce36133ad666672b47193112d2b4d4063098"
+        },
+        "date": 1797212130732,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 588000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
