@@ -51,6 +51,7 @@ Template:
 - **Journal isolation**: A delayed editor operation can no longer read or change an entry with the same ID in a switched, reopened or restored journal.
 - **Search while typing**: Changing the query immediately removes old results. A delayed reply can no longer make an entry from the previous search selectable.
 - **Search results after a lock**: A search that was still running when the journal locked, or when you cleared the search box, can no longer put its results back.
+- **Typing in the title directly after unlock**: On a slow or busy computer, the cursor could jump from the title to the entry body while you typed, so the rest of the title went into the body. The app now leaves the cursor where it is when you press a key or click first.
 - **Local development**: The Windows agent launcher now keeps Tauri and its child tools in a dedicated hidden console to prevent intermittent startup interruptions.
 - **Website links and missing pages**: Links between sections on the website's Navigating docs page open the correct page again. An address that does not exist now shows a "Page not found" page instead of the homepage.
 
@@ -59,6 +60,20 @@ Template:
 
 ### Internal
 - **Dependency updates**: Update Tiptap, Tauri, Solid, frontend tooling, rusqlite, env_logger, and CI actions. Align Node and Linux WebKit bindings with the updated production build toolchain. Preserve live localization of attachment references and use a fixed viewport for both desktop E2E modes. Key the apt cache by Ubuntu release, and install the Linux build packages with apt-get. Keep the UI working when a font, spellcheck, or timeline load fails.
+- **Faster tests and CI builds**: Shorten the backend test suite, the CI workflow, and the Flatpak source generation. Production encryption settings do not change.
+    - **Backend tests**: Compile nine third-party crypto crates with optimization in development builds. Give the backup relocation test distinct snapshot names, because two snapshots made in the same second collided.
+    - **Smaller builds**: Build the app library only as a Rust library, without the mobile library types. Move unused images from `public/` to `docs/archive/assets/`, so installers no longer contain them.
+    - **CI caches**: Remove the Bun download cache and the unused D2 install. Only `master` saves Rust caches, and a daily job deletes the caches of closed pull requests. Dependabot groups the updates for GitHub Actions.
+    - **Rust toolchain check**: Workflows install the version that `rust-toolchain.toml` pins, and `bun run check:rust-toolchain` fails when they differ.
+    - **Flatpak sources**: `flatpak/generate-node-sources.mjs` requests package sizes in parallel and retries temporary network failures. Its output is byte-identical.
+    - **Parallel CI jobs**: Lint, tests, and builds start together. Pull requests run only the jobs and CodeQL languages that their files can affect, and their builds use faster compiler settings. A push to `master` runs every job, and the new `ci-gate` job fails when a required job did not run. The benchmark workflow runs only for changes that can affect its results.
+    - **E2E tests**: Run the clean and stateful modes as two parallel jobs. Remove a 30-second wait at each app start on Linux, and wait for the loaded app instead of a fixed 5 seconds.
+    - **Flatpak cache**: Remove the Flatpak build cache, because it saved only 11 seconds and filled the cache quota.
+    - **Local checks**: `bun run check` and the static checks of `bun run pre-commit` run in parallel.
+    - **Release workflow**: Remove the Cargo cache of tag builds, which no later build could read. A manual test run signs the Windows files only when `sign_windows` is set.
+    - **Microsoft Store workflow**: Package the Windows executable from the release run instead of a second build. A manual run without `release_run_id` still builds from source.
+    - **Benchmarks**: Build the benchmarks with thin LTO and without the Criterion plotting crates. The insert and delete benchmarks no longer derive a password key for each iteration, so their trend has one step down.
+    - **Nix build**: Ignore files that do not affect the package, so an edit to them does not start a new build.
 
 ## [0.9.0] - 01-12-2026
 

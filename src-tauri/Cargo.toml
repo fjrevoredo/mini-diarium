@@ -17,7 +17,9 @@ workspace = true
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "mini_diarium_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# rlib only: the app ships for desktop, where the bin links the lib statically. staticlib and
+# cdylib are needed only by the Tauri mobile targets.
+crate-type = ["rlib"]
 bench = false  # criterion benches live in benches/; lib has no #[bench] items and libtest rejects --output-format bencher
 
 [[bin]]
@@ -77,7 +79,8 @@ experimental = []
 # the app crate's own tests. This feature is off in normal lib/bin builds.
 mini-diarium-core = { path = "../crates/mini-diarium-core", features = ["test-support"] }
 tempfile = "3"
-criterion = { version = "0.8.2", features = ["html_reports"] }
+# Without the default features, Criterion does not compile its plotting crates.
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support", "rayon"] }
 
 [[bench]]
 name = "auth_bench"

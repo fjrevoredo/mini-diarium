@@ -42,8 +42,8 @@
     "test:e2e": "node scripts/run-e2e.js clean",
     "test:e2e:stateful": "node scripts/run-e2e.js stateful",
     "test:e2e:local": "node scripts/e2e-local.js",
-    "validate:locales": "npx tsx scripts/validate-locales.ts",
-    "sync-languages": "npx tsx scripts/sync-languages.ts",
+    "validate:locales": "bun scripts/validate-locales.ts",
+    "sync-languages": "bun scripts/sync-languages.ts",
     "agent:doctor": "node scripts/agent-dev/doctor.mjs",
     "agent:dev:cleanup": "node scripts/agent-dev/lifecycle.mjs cleanup",
     "agent:dev:fixture": "node scripts/agent-dev/fixtures.mjs",
@@ -57,6 +57,7 @@
     "check:build-paths": "node scripts/check-stale-build-paths.js",
     "check:donation-addresses": "node scripts/check-donation-addresses.js",
     "check:test-runners": "node scripts/check-test-runners.mjs",
+    "check:rust-toolchain": "node scripts/check-rust-toolchain-sync.mjs",
     "test:print": "playwright test --config playwright.config.ts",
     "postinstall": "node scripts/install-hooks.js && node scripts/sync-skills.js"
   },

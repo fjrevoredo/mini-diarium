@@ -6,6 +6,17 @@ permissions:
 on:
   push:
     branches: [master]
+    # Only files that can change a result or the published report page.
+    paths:
+      - 'crates/**'
+      - 'src-tauri/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'docs/user-plugins/**'   # compiled into mini-diarium-core with include_str!
+      - 'benchmarks/**'
+      - '.github/workflows/benchmark.yml'
+  workflow_dispatch:
 
 concurrency:
   group: benchmarks-${{ github.ref }}
@@ -14,6 +25,8 @@ concurrency:
 jobs:
   rust-bench:
     name: Rust Benchmarks
+    # The job publishes to gh-pages, so a manual run on another branch must not start it.
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - name: Record job start time
@@ -23,7 +36,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
-          toolchain: stable
+          toolchain: "1.95"
 
       - name: Cache Rust artifacts
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2

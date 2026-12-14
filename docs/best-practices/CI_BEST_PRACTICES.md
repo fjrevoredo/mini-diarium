@@ -75,30 +75,28 @@ concurrency:
 
 ## Job DAG (Dependency Ordering)
 
-Structure jobs so expensive work is gated behind cheap, fast-failing work:
+Start a job as soon as its real inputs exist. The wall time of a workflow is its longest chain of `needs`, so each edge that only keeps an order makes each run slower:
 
 ```
-lint ──┐
-       ├─→ build (per platform) ──→ e2e / integration tests
-test ──┘
+changes ─┬─→ lint
+         ├─→ test
+         ├─→ build (per platform) ──→ e2e / integration tests
+         └──────────────── all jobs ──→ ci-gate
 ```
 
-- **Gate builds behind lint + test** — catch cheap failures before spending minutes on platform builds
+- **Run lint, tests and builds in parallel** — a failed lint then wastes some build minutes, but each green run is shorter by the full test time. Set `cancel-in-progress: true`, so a new push stops the superseded builds. Gate builds behind lint and tests only when runner minutes cost more than the wait
 - **E2E / integration tests depend only on the artifact they need** — decouple from unrelated slow builds
+- **Make pull request builds fast, not release-like** — a low optimization level, no LTO and no unused installers. Build the release-like variant on the default branch
 
-```yaml
-jobs:
-  lint:
-    ...
-  test:
-    ...
-  build:
-    needs: [lint, test]
-    ...
-  e2e:
-    needs: build
-    ...
-```
+**Path filters.** Skip the jobs that the changed files cannot affect:
+
+- **Filter only `pull_request` runs.** A push to the default branch runs everything, so each commit there has a full result, also when a filter is wrong
+- **Filter in a first job, not with `on.pull_request.paths`.** A workflow that does not start reports no status, and then a required check waits forever
+- **Add a final gate job with `if: always()`.** GitHub treats a skipped job as a pass. The gate fails when a job failed, was cancelled, or was skipped although its filter required it
+- **List each file that a build or a test reads**, not only the source folders: lockfiles, configs, fixtures and files that the compiler embeds
+- **Keep cheap repository guards unfiltered**, because they check files from all areas
+
+> Mini Diarium: the `changes` job in `ci.yml` holds the filters and `ci-gate` holds the check. `test-frontend` and `test-backend` run or skip together, because `codecov.yml` waits for two uploads. `codeql.yml` uses the same pattern to select languages. `benchmark.yml` uses `on.push.paths`, because no check depends on it.
 
 ---
 
@@ -116,6 +114,8 @@ jobs:
 
 - **Key on the lockfile hash** — cache busts automatically when deps change
 - **Add `restore-keys` fallback** — a partial cache hit is better than a cold start
+- **Measure before you keep a cache** — compare the restore time with a clean install on each OS. Unpacking many small files is slow on Windows runners, so a restore can take longer than the download it replaces
+- **Respect the repository cache quota** — when it is full, GitHub evicts old caches and useful ones are lost. Save large caches only from the default branch (pull requests can read them), and delete the caches of closed pull requests
 - **Always install with a frozen/locked flag** to prevent silent dep drift:
 
 ```bash
@@ -124,6 +124,12 @@ yarn install --frozen-lockfile  # yarn
 bun install --frozen-lockfile   # bun
 pip install --require-hashes    # pip
 ```
+
+> Mini Diarium: the workflows do not cache Bun downloads, because the restore took 4 to 7 minutes on Windows and a clean install takes less than 2. The `flatpak` job does not cache its build, because a hit saved 11 seconds and each copy used about 0.9 GiB. In `ci.yml`, every `Swatinem/rust-cache` step sets `save-if` so that only `master` saves. `.github/workflows/cache-cleanup.yml` deletes the caches of closed pull requests each day.
+
+**Toolchain versions:** install the version that the repository pins. If a workflow installs another one, the job downloads two toolchains and uses only the pinned one.
+
+> Mini Diarium: each `dtolnay/rust-toolchain` step must use the channel from `rust-toolchain.toml`. `bun run check:rust-toolchain` enforces this in the CI `lint-frontend` job.
 
 **Caching external tools:**
 
@@ -142,7 +148,7 @@ pip install --require-hashes    # pip
 - **Pin tools to a specific version** in the cache key, with a comment to bump it on upgrade
 - **Only install if cache missed** — skip install entirely on a hit
 - **Disable caching for large release artifacts** (e.g. LTO/optimized builds) that are non-incrementally reusable
-- **Pin `bunx`/`npx` invocations to an exact version** matching the lockfile (e.g. `bunx playwright@1.61.1 install`), not a bare package name. A bare name resolves to whatever the registry serves today, which SonarCloud flags as `githubactions:S8543` (installing unverified releases). Bump the pin alongside the corresponding dependency in `package.json`. **Bump the cache-key suffix in the same commit** — if only `package.json`/the lockfiles move, CI installs the previous release's browser build while the test runner resolved from `node_modules` expects the new revision, and the job fails with `Executable doesn't exist at .../chromium_headless_shell-<revision>` (the cache `restore-keys` partial-hit hides the staleness because the install step still runs on a suffix miss).
+- **Pin `bunx`/`npx` invocations to an exact version** matching the lockfile (e.g. `bunx playwright@1.61.1 install`), not a bare package name. A bare name resolves to whatever the registry serves today, which SonarCloud flags as `githubactions:S8543` (installing unverified releases). Bump the pin alongside the corresponding dependency in `package.json`. **Bump the cache-key suffix in the same commit** — if only `package.json`/the lockfiles move, CI installs the previous release's browser build while the test runner resolved from `node_modules` expects the new revision, and the job fails with `Executable doesn't exist at .../chromium_headless_shell-<revision>` (the key has no lockfile hash, so the old key is still an exact hit and the install step is skipped).
 - **Never use `curl -L`/`--location` in CI downloads** (SonarCloud `githubactions:S6506`, former hotspot, flags every redirect-following `curl` invocation — and does **not** recognize `--proto-redir` as a mitigation). For GitHub release URLs (which 302 to a signed `release-assets.githubusercontent.com` URL), resolve the redirect manually with a HEAD request, assert the resolved URL is HTTPS, then GET it directly:
 
   ```bash
@@ -288,7 +294,7 @@ create-release (draft) → build-release (matrix) → publish-release (verify as
 
 ## Linting in CI
 
-Run all static checks in a **single `lint` job** to share toolchain and cache overhead:
+Use **one lint job per toolchain**. Checks in one job share the setup cost, and a job that needs no Rust toolchain or system libraries completes in less than a minute:
 
 - **Formatter** — `--check` mode only, never auto-fix in CI
 - **Linter** — treat warnings as errors
@@ -364,7 +370,7 @@ diff-cover coverage/lcov.info --compare-branch=origin/main --fail-under=80
 
 ## Rust CRAP Gate
 
-The Linux CI `test` job enforces a **whole-function, repository-wide** policy. This policy is stricter than a patch-only check:
+The Linux CI `test-backend` job enforces a **whole-function, repository-wide** policy. This policy is stricter than a patch-only check:
 
 - New functions must have CRAP **≤30**.
 - Existing functions must not increase by more than **0.01** against `ci/crap-baseline.json`, including functions that already exceed 30. Unchanged legacy scores pass; improvements pass.

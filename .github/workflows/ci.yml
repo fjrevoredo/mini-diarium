@@ -13,9 +13,88 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The runner image also lists Microsoft's package repository. No job needs it, and
+  # `apt-get update` fails when it is not available.
+  APT_UBUNTU_ONLY: >-
+    -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+    -o Dir::Etc::sourceparts=-
+
 jobs:
-  lint:
-    name: Lint
+  # Pull requests run only the jobs that their files can affect. A push to master always
+  # runs every job: release-preflight.mjs accepts a commit only if this workflow is green.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
+      frontend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.frontend == 'true' }}
+      flatpak: ${{ github.event_name != 'pull_request' || steps.filter.outputs.flatpak == 'true' }}
+      app: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.frontend == 'true' }}
+      # The Linux binary and the E2E lanes that use it.
+      e2e: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.e2e == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          # A file that no filter lists starts only the repository guards in lint-frontend.
+          # When a build or a test starts to read a new path, add the path here.
+          filters: |
+            rust:
+              - 'crates/**'
+              - 'src-tauri/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - 'clippy.toml'
+              - '.config/**'
+              - 'ci/crap-baseline.json'
+              - 'docs/user-plugins/**'   # compiled into mini-diarium-core with include_str!
+              - 'scripts/check-crap-gate.mjs'
+              - 'scripts/normalize-crap-baseline.mjs'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'src/**'
+              - 'public/**'
+              - 'fonts/**'
+              - 'index.html'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'bun.lock'
+              - 'vite.config*.ts'
+              - 'vitest.config.ts'
+              - 'uno.config*.ts'
+              - 'playwright.config.ts'
+              - 'tsconfig*.json'
+              - 'eslint.config.js'
+              - '.prettierrc.json'
+              - '.prettierignore'
+              - 'scripts/validate-locales.ts'
+              - 'tests/**'
+              - 'docs/brand/**'   # read by Wordmark.test.tsx
+              - 'LICENSE'         # bundled by tauri.conf.json
+              - '.github/workflows/ci.yml'
+            e2e:
+              - 'e2e/**'
+              - 'wdio.conf.ts'
+              - 'scripts/run-e2e.js'
+            flatpak:
+              - 'flatpak/**'
+              - 'data/linux/**'
+              - 'Cargo.lock'
+              - 'package-lock.json'
+              - 'fonts/**'
+              - '.github/workflows/ci.yml'
+
+  # Always runs: the repository guards cover files that no path filter lists.
+  lint-frontend:
+    name: Lint (frontend and repository guards)
+    needs: changes
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,54 +107,38 @@ jobs:
         with:
           bun-version: 1.2
 
-      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
-        with:
-          toolchain: stable
-          components: clippy, rustfmt
-
-      - name: Cache bun dependencies
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-
-      - name: Cache Rust artifacts
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
-        with:
-          workspaces: . -> target
-          cache-on-failure: true
-
-      # The apt cache key omits the Ubuntu release. Without it, a cache made before
-      # ubuntu-latest moves to a new release would restore libraries for the old one.
-      - name: Detect Ubuntu release
-        run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
-
-      - name: Cache and install Linux system dependencies
-        uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
-        with:
-          packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-          version: 1.0-ubuntu-${{ env.UBUNTU_RELEASE }}
-          execute_install_scripts: true
-
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
       - name: ESLint
+        if: needs.changes.outputs.frontend == 'true'
         run: bun run lint
 
       - name: Prettier
+        if: needs.changes.outputs.frontend == 'true'
         run: bun run format:check
 
       - name: TypeScript
+        if: needs.changes.outputs.frontend == 'true'
         run: bun run type-check
 
       - name: Validate locales
+        if: needs.changes.outputs.frontend == 'true'
         run: bun run validate:locales
 
       - name: Test runner ownership
         # Fails when a *.test.* / *.spec.* file sits outside every runner's include list.
         run: bun run check:test-runners
+
+      - name: Rust toolchain pin sync
+        # Fails when a workflow installs a toolchain other than the rust-toolchain.toml channel.
+        run: bun run check:rust-toolchain
+
+      - name: Stale build path check
+        run: bun run check:build-paths
+
+      - name: Donation address check
+        run: bun run check:donation-addresses
 
       - name: CRAP normalizer self-test
         run: node scripts/normalize-crap-baseline.mjs --self-test
@@ -86,84 +149,34 @@ jobs:
       - name: Network isolation static check
         run: pwsh scripts/check-no-network.ps1
 
-      - name: Clippy
-        working-directory: src-tauri
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      - name: Rustfmt
-        working-directory: src-tauri
-        run: cargo fmt --all --check
-
-      - name: Cache D2 binary
-        id: cache-d2
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.local/bin/d2
-          key: d2-v0.7.1-linux  # bump this key when upgrading D2
-
-      - name: Install D2
-        if: steps.cache-d2.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          # Follow each redirect explicitly and reject non-HTTPS targets (S6506).
-          D2_URL="https://github.com/terrastruct/d2/releases/download/v0.7.1/d2-v0.7.1-linux-amd64.tar.gz"
-          for attempt in 1 2 3 4 5; do
-            case "$D2_URL" in
-              https://*) ;;
-              *) echo "D2 download requires HTTPS" >&2; exit 1 ;;
-            esac
-            response="$(curl -fsS --proto '=https' --retry 3 -o /tmp/d2.tar.gz -w '%{http_code} %{redirect_url}' "$D2_URL")"
-            case "$response" in
-              '200 ') break ;;
-              3[0-9][0-9]' 'https://*) D2_URL="${response#* }" ;;
-              *) echo "Unexpected D2 download response: ${response%% *}" >&2; exit 1 ;;
-            esac
-          done
-          if [ "$response" != '200 ' ]; then
-            echo "D2 download exceeded the redirect limit" >&2
-            exit 1
-          fi
-          tar -xzf /tmp/d2.tar.gz -C /tmp
-          mkdir -p ~/.local/bin
-          install /tmp/d2-v0.7.1/bin/d2 ~/.local/bin/d2
-          ~/.local/bin/d2 --version | grep -Eq '0\.7\.1'
-
-      - name: Add D2 to PATH
-        run: echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - name: Script tests
+        # node:test suites for scripts/*.test.*; Vitest and coverage exclude scripts/**.
+        # Uses the runner image's preinstalled Node; the runner passes explicit file paths,
+        # which every supported Node version accepts.
+        run: bun run test:scripts
 
       - name: Verify diagrams are up-to-date
         run: bun run diagrams:check
 
-  test:
-    name: Test
+  lint-rust:
+    name: Lint (Rust)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24.23.0
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.2
-
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
-          toolchain: stable
-          components: llvm-tools-preview
-
-      - name: Cache bun dependencies
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
+          toolchain: "1.95"
+          components: clippy, rustfmt
 
       - name: Cache Rust artifacts
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: . -> target
+          # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
           cache-on-failure: true
 
       # The apt cache key omits the Ubuntu release. Without it, a cache made before
@@ -177,6 +190,31 @@ jobs:
           packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
           version: 1.0-ubuntu-${{ env.UBUNTU_RELEASE }}
           execute_install_scripts: true
+
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Rustfmt
+        working-directory: src-tauri
+        run: cargo fmt --all --check
+
+  # The two test jobs run or skip together: codecov.yml waits for both coverage uploads.
+  test-frontend:
+    name: Test (frontend)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24.23.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.2
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
@@ -188,8 +226,9 @@ jobs:
           path: ~/.cache/ms-playwright
           # The version suffix ties the cache to the exact Playwright version
           # installed below. Bump BOTH this key suffix AND the install pin
-          # alongside the @playwright/test dependency in package.json.
-          key: playwright-chromium-1.65.1-${{ hashFiles('bun.lock') }}
+          # alongside the @playwright/test dependency in package.json. The key has no
+          # lockfile hash: unrelated dependency changes do not change the browser.
+          key: playwright-chromium-1.65.1-${{ runner.os }}
           restore-keys: playwright-chromium-
 
       - name: Install Playwright Chromium
@@ -197,6 +236,57 @@ jobs:
         # Pin Playwright to the exact version resolved in bun.lock (S8543).
         # Bump alongside the @playwright/test dependency in package.json.
         run: bunx playwright@1.65.1 install --with-deps chromium
+
+      - name: Frontend tests
+        run: bun run test:coverage
+
+      - name: Print layout tests
+        run: bun run test:print
+
+      - name: Upload frontend coverage to Codecov
+        if: always()
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage/lcov.info
+          flags: frontend
+
+  test-backend:
+    name: Test (backend)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24.23.0
+
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          toolchain: "1.95"
+          components: llvm-tools-preview
+
+      - name: Cache Rust artifacts
+        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        with:
+          workspaces: . -> target
+          # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+          cache-on-failure: true
+
+      # The apt cache key omits the Ubuntu release. Without it, a cache made before
+      # ubuntu-latest moves to a new release would restore libraries for the old one.
+      - name: Detect Ubuntu release
+        run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
+
+      - name: Cache and install Linux system dependencies
+        uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
+        with:
+          packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          version: 1.0-ubuntu-${{ env.UBUNTU_RELEASE }}
+          execute_install_scripts: true
 
       - name: Cache nextest binary
         id: cache-nextest
@@ -220,15 +310,6 @@ jobs:
         if: steps.cache-llvm-cov.outputs.cache-hit != 'true'
         run: cargo llvm-cov --version || cargo install cargo-llvm-cov --locked --force
 
-      - name: Frontend tests
-        run: bun run test:coverage
-
-      - name: Script tests
-        # node:test suites for scripts/*.test.*; Vitest and coverage exclude scripts/**.
-        # Uses the runner image's preinstalled Node; the runner passes explicit file paths,
-        # which every supported Node version accepts.
-        run: bun run test:scripts
-
       - name: Backend tests
         id: backend-coverage
         working-directory: src-tauri
@@ -241,17 +322,6 @@ jobs:
         # --no-fail-fast: nextest stops at the first failure by default; report
         # every failure in one run.
         run: cargo llvm-cov nextest --workspace --no-fail-fast --lcov --output-path lcov.info
-
-      - name: Print layout tests
-        run: bun run test:print
-
-      - name: Upload frontend coverage to Codecov
-        if: always()
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage/lcov.info
-          flags: frontend
 
       - name: Upload backend coverage to Codecov
         if: always()
@@ -364,7 +434,8 @@ jobs:
 
   build-linux:
     name: Build (Linux)
-    needs: [lint, test]
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     # Keep this runner aligned with e2e so the downloaded binary uses compatible libraries.
     runs-on: ubuntu-24.04
     steps:
@@ -380,38 +451,51 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
-          toolchain: stable
+          toolchain: "1.95"
 
       - name: Cache Rust artifacts
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: . -> target
+          # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
           cache-targets: false   # release+LTO artifacts too large; not incrementally reusable
           cache-on-failure: false
-
-      - name: Cache bun dependencies
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
 
       - name: Install Linux system dependencies
         # Use apt-get directly. On a cache hit, cache-apt-pkgs-action restores packages without
         # their dpkg file lists, and the libglib2.0-dev-bin install script then fails on 24.04.
         run: |
-          sudo apt-get update
+          sudo apt-get update $APT_UBUNTU_ONLY
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
+      # At opt-level 1 the Argon2id work makes each journal unlock in the E2E lanes slow. Cargo reads
+      # no environment variable for package profiles, so this needs a config file.
+      - name: Keep password hashing fast in pull request builds
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p .cargo
+          cat >> .cargo/config.toml <<'EOF'
+          [profile.release.package.argon2]
+          opt-level = 3
+          [profile.release.package.blake2]
+          opt-level = 3
+          EOF
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CARGO_PROFILE_RELEASE_LTO: thin         # thin LTO for CI speed; release.yml uses full LTO
-          CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"    # opt-level 2 sufficient for CI validation
+          # A pull request needs a fast build, not a fast app. master is nearer to release.yml,
+          # which uses full LTO and opt-level 3. 16 is the Cargo default for codegen-units.
+          CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'false' || 'thin' }}
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ github.event_name == 'pull_request' && '1' || '2' }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '256' || '16' }}
+        with:
+          args: ${{ github.event_name == 'pull_request' && '--bundles deb' || '' }}
 
       - name: Upload artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -430,7 +514,8 @@ jobs:
 
   build-other:
     name: Build (${{ matrix.os }})
-    needs: [lint, test]
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -449,7 +534,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
-          toolchain: stable
+          toolchain: "1.95"
 
       - name: Fix cargo PATH (macOS arm64 workaround)
         if: runner.os == 'macOS'
@@ -462,15 +547,10 @@ jobs:
         uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: . -> target
+          # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
           cache-targets: false   # release+LTO artifacts too large; not incrementally reusable
           cache-on-failure: false
-
-      - name: Cache bun dependencies
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
@@ -483,8 +563,14 @@ jobs:
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CARGO_PROFILE_RELEASE_LTO: thin         # thin LTO for CI speed; release.yml uses full LTO
-          CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"    # opt-level 2 sufficient for CI validation
+          # A pull request needs a fast build, not a fast app. master is nearer to release.yml,
+          # which uses full LTO and opt-level 3. 16 is the Cargo default for codegen-units.
+          CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'false' || 'thin' }}
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ github.event_name == 'pull_request' && '1' || '2' }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '256' || '16' }}
+        with:
+          # macOS keeps its bundles on pull requests; only the Windows installers are skipped.
+          args: ${{ github.event_name == 'pull_request' && runner.os == 'Windows' && '--no-bundle' || '' }}
 
       - name: Debug macOS DMG bundling failure
         if: failure() && runner.os == 'macOS'
@@ -505,7 +591,8 @@ jobs:
 
   flatpak:
     name: Flatpak (x86_64)
-    needs: [lint, test]
+    needs: changes
+    if: needs.changes.outputs.flatpak == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     container:
@@ -575,16 +662,28 @@ jobs:
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6
         with:
           manifest-path: flatpak/io.github.fjrevoredo.mini-diarium.yml
-          cache-key: flatpak-builder-${{ hashFiles('flatpak/**', 'Cargo.lock', 'bun.lock') }}
+          # An exact cache hit saved 11 s of a 6-minute build, and each PR stored about 0.9 GiB
+          # of the 10 GiB cache quota.
+          cache: false
           build-bundle: false
           arch: x86_64
           verbose: true
 
   e2e:
-    name: E2E Tests
+    name: E2E Tests (${{ matrix.mode }})
     # Ubuntu 24.04 provides webkit2gtk-driver; keep this runner aligned with build-linux.
     runs-on: ubuntu-24.04
-    needs: build-linux   # only needs Linux binary; decoupled from slow macOS/Windows builds
+    needs: [changes, build-linux]   # only needs Linux binary; decoupled from slow macOS/Windows builds
+    if: needs.changes.outputs.e2e == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # One runner per lane: wdio must keep maxInstances at 1 because tauri-driver uses one port.
+        include:
+          - mode: clean
+            script: test:e2e
+          - mode: stateful
+            script: test:e2e:stateful
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -608,7 +707,7 @@ jobs:
         if: steps.cache-tauri-driver.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
-          toolchain: stable
+          toolchain: "1.95"
 
       - name: Install tauri-driver
         if: steps.cache-tauri-driver.outputs.cache-hit != 'true'
@@ -617,12 +716,17 @@ jobs:
       - name: Install Linux system dependencies
         # Using raw apt-get (not cache-apt-pkgs-action) — webkit2gtk-driver post-install
         # scripts must run via apt to properly register the WebKitWebDriver binary for tauri-driver.
+        #
+        # --no-install-recommends keeps xdg-desktop-portal out. Its GTK backend cannot start
+        # without the Xvfb display, so each app start would wait 25 s for D-Bus and then 5 s more
+        # for the theme setting. xvfb-run needs xauth, which is only a recommended package.
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          sudo apt-get update $APT_UBUNTU_ONLY
+          sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev \
             webkit2gtk-driver \
             xvfb \
+            xauth \
             libappindicator3-dev \
             librsvg2-dev
 
@@ -638,10 +742,41 @@ jobs:
       - name: Install JS dependencies
         run: bun install --frozen-lockfile
 
-      - name: Run E2E tests (clean mode)
-        run: xvfb-run --auto-servernum bun run test:e2e
-
-      - name: Run E2E tests (stateful mode)
+      - name: Run E2E tests
         env:
-          E2E_STATEFUL_ROOT: ${{ github.workspace }}/.e2e-stateful-ci
-        run: xvfb-run --auto-servernum bun run test:e2e:stateful
+          E2E_STATEFUL_ROOT: ${{ github.workspace }}/.e2e-stateful-ci   # the clean lane ignores it
+        run: xvfb-run --auto-servernum bun run ${{ matrix.script }}
+
+  # One result for the whole workflow. A skipped job looks like a pass to GitHub, so this job
+  # also fails when a job was skipped although its changes output required it.
+  ci-gate:
+    name: CI gate
+    if: always()
+    needs: [changes, lint-frontend, lint-rust, test-frontend, test-backend, build-linux, build-other, flatpak, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the result of each job
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r '
+            .changes.outputs as $changed
+            | {
+                "changes": "true",
+                "lint-frontend": "true",
+                "lint-rust": $changed.rust,
+                "test-frontend": $changed.app,
+                "test-backend": $changed.app,
+                "build-linux": $changed.e2e,
+                "build-other": $changed.app,
+                "flatpak": $changed.flatpak,
+                "e2e": $changed.e2e
+              } as $required
+            | to_entries[]
+            | (.value.result == "success"
+                or (.value.result == "skipped" and $required[.key] == "false")) as $ok
+            | "\(if $ok then "ok  " else "FAIL" end) \(.key): \(.value.result) (required: \($required[.key]))"
+          ' <<< "$NEEDS" | tee gate.txt
+          test -s gate.txt
+          ! grep -q '^FAIL' gate.txt

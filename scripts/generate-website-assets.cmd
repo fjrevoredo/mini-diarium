@@ -30,7 +30,7 @@ ping -n 2 127.0.0.1 >nul
 goto waitog
 :ogdone
 
-rem The homepage demo (demo-v2.mp4/.webm/-poster.png) and public/demo.gif are encoded
+rem The homepage demo (demo-v2.mp4/.webm/-poster.png) and docs/archive/assets/demo.gif are encoded
 rem straight from a 1024x768 recording of the app's web view, not derived from a GIF,
 rem so this script does not generate them. A new recording gets new file names.
 

@@ -21,7 +21,7 @@ A fresh Windows machine typically needs, via `winget` or your preferred installe
 
 Most contributors never need this — `bun run diagrams:check` (part of the check suite) only verifies the SVGs under `docs/diagrams/` are still current with their sources. To actually regenerate them with `bun run diagrams`, you additionally need:
 
-- The [D2 CLI](https://d2lang.com/tour/install) (pinned to v0.7.1 in CI — `winget install --id Terrastruct.D2 -e` on Windows)
+- The [D2 CLI](https://d2lang.com/tour/install) (v0.7.1; needed only to regenerate diagrams — `winget install --id Terrastruct.D2 -e` on Windows)
 - A one-time Puppeteer browser fetch for the Mermaid renderer: `bunx puppeteer browsers install chrome-headless-shell` (skipped by `bun install` on purpose — see `puppeteer.skipDownload` in `package.json` — since most contributors don't need the download)
 
 ### Troubleshooting (Windows)

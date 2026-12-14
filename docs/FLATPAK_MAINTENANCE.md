@@ -222,7 +222,7 @@ check fails with `url-not-reachable`. Add `--no-net` to validate the file conten
 
 ### Refreshing the Flathub screenshots
 
-The metainfo file pins three screenshots in `public/promotional/flatpak/` (`main.png`,
+The metainfo file pins three screenshots in `docs/archive/assets/promotional/flatpak/` (`main.png`,
 `calendar.png`, `preferences.png`) by commit SHA. A new set reaches Flathub only with the next
 release, because Flathub reads the metainfo file from the release commit.
 
@@ -246,8 +246,10 @@ Steps:
    option). Keep the file names: `main.png` (the editor with an entry), `calendar.png` (the
    calendar with several days that have entries), `preferences.png` (Preferences open).
 4. Commit the three PNG files and push. Write down the commit SHA.
-5. In a second commit, set each `<image>` URL to that SHA, and set `width`/`height` to the
-   real pixel size of each file (`file public/promotional/flatpak/*.png`). Then run
+5. In a second commit, set each `<image>` URL to that SHA and to the path
+   `docs/archive/assets/promotional/flatpak/`. The URLs pinned before the files moved still use
+   `public/promotional/flatpak/`, which is correct for their older commit. Also set `width`/`height` to the
+   real pixel size of each file (`file docs/archive/assets/promotional/flatpak/*.png`). Then run
    `appstreamcli validate --no-net data/linux/io.github.fjrevoredo.mini-diarium.metainfo.xml`.
 
 ## Local Validation Checklist
@@ -369,7 +371,7 @@ The most common annual maintenance task is the GNOME runtime bump. When `runtime
 
 ## CI Validation
 
-The `ci.yml` workflow includes a `flatpak` job that builds the Flatpak on every PR and push to `master`. This catches build issues, dependency vendoring problems, manifest path errors, and AppStream metadata issues **before** merge — not after the Flathub PR is created.
+The `ci.yml` workflow includes a `flatpak` job that builds the Flatpak on every push to `master` and on each PR that changes the Flatpak files, the Linux metadata, the fonts or a lockfile (the `flatpak` filter in the `changes` job). This catches build issues, dependency vendoring problems, manifest path errors, and AppStream metadata issues **before** merge — not after the Flathub PR is created.
 
 ### How It Works
 
@@ -377,7 +379,7 @@ The `ci.yml` workflow includes a `flatpak` job that builds the Flatpak on every 
 - `cargo-sources.json` and `node-sources.json` are generated on-the-fly from `Cargo.lock` and `package-lock.json` (not committed to the repo).
 - Desktop file and AppStream metainfo are validated before the build (fail fast).
 - The build skips bundle creation (`build-bundle: false`) for speed — we only validate the build succeeds.
-- The job depends on `lint` and `test` passing first, and runs in parallel with `build-linux` and `build-other`.
+- The job depends only on `changes`, and runs in parallel with the lint, test and build jobs.
 
 ### If the CI Flatpak Job Fails
 
