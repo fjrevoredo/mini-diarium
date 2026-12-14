@@ -9,7 +9,7 @@ on:
   push:
     branches: [master]
   pull_request:
-    branches: [master]
+    branches: [master, diag/ci-base]
   schedule:
     # Weekly. Default setup ran weekly; keep the same cadence.
     - cron: '23 4 * * 1'
