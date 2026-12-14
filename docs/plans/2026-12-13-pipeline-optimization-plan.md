@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-14 02:07 UTC
-- State: Milestone 2 is complete. PR 428 (Phase 3) passed all 21 checks on 94593fb4 and its review has no blockers. The Nix cache action is removed after two measured runs (DEC-022).
+- Updated: 2026-12-14 07:15 UTC
+- State: PR 428 (Phase 3) is merged (0959dd69). All post-merge runs are green. Branch chore/pipeline-optimization-closeout is local only and holds the ci-gate fix and these notes. Pre-flight checks 1-10 passed on it.
 - Green / Red: not recorded
-- Next runnable: 3.4,3.5
+- Next runnable: 3.5,4.1,4.2
 - Live environment: none
-- Next IDs: Task 3.6; DEC-023
-- Risks: release.yml and msstore-publish.yml changes have not run on GitHub yet (DEC-017). Cache usage is above the 7 GiB goal until old caches expire.
-- Stop: gate — The maintainer approves the merge of PR 428, then the dispatch checks of release.yml and msstore-publish.yml.
+- Next IDs: Task 3.6; DEC-024
+- Risks: Cache usage is 10.3 GB, above the 7 GiB goal. Benchmark target is not met (DEC-023).
+- Stop: question — May msstore-publish.yml run with dry_run=true? It deletes a pending Partner Center draft. A: run it. B: skip it and record the local package check.
 
 ## Context For A Clean Session
 
