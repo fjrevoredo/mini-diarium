@@ -180,6 +180,27 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     setHydratedEntryId: persistence.setHydratedEntryId,
   };
 
+  const captureDraft = () =>
+    untrack(() => {
+      const edInst = opts.editorInstance();
+      const live = edInst && !edInst.isDestroyed ? edInst : null;
+      const content = live ? live.getHTML() : opts.content();
+      return {
+        title: opts.title(),
+        content,
+        isEmpty: computeIsEmpty(live, content),
+        metadata: opts.entryMetadata(),
+      };
+    });
+
+  const draftIsBlank = (draft: { title: string; isEmpty: boolean }) =>
+    draft.title.trim() === '' && draft.isEmpty;
+
+  const clearFailedCreation = () => {
+    failedCreationDate = null;
+    if (editorSession() === session) setSaveNotice(null);
+  };
+
   /**
    * Acts on a keystroke that was deferred because a load was in flight. If the load
    * supplied a real entry, its body has replaced whatever was typed into the pre-load
@@ -273,6 +294,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
    */
   const discardAndReload = async (): Promise<void> => {
     persistence.debouncedSave.cancel();
+    clearFailedCreation();
     clearEntryFromEditor(entryCommitTargets);
     await loadEntriesForDate(untrack(opts.selectedDate));
   };
@@ -330,8 +352,14 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       log.info(`${reason}: load in flight — deferring entry creation`);
       return;
     }
+    // Input handlers already checked the new value. The title signal can still
+    // hold the previous empty value until Solid commits this keystroke.
+    if (reason === 'retry' && failedCreationDate !== null && draftIsBlank(captureDraft())) {
+      log.info(`${reason}: draft is empty — clearing failed creation without retry`);
+      clearFailedCreation();
+      return;
+    }
     const date = failedCreationDate ?? untrack(opts.selectedDate);
-    failedCreationDate = null;
     log.info(`${reason}: pendingEntryId null — creating entry for date ${date}`);
     creationInFlight = true;
     opts.setIsCreatingEntry(true);
@@ -354,6 +382,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
           return;
         }
         pendingCreationPromise = null;
+        clearFailedCreation();
         if (persistence.isDisposed()) {
           log.warn(
             `${reason}: component disposed during createEntry — id=${newEntry.id}, content will be saved by cleanup callback`,
@@ -409,7 +438,10 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
   const claimCreation = async (): Promise<void> => {
     const creationPromise = pendingCreationPromise;
     if (creationPromise === null) {
-      if (failedCreationDate) throw new Error('Entry creation failed');
+      if (!failedCreationDate) return;
+      if (!draftIsBlank(captureDraft())) throw new Error('Entry creation failed');
+      log.info('Cleared failed creation after empty draft on leave');
+      clearFailedCreation();
       return;
     }
     // Claim immediately (before awaiting) so startEntryCreation's own continuation can
@@ -418,17 +450,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     // Capture NOW, synchronously. Reading these after the await is the defect this
     // rewrite removes: by then the component may be disposed, the editor destroyed, or
     // the signals repointed at a different entry.
-    const captured = untrack(() => {
-      const edInst = opts.editorInstance();
-      const live = edInst && !edInst.isDestroyed ? edInst : null;
-      const content = live ? live.getHTML() : opts.content();
-      return {
-        title: opts.title(),
-        content,
-        isEmpty: computeIsEmpty(live, content),
-        metadata: opts.entryMetadata(),
-      };
-    });
+    const captured = captureDraft();
     let newEntry: DiaryEntry;
     try {
       newEntry = await creationPromise;
@@ -437,6 +459,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       if (!persistence.isDisposed()) setSaveNotice('failed');
       throw new Error('Entry creation failed', { cause: error });
     }
+    clearFailedCreation();
     let snapshot = { entryId: newEntry.id, ...captured };
     if (!persistence.isDisposed()) {
       flush(() => opts.setPendingEntryId(newEntry.id));

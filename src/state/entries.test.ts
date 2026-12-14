@@ -26,6 +26,7 @@ import {
 } from './entries';
 
 import { resetTagsState, setTagFilter, tagFilteredDates } from './tags';
+import { saveNotice, setSaveNotice } from '../components/layout/editor-panel/saveQueue';
 
 describe('calendar membership after structural changes', () => {
   beforeEach(() => {
@@ -110,6 +111,13 @@ describe('entries state — lock signals', () => {
     expect(entryDates()).toEqual([]);
     expect(lockedDates()).toEqual([]);
     expect(lockVersion()).toBe(0);
+  });
+
+  it('resetEntriesState clears a stale save notice', () => {
+    setSaveNotice('failed');
+    expect(saveNotice()).toBe('failed');
+    resetEntriesState();
+    expect(saveNotice()).toBeNull();
   });
 });
 

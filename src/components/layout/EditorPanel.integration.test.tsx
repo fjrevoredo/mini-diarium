@@ -213,6 +213,7 @@ import EditorPanel from './EditorPanel';
 import { setSelectedDate, selectedEntryId, setSelectedEntryId } from '../../state/ui';
 import { setIsSaving, requestNavigationConsent, executeReloadCallbacks } from '../../state/entries';
 import { setHasFocusedEditorOnUnlock } from '../../state/session';
+import { setSaveNotice } from './editor-panel/saveQueue';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -267,6 +268,7 @@ describe('EditorPanel integration', () => {
     setSelectedDate('2026-04-23');
     // Session flag is module-global; reset so each test starts pre-focus.
     setHasFocusedEditorOnUnlock(false);
+    setSaveNotice(null);
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
@@ -477,6 +479,159 @@ describe('EditorPanel integration', () => {
     await vi.advanceTimersByTimeAsync(600);
     expect(mocks.createEntry).toHaveBeenCalledTimes(2);
     expect(mocks.saveEntry).toHaveBeenCalledWith('91', 93, '', '<p>keep this</p>', null);
+  });
+
+  it('saves the first title character after erasing a failed draft', async () => {
+    mocks.createEntry
+      .mockReset()
+      .mockRejectedValueOnce(new Error('synthetic failure'))
+      .mockResolvedValueOnce(makeEntry({ id: 94, title: '', text: '' }));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    const input = screen.getByTestId('title-input');
+    fireEvent.input(input, { target: { value: 'temporary' } });
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    fireEvent.input(input, { target: { value: '' } });
+    await flushMicrotasks();
+    fireEvent.input(input, { target: { value: 'X' } });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 94, 'X', expect.any(String), null);
+  });
+
+  it('clears a failed empty draft on navigation consent without creating an entry', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    mocks.createEntry.mockReset().mockRejectedValueOnce(new Error('synthetic failure'));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    typeIntoEditor('<p>erase me</p>');
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved'),
+    );
+    expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+
+    typeIntoEditor('<p></p>');
+    await flushMicrotasks();
+    expect(await requestNavigationConsent()).toBe(true);
+    expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+    expect(mocks.saveEntry).not.toHaveBeenCalled();
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('clears a failed empty draft on cleanup without creating an entry', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    mocks.createEntry.mockReset().mockRejectedValueOnce(new Error('synthetic failure'));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    typeIntoEditor('<p>erase me</p>');
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved'),
+    );
+
+    typeIntoEditor('<p></p>');
+    await flushMicrotasks();
+    await expect(executeCleanupCallbacks()).resolves.toBeUndefined();
+    expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+    expect(mocks.saveEntry).not.toHaveBeenCalled();
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps a failed image draft on cleanup and retries it with its content', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    mocks.createEntry
+      .mockReset()
+      .mockRejectedValueOnce(new Error('synthetic failure'))
+      .mockResolvedValueOnce(makeEntry({ id: 94, date: '2026-04-23' }));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    typeIntoEditor('<p><img src="image-id://7"></p>');
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved'),
+    );
+    expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+
+    await expect(executeCleanupCallbacks()).rejects.toThrow('Entry creation failed');
+    expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(600);
+    await flushMicrotasks();
+    expect(mocks.createEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.saveEntry).toHaveBeenCalledWith(
+      '91',
+      94,
+      '',
+      '<p><img src="image-id://7"></p>',
+      null,
+    );
+  });
+
+  it('resets failed creation state on reload after a restore', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    mocks.createEntry
+      .mockReset()
+      .mockRejectedValueOnce(new Error('synthetic failure'))
+      .mockResolvedValueOnce(makeEntry({ id: 96, date: '2026-04-24' }));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
+    await flushMicrotasks();
+    typeIntoEditor('<p>before restore</p>');
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved'),
+    );
+
+    await executeReloadCallbacks();
+    await flushMicrotasks();
+    expect(bus.lastContent).toBe('');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    setSelectedDate('2026-04-24');
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-24'));
+    await flushMicrotasks();
+    typeIntoEditor('<p>fresh day</p>');
+    await flushMicrotasks();
+    expect(mocks.createEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.createEntry).toHaveBeenLastCalledWith('91', '2026-04-24');
+    await vi.advanceTimersByTimeAsync(600);
+    await flushMicrotasks();
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 96, '', '<p>fresh day</p>', null);
+  });
+
+  it('shows a failed retry only in the save notice, never as a duplicate import error', async () => {
+    const existing = makeEntry({ id: 61, title: 'Journal', text: '<p>Original</p>' });
+    mocks.getEntriesForDate.mockResolvedValue([existing]);
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
+    await flushMicrotasks();
+    mocks.saveEntry
+      .mockReset()
+      .mockRejectedValueOnce(new Error('save failed'))
+      .mockRejectedValueOnce(new Error('save failed'))
+      .mockResolvedValueOnce('Saved');
+    typeIntoEditor('<p>Edit</p>');
+    await vi.advanceTimersByTimeAsync(600);
+    await flushMicrotasks();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await flushMicrotasks();
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await flushMicrotasks();
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
 
   it('create-on-first-keystroke: creates a new entry and debounces the save', async () => {

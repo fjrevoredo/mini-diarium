@@ -408,10 +408,7 @@ export default function EditorPanel() {
               class="text-sm underline"
               onClick={() => {
                 if (pendingEntryId() === null) lifecycle.startEntryCreation('retry');
-                else
-                  void lifecycle
-                    .flushCurrent('retry')
-                    .catch(() => setImportError(t('editor.notSaved')));
+                else void lifecycle.flushCurrent('retry').catch(() => undefined);
               }}
             >
               {t('common.save')}

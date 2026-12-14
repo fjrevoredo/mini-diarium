@@ -2,6 +2,7 @@ import { createSignal, untrack } from 'solid-js';
 import { createImmediateValue } from '../lib/createImmediateValue';
 import { refreshTagFilter } from './tags';
 import { getAllEntryDates, getLockedEntryDates } from '../lib/tauri';
+import { setSaveNotice } from '../components/layout/editor-panel/saveQueue';
 
 // List of all entry dates
 const [entryDates, publishDates] = createImmediateValue<string[]>([]);
@@ -66,6 +67,7 @@ export function resetEntriesState(): void {
   setLockedDates([]);
   setLockVersion(0);
   setIsSaving(false);
+  setSaveNotice(null);
 }
 
 // Cleanup callback system
