@@ -60,6 +60,10 @@ Template:
     - **E2E tests**: Run the clean and stateful modes as two parallel jobs. Remove a 30-second wait at each app start on Linux, and wait for the loaded app instead of a fixed 5 seconds.
     - **Flatpak cache**: Remove the Flatpak build cache, because it saved only 11 seconds and filled the cache quota.
     - **Local checks**: `bun run check` and the static checks of `bun run pre-commit` run in parallel.
+    - **Release workflow**: Remove the Cargo cache of tag builds, which no later build could read. A manual test run signs the Windows files only when `sign_windows` is set.
+    - **Microsoft Store workflow**: Package the Windows executable from the release run instead of a second build. A manual run without `release_run_id` still builds from source.
+    - **Benchmarks**: Build the benchmarks with thin LTO and without the Criterion plotting crates. The insert and delete benchmarks no longer derive a password key for each iteration, so their trend has one step down.
+    - **Nix build**: Ignore files that do not affect the package, and keep built derivations in the GitHub Actions cache.
 
 ## [0.9.0] - 01-12-2026
 
