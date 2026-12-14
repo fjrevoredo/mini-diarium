@@ -760,6 +760,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
+          set -o pipefail # a jq error must fail the gate, not only the pipe
           jq -r '
             .changes.outputs as $changed
             | {

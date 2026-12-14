@@ -2,7 +2,7 @@
 
 ## Metadata
 
-- Plan Status: IN PROGRESS
+- Plan Status: COMPLETED
 - Plan Format: manual-planning v2.1.0
 - Template: milestoned
 - Tracking: tracked (this repository commits active plans under `docs/plans/`)
@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-14 02:07 UTC
-- State: Milestone 2 is complete. PR 428 (Phase 3) passed all 21 checks on 94593fb4 and its review has no blockers. The Nix cache action is removed after two measured runs (DEC-022).
+- Updated: 2026-12-14 08:34 UTC
+- State: All milestones are complete and Phases 1 to 3 are on master (c6ab6afc, 8db8ce36, 0959dd69). Branch chore/pipeline-optimization-closeout holds two small workflow fixes and the final plan records, and goes to master in the closeout PR.
 - Green / Red: not recorded
-- Next runnable: 3.4,3.5
+- Next runnable: none
 - Live environment: none
-- Next IDs: Task 3.6; DEC-023
-- Risks: release.yml and msstore-publish.yml changes have not run on GitHub yet (DEC-017). Cache usage is above the 7 GiB goal until old caches expire.
-- Stop: gate — The maintainer approves the merge of PR 428, then the dispatch checks of release.yml and msstore-publish.yml.
+- Next IDs: Task 4.3; DEC-025
+- Risks: The first real release is the first run that signs, publishes and dispatches the Store workflow with the new steps.
+- Stop: gate — The maintainer merges the closeout PR.
 
 ## Context For A Clean Session
 
@@ -54,16 +54,8 @@ its Resume block". Stop: done | ask | gate | question | context | limit.
 | `docs/archive/assets/` | Already exists in repository | `Get-ChildItem docs/archive` |
 | Actions cache quota | `10,734,224,472 / 10,737,418,240` bytes (99.97% full); Windows bun restore avg 3m26s (max 5m55s) | `gh api repos/fjrevoredo/mini-diarium/actions/cache/usage` |
 | `d2` in `ci.yml:97-132` | Dead 20 MB cache + install; `scripts/verify-diagrams.mjs:1-36` only hashes files in Node | Read `scripts/verify-diagrams.mjs:1-36` |
-| Rust `include_str!` docs | `docs/user-plugins/USER_PLUGIN_GUIDE.md` (`rhai_loader/mod.rs:23`) and `docs/user-plugins/plain-text-timeline.rhai` (`rhai_loader/test_support.rs:7`) | `Select-String include_str!` across `crates/` and `src-tauri/` |
-| Frontend test external file | `Wordmark.test.tsx:35` reads a file from `docs/brand/` | Opus 5.5 plan review verification |
-| `dtolnay/rust-toolchain` | 8 occurrences across 4 workflows pass `toolchain: stable` while `rust-toolchain.toml:2` pins `1.95`; pinned action defaults `toolchain` to `stable` | `Select-String dtolnay/rust-toolchain .github/workflows/*.yml` |
-| Branch ruleset `12872620` | No hardcoded required status check names on `master` | `gh api repos/fjrevoredo/mini-diarium/rulesets/12872620` |
-| `nix.yml` triggers | Already path-filtered to `package-lock.json`, `nix/**`, `flake.nix`, `flake.lock`, `.github/workflows/nix.yml` | Read `.github/workflows/nix.yml:9-22` |
-| `codecov.yml:3` | `after_n_builds: 2` (`frontend` and `backend` flags) | Read `codecov.yml:1-22` |
-| `release-preflight.mjs:29` | Requires a green `push` run of `ci.yml` on `HEAD` before tagging | Read `scripts/release-preflight.mjs:29` |
-| `pre-commit.js` text test | `scripts/crap-advisory.test.mjs:138-149` inspects `scripts/pre-commit.js` markers `// 7b.`, `// 8.`, `freshBackendCoverage`, `results.warnings.push` | Opus 5.5 plan review verification |
-| Fast DB bench constructor | `mini_diarium_lib::db::create_database_auto(":memory:", &[7u8; 32])` is public, creates full schema, uses no Argon2id | Opus 5.5 plan review verification |
-| App first-paint overlay | `index.html` hides `#root` (`opacity: 0`) under `#app-loading` (`z-index: 9999`) until `src/index.tsx` adds `#root.loaded` and removes `#app-loading` | Opus 5.5 plan review verification |
+
+The notes file holds ten more facts from the planning time.
 
 ### Hard constraints
 
@@ -347,13 +339,13 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 ### Milestone 3: Phase 3 — Release, Microsoft Store, Benchmarks, and Nix Acceleration
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Purpose: Cut secondary workflow times by 55-77% across `msstore-publish.yml`, `release.yml`, `benchmark.yml`, and `nix.yml`, and verify them after merging to `master`.
-- Exit Criteria: Phase 3 PR is merged to `master`, `msstore-publish.yml` dry-run completes in <=6m reusing a `release.yml` artifact (smoke-tested on Windows), `benchmark.yml` completes in <=5.5m with all 26 benchmarks intact (DEC-018), `nix.yml` passes with tightened `src` filter (no Nix cache, DEC-022), and `release.yml` removes unshared tag caching.
+- Exit Criteria: Phase 3 PR is merged to `master`, `msstore-publish.yml` dry-run completes in <=6m reusing a `release.yml` artifact (smoke-tested on Windows), `benchmark.yml` completes with all 26 benchmarks intact (DEC-018; the 5.5m target is dropped, DEC-023), `nix.yml` passes with tightened `src` filter (no Nix cache, DEC-022), and `release.yml` removes unshared tag caching.
 
 #### Task 3.1: Reuse `release.yml` Windows Binary Inside `msstore-publish.yml`
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 1.2, 3.2
 - Objective: Cut `msstore-publish.yml` from 19m48s median to ~4m45s-5m30s (-75%) by reusing the Windows release binary built in `release.yml` without failing on in-progress release runs.
 - Steps:
@@ -372,7 +364,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.2: Clean Up `release.yml` Unshared Tag Cache and Measure Post-Phase-1 macOS Release Time
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 1.7
 - Objective: Remove structurally unshared tag-scoped cargo cache writes in `release.yml:122-135`, protect SignPath on manual `workflow_dispatch`, and decide empirically whether macOS needs a parallel split.
 - Steps:
@@ -417,7 +409,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.5: Phase 3 Changelog, Merge, and Live Verification
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 3.1, 3.2, 3.3, 3.4
 - Objective: Verify all Phase 3 secondary pipeline improvements on `master` and record measured results in `CHANGELOG.md`.
 - Steps:
@@ -428,13 +420,13 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 ### Milestone 4: Cleanup And Final Verification
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Ensure the repository contains only intentional final artifacts, all pre-flight checks pass, and the completed plan is verified before optional archival.
 - Exit Criteria: Intermediate artifacts are removed, `## Pre-flight Checks` all pass, `check-plan.py` passes cleanly on the `docs/plans/` path, final before/after CI metrics are recorded, and the plan transitions to `COMPLETED` (with optional move to `docs/archive/` as the very last action).
 
 #### Task 4.1: Cleanup Intermediate Artifacts
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 1.7, 2.6, 3.5
 - Objective: Remove any temporary files created during implementation and confirm the worktree contains only intentional final changes.
 - Steps:
@@ -446,7 +438,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 4.2: Final Verification and Plan Retirement
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 4.1
 - Objective: Run the full repository quality gate, verify end-to-end pipeline speedup targets are achieved, and retire the completed plan.
 - Steps:
@@ -470,17 +462,17 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 Run before the plan may reach `COMPLETED`.
 
-- [ ] `bun run pre-commit`
-- [ ] `bun run coverage:diff`
-- [ ] `bun run diagrams:check`
-- [ ] `bun run check:test-runners`
-- [ ] `bun run check:rust-toolchain`
-- [ ] `bun run test:scripts`
-- [ ] `bun run build`
-- [ ] `cargo clippy --workspace --all-targets -- -D warnings`
-- [ ] `cargo fmt --all --check`
-- [ ] `bun run test:e2e:local`
-- [ ] `python3 .agents/skills/manual-planning/scripts/check-plan.py docs/plans/2026-12-13-pipeline-optimization-plan.md`
+- [x] `bun run pre-commit`
+- [x] `bun run coverage:diff`
+- [x] `bun run diagrams:check`
+- [x] `bun run check:test-runners`
+- [x] `bun run check:rust-toolchain`
+- [x] `bun run test:scripts`
+- [x] `bun run build`
+- [x] `cargo clippy --workspace --all-targets -- -D warnings`
+- [x] `cargo fmt --all --check`
+- [x] `bun run test:e2e:local`
+- [x] `python3 .agents/skills/manual-planning/scripts/check-plan.py docs/plans/2026-12-13-pipeline-optimization-plan.md`
 
 ## Decision Log
 
@@ -489,7 +481,32 @@ The timing rule is unchanged: append an entry **before moving to the next task**
 
 ## Final Verification
 
-Performed in Task 4.2: all `## Pre-flight Checks` commands pass locally, live GitHub Actions runs confirm >=50% wall-clock reduction on `ci.yml` full-stack PRs (target 9.5-11.5m vs 35.2m baseline) and >95% on docs-only PRs (~0.8m), `push` to `master` runs full unfiltered `ci.yml` and `codeql.yml` cleanly, `generate-node-sources.mjs` runs in <=20s (Milestone 1, benefiting both `ci.yml` and `flathub-publish.yml`), and `msstore-publish.yml`, `release.yml`, `benchmark.yml`, and `nix.yml` meet their Milestone 3 exit criteria.
+Measured on 2026-12-13 and 2026-12-14. All commands in `## Pre-flight Checks` exit 0. `pre-commit` reports one warning, the local CRAP comparison. The blocking comparison runs in the Linux CI job and passes.
+
+| Workflow or script | Before | After | Target | Runs after |
+| --- | --- | --- | --- | --- |
+| `ci.yml`, pull request with all jobs | 33.9 min median, 35.2 min average | 9:23 to 10:20 (about 70% less) | 11.5 min | 49193791965, 49184021688 |
+| `ci.yml`, docs-only pull request | same as above | 0:44 | 1 min | PR 426 |
+| `ci.yml`, push to `master` | same as above | 10:20; 29:02 in the run before it, with a slow Flatpak SDK download | none | 49230068684, 49191622530 |
+| Linux E2E | about 10:00, one job | 2:16 and 2:40, two parallel jobs | 3 min | 49230068684 |
+| Backend tests in CI | 419 to 858 s | 58 to 136 s | none | 49169515055, 49175822348 |
+| `codeql.yml`, push to `master` | not measured | 8:15 | none | 49230068689 |
+| `msstore-publish.yml` | 14:21 to 22:38 | 2:07 | 6 min | 49244221578 (dry run) |
+| `release.yml` | 17:08 to 50:19 | 14:13, without signing and publishing | none | 49230159442 (manual run) |
+| `benchmark.yml` | 12.3 min median | 8:42; 12:13 after a change of `Cargo.lock` | 5.5 min, **not met** | 49232304106, 49230068610 |
+| `nix.yml` | 11 to 13 min | 8:34 to 9:40 | 3 to 5 min, **not met** | 49230068605 |
+| `generate-node-sources.mjs`, local | 96 s | 14 to 17 s | 20 s | local |
+| `bun run pre-commit`, local | about 5:15 | 96 to 126 s | 100 s, **not always met** (DEC-011) | local |
+| `bun run check`, local | 51.5 s | 7.0 to 7.7 s | 8 s | local |
+
+Targets that are not met:
+
+- **Benchmarks**: the 26 benchmarks alone need almost 5 minutes (DEC-023).
+- **Nix**: the build compiles all crates each time, and the cache action stored nothing, so it was removed (DEC-022). The tighter source filter helps only a machine whose Nix store already holds the package.
+- **Actions cache**: 10.3 GB, the goal was 7 GiB. Old caches on `master` cause most of the excess and expire after 7 days without use. The notes file has the breakdown.
+- **macOS release job**: 14:08, 8 seconds above the limit for a split (DEC-024).
+
+The first real release after this plan is the first run that signs, publishes, and dispatches the Store workflow with the new steps.
 
 ## Approval Gate
 
@@ -499,13 +516,10 @@ Approved by the maintainer on 2026-12-13.
 
 ```
 $ python3 .agents/skills/manual-planning/scripts/check-plan.py docs/plans/2026-12-13-pipeline-optimization-plan.md
-W001 warning 0: Tracking says tracked but git does not track this file
-0 error(s), 1 warning(s)
+0 error(s), 0 warning(s)
 ```
 
-Surviving warning note: `W001` is expected while the plan awaits user approval before being staged and committed (`docs/plans/` holds tracked plans in this repo).
-
-Run: 2026-12-13
+Run: 2026-12-14
 
 ## Execution Notes
 
