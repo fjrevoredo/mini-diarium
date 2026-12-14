@@ -276,8 +276,10 @@ Use this for any flow that opens a native OS dialog (file open/save, `confirm` f
 `src/lib/dialog.ts`) and for race tests ("the reply arrives after the user navigated away").
 
 **Never click a control that opens a native dialog until the interceptor below is installed and
-verified.** CDP cannot see or drive a native dialog. The click opens a real OS window that stays
-open until the user closes it by hand, and the app's `await` hangs until then.
+verified.** CDP cannot see or drive a native dialog. The click opens a real OS window, and the app's
+`await` hangs until the dialog closes. One easy to miss case is the journal picker: "Create New
+Journal" (`src/components/auth/JournalPicker.tsx`) opens the native save dialog at once. If a dialog
+is already open, see "Close A Stray Native Dialog".
 
 **Intercept `window.fetch`, not `__TAURI_INTERNALS__.invoke`.** `invoke` (and `ipc`) are
 non-writable, non-configurable properties: an assignment to them fails silently in non-strict
@@ -344,6 +346,21 @@ Rules:
 - For the "target" side of a switch, give the other day an entry first; otherwise the strip
   unmounts and there is nothing to observe.
 
+### Close A Stray Native Dialog
+
+Use the `agent-desktop` CLI, which drives the Windows desktop outside the WebView. Cancel is safe: the
+app treats it as "nothing picked".
+
+```powershell
+agent-desktop list-windows                                                  # find the dialog's window id
+agent-desktop find --window-id "<id>" --role button --name Cancel --exact   # returns a ref
+agent-desktop click "<ref>"                                                 # quote the ref in PowerShell
+agent-desktop list-windows                                                  # repeat until no dialog is left
+```
+
+Two clicks can leave two dialogs open. The button text follows the Windows display language. Ask the
+user to click Cancel only when `agent-desktop` is not installed or fails.
+
 ### Capture A Screenshot
 
 Use agent-browser's screenshot flow after the app is in the exact state the user cares about. Prefer this over describing the UI from memory.
@@ -384,7 +401,7 @@ If `agent:dev:stop` fails during sandbox deletion with a transient WebView file 
 - **Clicks report `✓ Done` but nothing happens, then the next selector is `Element not found`**: on a fresh sandbox this is the onboarding tour overlay intercepting the click, not a broken control. Check for `[data-testid=onboarding-next-btn]` and dismiss it — see "Dismiss The Onboarding Tour".
 - **`eval` fails with `'…' is not a valid selector` on JS you know is correct**: PowerShell stripped the escaped inner quotes. Re-send the script as a `@'…'@` here-string — see the PowerShell notes under "Drive The UI".
 - **A wrapper around `__TAURI_INTERNALS__.invoke` "installs" but sees no calls**: `invoke` is non-writable, so the assignment failed silently. Wrap `window.fetch` instead — see "Fake Native Dialogs And Slow Backend Calls".
-- **A click hangs the flow and the user reports an open OS file dialog**: a native dialog opened without a fake. Ask the user to click Cancel (the app treats it as "nothing picked"), then install the IPC interceptor before you click again.
+- **A click hangs the flow and the user reports an open OS file dialog**: a native dialog opened without a fake. Close it yourself (see "Close A Stray Native Dialog"), then install the IPC interceptor before you click again.
 - Default ports are selected automatically. An explicitly occupied port fails. Use the returned port.
 - If start succeeds but the page target is not immediately recorded, run `bun run agent:dev:probe` (poll it — see "Detecting readiness" above). Probe resolves the current page target from the live `/json` list.
 - If probe says `cdp unreachable`, inspect `.agent-dev/dev.log`.
