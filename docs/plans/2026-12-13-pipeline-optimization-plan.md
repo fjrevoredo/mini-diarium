@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-14 01:13 UTC
-- State: Phase 2 is PR 425, speed targets met. The title focus bug is fixed (132560e3) and the trace is reverted.
+- Updated: 2026-12-14 01:45 UTC
+- State: PR 425 (Phase 2) is merged (8db8ce36). Milestone 3 is implemented on explore/pipeline-optimization-phase-3, based on master, with an open PR.
 - Green / Red: not recorded
-- Next runnable: 2.2,2.3,2.4,2.7,2.6
+- Next runnable: 2.6,3.4,3.5
 - Live environment: none
-- Next IDs: Task 2.8; DEC-015
-- Risks: Merge of PR 425 is not approved. release.yml line 139 still has the plain apt-get update (do it in Task 3.2). src/components/ui/tmp-nested.test.tsx is untracked and must not be committed.
-- Stop: gate — When PR 425 is green, set the statuses of 2.2, 2.3, 2.4 and 2.7, then ask the maintainer to approve the merge.
+- Next IDs: Task 2.8; DEC-022
+- Risks: release.yml and msstore-publish.yml changes have not run on GitHub yet (DEC-017). Their dispatch needs the maintainer's confirmation.
+- Stop: gate — When the master CI run 49191622530 is green, complete Milestone 2. Then the maintainer approves the merge of the Phase 3 PR.
 
 ## Context For A Clean Session
 
@@ -353,7 +353,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.1: Reuse `release.yml` Windows Binary Inside `msstore-publish.yml`
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 1.2, 3.2
 - Objective: Cut `msstore-publish.yml` from 19m48s median to ~4m45s-5m30s (-75%) by reusing the Windows release binary built in `release.yml` without failing on in-progress release runs.
 - Steps:
@@ -372,7 +372,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.2: Clean Up `release.yml` Unshared Tag Cache and Measure Post-Phase-1 macOS Release Time
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 1.7
 - Objective: Remove structurally unshared tag-scoped cargo cache writes in `release.yml:122-135`, protect SignPath on manual `workflow_dispatch`, and decide empirically whether macOS needs a parallel split.
 - Steps:
@@ -388,7 +388,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.3: Optimize `benchmark.yml` Compile Time, `criterion` Features, and `db_bench.rs` Setup
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 1.2, 2.4
 - Objective: Cut `benchmark.yml` runtime on Rust merges from 12.3m median down to ~4.0-5.5m without distorting measured SQLite/crypto benchmark metrics.
 - Steps:
@@ -402,7 +402,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.4: Tighten `nix/package.nix` `src` Filter, Add `magic-nix-cache-action`, and Evaluate `crane`
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 1.2, 1.3
 - Objective: Prevent unrelated repo edits from invalidating Nix derivations and cut `nix.yml` warm builds from ~11-13m down to ~3-5m without breaking `buildNpmPackage` `postinstall` or `include_str!`.
 - Steps:
@@ -417,7 +417,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.5: Phase 3 Changelog, Merge, and Live Verification
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 3.1, 3.2, 3.3, 3.4
 - Objective: Verify all Phase 3 secondary pipeline improvements on `master` and record measured results in `CHANGELOG.md`.
 - Steps:

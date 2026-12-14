@@ -99,3 +99,52 @@ Companion to `docs/plans/2026-12-13-pipeline-optimization-plan.md`.
 - Task: 2.6
 - Decision: PR 425 also contains an app fix: after unlock, the automatic editor focus stops at the first key or pointer press and moves the DOM focus in one frame.
 - Rationale: The E2E failure was an app bug, not a test problem. The trace (run 49188010066) showed the auto-focus frame up to 1.9 s late, and TipTap's focus command one more frame later, still pending after the title was typed. The rejected snapshot password of run 49184021688 is not explained by this trace; the spec reports the typed length if it occurs again.
+
+### DEC-015 — Start Milestone 3 on a stacked branch
+
+- Date: 2026-12-14
+- Task: 3.1
+- Decision: Milestone 3 starts before PR 425 is merged, on explore/pipeline-optimization-phase-3, After the merge of PR 425 (8db8ce36) the branch moved onto master, so its PR has master as base.
+- Rationale: The maintainer asked not to wait for the approval of Milestone 2. A PR with master as base also runs ci.yml and nix.yml, which a stacked PR does not.
+
+### DEC-016 — Sign only on request in a manual release run
+
+- Date: 2026-12-14
+- Task: 3.2
+- Decision: release.yml has the input sign_windows (default false). A tag push always signs.
+- Rationale: A manual test run must not create SignPath requests by accident.
+
+### DEC-017 — Defer the live checks of the release, store and Nix workflows
+
+- Date: 2026-12-14
+- Task: 3.1, 3.2, 3.4
+- Decision: The dispatch runs of release.yml and msstore-publish.yml happen in Task 3.5. The cold and warm runs of nix.yml happen on the Phase 3 PR. The crane evaluation waits for the warm Nix time.
+- Rationale: The dispatches need the maintainer's confirmation. Local checks: the run checks of the download script reject a bad ID, a wrong workflow and a wrong commit; the filtered source tree passes postinstall, vite build and cargo check.
+
+### DEC-018 — db_bench cannot finish in 35 s
+
+- Date: 2026-12-14
+- Task: 3.3
+- Decision: The 35 s limit for db_bench is dropped. Criterion's warm-up and measurement times do not change.
+- Rationale: Each of the 13 db benchmarks needs at least 8 s (3 s warm-up, 5 s measurement), so the minimum is 104 s. It was 184 s on CI before the change and takes 152 s locally after it. Shorter times would change the measured statistics. There are now 26 benchmark names, not 18; all 26 are present.
+
+### DEC-019 — One-time steps in the benchmark trend
+
+- Date: 2026-12-14
+- Task: 3.3
+- Decision: The thin LTO profile and the device-key setup are accepted as one-time steps in the trend.
+- Rationale: With the password setup, the Argon2id memory work leaves cold CPU caches before each measured call. Local result: db_insert_entry 58 us to 18 us, db_delete_entry 96 us to 40 us. The steps go down, so the 200% alert does not fire.
+
+### DEC-020 — Keep .agents out of the Nix source
+
+- Date: 2026-12-14
+- Task: 3.4
+- Decision: scripts/sync-skills.js skips when .agents/skills does not exist, and nix/package.nix excludes .agents.
+- Rationale: An edit to a skill must not rebuild the package. A unit test covers the skip.
+
+### DEC-021 — The Nix cache action downloads an unpinned program
+
+- Date: 2026-12-14
+- Task: 3.4
+- Decision: The action is pinned by SHA, but it downloads the current stable magic-nix-cache program and sends an anonymous check-in to install.determinate.systems. diagnostic-endpoint is empty, which turns off the diagnostics upload.
+- Rationale: The job has read-only contents permission, no secrets, and publishes nothing. The vendor publishes no checksum file for the program, so a hash lock is not available.
