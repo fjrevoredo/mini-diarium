@@ -175,3 +175,5 @@ export async function dismissOnboardingTour(): Promise<void> {
     await nextBtn.waitForExist({ timeout: 5000, reverse: true });
   }
 }
+
+// temporary CI path filter test
