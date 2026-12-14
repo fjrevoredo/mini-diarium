@@ -25,16 +25,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Select languages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # Only pull requests are filtered. A push cancels the previous run on master, so a
+      # filtered docs push could cancel a Rust scan and leave that commit without one.
+      languages: ${{ github.event_name == 'pull_request' && steps.filter.outputs.changes || '["actions","javascript-typescript","python","rust"]' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          # Each filter name is a CodeQL language. The `changes` output lists the names that match.
+          filters: |
+            actions:
+              - '.github/**'
+            javascript-typescript:
+              - &codeql '.github/{workflows/codeql.yml,codeql/**}'
+              - '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,html}'
+            python:
+              - *codeql
+              - '**/*.py'
+            rust:
+              - *codeql
+              - '**/*.rs'
+              - '**/Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: changes
+    if: needs.changes.outputs.languages != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # The languages default setup analyzed. Rust needs no build step: the extractor
+        # The full list is what default setup analyzed. Rust needs no build step: the extractor
         # runs with build-mode none, which is what default setup used for this repository.
-        language: [actions, javascript-typescript, python, rust]
+        language: ${{ fromJSON(needs.changes.outputs.languages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
