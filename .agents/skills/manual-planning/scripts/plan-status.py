@@ -582,9 +582,18 @@ def cmd_resume(path, text, args):
         detail_empty=not detail,
     )
     print("Resume block written (%d bytes). Restart prompt:" % size)
-    print('  Continue %s from its Resume block' % os.path.relpath(path))
+    print('  Continue %s from its Resume block' % display_path(path))
     print("End the final message with: Stop: %s" % fields["Stop"])
     return 0
+
+
+def display_path(path):
+    """Relative to the current directory, or absolute when Windows has no relative
+    path (the plan is on another drive)."""
+    try:
+        return os.path.relpath(path)
+    except ValueError:
+        return os.path.abspath(path)
 
 
 def entry_lines(entry_id, title, task, decision, rationale):

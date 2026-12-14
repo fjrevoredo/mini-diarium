@@ -3,7 +3,7 @@
 ## Metadata
 
 - Plan Status: DRAFT
-- Plan Format: manual-planning v2.1.0
+- Plan Format: manual-planning v2.1.1
 - Template: simple
 - Tracking: untracked
 

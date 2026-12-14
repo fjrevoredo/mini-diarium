@@ -276,8 +276,10 @@ Use this for any flow that opens a native OS dialog (file open/save, `confirm` f
 `src/lib/dialog.ts`) and for race tests ("the reply arrives after the user navigated away").
 
 **Never click a control that opens a native dialog until the interceptor below is installed and
-verified.** CDP cannot see or drive a native dialog. The click opens a real OS window that stays
-open until the user closes it by hand, and the app's `await` hangs until then.
+verified.** CDP cannot see or drive a native dialog. The click opens a real OS window, and the app's
+`await` hangs until the dialog closes. One easy to miss case is the journal picker: "Create New
+Journal" (`src/components/auth/JournalPicker.tsx`) opens the native save dialog at once. If a dialog
+is already open, see "Close A Stray Native Dialog".
 
 **Intercept `window.fetch`, not `__TAURI_INTERNALS__.invoke`.** `invoke` (and `ipc`) are
 non-writable, non-configurable properties: an assignment to them fails silently in non-strict
@@ -344,6 +346,24 @@ Rules:
 - For the "target" side of a switch, give the other day an entry first; otherwise the strip
   unmounts and there is nothing to observe.
 
+### Close A Stray Native Dialog
+
+1. Run `bun run agent:dev:probe`. Confirm that the sandbox session is running.
+2. Run `agent-desktop list-windows`. Identify the sandbox app window by its PID. Verify
+   that the process runs this checkout's `target/debug/mini-diarium.exe` and descends from
+   the verified session launcher in `.agent-dev/state.json`.
+3. Match the file dialog's `pid` to the verified app PID. Record the dialog window ID.
+   If the owner is unclear, ask the user to close the dialog.
+4. Run `agent-desktop find --window-id "<id>" --role button --name Cancel --exact`.
+   Use the Cancel label in the Windows display language. Click the returned ref with
+   `agent-desktop click "<ref>"`.
+5. Run `agent-desktop list-windows` again. Verify that the recorded dialog window ID
+   is gone. Check the owner of each additional dialog before you act on it.
+
+If `find` returns `PERM_DENIED` for the state folder, set `AGENT_DESKTOP_HOME`
+to a new absolute folder for these commands. If the tool is unavailable or still fails, ask
+the user to close the dialog.
+
 ### Capture A Screenshot
 
 Use agent-browser's screenshot flow after the app is in the exact state the user cares about. Prefer this over describing the UI from memory.
@@ -384,7 +404,7 @@ If `agent:dev:stop` fails during sandbox deletion with a transient WebView file 
 - **Clicks report `✓ Done` but nothing happens, then the next selector is `Element not found`**: on a fresh sandbox this is the onboarding tour overlay intercepting the click, not a broken control. Check for `[data-testid=onboarding-next-btn]` and dismiss it — see "Dismiss The Onboarding Tour".
 - **`eval` fails with `'…' is not a valid selector` on JS you know is correct**: PowerShell stripped the escaped inner quotes. Re-send the script as a `@'…'@` here-string — see the PowerShell notes under "Drive The UI".
 - **A wrapper around `__TAURI_INTERNALS__.invoke` "installs" but sees no calls**: `invoke` is non-writable, so the assignment failed silently. Wrap `window.fetch` instead — see "Fake Native Dialogs And Slow Backend Calls".
-- **A click hangs the flow and the user reports an open OS file dialog**: a native dialog opened without a fake. Ask the user to click Cancel (the app treats it as "nothing picked"), then install the IPC interceptor before you click again.
+- **A click hangs the flow and the user reports an open OS file dialog**: a native dialog opened without a fake. Close it yourself (see "Close A Stray Native Dialog"), then install the IPC interceptor before you click again.
 - Default ports are selected automatically. An explicitly occupied port fails. Use the returned port.
 - If start succeeds but the page target is not immediately recorded, run `bun run agent:dev:probe` (poll it — see "Detecting readiness" above). Probe resolves the current page target from the live `/json` list.
 - If probe says `cdp unreachable`, inspect `.agent-dev/dev.log`.

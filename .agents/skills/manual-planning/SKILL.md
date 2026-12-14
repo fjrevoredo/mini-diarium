@@ -11,7 +11,7 @@ description: |
   template, resume plan, update the plan, continue the plan, plan status, task checklist, roadmap,
   milestones, exit criteria, approval gate, decision log, cleanup phase, check-plan, new-plan.
 metadata:
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Manual Planning
@@ -67,7 +67,7 @@ the plan directory holds tracked plans, this project commits them. Commit the pl
 asks.
 
 If the plan stays untracked and its `??` entry interferes — a plan's own cleanup task validates with
-`git status --porcelain` — add the plan directory to `.git/info/exclude` rather than `.gitignore`;
+`git status --porcelain` — use the shared Git exclude file. Find it with `git rev-parse --git-path info/exclude`.
 `.gitignore` is itself a tracked file, so editing it creates the commit you were avoiding.
 `new-plan.py --exclude-locally` does this and stamps `Tracking: untracked (locally excluded)`.
 
@@ -135,7 +135,7 @@ The metadata block is exactly four fields:
 
 ```markdown
 - Plan Status: DRAFT
-- Plan Format: manual-planning v2.1.0
+- Plan Format: manual-planning v2.1.1
 - Template: milestoned
 - Tracking: untracked
 ```
@@ -307,8 +307,8 @@ claimed its open questions were explicit. It was a signature, not a gate.
   effect.
 - **Task numbering is not an execution order.** That is what `Depends On` is for. Reading the
   numbers as a sequence serialises work that was designed to run in any dependency-respecting order.
-- **`.gitignore` versus `.git/info/exclude`.** `.gitignore` is tracked, so excluding an untracked
-  plan there produces the very commit the untracked default avoids. Use `.git/info/exclude`.
+- **Local exclusions.** Find the exclude file with `git rev-parse --git-path info/exclude`.
+  The main checkout and all linked worktrees share this file.
 - **A plan that reaches `COMPLETED` with tasks still `TO BE DONE` is the single most common way a
   plan ends up lying.** Three surveyed plans were closed with every one of their 18–26 tasks still
   `TO BE DONE`. `E005` catches it; `plan-status.py` warns as soon as a write creates it.
