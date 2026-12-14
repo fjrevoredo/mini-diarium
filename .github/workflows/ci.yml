@@ -13,6 +13,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The runner image also lists Microsoft's package repository. No job needs it, and
+  # `apt-get update` fails when it is not available.
+  APT_UBUNTU_ONLY: >-
+    -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+    -o Dir::Etc::sourceparts=-
+
 jobs:
   # Pull requests run only the jobs that their files can affect. A push to master always
   # runs every job: release-preflight.mjs accepts a commit only if this workflow is green.
@@ -459,7 +466,7 @@ jobs:
         # Use apt-get directly. On a cache hit, cache-apt-pkgs-action restores packages without
         # their dpkg file lists, and the libglib2.0-dev-bin install script then fails on 24.04.
         run: |
-          sudo apt-get update
+          sudo apt-get update $APT_UBUNTU_ONLY
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Install frontend dependencies
@@ -714,7 +721,7 @@ jobs:
         # without the Xvfb display, so each app start would wait 25 s for D-Bus and then 5 s more
         # for the theme setting. xvfb-run needs xauth, which is only a recommended package.
         run: |
-          sudo apt-get update
+          sudo apt-get update $APT_UBUNTU_ONLY
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev \
             webkit2gtk-driver \
