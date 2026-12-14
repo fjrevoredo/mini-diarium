@@ -13,6 +13,10 @@ cognitive_complexity = { level = "warn", priority = -1 }
 opt-level = 3
 lto = true
 
+# The bench profile inherits from release. Full LTO would run once for each bench executable.
+[profile.bench]
+lto = "thin"
+
 # Third-party crypto only: the tests run Argon2id with the production parameters, and at
 # opt-level 0 that work dominates the backend suite. Workspace crates stay at opt-level 0 so
 # coverage and debugging are unaffected. Listed by name, not with a wildcard, so no other

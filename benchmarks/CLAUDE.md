@@ -1,8 +1,8 @@
 # Benchmarks — CLAUDE.md
 
-Performance benchmarks for Mini Diarium. Two layers: Rust hot-path benchmarks (criterion 0.5) and frontend render benchmarks (Vitest bench).
+Performance benchmarks for Mini Diarium. Two layers: Rust hot-path benchmarks (criterion, without HTML reports: `plotters` is not compiled) and frontend render benchmarks (Vitest bench).
 
-Rust benchmarks live in `src-tauri/benches/` (four criterion files: auth, cipher, db, word count). Frontend benchmark: `src/lib/markdown.bench.ts`. Dashboard report page: `benchmarks/index.html` (served from gh-pages).
+Rust benchmarks live in `src-tauri/benches/` (five criterion files: auth, backup, cipher, db, word count). Frontend benchmark: `src/lib/markdown.bench.ts`. Dashboard report page: `benchmarks/index.html` (served from gh-pages).
 
 ## Verification Commands
 
@@ -14,15 +14,15 @@ Benchmark-specific:
 |---------|-------------|
 | `cargo bench --manifest-path src-tauri/Cargo.toml` | Run all Rust benchmarks |
 | `cargo bench --manifest-path src-tauri/Cargo.toml --bench cipher_bench` | Run cipher benchmarks only |
-| `cargo bench --manifest-path src-tauri/Cargo.toml -- --output-format html` | HTML report → `target/criterion/` (workspace target dir at repo root) |
 | `bun run bench` | Run frontend Vitest benchmarks |
 
 ## Benchmarks Covered
 
-The bench files themselves are the inventory — read `cipher_bench.rs`, `db_bench.rs`, `auth_bench.rs`, `word_count_bench.rs` (criterion) and `markdown.bench.ts` (Vitest) for the current scenario list. `ci_pipeline_duration` is workflow-generated, not a bench file.
+The bench files themselves are the inventory — read `cipher_bench.rs`, `db_bench.rs`, `auth_bench.rs`, `backup_bench.rs`, `word_count_bench.rs` (criterion) and `markdown.bench.ts` (Vitest) for the current scenario list. `ci_pipeline_duration` is workflow-generated, not a bench file.
 
-Two design choices that the bench code does not explain:
+Three design choices that the bench code does not explain:
 
+- **`[profile.bench]` uses thin LTO, the release profile uses full LTO.** Full LTO of five bench executables dominated the job time. Points from before 2026-12-14 used full LTO, so a small step at that date is not a regression.
 - **The `db_*` benches use an in-memory DB on purpose** — it isolates query CPU cost from disk-flush variance.
 - **`db_search_entries/3650` (decade scale) is the architecture decision gate: 150 ms.** If the in-memory scan exceeds it, the no-plaintext-index design has to be revisited.
 
@@ -80,7 +80,7 @@ The duration step uses `if: always()` so it runs even after earlier steps fail. 
 
 4. **`jsdom` environment is required for `markdown.bench.ts`** — DOMPurify calls `window.document.createElement`. Vitest's default `jsdom` environment (set in `vitest.config.ts`) provides this. Do not add a `@vitest-environment` override — it would be redundant and could cause confusion.
 
-5. **Keep `NamedTempFile` alive in `iter_batched` setups** — `tempfile::NamedTempFile` deletes its file on `Drop`. In `iter_batched`, the setup closure must return both `(tmp, db)` so the file outlives the benchmark iteration. Dropping `tmp` before the iteration runs will cause SQLite to open a deleted file. **Exception:** the three mutating benches (`db_insert_entry`, `db_update_entry`, `db_delete_entry`) now use `create_database(":memory:", …)` and carry no tempfile, so this rule no longer applies to them — it still governs the read/search benches that seed a file-backed DB.
+5. **Keep `NamedTempFile` alive in `iter_batched` setups** — `tempfile::NamedTempFile` deletes its file on `Drop`. In `iter_batched`, the setup closure must return both `(tmp, db)` so the file outlives the benchmark iteration. Dropping `tmp` before the iteration runs will cause SQLite to open a deleted file. **Exception:** the three mutating benches (`db_insert_entry`, `db_update_entry`, `db_delete_entry`) use an in-memory DB and carry no tempfile, so this rule no longer applies to them — it still governs the read/search benches that seed a file-backed DB.
 
 6. **All benchmark imports use `mini_diarium_lib::*`** — the app crate's Cargo.toml `[lib]` section declares `name = "mini_diarium_lib"`. Benchmark targets (which stay in `src-tauri/benches/`, built with the app crate) import from this crate name, not from the binary target. Since `db` moved to the `mini-diarium-core` crate and `crypto`/`auth` moved further to the `mini-diarium-crypto` crate (open-core M1 then M3a), `lib.rs` re-exports them (`pub use mini_diarium_core::{auth, crypto, db, …};`, and core in turn re-exports `crypto`/`auth` from the crypto crate), so `mini_diarium_lib::{crypto,auth,db}::…` bench imports resolve unchanged through the two-hop re-export. `db_bench` also reaches `mini_diarium_lib::commands::search` (an app-crate module). All three crates set `[lib] bench = false`.
 
