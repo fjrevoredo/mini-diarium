@@ -55,85 +55,31 @@ function run(command, description, options = {}) {
   }
 }
 
-const script = (name) => [packageScript(name)];
+// [name, package script, message on success, message on failure]
+const SCRIPT_CHECKS = [
+  ['TypeScript', 'type-check', 'No type errors', 'Type errors found'],
+  ['ESLint', 'lint', 'No linting errors', 'Linting errors found'],
+  ['Prettier', 'format:check', 'All files properly formatted', 'Formatting issues found (run: bun run format)'],
+  ['Locales', 'validate:locales', 'All locale files match the canonical English key set', 'Locale files are missing or contain extra keys'],
+  ['UI Error Sanitization', 'check:ui-errors', 'No raw UI error display patterns', 'Raw UI error display patterns found (wrap with mapTauriError)'],
+  ['Stale Build Paths', 'check:build-paths', 'No stale pre-workspace build paths', 'Stale pre-workspace build paths found (the workspace root owns target/)'],
+  ['Donation Addresses', 'check:donation-addresses', 'Donation addresses are valid and consistent', 'Donation address drift or invalid checksum (crypto sent to a wrong address is lost)'],
+  ['Test Runner Ownership', 'check:test-runners', 'Every test file belongs to a gated runner', 'Test files found that no runner executes'],
+  ['Rust Toolchain Pins', 'check:rust-toolchain', 'Workflow Rust toolchains match rust-toolchain.toml', 'Workflow Rust toolchain differs from rust-toolchain.toml'],
+  // node:test suites; Vitest excludes scripts/**.
+  ['Script Tests', 'test:scripts', 'All script tests passed', 'Script tests failed'],
+];
 
 const STATIC_CHECKS = [
-  {
-    name: 'TypeScript',
-    title: 'TypeScript Type Check',
-    commands: script('type-check'),
-    passMessage: 'No type errors',
-    failMessage: 'Type errors found',
-  },
-  {
-    name: 'ESLint',
-    title: 'ESLint',
-    commands: script('lint'),
-    passMessage: 'No linting errors',
-    failMessage: 'Linting errors found',
-  },
-  {
-    name: 'Prettier',
-    title: 'Prettier Format Check',
-    commands: script('format:check'),
-    passMessage: 'All files properly formatted',
-    failMessage: 'Formatting issues found (run: bun run format)',
-  },
-  {
-    name: 'Locales',
-    title: 'Locale Validation',
-    commands: script('validate:locales'),
-    passMessage: 'All locale files match the canonical English key set',
-    failMessage: 'Locale files are missing or contain extra keys',
-  },
-  {
-    name: 'UI Error Sanitization',
-    title: 'UI Error Sanitization',
-    commands: script('check:ui-errors'),
-    passMessage: 'No raw UI error display patterns',
-    failMessage: 'Raw UI error display patterns found (wrap with mapTauriError)',
-  },
-  {
-    name: 'Stale Build Paths',
-    title: 'Stale Build Paths',
-    commands: script('check:build-paths'),
-    passMessage: 'No stale pre-workspace build paths',
-    failMessage: 'Stale pre-workspace build paths found (the workspace root owns target/)',
-  },
-  {
-    name: 'Donation Addresses',
-    title: 'Donation Addresses',
-    commands: script('check:donation-addresses'),
-    passMessage: 'Donation addresses are valid and consistent',
-    failMessage:
-      'Donation address drift or invalid checksum (crypto sent to a wrong address is lost)',
-  },
-  {
-    name: 'Test Runner Ownership',
-    title: 'Test Runner Ownership',
-    commands: script('check:test-runners'),
-    passMessage: 'Every test file belongs to a gated runner',
-    failMessage: 'Test files found that no runner executes',
-  },
-  {
-    name: 'Rust Toolchain Pins',
-    title: 'Rust Toolchain Pins',
-    commands: script('check:rust-toolchain'),
-    passMessage: 'Workflow Rust toolchains match rust-toolchain.toml',
-    failMessage: 'Workflow Rust toolchain differs from rust-toolchain.toml',
-  },
-  {
-    // node:test suites; Vitest excludes scripts/**.
-    name: 'Script Tests',
-    title: 'Script Tests',
-    commands: script('test:scripts'),
-    passMessage: 'All script tests passed',
-    failMessage: 'Script tests failed',
-  },
+  ...SCRIPT_CHECKS.map(([name, script, passMessage, failMessage]) => ({
+    name,
+    commands: [packageScript(script)],
+    passMessage,
+    failMessage,
+  })),
   {
     // These pure policy and path tests are blocking; local score comparisons are advisory.
     name: 'CRAP Policy Self-Tests',
-    title: 'CRAP Policy Self-Tests',
     commands: [
       [process.execPath, 'scripts/normalize-crap-baseline.mjs', '--self-test'],
       [process.execPath, 'scripts/check-crap-gate.mjs', '--self-test'],
@@ -155,8 +101,8 @@ async function main() {
   // 1-5. Independent, read-only checks. They run at the same time; the steps after this wave
   // stay in order, because Vitest and the Rust suite each need the whole machine (a loaded
   // machine makes UI tests time out) and the last gates read the coverage files they write.
-  await runChecks(STATIC_CHECKS, ({ name, title, passMessage, failMessage, success: ok, output }) => {
-    header(title);
+  await runChecks(STATIC_CHECKS, ({ name, passMessage, failMessage, success: ok, output }) => {
+    header(name);
     if (ok) {
       success(passMessage);
       results.passed.push(name);
