@@ -3,6 +3,7 @@
 import { execSync } from 'child_process';
 import { existsSync, statSync } from 'fs';
 import { runCrapAdvisory } from './crap-advisory.mjs';
+import { packageScript, runChecks } from './parallel-checks.mjs';
 
 const COLORS = {
   reset: '\x1b[0m',
@@ -54,6 +55,40 @@ function run(command, description, options = {}) {
   }
 }
 
+// [name, package script, message on success, message on failure]
+const SCRIPT_CHECKS = [
+  ['TypeScript', 'type-check', 'No type errors', 'Type errors found'],
+  ['ESLint', 'lint', 'No linting errors', 'Linting errors found'],
+  ['Prettier', 'format:check', 'All files properly formatted', 'Formatting issues found (run: bun run format)'],
+  ['Locales', 'validate:locales', 'All locale files match the canonical English key set', 'Locale files are missing or contain extra keys'],
+  ['UI Error Sanitization', 'check:ui-errors', 'No raw UI error display patterns', 'Raw UI error display patterns found (wrap with mapTauriError)'],
+  ['Stale Build Paths', 'check:build-paths', 'No stale pre-workspace build paths', 'Stale pre-workspace build paths found (the workspace root owns target/)'],
+  ['Donation Addresses', 'check:donation-addresses', 'Donation addresses are valid and consistent', 'Donation address drift or invalid checksum (crypto sent to a wrong address is lost)'],
+  ['Test Runner Ownership', 'check:test-runners', 'Every test file belongs to a gated runner', 'Test files found that no runner executes'],
+  ['Rust Toolchain Pins', 'check:rust-toolchain', 'Workflow Rust toolchains match rust-toolchain.toml', 'Workflow Rust toolchain differs from rust-toolchain.toml'],
+  // node:test suites; Vitest excludes scripts/**.
+  ['Script Tests', 'test:scripts', 'All script tests passed', 'Script tests failed'],
+];
+
+const STATIC_CHECKS = [
+  ...SCRIPT_CHECKS.map(([name, script, passMessage, failMessage]) => ({
+    name,
+    commands: [packageScript(script)],
+    passMessage,
+    failMessage,
+  })),
+  {
+    // These pure policy and path tests are blocking; local score comparisons are advisory.
+    name: 'CRAP Policy Self-Tests',
+    commands: [
+      [process.execPath, 'scripts/normalize-crap-baseline.mjs', '--self-test'],
+      [process.execPath, 'scripts/check-crap-gate.mjs', '--self-test'],
+    ],
+    passMessage: 'CRAP path and policy self-tests passed',
+    failMessage: 'CRAP path or policy self-test failed',
+  },
+];
+
 const results = {
   passed: [],
   failed: [],
@@ -63,107 +98,20 @@ const results = {
 async function main() {
   log('🔍 Running pre-commit checks...', 'cyan');
 
-  // 1. TypeScript type checking
-  header('TypeScript Type Check');
-  const typeCheck = run('bun run type-check', 'Type checking');
-  if (typeCheck.success) {
-    success('No type errors');
-    results.passed.push('TypeScript');
-  } else {
-    error('Type errors found');
-    results.failed.push('TypeScript');
-  }
-
-  // 2. ESLint
-  header('ESLint');
-  const lint = run('bun run lint', 'Linting');
-  if (lint.success) {
-    success('No linting errors');
-    results.passed.push('ESLint');
-  } else {
-    error('Linting errors found');
-    results.failed.push('ESLint');
-  }
-
-  // 3. Prettier
-  header('Prettier Format Check');
-  const format = run('bun run format:check', 'Format check');
-  if (format.success) {
-    success('All files properly formatted');
-    results.passed.push('Prettier');
-  } else {
-    error('Formatting issues found (run: bun run format)');
-    results.failed.push('Prettier');
-  }
-
-  // 4. Locale completeness
-  header('Locale Validation');
-  const locales = run('bun run validate:locales', 'Validating locale key parity');
-  if (locales.success) {
-    success('All locale files match the canonical English key set');
-    results.passed.push('Locales');
-  } else {
-    error('Locale files are missing or contain extra keys');
-    results.failed.push('Locales');
-  }
-
-  // 5. UI error sanitization guard
-  header('UI Error Sanitization');
-  const uiErrors = run('bun run check:ui-errors', 'Checking raw error display patterns');
-  if (uiErrors.success) {
-    success('No raw UI error display patterns');
-    results.passed.push('UI Error Sanitization');
-  } else {
-    error('Raw UI error display patterns found (wrap with mapTauriError)');
-    results.failed.push('UI Error Sanitization');
-  }
-
-  // 5b. Stale pre-workspace build path guard
-  header('Stale Build Paths');
-  const buildPaths = run('bun run check:build-paths', 'Checking pre-workspace target/ paths');
-  if (buildPaths.success) {
-    success('No stale pre-workspace build paths');
-    results.passed.push('Stale Build Paths');
-  } else {
-    error('Stale pre-workspace build paths found (the workspace root owns target/)');
-    results.failed.push('Stale Build Paths');
-  }
-
-  // 5c. Donation address drift guard
-  header('Donation Addresses');
-  const donationAddresses = run(
-    'bun run check:donation-addresses',
-    'Checking published crypto addresses',
-  );
-  if (donationAddresses.success) {
-    success('Donation addresses are valid and consistent');
-    results.passed.push('Donation Addresses');
-  } else {
-    error('Donation address drift or invalid checksum (crypto sent to a wrong address is lost)');
-    results.failed.push('Donation Addresses');
-  }
-
-  // 5d. Test-runner ownership guard
-  header('Test Runner Ownership');
-  const testRunners = run('bun run check:test-runners', 'Checking every test file has a runner');
-  if (testRunners.success) {
-    success('Every test file belongs to a gated runner');
-    results.passed.push('Test Runner Ownership');
-  } else {
-    error('Test files found that no runner executes');
-    results.failed.push('Test Runner Ownership');
-  }
-
-  // 5e. Rust toolchain pin guard
-  header('Rust Toolchain Pins');
-  const rustToolchain = run('bun run check:rust-toolchain', 'Checking workflow toolchain pins');
-  if (rustToolchain.success) {
-    success('Workflow Rust toolchains match rust-toolchain.toml');
-    results.passed.push('Rust Toolchain Pins');
-  } else {
-    error('Workflow Rust toolchain differs from rust-toolchain.toml');
-    results.failed.push('Rust Toolchain Pins');
-  }
+  // 1-5. Independent, read-only checks. They run at the same time; the steps after this wave
+  // stay in order, because Vitest and the Rust suite each need the whole machine (a loaded
+  // machine makes UI tests time out) and the last gates read the coverage files they write.
+  await runChecks(STATIC_CHECKS, ({ name, passMessage, failMessage, success: ok, output }) => {
+    header(name);
+    if (ok) {
+      success(passMessage);
+      results.passed.push(name);
+    } else {
+      console.log(output);
+      error(failMessage);
+      results.failed.push(name);
+    }
+  });
 
   // 6. Frontend Tests (with coverage)
   header('Frontend Tests');
@@ -174,29 +122,6 @@ async function main() {
   } else {
     error('Frontend tests failed');
     results.failed.push('Frontend Tests');
-  }
-
-  // 6b. Build-tooling script tests (node:test; Vitest excludes scripts/**)
-  header('Script Tests');
-  const scriptTests = run('bun run test:scripts', 'Running scripts/*.test.* suites');
-  if (scriptTests.success) {
-    success('All script tests passed');
-    results.passed.push('Script Tests');
-  } else {
-    error('Script tests failed');
-    results.failed.push('Script Tests');
-  }
-
-  // 6c. These pure policy/path tests are blocking; local score comparisons are advisory.
-  header('CRAP Policy Self-Tests');
-  const crapPaths = run('node scripts/normalize-crap-baseline.mjs --self-test', 'CRAP path self-test');
-  const crapPolicy = run('node scripts/check-crap-gate.mjs --self-test', 'CRAP policy self-test');
-  if (crapPaths.success && crapPolicy.success) {
-    success('CRAP path and policy self-tests passed');
-    results.passed.push('CRAP Policy Self-Tests');
-  } else {
-    error('CRAP path or policy self-test failed');
-    results.failed.push('CRAP Policy Self-Tests');
   }
 
   // 7. Backend Tests (Rust) — with coverage when cargo-llvm-cov is available

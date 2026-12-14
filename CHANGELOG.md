@@ -41,6 +41,7 @@ Template:
 
 ### Fixed
 - **Search results after a lock**: A search that was still running when the journal locked, or when you cleared the search box, can no longer put its results back.
+- **Typing in the title directly after unlock**: On a slow or busy computer, the cursor could jump from the title to the entry body while you typed, so the rest of the title went into the body. The app now leaves the cursor where it is when you press a key or click first.
 - **Local development**: The Windows agent launcher now keeps Tauri and its child tools in a dedicated hidden console to prevent intermittent startup interruptions.
 - **Website links and missing pages**: Links between sections on the website's Navigating docs page open the correct page again. An address that does not exist now shows a "Page not found" page instead of the homepage.
 
@@ -55,6 +56,10 @@ Template:
     - **CI caches**: Remove the Bun download cache and the unused D2 install. Only `master` saves Rust caches, and a daily job deletes the caches of closed pull requests. Dependabot groups the updates for GitHub Actions.
     - **Rust toolchain check**: Workflows install the version that `rust-toolchain.toml` pins, and `bun run check:rust-toolchain` fails when they differ.
     - **Flatpak sources**: `flatpak/generate-node-sources.mjs` requests package sizes in parallel and retries temporary network failures. Its output is byte-identical.
+    - **Parallel CI jobs**: Lint, tests, and builds start together. Pull requests run only the jobs and CodeQL languages that their files can affect, and their builds use faster compiler settings. A push to `master` runs every job, and the new `ci-gate` job fails when a required job did not run. The benchmark workflow runs only for changes that can affect its results.
+    - **E2E tests**: Run the clean and stateful modes as two parallel jobs. Remove a 30-second wait at each app start on Linux, and wait for the loaded app instead of a fixed 5 seconds.
+    - **Flatpak cache**: Remove the Flatpak build cache, because it saved only 11 seconds and filled the cache quota.
+    - **Local checks**: `bun run check` and the static checks of `bun run pre-commit` run in parallel.
 
 ## [0.9.0] - 01-12-2026
 

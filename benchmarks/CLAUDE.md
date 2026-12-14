@@ -53,7 +53,7 @@ Auth benchmarks only have upper-bound thresholds. A value dropping *below* expec
 ## CI Integration
 
 Workflow: `.github/workflows/benchmark.yml`
-Trigger: every push to `master`
+Trigger: a push to `master` that changes Rust code, `docs/user-plugins/`, `benchmarks/`, or the workflow itself (see `on.push.paths`), or a manual run on `master`
 Results: stored as JSON in `gh-pages` branch under `benchmarks/`
 Alert threshold: **200%** — posts a PR comment if a benchmark regresses to 2× but does **not** fail the CI job.
 

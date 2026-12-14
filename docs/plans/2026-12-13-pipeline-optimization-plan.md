@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-13 22:37 UTC
-- State: PR #420 was reviewed from a clean session and the findings are fixed. The maintainer authorized the merge when CI is green. Task 1.7 step 4 runs after the merge.
-- Green / Red: Green: test:scripts 129/129, check:rust-toolchain (2026-12-13)
-- Next runnable: 1.7
-- Live environment: Worktree D:/Repos/fenmark-pipeline-exploration; heavy commands use the lock folder D:/Repos/mini-diarium/.git/heavy-work.lock
-- Next IDs: Task 1.8; DEC-006
-- Risks: Cache target <5 GiB needs deletion of superseded master caches; HeaderMoreMenu focus test failed once on master; CHANGELOG can conflict with PRs 413-417
-- Stop: gate — CI on the new head of PR #420, then merge
+- Updated: 2026-12-14 01:13 UTC
+- State: Phase 2 is PR 425, speed targets met. The title focus bug is fixed (132560e3) and the trace is reverted.
+- Green / Red: not recorded
+- Next runnable: 2.2,2.3,2.4,2.7,2.6
+- Live environment: none
+- Next IDs: Task 2.8; DEC-015
+- Risks: Merge of PR 425 is not approved. release.yml line 139 still has the plain apt-get update (do it in Task 3.2). src/components/ui/tmp-nested.test.tsx is untracked and must not be committed.
+- Stop: gate — When PR 425 is green, set the statuses of 2.2, 2.3, 2.4 and 2.7, then ask the maintainer to approve the merge.
 
 ## Context For A Clean Session
 
@@ -114,7 +114,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 ### Milestone 1: Phase 1 — Low-Risk High-Impact Wins
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Purpose: Eliminate zero-architecture-risk wastes (debug Argon2id tests, dead `staticlib`/`cdylib`, dead `public/` assets, Windows bun cache, 99.97% cache quota, sequential `generate-node-sources.mjs`, `jsdom` Vitest overhead, `npx tsx`, double Rust toolchain sync, ungrouped Dependabot) in one PR merged to `master`.
 - Exit Criteria: Phase 1 PR is merged to `master`, warm post-merge `ci.yml` on `master` passes with Linux CRAP gate clean, `ci.yml` warm wall clock drops from ~35.2m to ~21-22m (-38% to -40%), `flathub-publish.yml` / Flatpak `generate-node-sources.mjs` drops from 59-74s to <=20s, `cache-cleanup.yml` runs on `master` bringing Actions cache usage below 50% of the 10 GiB limit, and local `bun run pre-commit` passes cleanly.
 
@@ -213,7 +213,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 1.7: Phase 1 Changelog, PR Gate, Merge, and Post-Merge Warm CI Verification
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6
 - Objective: Verify all Phase 1 changes locally, on the PR, and on warm post-merge `master` (where `save-if: master` and `cache-cleanup.yml` activate) before starting Milestone 2.
 - Steps:
@@ -231,13 +231,13 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 ### Milestone 2: Phase 2 — E2E Stall Fix, Parallel CI DAG, PR Path Gating, and Local Scripts
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Purpose: Diagnose and eliminate ~5m of Linux E2E startup freezes, parallelize `ci.yml` PR builds with tests, add PR-only path gating across `ci.yml`/`benchmark.yml`/`codeql.yml` (keeping `master` pushes full), and parallelize local check scripts to break past 50% reduction (~9.5-11.5m full-stack PR, ~0.8m docs PR).
 - Exit Criteria: Phase 2 PR is merged to `master`, Linux E2E drops from 10m09s to ~2m30s-3m00s, full-stack `ci.yml` PR completes in <=11.5m (>-67%), docs-only PR completes in <=1m (>-97%), `push` to `master` runs full unfiltered `ci.yml` and `codeql.yml` cleanly, and `docs/best-practices/CI_BEST_PRACTICES.md` + `benchmarks/CLAUDE.md` match the new workflows.
 
 #### Task 2.1: Diagnose Linux E2E 25s and 5s Worker Freezes on Ubuntu 24.04 CI
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 1.7
 - Objective: Prove the exact D-Bus/portal root cause of the 25.0s and 5.02-5.14s startup stalls in `ci.yml:617-647` before writing the permanent fix.
 - Steps:
@@ -251,7 +251,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 2.2: Apply Verified E2E Fix, Replace `browser.pause(5000)`, and Split E2E Into Parallel Matrix
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 2.1
 - Objective: Cut `E2E Tests` wall-clock time from 10m09s down to ~2m30s-3m00s on Linux CI while preserving both `clean` and `stateful` lanes and Windows WebView2 local E2E reliability.
 - Steps:
@@ -265,7 +265,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 2.3: Restructure `ci.yml` Parallel DAG, PR-Only Path Gating, Fast PR Builds, and Update `CI_BEST_PRACTICES.md`
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 2.2
 - Objective: Cut full-stack PR `ci.yml` wall-clock time to ~9.5-11.5m and docs/website PRs to ~0.8m while keeping `push` to `master` 100% unfiltered so `release-preflight.mjs:29` never sees a false green.
 - Steps:
@@ -295,7 +295,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 2.4: Add Path Filters to `benchmark.yml` and PR-Only Path Filters to `codeql.yml`
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 1.7
 - Objective: Stop ~80% of non-Rust merges from wasting 12.3m in `benchmark.yml` and stop non-matching PRs from running 7.3m Rust CodeQL analysis while keeping `push` to `master` and weekly scans 100% comprehensive.
 - Steps:
@@ -309,7 +309,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 2.5: Parallelize Local Developer Scripts (`quick-check.js` and `pre-commit.js`)
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 1.4, 1.6
 - Objective: Cut local `bun run check` from 51.5s to ~5-6s and local `bun run pre-commit` from ~5m15s to ~1m20s without breaking `scripts/crap-advisory.test.mjs` or causing Windows spawn errors.
 - Steps:
@@ -320,10 +320,22 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 - Validation: `bun run check` exits 0 in <8s with zero Node deprecation warnings; `bun run test:scripts` passes including `scripts/crap-advisory.test.mjs`; `bun run pre-commit` exits 0 in <100s warm.
 - Notes: Preserve exact non-zero exit behavior and quick-fix hints when any single check fails.
 
+#### Task 2.7: Turn Off the Flatpak Build Cache
+
+- Status: IN PROGRESS
+- Depends On: 1.7
+- Objective: Stop `master` and each open PR from saving a Flatpak build cache of about 0.87 GiB that gives almost no speed gain, so that a few open PRs cannot fill the 10 GiB Actions cache limit. Added on 2026-12-14 at the maintainer's request.
+- Steps:
+  1. In the `flatpak-builder` step of `.github/workflows/ci.yml`, replace `cache-key` with `cache: false` and add a comment that gives the reason. The pinned action (`79327416609af08178ad73b352877e51450790b3`) has this input in its `action.yml`. The input also removes the `--ccache` argument.
+  2. In `docs/best-practices/CI_BEST_PRACTICES.md`, add the Flatpak build to the "Mini Diarium" note about caches that are not used.
+  3. Commit: `ci: turn off the Flatpak build cache`.
+- Validation: The Flatpak job on the PR passes in about the Phase 1 time (7:44-8:18), and `gh api "repos/{owner}/{repo}/actions/caches?key=flatpak-builder-&ref=refs/pull/<PR>/merge"` lists no `flatpak-builder-<hash>` cache (an empty list is the passing result).
+- Notes: This task runs before Task 2.6; the number is not the order. It edits the same file as Task 2.3, so do not run the two at the same time. Evidence from `ci.yml` run 49175822348: the build step took 363 s with an exact cache hit (attempt 2) and 374 s without a cache (attempt 1). On 2026-12-13 the open PRs used 5.1 GiB of caches. The existing caches need deletion or expire 7 days after their last use.
+
 #### Task 2.6: Phase 2 Changelog, PR Gate, Merge, and Live CI Verification
 
-- Status: TO BE DONE
-- Depends On: 2.3, 2.4, 2.5
+- Status: IN PROGRESS
+- Depends On: 2.3, 2.4, 2.5, 2.7
 - Objective: Verify the combined Phase 1 + Phase 2 speedup on live GitHub Actions PRs and post-merge `master` runs, confirming >50% reduction and all repo invariants.
 - Steps:
   1. Add a `### Internal` bullet under `## [Unreleased]` in `CHANGELOG.md` summarizing Phase 2 E2E, CI DAG, path-gating, and local script improvements, and commit BEFORE pushing: `docs(changelog): record Phase 2 CI DAG and E2E optimizations`.
@@ -472,42 +484,8 @@ Run before the plan may reach `COMPLETED`.
 
 ## Decision Log
 
-Append an entry **before moving to the next task** whenever execution diverges from the plan, a validation failure forces adaptation, an unplanned problem is found, or a validation is deferred.
-
-### DEC-001 — Archive Unused Public Assets and Keep Codecov `after_n_builds: 2`
-
-- Date: 2026-12-13
-- Task: planning
-- Decision: Move unused `public/` assets (`demo.gif`, `promotional/`, `logo-transparent*.png`, `tauri.svg`, `vite.svg`) into `docs/archive/assets/`, and keep `codecov.yml:3` (`after_n_builds: 2`) unchanged by running both fast test jobs (`test-frontend` and `test-backend`) on all app-code PRs while skipping both on docs/website-only PRs.
-- Rationale: `docs/archive/assets/` already exists in the repo; keeping both fast test jobs adds 0s to wall clock once builds run in parallel (~8-10m) and avoids Codecov `carryforward` status flicker.
-
-### DEC-002 — Vitest 5s timeouts under CPU load are pre-existing
-
-- Date: 2026-12-13
-- Task: 1.3
-- Decision: Accept Task 1.3 on the isolated green run (1401/1401).
-- Rationale: The first cold test:run (180s) had 1 failure whose name was not captured. The isolated rerun passed. Four concurrent runs produced 5-10 failures each; the sampled errors were 'Test timed out in 5000ms', in tests that read nothing from public/. Load is the likely, not proven, cause of the first failure.
-
-### DEC-003 — Add window.confirm and window.alert to the shared test setup
-
-- Date: 2026-12-13
-- Task: 1.6
-- Decision: Define both in src/test/setup.ts when the DOM lacks them, instead of editing the assertions in BackupsPanel and PreferencesDataTab tests.
-- Rationale: All 19 happy-dom failures cleared with this one change: happy-dom has neither function, and vi.spyOn needs one to replace.
-
-### DEC-004 — happy-dom gain is about 10% warm locally, not 68%
-
-- Date: 2026-12-13
-- Task: 1.6
-- Decision: Keep the switch, because all validations pass, and measure Frontend tests on CI in Task 1.7 before counting any saving.
-- Rationale: Alternated wall times of test:coverage: happy-dom 33.5 / 36.2 / 34.6s, jsdom 87.5 (cold) / 39.4 / 38.3s. The 127.4s baseline was probably a cold or loaded run. Line coverage is identical (6217/6933, no line lost).
-
-### DEC-005 — happy-dom reverted
-
-- Date: 2026-12-13
-- Task: 1.6
-- Decision: Vitest keeps jsdom as the default environment. The maintainer approved the revert of b87e4016 on 2026-12-13.
-- Rationale: No visible gain on CI (79 s against 60-95 s on master) and about 10% locally (DEC-004). It needed two test shims and a jsdom exception. DEC-003 no longer applies.
+Entries live in `docs/plans/2026-12-13-pipeline-optimization-decisions.md`.
+The timing rule is unchanged: append an entry **before moving to the next task** whenever execution diverges from the plan, a validation failure forces adaptation, an unplanned problem is found, or a validation is deferred.
 
 ## Final Verification
 

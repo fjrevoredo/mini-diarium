@@ -22,6 +22,7 @@ import { countWordsInHtml, countWordsFromText } from '../../lib/wordcount';
 import { useEditorEmptyCheck, computeIsEmpty } from './editor-panel/useEditorEmptyCheck';
 import { useEntryLifecycle } from './editor-panel/useEntryLifecycle';
 import { useMultiEntryNav } from './editor-panel/useMultiEntryNav';
+import { focusEditorEnd, onFirstUserInput } from './editor-panel/initialEditorFocus';
 import { hasFocusedEditorOnUnlock, setHasFocusedEditorOnUnlock } from '../../state/session';
 
 const log = createLogger('Editor');
@@ -100,10 +101,10 @@ export default function EditorPanel() {
     }
   });
 
-  // Auto-focus the editor once after initial unlock so the user can start typing immediately.
-  // Depends only on editorInstance() — fires when TipTap is created in DiaryEditor's onSettled.
-  // The hasFocusedEditorOnUnlock flag is reset on lock via resetSessionState(), so focus
-  // fires again on the next unlock. requestAnimationFrame ensures the browser has painted.
+  // Auto-focus the editor once after unlock so the user can start typing immediately.
+  // resetSessionState() resets hasFocusedEditorOnUnlock on lock, so this runs again on the next
+  // unlock. The first key or pointer press ends it: from then on the user decides where focus is,
+  // and the animation frame can run much later than that press on a busy machine.
   createEffect(
     () => ({
       ed: editorInstance(),
@@ -111,22 +112,23 @@ export default function EditorPanel() {
       focused: hasFocusedEditorOnUnlock(),
     }),
     ({ ed, loading, focused }) => {
+      if (focused) return;
+      const stopListening = onFirstUserInput(() => setHasFocusedEditorOnUnlock(true));
       // Do not invite typing into an editor whose entry has not finished loading: the load
       // is about to replace the document, and a keystroke that lands first races the
       // id/title/content commit. Re-runs when the load settles. See TODO-0089.
-      if (loading) return;
-      if (!ed || ed.isDestroyed || focused) return;
-      requestAnimationFrame(() => {
-        // Re-check teardown state: the editor can be destroyed between scheduling and
-        // firing this callback (e.g. a lock resets hasFocusedEditorOnUnlock, re-running
-        // this effect, then tears the editor down before the frame runs). A destroyed
-        // editor has commandManager === null, so ed.commands.focus() would throw.
-        if (ed.isDestroyed || editorInstance() !== ed) return;
-        if (!hasFocusedEditorOnUnlock()) {
-          ed.commands.focus('end');
-          setHasFocusedEditorOnUnlock(true);
-        }
+      if (loading || !ed || ed.isDestroyed) return stopListening;
+      const frame = requestAnimationFrame(() => {
+        // The editor can be destroyed, or the user can press a key, between scheduling and this
+        // frame. A destroyed editor has no view, so any use of it would throw.
+        if (ed.isDestroyed || editorInstance() !== ed || hasFocusedEditorOnUnlock()) return;
+        focusEditorEnd(ed);
+        setHasFocusedEditorOnUnlock(true);
       });
+      return () => {
+        stopListening();
+        cancelAnimationFrame(frame);
+      };
     },
   );
 

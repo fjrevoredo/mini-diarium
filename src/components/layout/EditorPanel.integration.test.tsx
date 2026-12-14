@@ -35,11 +35,19 @@ const bus = vi.hoisted(() => {
       isDestroyed: boolean;
       getHTML: () => string;
       getText: () => string;
-      commands: { setContent: (html: string) => void; focus: () => void };
+      commands: {
+        setContent: (html: string) => void;
+        focus: () => void;
+        scrollIntoView: () => void;
+      };
+      view: { focus: () => void; dispatch: () => void };
       chain: () => {
         focus: () => { setHorizontalRule: () => { insertContent: () => { run: () => void } } };
       };
-      state: { doc: { descendants: (fn: (node: { type: { name: string } }) => void) => void } };
+      state: {
+        tr: { setSelection: () => null };
+        doc: { descendants: (fn: (node: { type: { name: string } }) => void) => void };
+      };
     },
   };
   return state;
@@ -103,6 +111,12 @@ vi.mock('../../state/confirm-dialog', async () => {
   };
 });
 
+// The mock document is not a ProseMirror node, so `Selection.atEnd` cannot read it.
+vi.mock('@tiptap/pm/state', async () => {
+  const actual = await vi.importActual<typeof import('@tiptap/pm/state')>('@tiptap/pm/state');
+  return { ...actual, Selection: { atEnd: () => null } };
+});
+
 vi.mock('../editor/DiaryEditor', () => {
   return {
     default: (props: {
@@ -114,6 +128,8 @@ vi.mock('../editor/DiaryEditor', () => {
       entryMetadata?: import('../../lib/tauri').EntryMetadata | null;
       onEntryMetadataChange?: (meta: import('../../lib/tauri').EntryMetadata | null) => void;
     }) => {
+      // eslint-disable-next-line no-unassigned-vars -- SolidJS assigns it through `ref`
+      let shimRef!: HTMLDivElement;
       bus.onUpdate = props.onUpdate ?? null;
       bus.onSetContent = props.onSetContent ?? null;
       bus.onImportMarkdown = props.onImportMarkdown ?? null;
@@ -131,8 +147,11 @@ vi.mock('../editor/DiaryEditor', () => {
             editor.isEmpty = isBlankHtml(html);
             bus.onSetContent?.(editor.isEmpty);
           },
-          focus: () => {},
+          // TipTap's focus command moves DOM focus one animation frame after the call.
+          focus: () => void requestAnimationFrame(() => editor.view.focus()),
+          scrollIntoView: () => {},
         },
+        view: { focus: () => shimRef.focus(), dispatch: () => {} },
         chain: () => ({
           focus: () => ({
             setHorizontalRule: () => ({
@@ -141,6 +160,7 @@ vi.mock('../editor/DiaryEditor', () => {
           }),
         }),
         state: {
+          tr: { setSelection: () => null },
           doc: {
             // An image-only document has no text but is NOT empty — computeIsEmpty
             // relies on this to keep editorHasImages() honest.
@@ -172,7 +192,11 @@ vi.mock('../editor/DiaryEditor', () => {
         editor.isDestroyed = true;
       });
 
-      return <div data-testid="diary-editor-shim">{props.content}</div>;
+      return (
+        <div ref={shimRef} tabindex={-1} data-testid="diary-editor-shim">
+          {props.content}
+        </div>
+      );
     },
   };
 });
@@ -1091,50 +1115,74 @@ describe('EditorPanel integration', () => {
     expect(selectedEntryId()).toBeNull();
   });
 
-  it('focus-on-unlock: does not focus an editor destroyed between scheduling and the frame', async () => {
-    // Regression: the auto-focus effect schedules a requestAnimationFrame, but a lock
-    // can tear the editor down before the frame fires (resetting hasFocusedEditorOnUnlock
-    // re-runs the effect, then the teardown nulls TipTap's commandManager). Calling
-    // ed.commands.focus() on that destroyed editor threw
-    // "null is not an object (evaluating 'this.commandManager.commands')".
-    const rafQueue: FrameRequestCallback[] = [];
-    const realRaf = globalThis.requestAnimationFrame;
-    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
-      rafQueue.push(cb);
-      return rafQueue.length;
-    }) as typeof globalThis.requestAnimationFrame;
-    const flushFrames = () => {
-      const pending = rafQueue.splice(0);
+  describe('focus-on-unlock', () => {
+    const rafQueue = new Map<number, FrameRequestCallback>();
+    let nextFrameId = 1;
+
+    const runFrame = () => {
+      const pending = [...rafQueue.values()];
+      rafQueue.clear();
       pending.forEach((cb) => cb(0));
     };
 
-    try {
-      mocks.getEntriesForDate.mockResolvedValue([]);
+    const renderUnlockedPanel = async () => {
       renderWithI18n(() => <EditorPanel />);
       await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
       await flushMicrotasks();
+      await waitFor(() => expect(rafQueue.size).toBeGreaterThan(0));
+    };
 
-      // The first (legitimate) auto-focus frame fires while the editor is alive.
-      flushFrames();
+    beforeEach(() => {
+      rafQueue.clear();
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        rafQueue.set(nextFrameId, cb);
+        return nextFrameId++;
+      });
+      vi.stubGlobal('cancelAnimationFrame', (id: number) => rafQueue.delete(id));
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('moves focus to the editor when the user has not used the app yet', async () => {
+      await renderUnlockedPanel();
+      runFrame();
+      expect(screen.getByTestId('diary-editor-shim')).toHaveFocus();
+    });
+
+    it.each([
+      ['a key press', (el: HTMLElement) => fireEvent.keyDown(el, { key: 'B' })],
+      ['a pointer press', (el: HTMLElement) => fireEvent.pointerDown(el)],
+    ])('leaves focus in the title after %s before the frame', async (_name, act) => {
+      await renderUnlockedPanel();
+      const title = screen.getByTestId('title-input');
+      title.focus();
+      act(title);
       await flushMicrotasks();
-      expect(bus.mockEditor.isDestroyed).toBe(false);
+      runFrame();
+      runFrame();
+      expect(title).toHaveFocus();
+    });
 
-      // Swap in a spy and simulate a lock: the flag reset re-runs the effect, which
-      // passes the synchronous guard (editor still alive) and schedules a frame.
-      const focusSpy = vi.fn();
-      bus.mockEditor.commands.focus = focusSpy;
-      setHasFocusedEditorOnUnlock(false);
-      await flushMicrotasks();
-      expect(rafQueue.length).toBeGreaterThan(0);
+    it('does not move focus again in a later frame', async () => {
+      await renderUnlockedPanel();
+      runFrame();
+      const title = screen.getByTestId('title-input');
+      title.focus();
+      runFrame();
+      expect(title).toHaveFocus();
+    });
 
-      // Teardown happens after the frame is queued but before it runs.
+    it('does not focus an editor destroyed between scheduling and the frame', async () => {
+      // A lock can tear the editor down before the frame runs. A destroyed TipTap editor has no
+      // view or command manager, so any use of it throws.
+      await renderUnlockedPanel();
+      const focusSpy = vi.spyOn(bus.mockEditor.view, 'focus');
       bus.mockEditor.isDestroyed = true;
-      flushFrames();
-
-      // The re-check inside the frame must skip focus on the destroyed editor.
+      runFrame();
+      runFrame();
       expect(focusSpy).not.toHaveBeenCalled();
-    } finally {
-      globalThis.requestAnimationFrame = realRaf;
-    }
+    });
   });
 });

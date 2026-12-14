@@ -261,22 +261,30 @@ describe('Backup restore round trip', () => {
       const emptyState = await $('[data-testid="backup-inspect-empty"]')
         .isExisting()
         .catch(() => false);
-      const rows = await $$('[data-testid="backup-inspect-entry-item"]');
-      const rowDumps = await Promise.all(
-        rows.map(async (row, i) => {
-          const text = await browser
-            .execute((el: HTMLElement) => el.textContent ?? '', row)
-            .catch(() => '<getText failed>');
-          const statusTestId = await row
-            .$('[data-testid^="backup-inspect-status-"]')
-            .getAttribute('data-testid')
-            .catch(() => '<no status badge>');
-          return `  row[${i}] status=${statusTestId} text=${JSON.stringify(text)}`;
-        }),
+      // When the app rejects the password, the field stays on screen. Its length tells a lost
+      // keystroke (too short) from a problem in the app (complete).
+      const typedLength = await browser.execute(
+        () =>
+          document.querySelector<HTMLInputElement>(
+            '[data-testid="backup-inspect-dialog"] input[type="password"]',
+          )?.value.length ?? null,
       );
+      const rows = await $$('[data-testid="backup-inspect-entry-item"]');
+      // WebdriverIO's own `map` on a `$$()` result already returns one promise for all rows.
+      const rowDumps = await rows.map(async (row, i) => {
+        const text = await browser
+          .execute((el: HTMLElement) => el.textContent ?? '', row)
+          .catch(() => '<getText failed>');
+        const statusTestId = await row
+          .$('[data-testid^="backup-inspect-status-"]')
+          .getAttribute('data-testid')
+          .catch(() => '<no status badge>');
+        return `  row[${i}] status=${statusTestId} text=${JSON.stringify(text)}`;
+      });
       throw new Error(
         `${(waitError as Error).message}\n` +
-          `Diagnostics: rowCount=${rows.length} emptyState=${emptyState} alertText=${JSON.stringify(openErrorText)}\n` +
+          `Diagnostics: rowCount=${rows.length} emptyState=${emptyState} alertText=${JSON.stringify(openErrorText)} ` +
+          `passwordLength=${typedLength} (expected ${TEST_PASSWORD.length})\n` +
           rowDumps.join('\n'),
       );
     }

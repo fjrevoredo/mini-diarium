@@ -19,16 +19,35 @@
  */
 
 /**
+ * Wait until `src/index.tsx` has removed the `#app-loading` overlay. The overlay
+ * covers `#root`, so a click before that point does not reach the app.
+ */
+async function waitForAppReady(): Promise<void> {
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        () =>
+          document.readyState === 'complete' &&
+          Boolean(document.querySelector('#root.loaded')) &&
+          !document.getElementById('app-loading'),
+      ),
+    {
+      timeout: 10000,
+      interval: 100,
+      timeoutMsg:
+        'The app did not finish loading (#root.loaded is missing or #app-loading remains)',
+    },
+  );
+}
+
+/**
  * Navigate to the app URL and wait for the WebView to render.
  *
- * The WebDriver session connects before the window finishes loading its URL, so
- * a fixed pause lets WebView2/WebKitGTK paint the initial UI (auth screen).
+ * The WebDriver session connects before the window finishes loading its URL.
  */
 export async function connectToApp(): Promise<void> {
-  // Session connects before the window finishes loading its URL.
   await browser.url('tauri://localhost');
-  // Give the WebView time to render the UI.
-  await browser.pause(5000);
+  await waitForAppReady();
 }
 
 /**
@@ -71,7 +90,7 @@ export async function setFeatureFlag(flag: string, enabled: boolean): Promise<vo
   );
   // Reload so feature-flags.ts re-reads localStorage at module-init.
   await browser.refresh();
-  await browser.pause(5000);
+  await waitForAppReady();
 }
 
 /**
