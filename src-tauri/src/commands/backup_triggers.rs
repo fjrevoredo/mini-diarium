@@ -304,10 +304,12 @@ mod tests {
         use crate::commands::entries::{save_entry_inner, EditorSession};
         use std::sync::mpsc::channel;
 
-        let (_fixture, state, path, _) = make_state("scan_save_lock");
-        let db = create_database(&path, rand::random::<u128>().to_string()).unwrap();
+        let (_fixture, state, path, backups) = make_state("scan_save_lock");
+        let password = rand::random::<u128>().to_string();
+        let db = create_database(&path, password.clone()).unwrap();
         let id = insert_entry(&db, &entry("Seed")).unwrap();
-        let session = EditorSession::try_from(db.session_id().to_string()).unwrap();
+        let original_session = db.session_id().to_string();
+        let session = EditorSession::try_from(original_session.clone()).unwrap();
         *state.db.lock().unwrap() = Some(db);
 
         let generation = state.searches.current();
@@ -347,6 +349,15 @@ mod tests {
         let done = take_connection_and_snapshot(&state, SnapshotTrigger::Lock).unwrap();
         assert!(state.db.lock().unwrap().is_none());
         done.recv_timeout(limit).unwrap();
+        let reopened = crate::db::open_database(&path, password, backups).unwrap();
+        assert_eq!(
+            crate::db::get_entry_by_id(&reopened, id)
+                .unwrap()
+                .unwrap()
+                .title,
+            "Updated"
+        );
+        assert_ne!(reopened.session_id().to_string(), original_session);
     }
 
     #[test]

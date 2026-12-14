@@ -1,3 +1,4 @@
+import { revisions } from '../components/layout/editor-panel/saveQueue';
 import { invoke } from '@tauri-apps/api/core';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -80,4 +81,35 @@ it('rejects overlapping transitions and releases admission on failure', async ()
     }),
   ).rejects.toThrow('flush failed');
   expect(editorDraining()).toBe(false);
+});
+
+it('discards held and queued saves when restore replaces the connection', async () => {
+  const previous = captureEditorSession();
+  const old = revisions();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const queuedWrite = vi.fn(async () => 'saved' as const);
+  const write = vi.fn(async () => {
+    await held;
+    return 'saved' as const;
+  });
+  old.edit();
+  const first = old.submit(previous, write);
+  await Promise.resolve();
+  expect(write).toHaveBeenCalledOnce();
+  old.edit();
+  const queued = old.submit(previous, queuedWrite);
+  ipc.mockResolvedValueOnce('2');
+  const refresh = vi.fn(async () => undefined);
+  await reconcileRestore(async () => true, refresh, vi.fn());
+  expect(refresh).toHaveBeenCalledOnce();
+  const current = revisions();
+  current.edit();
+  await expect(current.submit(captureEditorSession(), async () => 'saved')).resolves.toBe('saved');
+  release();
+  await expect(Promise.all([first, queued])).resolves.toEqual(['stale', 'stale']);
+  expect(queuedWrite).not.toHaveBeenCalled();
+  expect(current.dirty()).toBe(false);
 });
