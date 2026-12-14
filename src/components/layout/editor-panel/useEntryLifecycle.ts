@@ -1,12 +1,14 @@
+import { retryBusy, serialized, saveNotice, setSaveNotice } from './saveQueue';
+import { captureEditorSession, editorSession, drainEditor } from '../../../state/editorSession';
 import { flush, createSignal, untrack, type Accessor, type Setter } from 'solid-js';
 import type { Editor } from '@tiptap/core';
-import { createEntry, deleteEntry, entryHasContent, getAllEntryDates } from '../../../lib/tauri';
+import { createEntry, deleteEntry, entryHasContent } from '../../../lib/tauri';
 import type { DiaryEntry, EntryMetadata } from '../../../lib/tauri';
 import {
   registerCleanupCallback,
   registerReloadCallback,
   registerNavigationGuard,
-  setEntryDates,
+  refreshEntryMembership,
 } from '../../../state/entries';
 import { selectedEntryId, setSelectedEntryId } from '../../../state/ui';
 import { confirmInApp } from '../../../state/confirm-dialog';
@@ -67,23 +69,16 @@ export interface EntryLifecycleHook {
    */
   discardAndReload: () => Promise<void>;
   /**
-   * Asks "may I leave the current entry?" (TODO-0104). Returns `true` immediately when
-   * there is nothing to protect (no pending entry, or an ordinary save). When leaving
-   * would silently erase real on-disk content, shows the in-app confirm dialog and:
-   * on cancel, returns `false` (deny); on confirm, hard-deletes the entry, clears the
-   * editor, and returns `true` (allow). Also registered as a navigation guard so
-   * out-of-`EditorPanel` navigation call sites (Phase 2) go through it too.
+   * Wait for creation and durable edits before leaving the entry. If leaving
+   * would erase stored content, ask for confirmation. Cancel restores the
+   * original entry and keeps it open. Confirm deletes it and clears the editor.
+   * The navigation guard also covers callers outside EditorPanel.
    */
   canLeaveCurrentEntry: (path: string) => Promise<boolean>;
   debouncedSave: DebouncedSaveFn;
   /** Setters that must be written together whenever the displayed entry changes. */
   entryCommitTargets: EntryCommitTargets;
-  /**
-   * Guards the onSetContent(isEmpty=true) auto-delete debounce for a freshly
-   * created entry. See `EditorPanel.tsx` history for the race this prevents.
-   */
-  getJustCreatedEntryId: () => number | null;
-  setJustCreatedEntryId: (id: number | null) => void;
+  loadGeneration: () => number;
   /** Reactive: true while a loadEntriesForDate() is in flight. */
   isLoadInFlight: Accessor<boolean>;
   isDisposed: () => boolean;
@@ -98,10 +93,12 @@ export interface EntryLifecycleHook {
  * nothing else may reach.
  */
 export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycleHook {
+  const session = captureEditorSession();
   let loadRequestId = 0;
   let pendingCreationPromise: Promise<DiaryEntry> | null = null;
   let creationInFlight = false;
-  let justCreatedEntryId: number | null = null;
+  let creationDate = '';
+  let failedCreationDate: string | null = null;
   /**
    * Coalesces concurrent `canLeaveCurrentEntry` callers into one check (TODO-0104
    * follow-up). Two call sites can legitimately race for the same click: a search-result
@@ -183,6 +180,27 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     setHydratedEntryId: persistence.setHydratedEntryId,
   };
 
+  const captureDraft = () =>
+    untrack(() => {
+      const edInst = opts.editorInstance();
+      const live = edInst && !edInst.isDestroyed ? edInst : null;
+      const content = live ? live.getHTML() : opts.content();
+      return {
+        title: opts.title(),
+        content,
+        isEmpty: computeIsEmpty(live, content),
+        metadata: opts.entryMetadata(),
+      };
+    });
+
+  const draftIsBlank = (draft: { title: string; isEmpty: boolean }) =>
+    draft.title.trim() === '' && draft.isEmpty;
+
+  const clearFailedCreation = () => {
+    failedCreationDate = null;
+    if (editorSession() === session) setSaveNotice(null);
+  };
+
   /**
    * Acts on a keystroke that was deferred because a load was in flight. If the load
    * supplied a real entry, its body has replaced whatever was typed into the pre-load
@@ -208,8 +226,17 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     startEntryCreation(`${queued} (deferred)`);
   };
 
+  // Search deep links are consumed once. Entries are ordered oldest first.
+  const takeStartingIndex = (entries: DiaryEntry[]): number => {
+    const target = untrack(selectedEntryId);
+    if (target !== null) setSelectedEntryId(null);
+    const index = entries.findIndex((entry) => entry.id === target);
+    return index >= 0 ? index : entries.length - 1;
+  };
+
   const loadEntriesForDate = async (date: string) => {
     const requestId = ++loadRequestId;
+    const superseded = () => persistence.isDisposed() || requestId !== loadRequestId;
     loadingNow = true;
     setLoadInFlight(true);
 
@@ -218,39 +245,31 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       // creation hasn't resolved yet, the flush below would no-op and the typed content
       // would be lost/misattributed to the new date. See TODO-0089.
       await flushPendingCreation();
-      if (persistence.isDisposed() || requestId !== loadRequestId) return;
+      if (superseded()) return;
 
       // Flush any pending save for the current entry before switching dates.
       await persistence.flushCurrent('loadEntriesForDate');
-      if (persistence.isDisposed() || requestId !== loadRequestId) return;
+      if (superseded()) return;
 
-      const entries = await fetchEntriesOrdered(date);
-      if (persistence.isDisposed() || requestId !== loadRequestId) return;
+      const entries = await fetchEntriesOrdered(session, date);
+      if (superseded()) return;
 
       opts.setDayEntries(entries);
 
-      // One-shot deep-link from search: open the requested entry within the day rather
-      // than the day's newest. Read+clear under untrack (we are still in the calling
-      // effect's tracking scope before the first await above has rerun this block).
-      const targetEntryId = untrack(selectedEntryId);
-      if (targetEntryId !== null) setSelectedEntryId(null);
-
-      if (entries.length > 0) {
-        const targetIndex =
-          targetEntryId !== null ? entries.findIndex((e) => e.id === targetEntryId) : -1;
-        // newest entry is last in chronological order; fall back to it when no deep-link match
-        const startIndex = targetIndex >= 0 ? targetIndex : entries.length - 1;
+      const startIndex = takeStartingIndex(entries);
+      if (startIndex >= 0) {
         const entry = entries[startIndex];
         // Resolve everything the commit needs BEFORE touching a single signal — see
         // commitEntryToEditor's contract.
         const html = await resolveEntryHtml(entry);
-        if (persistence.isDisposed() || requestId !== loadRequestId) return;
+        if (superseded()) return;
         commitEntryToEditor(entryCommitTargets, entry, html, startIndex);
       } else {
         clearEntryFromEditor(entryCommitTargets);
       }
-    } catch (error) {
-      log.error('Failed to load entries:', error);
+    } catch {
+      if (superseded() || saveNotice() === 'failed') return;
+      log.warn('Failed to load entries');
       // Leave a coherent state. Nothing was committed, so the editor may still be showing
       // the previous entry — drop the hydration marker so the next flush is refused rather
       // than writing that document onto whatever pendingEntryId happens to hold.
@@ -275,6 +294,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
    */
   const discardAndReload = async (): Promise<void> => {
     persistence.debouncedSave.cancel();
+    clearFailedCreation();
     clearEntryFromEditor(entryCommitTargets);
     await loadEntriesForDate(untrack(opts.selectedDate));
   };
@@ -303,7 +323,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     const requestId = ++loadRequestId;
     const isStale = () => persistence.isDisposed() || requestId !== loadRequestId;
     const date = untrack(opts.selectedDate);
-    const entries = await fetchEntriesOrdered(date);
+    const entries = await fetchEntriesOrdered(session, date);
     if (isStale()) return;
     opts.setDayEntries(entries);
     const idx = entries.findIndex((e) => e.id === entryId);
@@ -332,11 +352,23 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       log.info(`${reason}: load in flight — deferring entry creation`);
       return;
     }
-    const date = untrack(opts.selectedDate);
+    // Input handlers already checked the new value. The title signal can still
+    // hold the previous empty value until Solid commits this keystroke.
+    if (reason === 'retry' && failedCreationDate !== null && draftIsBlank(captureDraft())) {
+      log.info(`${reason}: draft is empty — clearing failed creation without retry`);
+      clearFailedCreation();
+      return;
+    }
+    const date = failedCreationDate ?? untrack(opts.selectedDate);
     log.info(`${reason}: pendingEntryId null — creating entry for date ${date}`);
     creationInFlight = true;
     opts.setIsCreatingEntry(true);
-    const creationPromise = createEntry(date);
+    creationDate = date;
+    const creationPromise = serialized(session, async () => {
+      const entry = await retryBusy(session, () => createEntry(session, date));
+      if (editorSession() === session) void refreshEntryMembership();
+      return entry;
+    });
     pendingCreationPromise = creationPromise;
     void (async () => {
       try {
@@ -350,6 +382,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
           return;
         }
         pendingCreationPromise = null;
+        clearFailedCreation();
         if (persistence.isDisposed()) {
           log.warn(
             `${reason}: component disposed during createEntry — id=${newEntry.id}, content will be saved by cleanup callback`,
@@ -359,14 +392,9 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
         log.info(`${reason}: createEntry completed, id=${newEntry.id}`);
         // The document in the editor IS this entry's content — it is the keystroke that
         // triggered the creation — so id and hydration land together.
-        opts.setPendingEntryId(newEntry.id);
+        flush(() => opts.setPendingEntryId(newEntry.id));
         persistence.setHydratedEntryId(newEntry.id);
-        const refreshed = await fetchEntriesOrdered(date);
-        if (persistence.isDisposed()) return;
-        opts.setDayEntries(refreshed);
-        // Snapshot rather than re-read live signals field by field: captureCurrentSnapshot
-        // refuses to pair an id with a body that is not its own, so a context switch during
-        // the fetch above yields a self-consistent payload (or none at all).
+        // Own the first dirty revision before the membership read can fail or be superseded.
         const snap = persistence.captureCurrentSnapshot();
         if (snap !== null) {
           persistence.debouncedSave(
@@ -377,9 +405,16 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
             snap.metadata,
           );
         }
-      } catch (error) {
-        if (pendingCreationPromise === creationPromise) pendingCreationPromise = null;
-        log.error(`${reason}: failed to create entry:`, error);
+        const refreshed = await fetchEntriesOrdered(session, date);
+        if (!persistence.isDisposed() && opts.pendingEntryId() === newEntry.id)
+          opts.setDayEntries(refreshed);
+      } catch {
+        if (pendingCreationPromise === creationPromise) {
+          pendingCreationPromise = null;
+          failedCreationDate = date;
+          if (!persistence.isDisposed()) setSaveNotice('failed');
+        }
+        log.warn('Entry creation or refresh failed');
       } finally {
         creationInFlight = false;
         opts.setIsCreatingEntry(false);
@@ -387,40 +422,55 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     })();
   };
 
-  // Awaits and settles (save-or-delete) an in-flight createEntry() call without touching
-  // pendingEntryId/dayEntries/currentIndex — the caller has already moved on to a different
-  // context (unmounted, switched date/entry, or is locking). See TODO-0089: without this,
-  // content typed into a brand-new entry is lost the instant the user navigates away before
-  // createEntry() resolves, because startEntryCreation's own continuation either finds
-  // isDisposed=true (unmount) or writes UI state for the wrong context (date/entry switch).
-  const flushPendingCreation = async (): Promise<void> => {
+  // Claim the in-flight creation and retain its ID for retry while still mounted.
+  // Capture the draft before awaiting creation. Navigation can replace the editor
+  // while the backend is still assigning the new entry its ID.
+  let creationFlush: Promise<void> | null = null;
+  const flushPendingCreation = (): Promise<void> => {
+    if (creationFlush) return creationFlush;
+    if (!pendingCreationPromise && !failedCreationDate) return Promise.resolve();
+    creationFlush = claimCreation().finally(() => {
+      creationFlush = null;
+    });
+    return creationFlush;
+  };
+
+  const claimCreation = async (): Promise<void> => {
     const creationPromise = pendingCreationPromise;
-    if (creationPromise === null) return;
+    if (creationPromise === null) {
+      if (!failedCreationDate) return;
+      if (!draftIsBlank(captureDraft())) throw new Error('Entry creation failed');
+      log.info('Cleared failed creation after empty draft on leave');
+      clearFailedCreation();
+      return;
+    }
     // Claim immediately (before awaiting) so startEntryCreation's own continuation can
     // detect it was preempted via `pendingCreationPromise !== creationPromise`.
     pendingCreationPromise = null;
     // Capture NOW, synchronously. Reading these after the await is the defect this
     // rewrite removes: by then the component may be disposed, the editor destroyed, or
     // the signals repointed at a different entry.
-    const captured = untrack(() => {
-      const edInst = opts.editorInstance();
-      const live = edInst && !edInst.isDestroyed ? edInst : null;
-      const content = live ? live.getHTML() : opts.content();
-      return {
-        title: opts.title(),
-        content,
-        isEmpty: computeIsEmpty(live, content),
-        metadata: opts.entryMetadata(),
-      };
-    });
+    const captured = captureDraft();
     let newEntry: DiaryEntry;
     try {
       newEntry = await creationPromise;
     } catch (error) {
-      log.warn('flushPendingCreation: in-flight createEntry failed:', error);
-      return;
+      failedCreationDate = creationDate;
+      if (!persistence.isDisposed()) setSaveNotice('failed');
+      throw new Error('Entry creation failed', { cause: error });
     }
-    await persistence.writeSnapshot({ entryId: newEntry.id, ...captured }, 'flushPendingCreation');
+    clearFailedCreation();
+    let snapshot = { entryId: newEntry.id, ...captured };
+    if (!persistence.isDisposed()) {
+      flush(() => opts.setPendingEntryId(newEntry.id));
+      persistence.setHydratedEntryId(newEntry.id);
+      // A native close may have timed out and reopened input before the id arrived.
+      // Only the still-mounted draft on the creation date can supersede the capture.
+      if (untrack(opts.selectedDate) === creationDate) {
+        snapshot = persistence.captureCurrentSnapshot() ?? snapshot;
+      }
+    }
+    await persistence.writeSnapshot(snapshot, 'flushPendingCreation', true);
   };
 
   /**
@@ -434,7 +484,14 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     if (leaveCheckInFlight) return leaveCheckInFlight;
     const run = async (): Promise<boolean> => {
       try {
-        return await checkCanLeaveCurrentEntry(path);
+        return await drainEditor(async () => {
+          await flushPendingCreation();
+          if (!current()) return false;
+          const allowed = await checkCanLeaveCurrentEntry(path);
+          return allowed && current();
+        });
+      } catch {
+        return false;
       } finally {
         leaveCheckInFlight = null;
       }
@@ -443,39 +500,53 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     return leaveCheckInFlight;
   };
 
+  const current = () => !persistence.isDisposed() && editorSession() === session;
+
+  const flushDraft = async (path: string) => {
+    await persistence.flushCurrent(path);
+    if (!current() || persistence.dirty()) throw new Error('Save not confirmed');
+  };
+
+  // A concurrent cleanup may already have removed a blank placeholder. Other errors must
+  // block the transition because we cannot tell whether there is content to protect.
+  const storedContent = async (id: number) => {
+    try {
+      return (await entryHasContent(session, id)) ? 'present' : 'blank';
+    } catch (error) {
+      if (/entry not found/i.test(String(error))) return 'gone';
+      throw error;
+    }
+  };
+
   const checkCanLeaveCurrentEntry = async (path: string): Promise<boolean> => {
     try {
       const snap = persistence.captureCurrentSnapshot();
       if (snap === null) return true;
+      if (!persistence.dirty() && opts.dayEntries().some((e) => e.id === snap.entryId && e.locked))
+        return true;
 
       // Same save-vs-delete decision saveCurrentById uses — an ordinary save needs no consent.
       // Awaited: when the attachment list is not loaded for this entry, the backend decides.
       // Without that, a cleared entry whose files were not listed yet would reach the
       // hard-delete consent below, and "Delete entry" would silently take its files too.
       const shouldDelete = await isBlankEntry(snap.entryId, snap.title, snap.isEmpty);
-      if (!shouldDelete) return true;
-
-      let hasContent: boolean;
-      try {
-        hasContent = await entryHasContent(snap.entryId);
-      } catch (error) {
-        // The entry can legitimately be gone by the time this runs: the debounced
-        // autosave (independent of this guard) may already have auto-deleted it via
-        // deleteEntryIfEmpty in the ~500ms before this call. "Entry not found" means
-        // there is nothing left to protect — allow navigation rather than denying it,
-        // or every such race would silently freeze the calling UI action (e.g. leave
-        // the Sidebar open on a denied calendar-day click). Any other failure still
-        // falls through to the outer catch and denies.
-        const message =
-          typeof error === 'string' ? error : error instanceof Error ? error.message : '';
-        if (/entry not found/i.test(message)) return true;
-        throw error;
+      if (!shouldDelete) {
+        if (persistence.dirty()) await flushDraft(path);
+        return true;
       }
-      if (!hasContent) return true; // on-disk row is already blank — nothing to protect
+
+      const stored = await storedContent(snap.entryId);
+      if (stored === 'gone') return true;
+      if (!current()) return false;
+      if (stored === 'blank') {
+        await flushDraft(path);
+        return true;
+      }
 
       const confirmed = await confirmInApp(opts.t('editor.deleteConfirmMessage'), {
         title: opts.t('editor.deleteConfirmTitle'),
       });
+      if (!current()) return false;
       if (!confirmed) {
         await restoreEntryFromDisk(snap.entryId);
         log.info(
@@ -485,17 +556,14 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       }
 
       persistence.debouncedSave.cancel();
-      await deleteEntry(snap.entryId);
+      await serialized(session, () => deleteEntry(session, snap.entryId));
+      if (!current()) return false;
       clearEntryFromEditor(entryCommitTargets);
-      // Mirrors saveCurrentById's soft-delete branch: the calendar/timeline indicators
-      // read entryDates as a separate global signal, so a hard delete outside that path
-      // must refresh it too or "has entry" goes stale for this date.
-      const dates = await getAllEntryDates();
-      if (!persistence.isDisposed()) setEntryDates(dates);
+      void refreshEntryMembership();
       log.info(`${path}: canLeaveCurrentEntry confirmed delete of entry ${snap.entryId}`);
       return true;
-    } catch (error) {
-      log.error(`${path}: canLeaveCurrentEntry failed — denying navigation:`, error);
+    } catch {
+      log.warn(`${path}: editor navigation cancelled`);
       return false;
     }
   };
@@ -505,7 +573,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
 
   const unregister = registerCleanupCallback(async () => {
     await flushPendingCreation();
-    await persistence.flushCurrent('lockCleanup');
+    await flushDraft('lockCleanup');
   });
 
   // Register the discard-and-reload callback (Task 4.2). Unlike the cleanup callback above,
@@ -531,13 +599,13 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     unregister();
     unregisterReload();
     unregisterNavigationGuard();
-    // Unmount must flush, not drop: the <Show> swap in MainLayout is the Timeline toggle,
-    // and every other navigation-away path already flushes before proceeding. writeSnapshot
-    // has no disposal guard for exactly this reason.
+    // Elective transitions already drained the queue. Only a same-session unexpected
+    // unmount can still need a final submission to the session's revision queue.
+    if (session !== editorSession()) return;
     void (async () => {
       await flushPendingCreation();
       if (snapshot !== null) await persistence.writeSnapshot(snapshot, 'dispose');
-    })();
+    })().catch(() => log.warn('Entry teardown save failed'));
   };
 
   return {
@@ -549,11 +617,8 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     canLeaveCurrentEntry,
     debouncedSave: persistence.debouncedSave,
     entryCommitTargets,
-    getJustCreatedEntryId: () => justCreatedEntryId,
-    setJustCreatedEntryId: (id) => {
-      justCreatedEntryId = id;
-    },
-    isLoadInFlight: loadInFlight,
+    loadGeneration: () => loadRequestId,
+    isLoadInFlight: () => loadInFlight() || persistence.cleaning(),
     isDisposed: persistence.isDisposed,
     dispose,
   };

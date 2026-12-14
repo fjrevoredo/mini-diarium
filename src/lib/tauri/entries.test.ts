@@ -23,8 +23,8 @@ describe('entries command wrappers (IPC contract)', () => {
   });
 
   it('deleteEntry → delete_entry { id }', async () => {
-    await deleteEntry(42);
-    expect(mockInvoke).toHaveBeenCalledWith('delete_entry', { id: 42 });
+    await deleteEntry('91', 42);
+    expect(mockInvoke).toHaveBeenCalledWith('delete_entry', { session: '91', id: 42 });
   });
 
   it('getAllEntryDates → get_all_entry_dates and passes the array through', async () => {
@@ -41,8 +41,12 @@ describe('entries command wrappers (IPC contract)', () => {
   });
 
   it('setEntryLocked → set_entry_locked { id, locked }', async () => {
-    await setEntryLocked(7, true);
-    expect(mockInvoke).toHaveBeenCalledWith('set_entry_locked', { id: 7, locked: true });
+    await setEntryLocked('91', 7, true);
+    expect(mockInvoke).toHaveBeenCalledWith('set_entry_locked', {
+      session: '91',
+      id: 7,
+      locked: true,
+    });
   });
 
   it('getLockedEntryDates → get_locked_entry_dates and passes the array through', async () => {

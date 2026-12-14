@@ -63,6 +63,8 @@ As an alternative to your password, you can register a key file in **Preferences
 
 You can also enable **idle auto-lock** in **Preferences → Security → Auto-Lock**. When enabled, Fenmark locks automatically after the configured period of inactivity.
 
+If Fenmark cannot confirm that the journal locked, it hides the journal and offers a retry. Use the lock button again. Until locking succeeds, treat the journal as still open.
+
 ## Multiple Journals
 
 You can maintain separate journals for different purposes: personal, work, travel, and so on. Each journal is an independent encrypted database file. Several journals can share one folder as long as they use different filenames — the save dialog (or the Filename field on Flatpak) lets you rename a new journal to avoid a clash.
@@ -152,7 +154,11 @@ This lock guards against accidental edits. It is not a security feature, and it 
 
 ## Auto-Save
 
-Entries save automatically as you type with a short debounce delay. You do not need to manually save anything. If you clear out an entry completely (emptying both the title and the body), it is automatically deleted after the debounce completes. An entry that has file attachments is never deleted this way, even when its title and body are empty.
+Fenmark saves edits after you pause for half a second. Saves run in order, and browsing an unchanged entry leaves its last-edited time alone. Fenmark waits for pending edits before changing days, entering Timeline, or restoring entries to the open day. If saving fails, the editor stays on the current entry. Choose **Save** to try again. If Fenmark could not create a new entry and you want to discard the draft, clear its title and body. You can then leave the day without creating a blank entry.
+
+Closing the window or choosing **Quit** waits for pending edits, even if you just typed. If saving fails or takes longer than eight seconds, Fenmark keeps the window open. Check the entry and try closing again.
+
+Clearing both the title and body of a saved entry keeps the original text until you confirm deletion when leaving. Unused blank entries are cleaned up automatically. Deleting one entry keeps its calendar marker if another entry on that day matches the current filter. Entries with file attachments are kept even when the title and body are empty.
 
 ## Word Count
 
@@ -172,7 +178,7 @@ All dropped or pasted images are resized to a maximum of 1200 px on either side 
 
 ### How images are stored
 
-Images are encrypted and stored in a dedicated content-addressed table inside the same `diary.db` database. Each unique image is stored exactly once. If you insert the same image into multiple entries (using the image picker), only one copy is kept. All image data is encrypted with your master key, the same as entry text.
+Images are encrypted and stored in a dedicated content-addressed table inside the same `diary.db` database. Each unique image is stored exactly once. If you insert the same image into multiple entries (using the image picker), only one copy is kept. Removing an image from one entry leaves it available in the others. When you remove the last reference or delete the last entry that uses it, Fenmark deletes the stored image from the journal. All image data is encrypted with your master key, the same as entry text.
 
 ### Insert Existing Image
 
@@ -388,6 +394,8 @@ Source: https://fenmark.app/docs/search/
 
 Fenmark includes full-text search across every entry in the current journal. Open the search overlay from the magnifier button in the header, or press **Ctrl+F** (Cmd+F on macOS). Type at least three characters and matching entries appear, newest first, with the matching text highlighted in a short snippet. Nothing is searched until the query reaches that minimum — no results appear for one or two characters. For Chinese and Japanese text, the minimum drops to a single character, since many complete words in those languages are one or two characters long.
 
+Changing the query or closing the overlay cancels the previous search and clears its results. Fenmark waits half a second after your last keystroke before searching.
+
 Clicking a result jumps straight to that entry in the editor, even on a day that holds several entries.
 
 The overlay displays the total number of results found ("12 results found"). When results exceed 200, a truncation notice appears: "Showing first 200 — refine your query to see more". This cap keeps search responsive on large journals; refining with additional keywords narrows results.
@@ -400,7 +408,7 @@ Navigate results with your keyboard: **ArrowDown** and **ArrowUp** move between 
 
 Fenmark stores every entry encrypted at rest with AES-256-GCM. Search does **not** keep a separate plaintext index on disk, because that would expose your writing to anyone with access to the file.
 
-Instead, when you run a search the app decrypts your entries in memory, scans them, and discards everything when it is done. Nothing searchable is ever written to disk, and the search never makes a network request. It is as private as reading the entries yourself.
+Instead, when you run a search Fenmark decrypts one entry at a time in memory. It counts every match and keeps previews for up to 200 results. Nothing searchable is ever written to disk, and the search never makes a network request. It is as private as reading the entries yourself.
 
 Search is case- and accent-insensitive: typing "cafe" will match "Café", and "RUST" will match "rust". Multiple words use AND semantics, so every word must appear in the title or body of an entry for it to match.
 
@@ -739,6 +747,8 @@ Simplified Chinese spell checking, use `zh_CN.aff` and `zh_CN.dic`; for Japanese
 
 ![Security preferences tab showing registered authentication methods and the key file registration form](https://fenmark.app/assets/docs/preferences-01-security.webp "The Security preferences tab")
 
+When Fenmark locks after inactivity or loss of focus, it interrupts searches and waits up to one second for pending edits before requesting the lock. If the save could not be confirmed, check your latest edits after unlocking. A system lock can interrupt a save immediately.
+
 At least one authentication method must remain registered. Removing the last one is blocked.
 
 ### Replace a forgotten password with a key file
@@ -1003,6 +1013,8 @@ The panel replaces "Backups are working." with a plain-language cause when it ca
 Restoring is now built into the app, in two forms, both reachable from **Preferences → Backups**.
 
 **Whole-journal restore** rolls your entire journal back to the moment a snapshot was taken. Click **Restore** on a backup: Fenmark names the date, warns that entries written since then will be replaced, and takes a safety snapshot of your *current* state before touching anything — so restoring is reversible even if you picked the wrong one. No password or key file is asked for: a password change only re-wraps your existing key, so whatever unlocked the journal a moment ago also opens every snapshot it produced since the last [encryption-key replacement](https://fenmark.app/docs/preferences/#replace-the-encryption-key).
+
+After a whole-journal restore, Fenmark reloads the editor before you can type again. Edits queued against the old journal cannot overwrite restored entries.
 
 Fenmark refuses a whole-journal restore of two kinds of snapshot, and says so before it changes anything:
 

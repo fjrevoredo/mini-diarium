@@ -90,7 +90,7 @@ Blanket rules, so individual entries below do not repeat them:
   under one lock (the app's `with_same_session`).
 - **Transactions.** Every composed write runs as one atomic write unit through the
   crate-private `with_write_transaction` (`db/queries/transaction.rs`):
-  `insert_entry_with_images`, `update_entry_with_images`, `delete_entry_by_id`,
+  `insert_entry_with_images`, `update_entry_with_images`, `save_editor_entry` (returns `SaveOutcome::Saved` or `ProtectedClear`), `delete_blank_entry`, `delete_entry_by_id`,
   `recalculate_all_word_counts`, `add_tag_to_entry`, `remove_tag_from_entry`,
   `add_attachment_to_entry`, `remove_attachment_from_entry`, and each entry of
   `backup::restore_entries_from_snapshot`. Called alone, a unit opens `BEGIN IMMEDIATE` and
@@ -202,6 +202,9 @@ sealed (`pub(crate)`); the names below are re-exported at `db`.
 - `open_database`, `open_database_auto`, `open_database_with_keypair`
 
 ### Entry CRUD
+
+Entry edits and deletions check only the image links they remove. The last reference releases the encrypted image in the same transaction. Unrelated orphan rows are left untouched.
+
 - `insert_entry_with_images` → **`Result<i64, String>`** (returns the new AUTOINCREMENT row
   id), `update_entry_with_images`
 - `get_entry_by_id`, `get_entries_by_date`, `get_all_entries`, `get_entries_in_range`
@@ -390,9 +393,10 @@ image row; `db::queries` re-exports it internally under the historical names.
 ## `search` — in-memory full-text search
 
 - `SearchResult`, `SearchResponse`, `MAX_RESULTS`
+- `search_entries_cancellable(db, query, cancelled)` checks the predicate before decryption of each row and discards partial results on cancellation.
 - `search_entries(db, query) -> Result<SearchResponse, String>`
 
-The scan decrypts entries in memory per query and never persists a plaintext index.
+The scan decrypts one row at a time in descending date and ascending ID order. It retains at most 200 results, counts every match and validates encrypted metadata even after reaching the limit. It never persists a plaintext index.
 
 ---
 

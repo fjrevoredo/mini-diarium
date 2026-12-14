@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flush } from 'solid-js';
 import { mockTauriBarrel } from '../test/mock-tauri';
@@ -10,12 +11,15 @@ import { mapTauriError } from '../lib/errors';
 // no-journal / unlocked / error branches.
 
 const mocks = vi.hoisted(() => ({
+  activeJournalId: vi.fn<() => string | null>(() => null),
+  unlockJournalAuto: vi.fn(async () => undefined),
   journalExists: vi.fn(),
   isJournalUnlocked: vi.fn(),
   createJournal: vi.fn(),
   unlockJournal: vi.fn(),
   unlockJournalWithKeypair: vi.fn(),
   lockJournal: vi.fn(),
+  cancelSearch: vi.fn(async () => undefined),
   getAllEntryDates: vi.fn(),
   getAllTags: vi.fn(),
   loadJournals: vi.fn(),
@@ -25,11 +29,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../lib/tauri', () =>
   mockTauriBarrel({
     journalExists: mocks.journalExists,
+    unlockJournalAuto: mocks.unlockJournalAuto,
     isJournalUnlocked: mocks.isJournalUnlocked,
     createJournal: mocks.createJournal,
     unlockJournal: mocks.unlockJournal,
     unlockJournalWithKeypair: mocks.unlockJournalWithKeypair,
     lockJournal: mocks.lockJournal,
+    cancelSearch: mocks.cancelSearch,
     getAllEntryDates: mocks.getAllEntryDates,
     getAllTags: mocks.getAllTags,
   }),
@@ -37,8 +43,8 @@ vi.mock('../lib/tauri', () =>
 
 vi.mock('./journals', () => ({
   loadJournals: mocks.loadJournals,
-  activeJournalId: () => null,
-  journals: () => [],
+  activeJournalId: mocks.activeJournalId,
+  journals: () => [{ id: 'local', auto_protected: true }],
 }));
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }));
@@ -56,8 +62,9 @@ import {
   resetAuthTransientState,
   initializeAuth,
   lockNotice,
+  sessionLost,
 } from './auth';
-import { entryDates, registerCleanupCallback } from './entries';
+import { entryDates, refreshEntryMembership, registerCleanupCallback } from './entries';
 import { resetSessionState } from './session';
 
 describe('state/auth', () => {
@@ -119,6 +126,30 @@ describe('state/auth', () => {
     expect(order).toEqual(['backend', 'dates']);
   });
 
+  it.each(['reset', 'refresh'])(
+    'ignores a delayed unlock calendar read after %s',
+    async (action) => {
+      let finish!: (dates: string[]) => void;
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      mocks.getAllEntryDates.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const pending = unlockJournal('pw');
+      await vi.waitFor(() => expect(mocks.getAllEntryDates).toHaveBeenCalledOnce());
+      if (action === 'reset') resetSessionState();
+      else {
+        mocks.getAllEntryDates.mockResolvedValueOnce(['2026-03-05']);
+        await refreshEntryMembership();
+      }
+      finish(['2026-03-04']);
+      await pending;
+      expect(entryDates()).toEqual(action === 'reset' ? [] : ['2026-03-05']);
+      expect(mocks.getAllTags).toHaveBeenCalledOnce();
+    },
+  );
+
   it('unlockJournal gates state changes behind a successful backend unlock', async () => {
     mocks.unlockJournal.mockRejectedValue('wrong password');
 
@@ -152,6 +183,168 @@ describe('state/auth', () => {
   describe('lockJournal', () => {
     afterEach(() => {
       vi.useRealTimers();
+    });
+
+    it('aborts manual locking on cleanup failure but always requests unattended locking', async () => {
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      await unlockJournal('pw');
+      vi.useFakeTimers();
+      mocks.lockJournal.mockResolvedValue(undefined);
+      const cleanup = vi.fn(async () => {
+        throw new Error('save failed');
+      });
+      const unregister = registerCleanupCallback(cleanup);
+      try {
+        await expect(lockJournal()).rejects.toThrow();
+        expect(mocks.cancelSearch).toHaveBeenCalledBefore(cleanup);
+        expect(mocks.lockJournal).not.toHaveBeenCalled();
+        expect(authState()).toBe('unlocked');
+        const result = lockJournal('unattended');
+        await vi.advanceTimersByTimeAsync(700);
+        await result;
+        flush();
+        expect(mocks.lockJournal).toHaveBeenCalledTimes(1);
+        expect(lockNotice()).toBe('save-unconfirmed');
+      } finally {
+        unregister();
+      }
+    });
+
+    it('bounds a stalled manual flush after escalation without claiming confirmation', async () => {
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      await unlockJournal('pw');
+      vi.useFakeTimers();
+      let confirm!: () => void;
+      mocks.lockJournal.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          confirm = resolve;
+        }),
+      );
+      const unregister = registerCleanupCallback(() => new Promise<void>(() => {}));
+      try {
+        const manual = lockJournal();
+        expect(lockJournal('unattended')).toBe(manual);
+        await vi.advanceTimersByTimeAsync(999);
+        expect(mocks.lockJournal).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(mocks.lockJournal).toHaveBeenCalledTimes(1);
+        expect(authState()).toBe('locking');
+        confirm();
+        await manual;
+        expect(authState()).toBe('locked');
+      } finally {
+        unregister();
+      }
+    });
+
+    it('honors native confirmation immediately and ignores a late rejected lock after unlock', async () => {
+      const handlers = new Map<string, (event: unknown) => void>();
+      mocks.listen.mockImplementation(async (name, handler) => {
+        handlers.set(name, handler);
+        return () => handlers.delete(name);
+      });
+      const cleanup = await setupAuthEventListeners();
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      await unlockJournal('pw');
+      let reject!: () => void;
+      mocks.lockJournal.mockReturnValueOnce(
+        new Promise<void>((_, fail) => {
+          reject = fail;
+        }),
+      );
+      const pending = lockJournal();
+      await vi.waitFor(() => expect(mocks.lockJournal).toHaveBeenCalled());
+      handlers.get('journal-locked')!({ payload: { reason: 'suspend' } });
+      expect(authState()).toBe('locked');
+      await unlockJournal('pw');
+      reject();
+      await pending;
+      flush();
+      expect(authState()).toBe('unlocked');
+      expect(error()).toBeNull();
+      cleanup();
+    });
+
+    it('never remounts the editor on an unconfirmed unattended lock and permits retry', async () => {
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      await unlockJournal('pw');
+      mocks.lockJournal.mockRejectedValueOnce('backend failed').mockResolvedValueOnce(undefined);
+      await expect(lockJournal('unattended')).rejects.toThrow();
+      expect(authState()).toBe('lock-failed');
+      expect((await import('./editorSession')).editorSession()).toBeNull();
+      await lockJournal('unattended');
+      expect(mocks.lockJournal).toHaveBeenCalledTimes(2);
+      expect(authState()).toBe('locked');
+    });
+
+    it.each(['manual', 'unattended'] as const)(
+      'keeps a %s lock retry off the editor and shares one native call',
+      async (mode) => {
+        mocks.unlockJournal.mockResolvedValue(undefined);
+        await unlockJournal('pw');
+        mocks.lockJournal.mockRejectedValueOnce('backend failed');
+        await expect(lockJournal('unattended')).rejects.toThrow();
+        expect(authState()).toBe('lock-failed');
+        let fail!: (reason: unknown) => void;
+        mocks.lockJournal.mockReturnValueOnce(
+          new Promise<void>((_, reject) => {
+            fail = reject;
+          }),
+        );
+        const retry = lockJournal(mode);
+        // `locking` would mount MainLayout again; the retry must stay on its own screen.
+        expect(authState()).toBe('lock-failed');
+        expect(lockJournal(mode)).toBe(retry);
+        await vi.waitFor(() => expect(mocks.lockJournal).toHaveBeenCalledTimes(2));
+        fail('still failing');
+        await expect(retry).rejects.toThrow();
+        // Even a manual retry is never elective: it must not fall back to `unlocked`.
+        expect(authState()).toBe('lock-failed');
+        mocks.lockJournal.mockResolvedValueOnce(undefined);
+        await lockJournal(mode);
+        expect(authState()).toBe('locked');
+      },
+    );
+
+    it.each([
+      [true, 'locked'],
+      [false, 'lock-failed'],
+    ] as const)('sessionLost(%s) enters %s', async (locked, expected) => {
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      await unlockJournal('pw');
+      sessionLost(locked);
+      expect(authState()).toBe(expected);
+      expect((await import('./editorSession')).editorSession()).toBeNull();
+    });
+
+    it('disposes the editor when an OS lock interrupts a stalled manual flush', async () => {
+      const handlers = new Map<string, (event: unknown) => void>();
+      mocks.listen.mockImplementation(async (name, handler) => {
+        handlers.set(name, handler);
+        return () => handlers.delete(name);
+      });
+      const cleanup = await setupAuthEventListeners();
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      await unlockJournal('pw');
+      let fail!: () => void;
+      const stalled = new Promise<void>((_, reject) => {
+        fail = reject;
+      });
+      const unregister = registerCleanupCallback(() => stalled);
+      try {
+        const pending = lockJournal();
+        handlers.get('journal-locking')!({ payload: 'suspend' });
+        handlers.get('journal-locked')!({ payload: { reason: 'suspend' } });
+        expect(authState()).toBe('locked');
+        expect((await import('./editorSession')).editorSession()).toBeNull();
+        fail();
+        await pending;
+        expect(authState()).toBe('locked');
+        expect(mocks.lockJournal).not.toHaveBeenCalled();
+      } finally {
+        unregister();
+        cleanup();
+      }
     });
 
     it('coalesces overlapping lock requests before the reactive state settles', async () => {
@@ -284,6 +477,41 @@ describe('state/auth', () => {
     await refreshAuthState();
     expect(authState()).toBe('journal-select');
     expect(error()).toBe('Failed to check journal status');
+  });
+
+  describe('automatic journal startup', () => {
+    beforeEach(() => {
+      mocks.activeJournalId.mockReturnValueOnce('local');
+      mocks.journalExists.mockResolvedValue(true);
+    });
+
+    it('opens the current local journal and loads its calendar', async () => {
+      mocks.getAllEntryDates.mockResolvedValueOnce(['2026-03-05']);
+      await initializeAuth();
+      expect(mocks.unlockJournalAuto).toHaveBeenCalledOnce();
+      expect(authState()).toBe('unlocked');
+      expect(entryDates()).toEqual(['2026-03-05']);
+    });
+
+    it('skips auto-unlock when the journal file is missing', async () => {
+      mocks.journalExists.mockResolvedValueOnce(false);
+      await initializeAuth();
+      expect(authState()).toBe('no-journal');
+      expect(mocks.unlockJournalAuto).not.toHaveBeenCalled();
+    });
+
+    it.each(['locked', 'lock-failed'])(
+      'preserves %s after editor startup fails',
+      async (expected) => {
+        const ipc = vi.mocked(invoke);
+        ipc.mockRejectedValueOnce(new Error('session unavailable'));
+        if (expected === 'lock-failed') ipc.mockRejectedValueOnce(new Error('lock failed'));
+        await initializeAuth();
+        expect(ipc).toHaveBeenCalledWith('lock_diary');
+        expect(authState()).toBe(expected);
+        expect(mocks.getAllEntryDates).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it('initializeAuth shows the journal list and checks no file when no journal is active', async () => {

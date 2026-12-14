@@ -81,7 +81,11 @@ describe('ImportOverlay', () => {
     expect(screen.getByRole('button', { name: /Start Import/ })).toBeDisabled();
   });
 
-  it('successful import shows status with entry counts and calls onImportComplete', async () => {
+  it.each([5, 0])('refreshes only when an import adds entries (added %i)', async (count) => {
+    vi.mocked(tauri.runImportPlugin).mockResolvedValueOnce({
+      ...mockImportResult,
+      entries_imported: count,
+    });
     vi.mocked(openDialog).mockResolvedValue('/path/to/export.json');
     const onImportComplete = vi.fn();
     renderOverlay(vi.fn(), onImportComplete);
@@ -90,7 +94,7 @@ describe('ImportOverlay', () => {
     await waitFor(() => expect(screen.getByText('export.json')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /Start Import/ }));
     await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
-    expect(onImportComplete).toHaveBeenCalled();
+    expect(onImportComplete).toHaveBeenCalledTimes(count > 0 ? 1 : 0);
   });
 
   it('failed import shows an error alert', async () => {

@@ -1,15 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  getAllEntryDates: vi.fn<() => Promise<string[]>>(),
+  getEntryDatesByTag: vi.fn<() => Promise<string[]>>(),
   getLockedEntryDates: vi.fn<() => Promise<string[]>>(),
 }));
 
 vi.mock('../lib/tauri', async () => {
   const actual = await vi.importActual<typeof import('../lib/tauri')>('../lib/tauri');
-  return { ...actual, getLockedEntryDates: mocks.getLockedEntryDates };
+  return { ...actual, ...mocks };
 });
 
 import {
+  contentVersion,
+  refreshEntryMembership,
   lockedDates,
   setLockedDates,
   lockVersion,
@@ -20,6 +24,58 @@ import {
   registerNavigationGuard,
   requestNavigationConsent,
 } from './entries';
+
+import { resetTagsState, setTagFilter, tagFilteredDates } from './tags';
+import { saveNotice, setSaveNotice } from '../components/layout/editor-panel/saveQueue';
+
+describe('calendar membership after structural changes', () => {
+  beforeEach(() => {
+    resetEntriesState();
+    resetTagsState();
+  });
+
+  it('updates the active filter even when a sibling keeps the date in the calendar', async () => {
+    const day = '2026-01-03';
+    setEntryDates([day]);
+    mocks.getEntryDatesByTag.mockResolvedValueOnce([day]).mockResolvedValueOnce([]);
+    await setTagFilter({ id: 1, name: 'work', created_at: '2026-01-03T00:00:00Z' });
+    expect(tagFilteredDates()).toEqual([day]);
+    mocks.getAllEntryDates.mockResolvedValueOnce([day]);
+    await refreshEntryMembership();
+    expect(tagFilteredDates()).toEqual([]);
+    expect(entryDates()).toEqual([day]);
+    expect(contentVersion()).toBe(1);
+    resetTagsState();
+  });
+
+  it('rejects a late creation refresh after the last entry was removed or the session reset', async () => {
+    for (const reset of [false, true]) {
+      let release!: (dates: string[]) => void;
+      mocks.getAllEntryDates.mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      );
+      const pending = refreshEntryMembership();
+      if (reset) resetEntriesState();
+      else {
+        mocks.getAllEntryDates.mockResolvedValueOnce([]);
+        await refreshEntryMembership();
+      }
+      release(['2026-01-02']);
+      await pending;
+      expect(entryDates()).toEqual([]);
+    }
+  });
+
+  it('keeps known dates but invalidates previews if the secondary read fails', async () => {
+    setEntryDates(['2026-01-02']);
+    mocks.getAllEntryDates.mockRejectedValueOnce(new Error('read failed'));
+    await refreshEntryMembership();
+    expect(entryDates()).toEqual(['2026-01-02']);
+    expect(contentVersion()).toBe(1);
+  });
+});
 
 describe('entries state — lock signals', () => {
   beforeEach(() => {
@@ -55,6 +111,13 @@ describe('entries state — lock signals', () => {
     expect(entryDates()).toEqual([]);
     expect(lockedDates()).toEqual([]);
     expect(lockVersion()).toBe(0);
+  });
+
+  it('resetEntriesState clears a stale save notice', () => {
+    setSaveNotice('failed');
+    expect(saveNotice()).toBe('failed');
+    resetEntriesState();
+    expect(saveNotice()).toBeNull();
   });
 });
 

@@ -264,6 +264,8 @@
     "titleOptionalPlaceholder": "タイトル（任意）",
     "editorPlaceholder": "今日は何を考えていますか？",
     "saving": "保存中…",
+    "notSaved": "変更を保存できませんでした。移動する前に再試行してください。",
+    "clearProtected": "元の日記は保存されています。移動時に削除を確認してください。",
     "timestampCreated": "作成日時：{{ timestamp }}",
     "timestampUpdated": "更新日時：{{ timestamp }}",
     "deleteConfirmMessage": "このエントリーを削除しますか？",
@@ -839,6 +841,7 @@
     "journalAlreadyRegistered": "そのジャーナルはすでに一覧にあります。追加し直さず、上の一覧から開いてください。",
     "invalidJournalFilename": "このファイル名はジャーナルには使用できません。/ や * などの特殊文字を含まない、より短い名前を使用してください。",
     "noBackupsYet": "表示できるバックアップはまだありません。最初のバックアップが作成されると、フォルダーが表示されます。",
+    "saveUnconfirmed": "最後の保存を確認する前に日記がロックされました。ロック解除後に最新の変更を確認してください。",
     "backgroundTaskFailed": "バックグラウンドで問題が発生したため、安全のためジャーナルをロックしました。続けるには、ロックを解除してください。",
     "internalError": "内部エラーが発生しました。",
     "unexpectedError": "予期しないエラーが発生しました。"

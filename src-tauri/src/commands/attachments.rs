@@ -134,11 +134,14 @@ pub(crate) fn list_entry_attachments_inner(
 
 /// Lists an entry's attachments (metadata only), oldest first.
 #[tauri::command]
-pub fn list_entry_attachments(
+pub async fn list_entry_attachments(
     entry_id: i64,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<Vec<AttachmentSummary>, String> {
-    list_entry_attachments_inner(entry_id, &state)
+    super::run_editor_command(app, move |state| {
+        list_entry_attachments_inner(entry_id, state)
+    })
+    .await
 }
 
 pub(crate) fn add_entry_attachment_inner(

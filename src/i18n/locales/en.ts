@@ -322,6 +322,8 @@ const en = {
     editorPlaceholder: "What's on your mind today?",
     /** EditorPanel — saving status */
     saving: 'Saving...',
+    notSaved: 'Changes were not saved. Try again before leaving.',
+    clearProtected: 'The original entry is still saved. Confirm deletion when leaving.',
     /** EditorPanel — entry timestamps */
     timestampCreated: 'Created: {{ timestamp }}',
     timestampUpdated: 'Updated: {{ timestamp }}',
@@ -1017,6 +1019,8 @@ const en = {
     invalidJournalFilename:
       'This filename cannot be used for a journal. Use a shorter name without special characters such as / or *.',
     noBackupsYet: 'There are no backups to show yet. The folder appears after the first backup.',
+    saveUnconfirmed:
+      'The journal locked before the last save could be confirmed. Check your latest changes after unlocking.',
     backgroundTaskFailed:
       'Something went wrong in the background, so the journal was locked to keep it safe. Unlock it to continue.',
     internalError: 'An internal error occurred.',

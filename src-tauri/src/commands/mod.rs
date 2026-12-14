@@ -57,6 +57,15 @@ where
     .await
 }
 
+/// Keep editor IPC responsive to cancellation while a search owns the database.
+/// Session-bound commands must still check the connection inside the worker.
+async fn run_editor_command<T: Send + 'static>(
+    app: AppHandle,
+    work: impl FnOnce(&auth::DiaryState) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    run_blocking(app, move |app| work(&app.state::<auth::DiaryState>())).await
+}
+
 /// The testable core of [`run_blocking`]: runs `work` on the blocking pool and calls `lock`
 /// when it panicked. A cancelled task is not a panic and does not lock.
 ///

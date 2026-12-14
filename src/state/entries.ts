@@ -1,9 +1,42 @@
-import { createSignal } from 'solid-js';
+import { createSignal, untrack } from 'solid-js';
 import { createImmediateValue } from '../lib/createImmediateValue';
-import { getLockedEntryDates } from '../lib/tauri';
+import { refreshTagFilter } from './tags';
+import { getAllEntryDates, getLockedEntryDates } from '../lib/tauri';
+import { setSaveNotice } from '../components/layout/editor-panel/saveQueue';
 
 // List of all entry dates
-const [entryDates, setEntryDates] = createImmediateValue<string[]>([]);
+const [entryDates, publishDates] = createImmediateValue<string[]>([]);
+let membershipRequest = 0;
+let lockedRequest = 0;
+const [contentVersion, setContentVersion] = createImmediateValue<number>(0);
+
+export function entryContentChanged(): void {
+  setContentVersion(untrack(contentVersion) + 1);
+}
+
+function setEntryDates(dates: string[]): void {
+  membershipRequest++;
+  publishDates(dates);
+}
+
+export async function loadEntryDates(): Promise<void> {
+  const request = ++membershipRequest;
+  const dates = await getAllEntryDates();
+  if (request === membershipRequest) publishDates(dates);
+}
+
+// Only structural changes can alter calendar membership. Do not make a durable
+// write depend on a secondary read, or let an old read repopulate a locked session.
+export async function refreshEntryMembership(): Promise<void> {
+  entryContentChanged();
+  const filter = refreshTagFilter();
+  try {
+    await loadEntryDates();
+  } catch {
+    // Keep the last known membership until a later refresh succeeds.
+  }
+  await filter;
+}
 
 // Dates (YYYY-MM-DD) that have at least one locked entry — feeds calendar/timeline indicators.
 const [lockedDates, setLockedDates] = createImmediateValue<string[]>([]);
@@ -16,27 +49,36 @@ const [isSaving, setIsSaving] = createSignal(false);
 
 /** Refreshes the set of dates that have locked entries and bumps the lock version. */
 export async function refreshLockedDates(): Promise<void> {
+  const request = ++lockedRequest;
   try {
     // `?? []` guards the string[] signal against a null/undefined IPC result.
-    setLockedDates((await getLockedEntryDates()) ?? []);
+    const dates = await getLockedEntryDates();
+    if (request === lockedRequest) setLockedDates(dates ?? []);
   } catch {
     // Non-fatal: indicators are cosmetic. Leave the previous set in place.
   }
-  setLockVersion(lockVersion() + 1);
+  if (request === lockedRequest) setLockVersion(lockVersion() + 1);
 }
 
 export function resetEntriesState(): void {
   setEntryDates([]);
+  setContentVersion(0);
+  lockedRequest++;
   setLockedDates([]);
   setLockVersion(0);
   setIsSaving(false);
+  setSaveNotice(null);
 }
 
 // Cleanup callback system
 let cleanupCallbacks: (() => void | Promise<void>)[] = [];
 
-export function registerCleanupCallback(callback: () => void | Promise<void>): () => void {
-  cleanupCallbacks.push(callback);
+export function registerCleanupCallback(
+  callback: () => void | Promise<void>,
+  phase: 'before-flush' | 'flush' = 'flush',
+): () => void {
+  if (phase === 'before-flush') cleanupCallbacks.unshift(callback);
+  else cleanupCallbacks.push(callback);
   return () => {
     cleanupCallbacks = cleanupCallbacks.filter((registered) => registered !== callback);
   };
@@ -108,6 +150,7 @@ export async function requestNavigationConsent(): Promise<boolean> {
 
 export {
   entryDates,
+  contentVersion,
   setEntryDates,
   lockedDates,
   setLockedDates,

@@ -236,6 +236,8 @@
     "titleOptionalPlaceholder": "Titel (optional)",
     "editorPlaceholder": "Was hast du heute im Kopf?",
     "saving": "Speichere...",
+    "notSaved": "Änderungen wurden nicht gespeichert. Versuche es vor dem Verlassen erneut.",
+    "clearProtected": "Der ursprüngliche Eintrag bleibt gespeichert. Bestätige das Löschen beim Verlassen.",
     "timestampCreated": "Erstellt: {{ timestamp }}",
     "timestampUpdated": "Aktualisiert: {{ timestamp }}",
     "deleteConfirmMessage": "Möchtest du diesen Eintrag wirklich löschen?",
@@ -839,6 +841,7 @@
     "journalAlreadyRegistered": "Dieses Tagebuch ist bereits in deiner Liste. Öffne es oben aus der Liste, statt es erneut hinzuzufügen.",
     "invalidJournalFilename": "Dieser Dateiname kann nicht für ein Tagebuch verwendet werden. Verwende einen kürzeren Namen ohne Sonderzeichen wie / oder *.",
     "noBackupsYet": "Es gibt noch keine Sicherungen. Der Ordner erscheint nach der ersten Sicherung.",
+    "saveUnconfirmed": "Das Journal wurde gesperrt, bevor das letzte Speichern bestätigt wurde. Prüfe nach dem Entsperren deine letzten Änderungen.",
     "backgroundTaskFailed": "Im Hintergrund ist ein Fehler aufgetreten, deshalb wurde das Tagebuch zum Schutz gesperrt. Entsperre es, um fortzufahren.",
     "internalError": "Ein interner Fehler ist aufgetreten.",
     "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten."

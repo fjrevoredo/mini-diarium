@@ -4,7 +4,7 @@ import { Lock } from '@lucide/solid';
 import { getTimelineEntries } from '../../lib/tauri';
 import type { Tag, TimelineEntry } from '../../lib/tauri';
 import { requestDateAndViewChange, setSelectedEntryId } from '../../state/ui';
-import { entryDates, lockVersion } from '../../state/entries';
+import { contentVersion, lockVersion } from '../../state/entries';
 import { activeTagFilter, allTags, clearTagFilter, setTagFilter } from '../../state/tags';
 import { mapTauriError } from '../../lib/errors';
 import { formatDate, formatDateWithStyle } from '../../lib/dates';
@@ -15,19 +15,15 @@ import { useI18n } from '../../i18n';
  * Timeline view — a two-column (date | title + preview) list of every entry,
  * newest first. Complements the calendar by giving a chronological overview.
  *
- * Re-fetches whenever the set of entry dates changes (entries added/removed),
- * so the list stays in sync after edits without manual refresh wiring.
- *
  * When a tag filter is active, only the entries that carry that tag are listed.
  * The filter is per entry, not per date: an untagged sibling on the same day stays hidden.
  */
 export default function Timeline() {
   const t = useI18n();
 
-  // Keying the resource on both entryDates() and lockVersion() refreshes the list when
-  // entries change or when a lock is toggled (so the passive lock indicator stays in sync).
-  const entries = createAsyncValue<readonly [string[], number], TimelineEntry[]>(
-    () => [entryDates(), lockVersion()] as const,
+  // Edits can change previews without changing which dates have entries.
+  const entries = createAsyncValue<readonly [number, number], TimelineEntry[]>(
+    () => [contentVersion(), lockVersion()] as const,
     () => getTimelineEntries(),
   );
 

@@ -63,7 +63,7 @@ pub const ERR_KEY_REPLACED_ELSEWHERE: &str = "The encryption key of this journal
 /// anything it wrote would be unreadable. Nested units run inside that check.
 ///
 /// A nested unit sees the parent's uncommitted rows, so a journal-wide GC inside it
-/// (`cleanup_orphaned_images`, `cleanup_orphaned_attachments`) also sees the blobs the parent
+/// (such as `cleanup_orphaned_attachments`) also sees the blobs the parent
 /// stored but has not linked yet, and deletes them. A composed write must not run a
 /// journal-wide GC between storing a blob and linking it in the same unit. Skipping the GC in
 /// nested units is not the fix: every restore insert is nested, so the GC would never run

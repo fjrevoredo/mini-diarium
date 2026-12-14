@@ -1,7 +1,13 @@
+vi.mock('../../state/editorSession', () => ({
+  captureEditorSession: () => '91',
+  editorSession: () => '91',
+  drainEditor: (run: () => Promise<boolean>) => run(),
+}));
 /* eslint-disable solid/reactivity -- intentional test shim, not a reactive component */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createEffect, onCleanup, onSettled } from 'solid-js';
 import { screen, waitFor, fireEvent } from '@solidjs/testing-library';
+import { executeCleanupCallbacks } from '../../state/entries';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import type { DiaryEntry } from '../../lib/tauri';
 
@@ -207,6 +213,7 @@ import EditorPanel from './EditorPanel';
 import { setSelectedDate, selectedEntryId, setSelectedEntryId } from '../../state/ui';
 import { setIsSaving, requestNavigationConsent, executeReloadCallbacks } from '../../state/entries';
 import { setHasFocusedEditorOnUnlock } from '../../state/session';
+import { setSaveNotice } from './editor-panel/saveQueue';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -251,7 +258,7 @@ describe('EditorPanel integration', () => {
     mocks.getEntriesForDate.mockResolvedValue([]);
     mocks.getAllEntryDates.mockResolvedValue([]);
     mocks.getEntryImages.mockResolvedValue([]);
-    mocks.saveEntry.mockResolvedValue(undefined);
+    mocks.saveEntry.mockResolvedValue('Saved');
     mocks.deleteEntryIfEmpty.mockResolvedValue(true);
     mocks.deleteEntry.mockResolvedValue(undefined);
     mocks.entryHasContent.mockResolvedValue(false);
@@ -261,6 +268,7 @@ describe('EditorPanel integration', () => {
     setSelectedDate('2026-04-23');
     // Session flag is module-global; reset so each test starts pre-focus.
     setHasFocusedEditorOnUnlock(false);
+    setSaveNotice(null);
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
@@ -279,7 +287,7 @@ describe('EditorPanel integration', () => {
 
     // Wait for the initial load effect to resolve the getEntriesForDate Promise.
     await waitFor(() => {
-      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23');
+      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23');
     });
     await flushMicrotasks();
 
@@ -289,7 +297,7 @@ describe('EditorPanel integration', () => {
     await vi.advanceTimersByTimeAsync(600);
     await flushMicrotasks();
 
-    expect(mocks.saveEntry).toHaveBeenCalledWith(42, 'Morning', '<p>Hello world</p>', null);
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 42, 'Morning', '<p>Hello world</p>', null);
     // Must not have treated the typed content as empty (no delete).
     expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
   });
@@ -300,7 +308,7 @@ describe('EditorPanel integration', () => {
 
     renderWithI18n(() => <EditorPanel />);
     await waitFor(() => {
-      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23');
+      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23');
     });
     await flushMicrotasks();
 
@@ -311,12 +319,12 @@ describe('EditorPanel integration', () => {
     fireEvent.click(lockBtn);
 
     await waitFor(() => {
-      expect(mocks.setEntryLocked).toHaveBeenCalledWith(55, true);
+      expect(mocks.setEntryLocked).toHaveBeenCalledWith('91', 55, true);
     });
     await flushMicrotasks();
 
-    // Locking first flushes the current content (by id + title) so nothing in-flight is lost.
-    expect(mocks.saveEntry).toHaveBeenCalledWith(55, 'Keep me', expect.any(String), null);
+    // Locking a clean entry must not bump its last-edited timestamp.
+    expect(mocks.saveEntry).not.toHaveBeenCalled();
     // Indicators refresh after the toggle.
     expect(mocks.getLockedEntryDates).toHaveBeenCalled();
 
@@ -336,7 +344,7 @@ describe('EditorPanel integration', () => {
     mocks.confirm.mockResolvedValue(false); // user cancels the confirm dialog
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     // Erase title and body — the debounce is not awaited, so no save/delete fires here.
@@ -348,7 +356,7 @@ describe('EditorPanel integration', () => {
     const lockBtn = screen.getByTestId('entry-lock-button') as HTMLButtonElement;
     fireEvent.click(lockBtn);
 
-    await waitFor(() => expect(mocks.entryHasContent).toHaveBeenCalledWith(56));
+    await waitFor(() => expect(mocks.entryHasContent).toHaveBeenCalledWith('91', 56));
     await flushMicrotasks();
 
     expect(mocks.confirm).toHaveBeenCalled();
@@ -370,7 +378,7 @@ describe('EditorPanel integration', () => {
       title: 'Day 2',
       text: '<p>Day 2</p>',
     });
-    mocks.getEntriesForDate.mockImplementation(async (date: string) => {
+    mocks.getEntriesForDate.mockImplementation(async (_session: string, date: string) => {
       if (date === '2026-04-23') return [day1Entry];
       if (date === '2026-04-24') return [day2Entry];
       return [];
@@ -378,7 +386,7 @@ describe('EditorPanel integration', () => {
 
     renderWithI18n(() => <EditorPanel />);
     await waitFor(() => {
-      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23');
+      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23');
     });
     await flushMicrotasks();
 
@@ -389,22 +397,44 @@ describe('EditorPanel integration', () => {
 
     // The synchronous pre-load flush path should call saveEntry(7, …) with the latest content.
     await waitFor(() => {
-      expect(mocks.saveEntry).toHaveBeenCalledWith(7, 'Day 1', '<p>Day 1 edited</p>', null);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, 'Day 1', '<p>Day 1 edited</p>', null);
     });
     await flushMicrotasks();
-    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-24');
+    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-24');
 
     // Advance timers — the cancelled debounce must NOT fire an extra save against the old id.
     await vi.advanceTimersByTimeAsync(1000);
     await flushMicrotasks();
-    const saveCalls = mocks.saveEntry.mock.calls.filter((c) => c[0] === 7);
+    const saveCalls = mocks.saveEntry.mock.calls.filter((c) => c[1] === 7);
     expect(saveCalls).toHaveLength(1);
+  });
+
+  it.each([
+    [true, 'Title'],
+    [false, 'Title'],
+    [true, ''],
+  ])('browses locked=%s title="%s" without a write', async (locked, title) => {
+    const first = makeEntry({ id: 20, title: 'First', text: '<p>Text</p>' });
+    const second = makeEntry({ id: 21, title, locked, text: '<p></p>', date: '2026-04-24' });
+    mocks.getEntriesForDate.mockImplementation(async (_session: string, date: string) =>
+      date === second.date ? [second] : [first],
+    );
+    renderWithI18n(() => <EditorPanel />);
+    const input = () => (screen.getByTestId('title-input') as HTMLInputElement).value;
+    await waitFor(() => expect(input()).toBe('First'));
+    setSelectedDate(second.date);
+    await waitFor(() => expect(input()).toBe(title));
+    await vi.advanceTimersByTimeAsync(650);
+    setSelectedDate('2026-04-23');
+    await waitFor(() => expect(input()).toBe('First'));
+    expect(mocks.saveEntry).not.toHaveBeenCalled();
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
   });
 
   it('delete-empty-on-nav: clears a blank entry when the user navigates to a new date', async () => {
     const blank = makeEntry({ id: 11, date: '2026-04-23', title: '', text: '<p></p>' });
     const other = makeEntry({ id: 12, date: '2026-04-24', title: 'Real', text: '<p>Real</p>' });
-    mocks.getEntriesForDate.mockImplementation(async (date: string) => {
+    mocks.getEntriesForDate.mockImplementation(async (_session: string, date: string) => {
       if (date === '2026-04-23') return [blank];
       if (date === '2026-04-24') return [other];
       return [];
@@ -412,7 +442,7 @@ describe('EditorPanel integration', () => {
 
     renderWithI18n(() => <EditorPanel />);
     await waitFor(() => {
-      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23');
+      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23');
     });
     await flushMicrotasks();
 
@@ -426,22 +456,194 @@ describe('EditorPanel integration', () => {
     // The real body travels to the backend now (TODO-0089) — the empty HTML shell is
     // what makes it delete-worthy, and the backend re-checks it.
     await waitFor(() => {
-      expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith(11, '', '<p></p>');
+      expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 11, '', '<p></p>');
     });
     await flushMicrotasks();
-    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-24');
+    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-24');
+  });
+
+  it('keeps the first edit available for retry when creation fails', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    mocks.createEntry
+      .mockRejectedValueOnce(new Error('synthetic failure'))
+      .mockResolvedValueOnce(makeEntry({ id: 93, date: '2026-04-23', title: '', text: '' }));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    typeIntoEditor('<p>keep this</p>');
+    await flushMicrotasks();
+    expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved');
+    expect(await requestNavigationConsent()).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mocks.createEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 93, '', '<p>keep this</p>', null);
+  });
+
+  it('saves the first title character after erasing a failed draft', async () => {
+    mocks.createEntry
+      .mockReset()
+      .mockRejectedValueOnce(new Error('synthetic failure'))
+      .mockResolvedValueOnce(makeEntry({ id: 94, title: '', text: '' }));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    const input = screen.getByTestId('title-input');
+    fireEvent.input(input, { target: { value: 'temporary' } });
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    fireEvent.input(input, { target: { value: '' } });
+    await flushMicrotasks();
+    fireEvent.input(input, { target: { value: 'X' } });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 94, 'X', expect.any(String), null);
+  });
+
+  it('clears a failed empty draft on navigation consent without creating an entry', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    mocks.createEntry.mockReset().mockRejectedValueOnce(new Error('synthetic failure'));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    typeIntoEditor('<p>erase me</p>');
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved'),
+    );
+    expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+
+    typeIntoEditor('<p></p>');
+    await flushMicrotasks();
+    expect(await requestNavigationConsent()).toBe(true);
+    expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+    expect(mocks.saveEntry).not.toHaveBeenCalled();
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('clears a failed empty draft on cleanup without creating an entry', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    mocks.createEntry.mockReset().mockRejectedValueOnce(new Error('synthetic failure'));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    typeIntoEditor('<p>erase me</p>');
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved'),
+    );
+
+    typeIntoEditor('<p></p>');
+    await flushMicrotasks();
+    await expect(executeCleanupCallbacks()).resolves.toBeUndefined();
+    expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+    expect(mocks.saveEntry).not.toHaveBeenCalled();
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps a failed image draft on cleanup and retries it with its content', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    mocks.createEntry
+      .mockReset()
+      .mockRejectedValueOnce(new Error('synthetic failure'))
+      .mockResolvedValueOnce(makeEntry({ id: 94, date: '2026-04-23' }));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    typeIntoEditor('<p><img src="image-id://7"></p>');
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved'),
+    );
+    expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+
+    await expect(executeCleanupCallbacks()).rejects.toThrow('Entry creation failed');
+    expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(600);
+    await flushMicrotasks();
+    expect(mocks.createEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.saveEntry).toHaveBeenCalledWith(
+      '91',
+      94,
+      '',
+      '<p><img src="image-id://7"></p>',
+      null,
+    );
+  });
+
+  it('resets failed creation state on reload after a restore', async () => {
+    mocks.getEntriesForDate.mockResolvedValue([]);
+    mocks.createEntry
+      .mockReset()
+      .mockRejectedValueOnce(new Error('synthetic failure'))
+      .mockResolvedValueOnce(makeEntry({ id: 96, date: '2026-04-24' }));
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
+    await flushMicrotasks();
+    typeIntoEditor('<p>before restore</p>');
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved'),
+    );
+
+    await executeReloadCallbacks();
+    await flushMicrotasks();
+    expect(bus.lastContent).toBe('');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    setSelectedDate('2026-04-24');
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-24'));
+    await flushMicrotasks();
+    typeIntoEditor('<p>fresh day</p>');
+    await flushMicrotasks();
+    expect(mocks.createEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.createEntry).toHaveBeenLastCalledWith('91', '2026-04-24');
+    await vi.advanceTimersByTimeAsync(600);
+    await flushMicrotasks();
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 96, '', '<p>fresh day</p>', null);
+  });
+
+  it('shows a failed retry only in the save notice, never as a duplicate import error', async () => {
+    const existing = makeEntry({ id: 61, title: 'Journal', text: '<p>Original</p>' });
+    mocks.getEntriesForDate.mockResolvedValue([existing]);
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
+    await flushMicrotasks();
+    mocks.saveEntry
+      .mockReset()
+      .mockRejectedValueOnce(new Error('save failed'))
+      .mockRejectedValueOnce(new Error('save failed'))
+      .mockResolvedValueOnce('Saved');
+    typeIntoEditor('<p>Edit</p>');
+    await vi.advanceTimersByTimeAsync(600);
+    await flushMicrotasks();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await flushMicrotasks();
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Changes were not saved');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await flushMicrotasks();
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
 
   it('create-on-first-keystroke: creates a new entry and debounces the save', async () => {
     // Start with an empty day.
     mocks.getEntriesForDate.mockResolvedValue([]);
-    mocks.createEntry.mockImplementation(async (date: string) =>
+    mocks.createEntry.mockImplementation(async (_session: string, date: string) =>
       makeEntry({ id: 99, date, title: '', text: '' }),
     );
 
     renderWithI18n(() => <EditorPanel />);
     await waitFor(() => {
-      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23');
+      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23');
     });
     await flushMicrotasks();
 
@@ -449,7 +651,7 @@ describe('EditorPanel integration', () => {
     typeIntoEditor('<p>H</p>');
     // createEntry fires immediately (synchronous call, awaited inside async IIFE).
     await waitFor(() => {
-      expect(mocks.createEntry).toHaveBeenCalledWith('2026-04-23');
+      expect(mocks.createEntry).toHaveBeenCalledWith('91', '2026-04-23');
     });
     await flushMicrotasks();
 
@@ -457,9 +659,54 @@ describe('EditorPanel integration', () => {
     await vi.advanceTimersByTimeAsync(600);
     await flushMicrotasks();
 
-    expect(mocks.saveEntry).toHaveBeenCalledWith(99, '', '<p>H</p>', null);
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 99, '', '<p>H</p>', null);
     // Interface sanity: the shim rendered.
     expect(screen.getByTestId('diary-editor-shim')).toBeInTheDocument();
+  });
+
+  it('keeps edits after a cancelled close while creation is outstanding', async () => {
+    let release!: (entry: DiaryEntry) => void;
+    mocks.createEntry.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    typeIntoEditor('<p>Before</p>');
+    await waitFor(() => expect(mocks.createEntry).toHaveBeenCalled());
+    const closing = executeCleanupCallbacks();
+    await flushMicrotasks();
+    typeIntoEditor('<p>After</p>');
+    release(makeEntry({ id: 75, title: '', text: '' }));
+    await closing;
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 75, '', '<p>After</p>', null);
+  });
+
+  it('ignores a late delete refresh after another date has loaded', async () => {
+    const first = makeEntry({ id: 1, title: 'First', text: '<p>First</p>' });
+    const second = makeEntry({ id: 2, title: 'Second', text: '<p>Second</p>' });
+    const other = makeEntry({ id: 3, title: 'Other', date: '2026-04-24', text: '<p>Other</p>' });
+    let release!: (entries: DiaryEntry[]) => void;
+    mocks.getEntriesForDate
+      .mockResolvedValueOnce([second, first])
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      )
+      .mockResolvedValue([other]);
+    renderWithI18n(() => <EditorPanel />);
+    const input = () => (screen.getByTestId('title-input') as HTMLInputElement).value;
+    await waitFor(() => expect(input()).toBe('Second'));
+    fireEvent.click(screen.getByTestId('entry-delete-button'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledTimes(2));
+    setSelectedDate(other.date);
+    await waitFor(() => expect(input()).toBe('Other'));
+    release([first]);
+    await flushMicrotasks();
+    expect(input()).toBe('Other');
   });
 
   it('creation-race: unmounting before createEntry resolves still persists the typed content', async () => {
@@ -475,14 +722,14 @@ describe('EditorPanel integration', () => {
 
     const { unmount } = renderWithI18n(() => <EditorPanel />);
     await waitFor(() => {
-      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23');
+      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23');
     });
     await flushMicrotasks();
 
     // First keystroke on a blank day — fires createEntry, but it never resolves yet.
     typeIntoEditor('<p>Unsaved thought</p>');
     await waitFor(() => {
-      expect(mocks.createEntry).toHaveBeenCalledWith('2026-04-23');
+      expect(mocks.createEntry).toHaveBeenCalledWith('91', '2026-04-23');
     });
     await flushMicrotasks();
 
@@ -496,7 +743,7 @@ describe('EditorPanel integration', () => {
     await vi.advanceTimersByTimeAsync(600);
     await flushMicrotasks();
 
-    expect(mocks.saveEntry).toHaveBeenCalledWith(101, '', '<p>Unsaved thought</p>', null);
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 101, '', '<p>Unsaved thought</p>', null);
     expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
   });
 
@@ -508,7 +755,7 @@ describe('EditorPanel integration', () => {
       title: 'Day 2',
       text: '<p>Day 2</p>',
     });
-    mocks.getEntriesForDate.mockImplementation(async (date: string) => {
+    mocks.getEntriesForDate.mockImplementation(async (_session: string, date: string) => {
       if (date === '2026-04-24') return [day2Entry];
       return [];
     });
@@ -522,14 +769,14 @@ describe('EditorPanel integration', () => {
 
     renderWithI18n(() => <EditorPanel />);
     await waitFor(() => {
-      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23');
+      expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23');
     });
     await flushMicrotasks();
 
     // First keystroke on the blank day 1 — fires createEntry, never resolves yet.
     typeIntoEditor('<p>Day 1 unsaved</p>');
     await waitFor(() => {
-      expect(mocks.createEntry).toHaveBeenCalledWith('2026-04-23');
+      expect(mocks.createEntry).toHaveBeenCalledWith('91', '2026-04-23');
     });
     await flushMicrotasks();
 
@@ -544,11 +791,11 @@ describe('EditorPanel integration', () => {
     await vi.advanceTimersByTimeAsync(600);
     await flushMicrotasks();
 
-    expect(mocks.saveEntry).toHaveBeenCalledWith(102, '', '<p>Day 1 unsaved</p>', null);
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 102, '', '<p>Day 1 unsaved</p>', null);
     expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
 
     // Day 2's own load proceeded correctly and was not disturbed by the flush.
-    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-24');
+    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-24');
     await waitFor(() =>
       expect((screen.getByTestId('title-input') as HTMLInputElement).value).toBe('Day 2'),
     );
@@ -569,14 +816,14 @@ describe('EditorPanel integration', () => {
       text: '<p>Body</p><img src="image-id://5">',
     });
     const day2 = makeEntry({ id: 32, date: '2026-04-24', title: 'Day 2', text: '<p>Day 2</p>' });
-    mocks.getEntriesForDate.mockImplementation(async (date: string) =>
+    mocks.getEntriesForDate.mockImplementation(async (_session: string, date: string) =>
       date === '2026-04-23' ? [withImage] : [day2],
     );
     // Hang the image lookup so the day-1 load can never reach its commit.
     mocks.getEntryImages.mockImplementation(() => new Promise(() => {}));
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     // Nothing was committed: no id, no title, no body — the editor is coherently blank.
@@ -593,7 +840,7 @@ describe('EditorPanel integration', () => {
     await flushMicrotasks();
 
     expect(mocks.saveEntry).not.toHaveBeenCalledWith(31, expect.anything(), '', expect.anything());
-    expect(mocks.saveEntry.mock.calls.filter((c) => c[0] === 31)).toHaveLength(0);
+    expect(mocks.saveEntry.mock.calls.filter((c) => c[1] === 31)).toHaveLength(0);
     expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
   });
 
@@ -608,7 +855,7 @@ describe('EditorPanel integration', () => {
     mocks.getEntryImages.mockRejectedValue(new Error('image store unavailable'));
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     // The entry still hydrated — with unresolved refs, which is a display-only degradation.
@@ -616,15 +863,49 @@ describe('EditorPanel integration', () => {
       expect((screen.getByTestId('title-input') as HTMLInputElement).value).toBe('Has image'),
     );
 
-    // A flush after that failure must carry the real body, never an empty one.
+    // A title edit after that failure must carry the real body, never an empty one.
+    fireEvent.input(screen.getByTestId('title-input'), { target: { value: 'Retitled' } });
+    await flushMicrotasks();
     setSelectedDate('2026-04-24');
     await waitFor(() => expect(mocks.saveEntry).toHaveBeenCalled());
     await flushMicrotasks();
 
-    const call = mocks.saveEntry.mock.calls.find((c) => c[0] === 41);
+    const call = mocks.saveEntry.mock.calls.find((c) => c[1] === 41);
     expect(call).toBeDefined();
-    expect(call![2]).toContain('image-id://5');
+    expect(call![3]).toContain('image-id://5');
     expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+  });
+
+  it('keeps the editor mounted while a navigation save stalls or fails and permits retry', async () => {
+    const existing = makeEntry({ id: 61, title: 'Journal', text: '<p>Original</p>' });
+    mocks.getEntriesForDate.mockResolvedValue([existing]);
+
+    const { unmount } = renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
+    await flushMicrotasks();
+
+    let fail!: () => void;
+    mocks.saveEntry.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        fail = reject;
+      }),
+    );
+    typeIntoEditor('<p>Still here</p>');
+    const pending = requestNavigationConsent();
+    await flushMicrotasks();
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(1);
+    fail();
+    expect(await pending).toBe(false);
+    expect(await requestNavigationConsent()).toBe(true);
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(2);
+    expect(mocks.saveEntry).toHaveBeenLastCalledWith(
+      '91',
+      61,
+      'Journal',
+      '<p>Still here</p>',
+      null,
+    );
+    unmount();
   });
 
   it('unmount with a pending debounce: the queued content is flushed, not dropped', async () => {
@@ -632,7 +913,7 @@ describe('EditorPanel integration', () => {
     mocks.getEntriesForDate.mockResolvedValue([existing]);
 
     const { unmount } = renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     // Type, then unmount inside the 500 ms debounce window — this is the Timeline toggle
@@ -643,7 +924,13 @@ describe('EditorPanel integration', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await flushMicrotasks();
 
-    expect(mocks.saveEntry).toHaveBeenCalledWith(61, 'Journal', '<p>Original plus more</p>', null);
+    expect(mocks.saveEntry).toHaveBeenCalledWith(
+      '91',
+      61,
+      'Journal',
+      '<p>Original plus more</p>',
+      null,
+    );
     expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
   });
 
@@ -662,7 +949,7 @@ describe('EditorPanel integration', () => {
     unmount();
     await flushMicrotasks();
     expect(
-      mocks.saveEntry.mock.calls.some((call) => call[2] === '<p>Unsaved before restore</p>'),
+      mocks.saveEntry.mock.calls.some((call) => call[3] === '<p>Unsaved before restore</p>'),
     ).toBe(false);
 
     renderWithI18n(() => <EditorPanel />);
@@ -680,7 +967,7 @@ describe('EditorPanel integration', () => {
     );
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     // The user types into the still-blank editor before the day's entry arrives.
@@ -700,8 +987,8 @@ describe('EditorPanel integration', () => {
       expect((screen.getByTestId('title-input') as HTMLInputElement).value).toBe('Loaded'),
     );
     // No write may name any id other than the one that actually loaded.
-    for (const call of mocks.saveEntry.mock.calls) expect(call[0]).toBe(71);
-    for (const call of mocks.deleteEntryIfEmpty.mock.calls) expect(call[0]).toBe(71);
+    for (const call of mocks.saveEntry.mock.calls) expect(call[1]).toBe(71);
+    for (const call of mocks.deleteEntryIfEmpty.mock.calls) expect(call[1]).toBe(71);
     // And nothing wiped entry 71's body.
     expect(mocks.saveEntry).not.toHaveBeenCalledWith(71, expect.anything(), '', expect.anything());
   });
@@ -711,7 +998,7 @@ describe('EditorPanel integration', () => {
     mocks.getEntriesForDate.mockResolvedValue([existing]);
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     // After load, countWordsInHtml('<p>Hello</p>') = 1 word.
@@ -725,7 +1012,7 @@ describe('EditorPanel integration', () => {
   it('save-status footer: shows "Saving..." while isSaving is true', async () => {
     mocks.getEntriesForDate.mockResolvedValue([]);
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     expect(screen.queryByText('Saving...')).not.toBeInTheDocument();
@@ -746,11 +1033,11 @@ describe('EditorPanel integration', () => {
       metadata: { fontFamily: 'Merriweather', fontSize: 18 },
     });
     mocks.getEntriesForDate.mockResolvedValue([existing]);
-    mocks.saveEntry.mockResolvedValue(undefined);
+    mocks.saveEntry.mockResolvedValue('Saved');
     mocks.getAllEntryDates.mockResolvedValue(['2026-04-23']);
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     // Simulate a keystroke (no metadata change — just content edit)
@@ -759,7 +1046,7 @@ describe('EditorPanel integration', () => {
     await flushMicrotasks();
 
     // saveEntry must carry the existing metadata through
-    expect(mocks.saveEntry).toHaveBeenCalledWith(42, 'Styled', '<p>New content</p>', {
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 42, 'Styled', '<p>New content</p>', {
       fontFamily: 'Merriweather',
       fontSize: 18,
     });
@@ -778,7 +1065,7 @@ describe('EditorPanel integration', () => {
     mocks.getEntriesForDate.mockResolvedValue([existing]);
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     // No later keystroke: the metadata change alone must carry the new value.
@@ -787,7 +1074,7 @@ describe('EditorPanel integration', () => {
     await flushMicrotasks();
 
     expect(mocks.saveEntry).toHaveBeenCalledTimes(1);
-    expect(mocks.saveEntry).toHaveBeenCalledWith(42, 'Styled', '<p>Body</p>', change.after);
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 42, 'Styled', '<p>Body</p>', change.after);
   });
 
   it("metadata-cleared-on-delete: after deleting entry-with-metadata, the next save uses the remaining entry's own metadata (null)", async () => {
@@ -807,7 +1094,7 @@ describe('EditorPanel integration', () => {
     mocks.getAllEntryDates.mockResolvedValue(['2026-04-23']);
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
     // reversed → [entryNoMeta (idx 0), entryWithMeta (idx 1)]; startIndex = 1 → entryWithMeta active
 
@@ -815,7 +1102,7 @@ describe('EditorPanel integration', () => {
     const deleteBtn = screen.getByTestId('entry-delete-button');
     fireEvent.click(deleteBtn);
 
-    await waitFor(() => expect(mocks.deleteEntry).toHaveBeenCalledWith(20));
+    await waitFor(() => expect(mocks.deleteEntry).toHaveBeenCalledWith('91', 20));
     await flushMicrotasks();
     // entryNoMeta is now active; its metadata is null.
 
@@ -823,14 +1110,14 @@ describe('EditorPanel integration', () => {
     await vi.advanceTimersByTimeAsync(600);
     await flushMicrotasks();
 
-    expect(mocks.saveEntry).toHaveBeenCalledWith(10, 'Plain', '<p>Plain edited</p>', null);
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 10, 'Plain', '<p>Plain edited</p>', null);
   });
 
   it('import-markdown: shows error banner when readTextFile fails', async () => {
     const existing = makeEntry({ id: 42, title: '', text: '' });
     mocks.getEntriesForDate.mockResolvedValue([existing]);
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     mocks.open.mockResolvedValueOnce('/home/user/notes.md');
@@ -853,7 +1140,7 @@ describe('EditorPanel integration', () => {
     setSelectedEntryId(10);
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     // Editor landed on the deep-linked entry (idx 0 / button 1), not the day's newest.
@@ -876,7 +1163,7 @@ describe('EditorPanel integration', () => {
     mocks.confirm.mockResolvedValue(false); // user cancels
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
     // No deep link → lands on the newest (button 2, id 43).
     await waitFor(() =>
@@ -889,7 +1176,7 @@ describe('EditorPanel integration', () => {
     await flushMicrotasks();
 
     fireEvent.click(screen.getByTestId('entry-number-button-1')); // navigate to `older`
-    await waitFor(() => expect(mocks.entryHasContent).toHaveBeenCalledWith(43));
+    await waitFor(() => expect(mocks.entryHasContent).toHaveBeenCalledWith('91', 43));
     await flushMicrotasks();
 
     expect(mocks.confirm).toHaveBeenCalled();
@@ -913,7 +1200,7 @@ describe('EditorPanel integration', () => {
     // Deep-link to the older entry so it is the one open, not the day's default newest.
     setSelectedEntryId(20);
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
     await waitFor(() =>
       expect((screen.getByTestId('title-input') as HTMLInputElement).value).toBe('Erase me'),
@@ -924,7 +1211,7 @@ describe('EditorPanel integration', () => {
     await flushMicrotasks();
 
     fireEvent.click(screen.getByTestId('entry-number-button-2')); // navigate to the newest
-    await waitFor(() => expect(mocks.entryHasContent).toHaveBeenCalledWith(20));
+    await waitFor(() => expect(mocks.entryHasContent).toHaveBeenCalledWith('91', 20));
     await flushMicrotasks();
 
     expect(mocks.deleteEntry).not.toHaveBeenCalled();
@@ -946,7 +1233,7 @@ describe('EditorPanel integration', () => {
     mocks.confirm.mockResolvedValue(true); // user confirms
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
     await waitFor(() =>
       expect((screen.getByTestId('title-input') as HTMLInputElement).value).toBe('Erase me'),
@@ -957,7 +1244,7 @@ describe('EditorPanel integration', () => {
     await flushMicrotasks();
 
     fireEvent.click(screen.getByTestId('entry-number-button-1'));
-    await waitFor(() => expect(mocks.deleteEntry).toHaveBeenCalledWith(43));
+    await waitFor(() => expect(mocks.deleteEntry).toHaveBeenCalledWith('91', 43));
     await flushMicrotasks();
 
     await waitFor(() =>
@@ -977,14 +1264,14 @@ describe('EditorPanel integration', () => {
     setSelectedEntryId(44);
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
     await waitFor(() =>
       expect((screen.getByTestId('title-input') as HTMLInputElement).value).toBe(''),
     );
 
     fireEvent.click(screen.getByTestId('entry-number-button-2')); // navigate to `other`
-    await waitFor(() => expect(mocks.entryHasContent).toHaveBeenCalledWith(44));
+    await waitFor(() => expect(mocks.entryHasContent).toHaveBeenCalledWith('91', 44));
     await flushMicrotasks();
 
     expect(mocks.confirm).not.toHaveBeenCalled();
@@ -1005,7 +1292,7 @@ describe('EditorPanel integration', () => {
     setSelectedEntryId(999);
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
 
     await waitFor(() =>
@@ -1023,7 +1310,7 @@ describe('EditorPanel integration', () => {
     mocks.getEntriesForDate.mockResolvedValue([newest, older]);
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
     // Settled on the newest (button 2).
     await waitFor(() =>
@@ -1048,7 +1335,7 @@ describe('EditorPanel integration', () => {
     mocks.getEntriesForDate.mockResolvedValue([newest, older]);
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
     await waitFor(() =>
       expect((screen.getByTestId('title-input') as HTMLInputElement).value).toBe('Newest'),
@@ -1084,7 +1371,7 @@ describe('EditorPanel integration', () => {
     mocks.confirm.mockResolvedValue(true); // user confirms
 
     renderWithI18n(() => <EditorPanel />);
-    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
     await flushMicrotasks();
     await waitFor(() =>
       expect((screen.getByTestId('title-input') as HTMLInputElement).value).toBe('Newest'),
@@ -1101,7 +1388,7 @@ describe('EditorPanel integration', () => {
     setSelectedEntryId(10);
     const guardResult = requestNavigationConsent();
 
-    await waitFor(() => expect(mocks.deleteEntry).toHaveBeenCalledWith(20));
+    await waitFor(() => expect(mocks.deleteEntry).toHaveBeenCalledWith('91', 20));
     expect(await guardResult).toBe(true);
 
     // Exactly one dialog for the one user action, not one orphaned per concurrent caller.
@@ -1127,7 +1414,7 @@ describe('EditorPanel integration', () => {
 
     const renderUnlockedPanel = async () => {
       renderWithI18n(() => <EditorPanel />);
-      await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-04-23'));
+      await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-04-23'));
       await flushMicrotasks();
       await waitFor(() => expect(rafQueue.size).toBeGreaterThan(0));
     };

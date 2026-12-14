@@ -211,10 +211,16 @@ export default function PasswordPrompt() {
             </button>
           </div>
 
+          <Show when={lockNotice() === 'save-unconfirmed'}>
+            <output class="block mb-4 rounded-md bg-warning p-3 text-sm text-warning">
+              {t('errors.saveUnconfirmed')}
+            </output>
+          </Show>
+
           <Show when={lockNotice() === 'background-task-failed'}>
-            <div role="status" class="mb-4 rounded-md bg-warning p-3 text-sm text-warning">
+            <output class="block mb-4 rounded-md bg-warning p-3 text-sm text-warning">
               {t('errors.backgroundTaskFailed')}
-            </div>
+            </output>
           </Show>
 
           {/* Auto-protected journal: button-only unlock (no password input) */}

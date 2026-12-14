@@ -159,6 +159,7 @@ pub(crate) fn take_connection_and_snapshot(
 ) -> Option<mpsc::Receiver<()>> {
     let mut poisoned = false;
 
+    state.searches.cancel();
     let backup_ops = state.backup_ops.lock().unwrap_or_else(|e| {
         poisoned = true;
         e.into_inner()
@@ -295,6 +296,68 @@ mod tests {
             metadata: None,
             locked: false,
         }
+    }
+
+    #[test]
+    fn cancellation_frees_the_scan_guard_for_a_dirty_save_before_lock() {
+        use crate::commands::auth::with_unlocked_db;
+        use crate::commands::entries::{save_entry_inner, EditorSession};
+        use std::sync::mpsc::channel;
+
+        let (_fixture, state, path, backups) = make_state("scan_save_lock");
+        let password = rand::random::<u128>().to_string();
+        let db = create_database(&path, password.clone()).unwrap();
+        let id = insert_entry(&db, &entry("Seed")).unwrap();
+        let original_session = db.session_id().to_string();
+        let session = EditorSession::try_from(original_session.clone()).unwrap();
+        *state.db.lock().unwrap() = Some(db);
+
+        let generation = state.searches.current();
+        let (entered, scanning) = channel();
+        let (release, stalled) = channel();
+        let (started, queued) = channel();
+        let limit = Duration::from_secs(10);
+        let shared = &state;
+        std::thread::scope(|scope| {
+            let scan = scope.spawn(move || {
+                with_unlocked_db(shared, |db| {
+                    let first = std::cell::Cell::new(true);
+                    crate::search::search_entries_cancellable(db, "Seed", || {
+                        if first.replace(false) {
+                            entered.send(()).unwrap();
+                            stalled.recv_timeout(limit).unwrap();
+                        }
+                        shared.searches.current() != generation
+                    })
+                })
+            });
+            scanning.recv_timeout(limit).unwrap();
+            let save = scope.spawn(move || {
+                assert!(shared.db.try_lock().is_err());
+                started.send(()).unwrap();
+                save_entry_inner(id, "Updated", "body", None, session, shared)
+            });
+            queued.recv_timeout(limit).unwrap();
+            state.searches.cancel();
+            release.send(()).unwrap();
+            assert_eq!(scan.join().unwrap().unwrap_err(), "Search cancelled");
+            assert!(matches!(
+                save.join().unwrap(),
+                Ok(crate::db::SaveOutcome::Saved)
+            ));
+        });
+        let done = take_connection_and_snapshot(&state, SnapshotTrigger::Lock).unwrap();
+        assert!(state.db.lock().unwrap().is_none());
+        done.recv_timeout(limit).unwrap();
+        let reopened = crate::db::open_database(&path, password, backups).unwrap();
+        assert_eq!(
+            crate::db::get_entry_by_id(&reopened, id)
+                .unwrap()
+                .unwrap()
+                .title,
+            "Updated"
+        );
+        assert_ne!(reopened.session_id().to_string(), original_session);
     }
 
     #[test]

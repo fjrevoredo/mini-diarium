@@ -1,3 +1,7 @@
+import { invoke } from '@tauri-apps/api/core';
+import { bootstrapEditorSession } from '../../state/editorSession';
+const { mockSessionLost } = vi.hoisted(() => ({ mockSessionLost: vi.fn() }));
+vi.mock('../../state/auth', () => ({ sessionLost: mockSessionLost }));
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createSignal, flush } from 'solid-js';
 import { screen, waitFor, within } from '@solidjs/testing-library';
@@ -139,7 +143,9 @@ function deferred<T>() {
 }
 
 describe('BackupsPanel', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.mocked(invoke).mockResolvedValueOnce('90');
+    await bootstrapEditorSession();
     vi.clearAllMocks();
     mockJournals.mockReturnValue([{ id: 'j1', auto_protected: false }]);
     mockActiveJournalId.mockReturnValue('j1');
@@ -442,6 +448,7 @@ describe('BackupsPanel', () => {
       mockListBackups.mockResolvedValue([snapshot()]);
       mockGetBackupHealth.mockResolvedValue(health());
       vi.spyOn(window, 'confirm').mockReturnValue(true);
+      vi.mocked(invoke).mockResolvedValueOnce('90');
       mockRestoreBackup.mockRejectedValue('This backup could not be restored: wrong key.');
 
       renderWithI18n(() => <BackupsPanel isVisible={visible} />);
@@ -459,6 +466,59 @@ describe('BackupsPanel', () => {
 
       vi.restoreAllMocks();
     });
+
+    // Whole-journal restore, then the session read fails and the native lock rejects too.
+    // The lock error must neither replace the restore's own outcome nor be reported as a
+    // confirmed lock: the journal may still be open, so the retry screen is required.
+    it.each([
+      { outcome: 'succeeds', restored: true },
+      { outcome: 'fails', restored: false },
+    ])(
+      'keeps the restore result when it $outcome and the fallback lock also fails',
+      async ({ restored }) => {
+        mockListBackups.mockResolvedValue([snapshot()]);
+        mockGetBackupHealth.mockResolvedValue(health());
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        if (restored) {
+          mockRestoreBackup.mockResolvedValue({
+            restored: true,
+            safety_snapshot: 'backup-2026-08-11-14h30m00.db',
+            safety_snapshot_created_at: '2026-08-11T14:30:00Z',
+          });
+        } else {
+          mockRestoreBackup.mockRejectedValue('This backup could not be restored: wrong key.');
+        }
+        vi.mocked(invoke)
+          .mockRejectedValueOnce(new Error('session read failed'))
+          .mockRejectedValueOnce(new Error('native lock failed'));
+
+        renderWithI18n(() => <BackupsPanel isVisible={visible} />);
+        await waitFor(() =>
+          expect(screen.getByTestId('backups-restore-button')).toBeInTheDocument(),
+        );
+        fireEvent.click(screen.getByTestId('backups-restore-button'));
+
+        await waitFor(() => expect(mockSessionLost).toHaveBeenCalledWith(false));
+        expect(mockSessionLost).toHaveBeenCalledOnce();
+        expect(invoke).toHaveBeenCalledWith('lock_diary');
+        if (restored) {
+          await waitFor(() =>
+            expect(screen.getByTestId('backups-restore-success')).toHaveTextContent(
+              /restored to the backup from/i,
+            ),
+          );
+          expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        } else {
+          await waitFor(() =>
+            expect(screen.getByRole('alert')).toHaveTextContent(/could not be restored/i),
+          );
+          expect(screen.queryByTestId('backups-restore-success')).not.toBeInTheDocument();
+        }
+        expect(screen.queryByText(/native lock failed/)).not.toBeInTheDocument();
+
+        vi.restoreAllMocks();
+      },
+    );
   });
 
   describe('panel-wide mutation lock (Task A3)', () => {

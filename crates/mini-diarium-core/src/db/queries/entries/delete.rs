@@ -1,7 +1,17 @@
 use super::lock::ensure_entry_unlocked;
-use crate::db::queries::with_write_transaction;
+use crate::db::queries::{images, with_write_transaction};
 use crate::db::schema::DatabaseConnection;
 use rusqlite::params;
+
+/// Blank cleanup must not race an attachment add or a write on another connection.
+pub fn delete_blank_entry(db: &DatabaseConnection, id: i64) -> Result<bool, String> {
+    with_write_transaction(db, || {
+        if super::entry_is_empty(db, id)? != Some(true) {
+            return Ok(false);
+        }
+        delete_entry_by_id(db, id)
+    })
+}
 
 /// Deletes an entry from the database by id, removing any now-orphaned images and
 /// attachments.
@@ -10,8 +20,7 @@ use rusqlite::params;
 /// `PRAGMA foreign_keys = ON`, set by `configure_connection`). `entry_attachments.entry_id` is
 /// `ON DELETE RESTRICT`, so older apps cannot delete an entry that has files; this function
 /// removes the attachment links explicitly first.
-/// `cleanup_orphaned_images` / `cleanup_orphaned_attachments` then remove any blobs with no
-/// remaining associations.
+/// Image cleanup only checks the links captured before the cascade.
 /// All steps run as one write unit (`with_write_transaction`): standalone it is its own
 /// transaction, inside a caller's unit it nests as a savepoint.
 ///
@@ -21,6 +30,7 @@ use rusqlite::params;
 pub fn delete_entry_by_id(db: &DatabaseConnection, id: i64) -> Result<bool, String> {
     with_write_transaction(db, || {
         ensure_entry_unlocked(db, id)?;
+        let image_ids = images::entry_image_ids(db, id)?;
         // The entry_id FK is RESTRICT, so the links must go before the entry.
         db.conn()
             .execute(
@@ -35,7 +45,9 @@ pub fn delete_entry_by_id(db: &DatabaseConnection, id: i64) -> Result<bool, Stri
             .map_err(|e| format!("Failed to delete entry: {}", e))?;
 
         // ON DELETE CASCADE removes entry_images rows; cleanup removes orphaned blobs.
-        crate::db::queries::images::cleanup_orphaned_images(db)?;
+        for image_id in image_ids {
+            images::delete_image_if_unused(db, image_id)?;
+        }
         crate::db::queries::attachments::cleanup_orphaned_attachments(db)?;
 
         // Search index hook: call search module's remove_entry() here when implemented.

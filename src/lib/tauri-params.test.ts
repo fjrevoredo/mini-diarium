@@ -81,19 +81,18 @@ describe('Tauri Entry Command Parameter Names', () => {
     const mockEntry = makeEntry();
     mockInvoke.mockResolvedValue(mockEntry);
 
-    await createEntry('2024-01-15');
+    await createEntry('91', '2024-01-15');
 
-    expect(mockInvoke).toHaveBeenCalledWith('create_entry', {
-      date: '2024-01-15',
-    });
+    expect(mockInvoke).toHaveBeenCalledWith('create_entry', { session: '91', date: '2024-01-15' });
   });
 
   it('saveEntry should pass id, title, text parameters (id-based, not date-based)', async () => {
     mockInvoke.mockResolvedValue(undefined);
 
-    await saveEntry(42, 'My Title', '<p>Content</p>');
+    await saveEntry('91', 42, 'My Title', '<p>Content</p>');
 
     expect(mockInvoke).toHaveBeenCalledWith('save_entry', {
+      session: '91',
       id: 42,
       title: 'My Title',
       text: '<p>Content</p>',
@@ -104,9 +103,10 @@ describe('Tauri Entry Command Parameter Names', () => {
   it('saveEntry should pass metadata when provided', async () => {
     mockInvoke.mockResolvedValue(undefined);
 
-    await saveEntry(42, 'Title', '<p>Text</p>', { fontFamily: 'Merriweather', fontSize: 16 });
+    await saveEntry('91', 42, 'Title', '<p>Text</p>', { fontFamily: 'Merriweather', fontSize: 16 });
 
     expect(mockInvoke).toHaveBeenCalledWith('save_entry', {
+      session: '91',
       id: 42,
       title: 'Title',
       text: '<p>Text</p>',
@@ -117,9 +117,10 @@ describe('Tauri Entry Command Parameter Names', () => {
   it('getEntriesForDate should pass date parameter', async () => {
     mockInvoke.mockResolvedValue([]);
 
-    await getEntriesForDate('2024-01-15');
+    await getEntriesForDate('91', '2024-01-15');
 
     expect(mockInvoke).toHaveBeenCalledWith('get_entries_for_date', {
+      session: '91',
       date: '2024-01-15',
     });
   });
@@ -127,9 +128,10 @@ describe('Tauri Entry Command Parameter Names', () => {
   it('deleteEntryIfEmpty should pass id, title, text parameters (id-based, not date-based)', async () => {
     mockInvoke.mockResolvedValue(false);
 
-    await deleteEntryIfEmpty(7, '', '');
+    await deleteEntryIfEmpty('91', 7, '', '');
 
     expect(mockInvoke).toHaveBeenCalledWith('delete_entry_if_empty', {
+      session: '91',
       id: 7,
       title: '',
       text: '',
@@ -139,8 +141,8 @@ describe('Tauri Entry Command Parameter Names', () => {
   it('entryHasContent should pass id parameter', async () => {
     mockInvoke.mockResolvedValue(true);
 
-    await entryHasContent(7);
+    await entryHasContent('91', 7);
 
-    expect(mockInvoke).toHaveBeenCalledWith('entry_has_content', { id: 7 });
+    expect(mockInvoke).toHaveBeenCalledWith('entry_has_content', { session: '91', id: 7 });
   });
 });

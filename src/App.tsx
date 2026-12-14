@@ -1,7 +1,9 @@
-import { Match, Show, Switch, createEffect, onSettled } from 'solid-js';
+import { Match, Show, Switch, createEffect, createSignal, onSettled } from 'solid-js';
 import { authState, initializeAuth, lockJournal, setupAuthEventListeners } from './state/auth';
 import { initializeTheme } from './lib/theme';
 import { createLogger } from './lib/logger';
+import { createImmediateBoolean } from './lib/createImmediateValue';
+import { mapTauriError } from './lib/errors';
 import { createFocusLossAutoLock } from './lib/focus-lock';
 import { preferences } from './state/preferences';
 import { setLocale, useI18n } from './i18n';
@@ -22,7 +24,27 @@ const log = createLogger('App');
 function App() {
   const t = useI18n();
   const ACTIVITY_EVENTS = ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'] as const;
+  // The backend still holds the journal while a manual lock waits for a save.
+  const needsAutoLock = () => authState() === 'unlocked' || authState() === 'locking';
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  const [retryingLock, setRetryingLock] = createImmediateBoolean(false);
+  const [lockRetryError, setLockRetryError] = createSignal<string | null>(null);
+
+  // The retry screen replaces MainLayout and stays mounted while retrying, so a
+  // second click must be ignored rather than queue another native lock.
+  async function retryLock() {
+    if (retryingLock()) return;
+    setRetryingLock(true);
+    setLockRetryError(null);
+    try {
+      await lockJournal('unattended');
+    } catch (err) {
+      // auth.ts maps with the English fallback; re-map the cause in the active locale.
+      setLockRetryError(mapTauriError(err instanceof Error && err.cause ? err.cause : err, t));
+    } finally {
+      setRetryingLock(false);
+    }
+  }
 
   // Sync locale signal from persisted preference — runs immediately on mount
   // and re-runs whenever preferences().language changes.
@@ -50,14 +72,17 @@ function App() {
     () => ({
       autoLockEnabled: preferences().autoLockEnabled,
       autoLockTimeout: preferences().autoLockTimeout,
-      state: authState(),
+      active: needsAutoLock(),
     }),
-    ({ autoLockEnabled, autoLockTimeout, state }) => {
-      if (!autoLockEnabled || state !== 'unlocked') return;
+    ({ autoLockEnabled, autoLockTimeout, active }) => {
+      if (!autoLockEnabled || !active) return;
 
       function handleActivity() {
         if (idleTimer !== null) clearTimeout(idleTimer);
-        idleTimer = setTimeout(() => void lockJournal(), autoLockTimeout * 1000);
+        idleTimer = setTimeout(
+          () => void lockJournal('unattended').catch(() => undefined),
+          autoLockTimeout * 1000,
+        );
       }
 
       handleActivity(); // start initial timer
@@ -72,6 +97,14 @@ function App() {
         }
         ACTIVITY_EVENTS.forEach((e) => document.removeEventListener(e, handleActivity));
       };
+    },
+  );
+
+  // A retry error belongs to one lock-failed episode only.
+  createEffect(
+    () => authState() === 'lock-failed',
+    (failed) => {
+      if (!failed) setLockRetryError(null);
     },
   );
 
@@ -91,8 +124,8 @@ function App() {
 
   createFocusLossAutoLock({
     enabled: () => preferences().autoLockOnFocusLoss,
-    isUnlocked: () => authState() === 'unlocked',
-    lock: () => void lockJournal(),
+    isUnlocked: needsAutoLock,
+    lock: () => void lockJournal('unattended').catch(() => undefined),
   });
 
   onSettled(() => {
@@ -138,11 +171,33 @@ function App() {
           <PasswordCreation />
         </Match>
 
+        <Match when={authState() === 'lock-failed'}>
+          <div class="flex h-screen flex-col items-center justify-center gap-3">
+            <button
+              type="button"
+              class="rounded-md interactive-primary px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={retryingLock()}
+              aria-busy={retryingLock() ? 'true' : undefined}
+              aria-describedby={lockRetryError() ? 'lock-retry-error' : undefined}
+              onClick={() => void retryLock()}
+            >
+              {t('layout.header.lockJournal')}
+            </button>
+            <Show when={lockRetryError()}>
+              {(message) => (
+                <p id="lock-retry-error" class="text-sm text-error" role="alert">
+                  {message()}
+                </p>
+              )}
+            </Show>
+          </div>
+        </Match>
+
         <Match when={authState() === 'locked'}>
           <PasswordPrompt />
         </Match>
 
-        <Match when={authState() === 'unlocked' || authState() === 'locking'}>
+        <Match when={needsAutoLock()}>
           <MainLayout />
         </Match>
       </Switch>

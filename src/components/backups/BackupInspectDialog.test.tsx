@@ -30,16 +30,21 @@ vi.mock('../../lib/tauri', () => ({
   getAllEntryDates: mockGetAllEntryDates,
 }));
 
-const { mockSetEntryDates, mockRefreshLockedDates, mockExecuteReloadCallbacks } = vi.hoisted(
-  () => ({
-    mockSetEntryDates: vi.fn(),
-    mockRefreshLockedDates: vi.fn(),
-    mockExecuteReloadCallbacks: vi.fn(),
-  }),
-);
+const {
+  mockExecuteCleanupCallbacks,
+  mockRefreshEntryMembership,
+  mockRefreshLockedDates,
+  mockExecuteReloadCallbacks,
+} = vi.hoisted(() => ({
+  mockExecuteCleanupCallbacks: vi.fn(),
+  mockRefreshEntryMembership: vi.fn(),
+  mockRefreshLockedDates: vi.fn(),
+  mockExecuteReloadCallbacks: vi.fn(),
+}));
 
 vi.mock('../../state/entries', () => ({
-  setEntryDates: mockSetEntryDates,
+  executeCleanupCallbacks: mockExecuteCleanupCallbacks,
+  refreshEntryMembership: mockRefreshEntryMembership,
   refreshLockedDates: mockRefreshLockedDates,
   executeReloadCallbacks: mockExecuteReloadCallbacks,
 }));
@@ -69,6 +74,16 @@ const diffs: BackupEntryDiff[] = [
   { id: 2, date: '2024-01-20', title: 'Trimmed', preview: 'less now', status: 'shorter_in_live' },
   { id: 3, date: '2024-02-01', title: 'Safe', preview: 'still there', status: 'present' },
 ];
+
+async function openSnapshotEntries() {
+  renderWithI18n(() => <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />);
+
+  fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
+    target: { value: 'pw' },
+  });
+  fireEvent.click(screen.getByText('View entries'));
+  await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+}
 
 describe('BackupInspectDialog', () => {
   beforeEach(() => {
@@ -130,19 +145,33 @@ describe('BackupInspectDialog', () => {
   });
 
   it('selectAllMissing selects only missing and shorter entries, not already-present ones', async () => {
-    renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
-      target: { value: 'pw' },
-    });
-    fireEvent.click(screen.getByText('View entries'));
-    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+    await openSnapshotEntries();
 
     fireEvent.click(screen.getByTestId('backup-inspect-select-all'));
 
     await waitFor(() => expect(screen.getByText('2 entries selected')).toBeInTheDocument());
+  });
+
+  it('waits for same-day drafts and preserves the editor on a failed flush', async () => {
+    let fail!: () => void;
+    mockExecuteCleanupCallbacks.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        fail = reject;
+      }),
+    );
+    await openSnapshotEntries();
+
+    fireEvent.click(screen.getByTestId('backup-inspect-select-all'));
+    await waitFor(() => expect(screen.getByText('2 entries selected')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId('backup-inspect-restore-button'));
+
+    await waitFor(() => expect(mockExecuteCleanupCallbacks).toHaveBeenCalled());
+    expect(mockRestoreEntriesFromBackup).not.toHaveBeenCalled();
+    fail();
+    await waitFor(() => expect(screen.getByTestId('backup-inspect-restore-button')).toBeEnabled());
+    expect(mockRestoreEntriesFromBackup).not.toHaveBeenCalled();
+    expect(mockExecuteReloadCallbacks).not.toHaveBeenCalled();
   });
 
   it('restores the selected entries and reports how many were added, without overwriting', async () => {
@@ -153,15 +182,7 @@ describe('BackupInspectDialog', () => {
       error: null,
     });
 
-    renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
-      target: { value: 'pw' },
-    });
-    fireEvent.click(screen.getByText('View entries'));
-    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+    await openSnapshotEntries();
 
     fireEvent.click(screen.getByTestId('backup-inspect-select-all'));
     await waitFor(() => expect(screen.getByText('2 entries selected')).toBeInTheDocument());
@@ -178,7 +199,7 @@ describe('BackupInspectDialog', () => {
     });
     // Re-lists so status badges reflect the just-restored entries.
     expect(mockListBackupEntriesWithStatus).toHaveBeenCalledTimes(2);
-    expect(mockSetEntryDates).toHaveBeenCalled();
+    expect(mockRefreshEntryMembership).toHaveBeenCalled();
     // One of the restored entries (id 1, "Gone") landed on 2024-01-15 — the date the mocked
     // editor is currently viewing — so its stale day-entry list needs a nudge to refetch.
     expect(mockExecuteReloadCallbacks).toHaveBeenCalled();
@@ -193,15 +214,7 @@ describe('BackupInspectDialog', () => {
       error: null,
     });
 
-    renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
-      target: { value: 'pw' },
-    });
-    fireEvent.click(screen.getByText('View entries'));
-    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+    await openSnapshotEntries();
 
     fireEvent.click(screen.getByLabelText('Gone'));
     fireEvent.click(screen.getByTestId('backup-inspect-restore-button'));
@@ -224,15 +237,7 @@ describe('BackupInspectDialog', () => {
       error: 'injected',
     });
 
-    renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
-      target: { value: 'pw' },
-    });
-    fireEvent.click(screen.getByText('View entries'));
-    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+    await openSnapshotEntries();
 
     fireEvent.click(screen.getByTestId('backup-inspect-select-all'));
     await waitFor(() => expect(screen.getByText('2 entries selected')).toBeInTheDocument());
@@ -251,7 +256,7 @@ describe('BackupInspectDialog', () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Gone')).not.toBeChecked();
     expect(screen.getByLabelText('Trimmed')).toBeChecked();
-    expect(mockSetEntryDates).toHaveBeenCalled();
+    expect(mockRefreshEntryMembership).toHaveBeenCalled();
     // Only entry 1 (2024-01-15, the open date) was restored, so the editor is nudged.
     expect(mockExecuteReloadCallbacks).toHaveBeenCalled();
     expect(mockListBackupEntriesWithStatus).toHaveBeenCalledTimes(2);
@@ -265,15 +270,7 @@ describe('BackupInspectDialog', () => {
       error: 'injected',
     });
 
-    renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
-    ));
-
-    fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
-      target: { value: 'pw' },
-    });
-    fireEvent.click(screen.getByText('View entries'));
-    await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
+    await openSnapshotEntries();
 
     fireEvent.click(screen.getByLabelText('Gone'));
     fireEvent.click(screen.getByTestId('backup-inspect-restore-button'));
@@ -287,7 +284,7 @@ describe('BackupInspectDialog', () => {
     );
     expect(screen.queryByTestId('backup-inspect-success')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Gone')).toBeChecked();
-    expect(mockSetEntryDates).not.toHaveBeenCalled();
+    expect(mockRefreshEntryMembership).not.toHaveBeenCalled();
     expect(mockExecuteReloadCallbacks).not.toHaveBeenCalled();
     expect(mockListBackupEntriesWithStatus).toHaveBeenCalledTimes(1);
   });

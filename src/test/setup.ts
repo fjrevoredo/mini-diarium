@@ -31,7 +31,9 @@ window.__TAURI_INTERNALS__ = {
 
 // Mock Tauri modules
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn(() => Promise.resolve()),
+  invoke: vi.fn((command: string) =>
+    Promise.resolve(command === 'editor_session' ? '91' : undefined),
+  ),
 }));
 
 vi.mock('@tauri-apps/api/event', () => ({

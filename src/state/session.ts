@@ -1,8 +1,7 @@
 import { createSignal } from 'solid-js';
-import { getAllEntryDates } from '../lib/tauri';
 import {
   resetEntriesState,
-  setEntryDates,
+  loadEntryDates,
   executeReloadCallbacks,
   refreshLockedDates,
 } from './entries';
@@ -43,10 +42,12 @@ export async function refreshAfterRestore(): Promise<void> {
   resetSearchState();
   resetTagsState();
   resetEntryAttachmentsState();
-  await executeReloadCallbacks();
-  const dates = await getAllEntryDates();
-  setEntryDates(dates);
-  await Promise.all([refreshLockedDates(), loadAllTags()]);
+  await Promise.all([
+    executeReloadCallbacks(),
+    loadEntryDates(),
+    refreshLockedDates(),
+    loadAllTags(),
+  ]);
 }
 
 export { hasFocusedEditorOnUnlock, setHasFocusedEditorOnUnlock };

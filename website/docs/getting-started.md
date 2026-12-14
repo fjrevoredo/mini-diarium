@@ -57,6 +57,8 @@ As an alternative to your password, you can register a key file in **Preferences
 
 You can also enable **idle auto-lock** in **Preferences → Security → Auto-Lock**. When enabled, Fenmark locks automatically after the configured period of inactivity.
 
+If Fenmark cannot confirm that the journal locked, it hides the journal and offers a retry. Use the lock button again. Until locking succeeds, treat the journal as still open.
+
 ## Multiple Journals
 
 You can maintain separate journals for different purposes: personal, work, travel, and so on. Each journal is an independent encrypted database file. Several journals can share one folder as long as they use different filenames — the save dialog (or the Filename field on Flatpak) lets you rename a new journal to avoid a clash.

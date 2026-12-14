@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, State, Wry};
 
 /// Shared state for the database connection
 pub struct DiaryState {
+    pub(crate) searches: super::search::SearchGeneration,
     pub db: Mutex<Option<DatabaseConnection>>,
     pub db_path: Mutex<PathBuf>,
     pub backups_dir: Mutex<PathBuf>,
@@ -46,6 +47,7 @@ const NO_ACTIVE_JOURNAL: &str = "no-active-journal\0";
 impl DiaryState {
     pub fn new(db_path: PathBuf, backups_dir: PathBuf, app_data_dir: PathBuf) -> Self {
         Self {
+            searches: Default::default(),
             db: Mutex::new(None),
             db_path: Mutex::new(db_path),
             backups_dir: Mutex::new(backups_dir),
@@ -104,6 +106,7 @@ pub(crate) enum LockCompletion {
 /// This covers all three auto-lock paths (idle timer, OS session lock, focus loss) because
 /// every one of them funnels through here.
 fn lock_diary_inner_with(state: &DiaryState, completion: LockCompletion) -> Result<bool, String> {
+    state.searches.cancel();
     // First, and unconditionally: a snapshot opened for inspection holds a decrypted database
     // and a master key of its own, and locking the journal while that stays open would leave
     // the app's content readable behind a locked screen. This runs before the early return
@@ -157,6 +160,7 @@ pub(crate) fn auto_lock_diary_if_unlocked(
     app: AppHandle<Wry>,
     reason: &str,
 ) -> Result<bool, String> {
+    state.searches.cancel();
     emit_diary_locking(&app, reason);
     let did_lock = lock_diary_inner(&state)?;
 

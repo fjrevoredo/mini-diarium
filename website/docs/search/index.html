@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/search/#article",
       "headline": "Search",
       "description": "Full-text search across every encrypted entry via the search overlay or Ctrl+F, with instant highlighted results, and how it stays fully encrypted and offline.",
-      "dateModified": "2026-11-01T00:00:00Z",
+      "dateModified": "2026-12-14T00:00:00Z",
       "keywords": "search, find, full-text, encrypted",
       "publisher": {
         "@type": "Organization",
@@ -538,12 +538,13 @@
           </div>
         </div>
         <p>Fenmark includes full-text search across every entry in the current journal. Open the search overlay from the magnifier button in the header, or press <strong>Ctrl+F</strong> (Cmd+F on macOS). Type at least three characters and matching entries appear, newest first, with the matching text highlighted in a short snippet. Nothing is searched until the query reaches that minimum — no results appear for one or two characters. For Chinese and Japanese text, the minimum drops to a single character, since many complete words in those languages are one or two characters long.</p>
+        <p>Changing the query or closing the overlay cancels the previous search and clears its results. Fenmark waits half a second after your last keystroke before searching.</p>
         <p>Clicking a result jumps straight to that entry in the editor, even on a day that holds several entries.</p>
         <p>The overlay displays the total number of results found (&quot;12 results found&quot;). When results exceed 200, a truncation notice appears: &quot;Showing first 200 — refine your query to see more&quot;. This cap keeps search responsive on large journals; refining with additional keywords narrows results.</p>
         <p>Navigate results with your keyboard: <strong>ArrowDown</strong> and <strong>ArrowUp</strong> move between results, and pressing <strong>ArrowDown</strong> from the search input focuses the first result.</p>
         <figure class="prose-figure"><img src="/assets/docs/search-01-overlay-results.webp" alt="Search overlay with a query and three matching results, each with the matched word highlighted" loading="lazy" width="560" height="480" /><figcaption>Searching for &#39;morning&#39; across the journal</figcaption></figure>
         <h2 id="how-search-works-without-compromising-encryption">How Search Works Without Compromising Encryption</h2><p>Fenmark stores every entry encrypted at rest with AES-256-GCM. Search does <strong>not</strong> keep a separate plaintext index on disk, because that would expose your writing to anyone with access to the file.</p>
-        <p>Instead, when you run a search the app decrypts your entries in memory, scans them, and discards everything when it is done. Nothing searchable is ever written to disk, and the search never makes a network request. It is as private as reading the entries yourself.</p>
+        <p>Instead, when you run a search Fenmark decrypts one entry at a time in memory. It counts every match and keeps previews for up to 200 results. Nothing searchable is ever written to disk, and the search never makes a network request. It is as private as reading the entries yourself.</p>
         <p>Search is case- and accent-insensitive: typing &quot;cafe&quot; will match &quot;Café&quot;, and &quot;RUST&quot; will match &quot;rust&quot;. Multiple words use AND semantics, so every word must appear in the title or body of an entry for it to match.</p>
         <h2 id="other-ways-to-find-entries">Other Ways to Find Entries</h2><p>Search is fastest when you remember specific words. When you only remember roughly when you wrote something, these alternatives help:</p>
         <ul>

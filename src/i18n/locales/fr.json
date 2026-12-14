@@ -236,6 +236,8 @@
     "titleOptionalPlaceholder": "Titre (optionnel)",
     "editorPlaceholder": "Qu'avez-vous en tête aujourd'hui ?",
     "saving": "Enregistrement...",
+    "notSaved": "Modifications non enregistrées. Réessayez avant de quitter.",
+    "clearProtected": "L’entrée originale est conservée. Confirmez sa suppression en quittant.",
     "timestampCreated": "Créé : {{ timestamp }}",
     "timestampUpdated": "Mis à jour : {{ timestamp }}",
     "deleteConfirmMessage": "Êtes-vous sûr de vouloir supprimer cette entrée ?",
@@ -839,6 +841,7 @@
     "journalAlreadyRegistered": "Ce journal est déjà dans votre liste. Ouvrez-le depuis la liste ci-dessus au lieu de l'ajouter à nouveau.",
     "invalidJournalFilename": "Ce nom de fichier ne peut pas être utilisé pour un journal. Utilisez un nom plus court sans caractères spéciaux comme / ou *.",
     "noBackupsYet": "Il n'y a pas encore de sauvegarde. Le dossier apparaît après la première sauvegarde.",
+    "saveUnconfirmed": "Le journal a été verrouillé avant la confirmation du dernier enregistrement. Vérifiez vos dernières modifications après le déverrouillage.",
     "backgroundTaskFailed": "Un problème est survenu en arrière-plan, le journal a donc été verrouillé pour le protéger. Déverrouillez-le pour continuer.",
     "internalError": "Une erreur interne s'est produite.",
     "unexpectedError": "Une erreur inattendue s'est produite."

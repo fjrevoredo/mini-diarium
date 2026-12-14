@@ -236,6 +236,8 @@
     "titleOptionalPlaceholder": "Título (opcional)",
     "editorPlaceholder": "¿Qué tienes en mente hoy?",
     "saving": "Guardando...",
+    "notSaved": "No se guardaron los cambios. Inténtalo de nuevo antes de salir.",
+    "clearProtected": "Se conserva la entrada original. Confirma la eliminación al salir.",
     "timestampCreated": "Creado: {{ timestamp }}",
     "timestampUpdated": "Actualizado: {{ timestamp }}",
     "deleteConfirmMessage": "¿Estás seguro de que quieres eliminar esta entrada?",
@@ -839,6 +841,7 @@
     "journalAlreadyRegistered": "Ese diario ya está en tu lista. Ábrelo desde la lista de arriba en vez de añadirlo otra vez.",
     "invalidJournalFilename": "Este nombre de archivo no se puede usar para un diario. Usa un nombre más corto sin caracteres especiales como / o *.",
     "noBackupsYet": "Todavía no hay copias de seguridad. La carpeta aparece después de la primera copia.",
+    "saveUnconfirmed": "El diario se bloqueó antes de confirmar el último guardado. Revisa los últimos cambios al desbloquearlo.",
     "backgroundTaskFailed": "Algo salió mal en segundo plano, así que el diario se bloqueó para mantenerlo seguro. Desbloquéalo para continuar.",
     "internalError": "Ocurrió un error interno.",
     "unexpectedError": "Ocurrió un error inesperado."

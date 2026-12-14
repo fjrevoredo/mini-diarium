@@ -1,21 +1,44 @@
+const sessionControl = vi.hoisted(() => ({ current: '91' as string | null }));
+
+vi.mock('../../../state/editorSession', async () => {
+  const actual = await vi.importActual<typeof import('../../../state/editorSession')>(
+    '../../../state/editorSession',
+  );
+  return {
+    ...actual,
+    captureEditorSession: () => {
+      if (!sessionControl.current) throw new Error('Editor session unavailable');
+      return sessionControl.current;
+    },
+    editorSession: () => sessionControl.current,
+  };
+});
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createSignal } from 'solid-js';
+import { createSignal, untrack } from 'solid-js';
 import type { Editor } from '@tiptap/core';
 import { computeIsEmpty } from './useEditorEmptyCheck';
 import type { DiaryEntry, EntryMetadata } from '../../../lib/tauri';
 import type { EntryLifecycleHook } from './useEntryLifecycle';
 import type { EditorEmptyCheckHook } from './useEditorEmptyCheck';
 import type { T as I18nT } from '../../../i18n';
+import { abortEditorDrain, drainEditor, editorDraining } from '../../../state/editorSession';
+import { executeCleanupCallbacks, registerCleanupCallback } from '../../../state/entries';
+import { useEntryPersistence } from './useEntryPersistence';
 
 // ---------------------------------------------------------------------------
-// navigateToEntry / addEntry — real hook, mocked backend + fake lifecycle
-// (TODO-0104: canLeaveCurrentEntry wiring, Tasks 4.1/4.2)
+// navigateToEntry / addEntry / handleDeleteEntry — real hook, mocked backend
+// (TODO-0104: canLeaveCurrentEntry wiring, Tasks 4.1/4.2; PR #421 contention)
 // ---------------------------------------------------------------------------
 
 const mocks = vi.hoisted(() => ({
   createEntry: vi.fn(),
+  deleteEntry: vi.fn(),
+  deleteEntryIfEmpty: vi.fn(),
+  saveEntry: vi.fn(),
   getEntriesForDate: vi.fn(),
   getAllEntryDates: vi.fn(),
+  listEntryAttachments: vi.fn(() => Promise.resolve([] as unknown[])),
+  confirmInApp: vi.fn(),
 }));
 
 vi.mock('../../../lib/tauri', async () => {
@@ -23,9 +46,20 @@ vi.mock('../../../lib/tauri', async () => {
   return {
     ...actual,
     createEntry: mocks.createEntry,
+    deleteEntry: mocks.deleteEntry,
+    deleteEntryIfEmpty: mocks.deleteEntryIfEmpty,
+    saveEntry: mocks.saveEntry,
     getEntriesForDate: mocks.getEntriesForDate,
     getAllEntryDates: mocks.getAllEntryDates,
+    listEntryAttachments: mocks.listEntryAttachments,
   };
+});
+
+vi.mock('../../../state/confirm-dialog', async () => {
+  const actual = await vi.importActual<typeof import('../../../state/confirm-dialog')>(
+    '../../../state/confirm-dialog',
+  );
+  return { ...actual, confirmInApp: mocks.confirmInApp };
 });
 
 import { useMultiEntryNav } from './useMultiEntryNav';
@@ -53,23 +87,46 @@ function makeEntry(overrides: Partial<DiaryEntry> = {}): DiaryEntry {
   };
 }
 
+interface MakeNavOptions {
+  selectedDate?: () => string;
+  isDisposed?: () => boolean;
+  isLoadInFlight?: () => boolean;
+  initialPendingEntryId?: number | null;
+  onSetHydratedEntryId?: (id: number | null) => void;
+}
+
 /**
  * Builds a real `useMultiEntryNav` instance with a hand-built fake `lifecycle` — the
  * hook only calls a handful of `EntryLifecycleHook` methods, so a fake is more direct
  * here than instantiating the real `useEntryLifecycle`.
  */
-function makeNav(initialEntries: DiaryEntry[], canLeaveCurrentEntry: () => Promise<boolean>) {
+function makeNav(
+  initialEntries: DiaryEntry[],
+  canLeaveCurrentEntry: () => Promise<boolean>,
+  loadGeneration = () => 0,
+  options: MakeNavOptions = {},
+) {
   const [dayEntries, setDayEntries] = createSignal<DiaryEntry[]>(initialEntries);
   const [currentIndex, setCurrentIndex] = createSignal(0);
   const [pendingEntryId, setPendingEntryId] = createSignal<number | null>(
-    initialEntries[0]?.id ?? null,
+    options.initialPendingEntryId !== undefined
+      ? options.initialPendingEntryId
+      : (initialEntries[0]?.id ?? null),
   );
   const [isCreatingEntry, setIsCreatingEntry] = createSignal(false);
   const [_title, setTitle] = createSignal('');
   const [_content, setContent] = createSignal('');
   const [_wordCount, setWordCount] = createSignal(0);
   const [_entryMetadata, setEntryMetadata] = createSignal<EntryMetadata | null>(null);
-  const [_hydratedEntryId, setHydratedEntryId] = createSignal<number | null>(null);
+  const [hydratedEntryId, setHydratedSignal] = createSignal<number | null>(
+    options.initialPendingEntryId !== undefined
+      ? options.initialPendingEntryId
+      : (initialEntries[0]?.id ?? null),
+  );
+  const setHydratedEntryId = vi.fn((id: number | null) => {
+    setHydratedSignal(id);
+    options.onSetHydratedEntryId?.(id);
+  });
 
   const flushCurrent = vi.fn(async () => {});
   const flushPendingCreation = vi.fn(async () => {});
@@ -91,16 +148,15 @@ function makeNav(initialEntries: DiaryEntry[], canLeaveCurrentEntry: () => Promi
       setEntryMetadata,
       setHydratedEntryId,
     },
-    getJustCreatedEntryId: () => null,
-    setJustCreatedEntryId: vi.fn(),
-    isLoadInFlight: () => false,
-    isDisposed: () => false,
+    loadGeneration,
+    isLoadInFlight: options.isLoadInFlight ?? (() => false),
+    isDisposed: options.isDisposed ?? (() => false),
     dispose: vi.fn(),
   };
 
   const nav = useMultiEntryNav({
     t: fakeT,
-    selectedDate: () => '2026-01-01',
+    selectedDate: options.selectedDate ?? (() => '2026-01-01'),
     dayEntries,
     setDayEntries,
     currentIndex,
@@ -111,15 +167,45 @@ function makeNav(initialEntries: DiaryEntry[], canLeaveCurrentEntry: () => Promi
     lifecycle,
   });
 
-  return { nav, dayEntries, currentIndex, pendingEntryId, flushCurrent };
+  return {
+    nav,
+    dayEntries,
+    setDayEntries,
+    currentIndex,
+    pendingEntryId,
+    setPendingEntryId,
+    hydratedEntryId,
+    setHydratedEntryId,
+    flushCurrent,
+    lifecycle,
+  };
+}
+
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function resetMocks() {
+  sessionControl.current = '91';
+  abortEditorDrain();
+  mocks.createEntry.mockReset();
+  mocks.deleteEntry.mockReset().mockResolvedValue(undefined);
+  mocks.deleteEntryIfEmpty.mockReset().mockResolvedValue(true);
+  mocks.saveEntry.mockReset().mockResolvedValue('Saved');
+  mocks.getEntriesForDate.mockReset();
+  mocks.getAllEntryDates.mockReset().mockResolvedValue([]);
+  mocks.listEntryAttachments.mockReset().mockResolvedValue([]);
+  mocks.confirmInApp.mockReset();
 }
 
 describe('navigateToEntry — canLeaveCurrentEntry gate (TODO-0104)', () => {
-  beforeEach(() => {
-    mocks.createEntry.mockReset();
-    mocks.getEntriesForDate.mockReset();
-    mocks.getAllEntryDates.mockReset();
-  });
+  beforeEach(resetMocks);
 
   it('aborts without changing dayEntries or currentIndex when the guard denies navigation', async () => {
     const entries = [makeEntry({ id: 1 }), makeEntry({ id: 2 })];
@@ -140,7 +226,7 @@ describe('navigateToEntry — canLeaveCurrentEntry gate (TODO-0104)', () => {
 
     await nav.navigateToEntry(1);
 
-    expect(flushCurrent).toHaveBeenCalledWith('navigateToEntry');
+    expect(flushCurrent).not.toHaveBeenCalled(); // the guard owns the flush
     expect(currentIndex()).toBe(1);
   });
 
@@ -168,10 +254,25 @@ describe('navigateToEntry — canLeaveCurrentEntry gate (TODO-0104)', () => {
 });
 
 describe('addEntry — canLeaveCurrentEntry gate (TODO-0104)', () => {
-  beforeEach(() => {
-    mocks.createEntry.mockReset();
-    mocks.getEntriesForDate.mockReset();
-    mocks.getAllEntryDates.mockReset();
+  beforeEach(resetMocks);
+
+  it('discards a delayed Add after a date reload even when the same day is selected again', async () => {
+    let generation = 1;
+    const { nav, pendingEntryId } = makeNav(
+      [makeEntry()],
+      async () => true,
+      () => generation,
+    );
+    mocks.createEntry.mockImplementationOnce(async () => {
+      generation++;
+      return makeEntry({ id: 2 });
+    });
+    mocks.getAllEntryDates.mockResolvedValue([]);
+    await nav.addEntry();
+    expect(mocks.createEntry).toHaveBeenCalledOnce();
+    expect(mocks.getEntriesForDate).not.toHaveBeenCalled();
+    expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 2, '', '');
+    expect(pendingEntryId()).toBe(1);
   });
 
   it('coalesces add requests made before reactive state settles', async () => {
@@ -201,8 +302,500 @@ describe('addEntry — canLeaveCurrentEntry gate (TODO-0104)', () => {
 
     await nav.addEntry();
 
-    expect(mocks.createEntry).toHaveBeenCalledWith('2026-01-01');
+    expect(mocks.createEntry).toHaveBeenCalledWith('91', '2026-01-01');
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
     expect(dayEntries().some((e) => e.id === 2)).toBe(true);
+  });
+});
+
+describe('handleDeleteEntry — lock/close contention and mandatory lock bypass', () => {
+  beforeEach(resetMocks);
+
+  it('holds drainEditor across confirmed deletion so concurrent lock/close drain is rejected', async () => {
+    const entries = [makeEntry({ id: 1 }), makeEntry({ id: 2, title: 'Second' })];
+    const deleteGate = deferred<void>();
+    mocks.confirmInApp.mockResolvedValueOnce(true);
+    mocks.deleteEntry.mockImplementationOnce(() => deleteGate.promise);
+    mocks.getEntriesForDate.mockResolvedValueOnce([entries[1]]);
+
+    const { nav, pendingEntryId, dayEntries } = makeNav(entries, async () => true);
+    const deleting = nav.handleDeleteEntry();
+
+    await vi.waitFor(() => expect(mocks.deleteEntry).toHaveBeenCalledWith('91', 1));
+    expect(editorDraining()).toBe(true);
+    await expect(drainEditor(async () => true)).rejects.toThrow('already in progress');
+
+    deleteGate.resolve();
+    await deleting;
+
+    expect(editorDraining()).toBe(false);
+    expect(pendingEntryId()).toBe(2);
+    expect(dayEntries().map((e) => e.id)).toEqual([2]);
+  });
+
+  it('aborts confirmed deletion without disarming hydration when drainEditor is already held', async () => {
+    const entries = [makeEntry({ id: 1 }), makeEntry({ id: 2 })];
+    const outerGate = deferred<void>();
+    mocks.confirmInApp.mockResolvedValueOnce(true);
+
+    const { nav, pendingEntryId, hydratedEntryId } = makeNav(entries, async () => true);
+    const outerDrain = drainEditor(() => outerGate.promise);
+
+    await nav.handleDeleteEntry();
+
+    expect(mocks.deleteEntry).not.toHaveBeenCalled();
+    expect(pendingEntryId()).toBe(1);
+    expect(hydratedEntryId()).toBe(1);
+
+    outerGate.resolve();
+    await outerDrain;
+  });
+
+  it.each([true, false])(
+    'waits for delete before mandatory cleanup (deleted=%s)',
+    async (deleted) => {
+      const entries = [makeEntry({ id: 1, title: 'Original' }), makeEntry({ id: 2 })];
+      const [dayEntries, setDayEntries] = createSignal<DiaryEntry[]>(entries);
+      const [currentIndex, setCurrentIndex] = createSignal(0);
+      const [pendingEntryId, setPendingEntryId] = createSignal<number | null>(1);
+      const [isCreatingEntry, setIsCreatingEntry] = createSignal(false);
+      const [title, setTitle] = createSignal('Dirty edit');
+      const [content, setContent] = createSignal('<p>Dirty body</p>');
+      const [_wordCount, setWordCount] = createSignal(2);
+      const [entryMetadata, setEntryMetadata] = createSignal<EntryMetadata | null>(null);
+
+      const persistence = useEntryPersistence({
+        editorInstance: () => null,
+        title,
+        content,
+        pendingEntryId,
+        entryMetadata,
+        dayEntries,
+        setDayEntries,
+        onEmptyEntryDeleted: async () => {},
+      });
+      persistence.setHydratedEntryId(1);
+      // Mark entry 1 dirty via debouncedSave, as user typing does.
+      persistence.debouncedSave(1, 'Dirty edit', '<p>Dirty body</p>', false, null);
+      expect(persistence.dirty()).toBe(true);
+
+      // Mirror useEntryLifecycle's registered lock/close cleanup callback.
+      const unregisterLifecycleCleanup = registerCleanupCallback(async () => {
+        await persistence.flushCurrent('lockCleanup');
+        if (persistence.dirty()) throw new Error('Save not confirmed');
+      });
+
+      const lifecycle: EntryLifecycleHook = {
+        loadEntriesForDate: vi.fn(async () => {}),
+        startEntryCreation: vi.fn(),
+        flushPendingCreation: vi.fn(async () => {}),
+        flushCurrent: persistence.flushCurrent,
+        discardAndReload: vi.fn(async () => {}),
+        canLeaveCurrentEntry: vi.fn(async () => true),
+        debouncedSave: persistence.debouncedSave,
+        entryCommitTargets: {
+          setCurrentIndex,
+          setPendingEntryId,
+          setTitle,
+          setContent,
+          setWordCount,
+          setEntryMetadata,
+          setHydratedEntryId: persistence.setHydratedEntryId,
+        },
+        loadGeneration: () => 0,
+        isLoadInFlight: () => false,
+        isDisposed: persistence.isDisposed,
+        dispose: persistence.markDisposed,
+      };
+
+      const nav = useMultiEntryNav({
+        t: fakeT,
+        selectedDate: () => '2026-01-01',
+        dayEntries,
+        setDayEntries,
+        currentIndex,
+        pendingEntryId,
+        isCreatingEntry,
+        setIsCreatingEntry,
+        emptyCheck: fakeEmptyCheck,
+        lifecycle,
+      });
+
+      const deleteGate = deferred<void>();
+      mocks.confirmInApp.mockResolvedValueOnce(true);
+      mocks.deleteEntry.mockImplementationOnce(() => deleteGate.promise);
+
+      try {
+        const deleting = nav.handleDeleteEntry();
+        await vi.waitFor(() => expect(mocks.deleteEntry).toHaveBeenCalledWith('91', 1));
+
+        expect(persistence.getHydratedEntryId()).toBe(1);
+        expect(persistence.dirty()).toBe(true);
+
+        // Simulate mandatory unattended lock bypassing drainEditor and running cleanup callbacks.
+        let cleanupFinished = false;
+        const cleanup = executeCleanupCallbacks().then(() => {
+          cleanupFinished = true;
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+
+        // Cleanup waits for the confirmed delete to settle and never queues saveEntry.
+        expect(cleanupFinished).toBe(false);
+        expect(mocks.saveEntry).not.toHaveBeenCalled();
+
+        if (deleted) deleteGate.resolve();
+        else deleteGate.reject(new Error('delete failed'));
+        await Promise.all([deleting, cleanup]);
+        if (!deleted) {
+          expect(mocks.saveEntry).toHaveBeenCalledWith(
+            '91',
+            1,
+            'Dirty edit',
+            '<p>Dirty body</p>',
+            null,
+          );
+          expect(untrack(pendingEntryId)).toBe(1);
+          return;
+        }
+
+        expect(cleanupFinished).toBe(true);
+        expect(mocks.saveEntry).not.toHaveBeenCalled();
+        expect(mocks.getEntriesForDate).not.toHaveBeenCalled();
+        expect(untrack(pendingEntryId)).toBeNull();
+      } finally {
+        unregisterLifecycleCleanup();
+        persistence.markDisposed();
+      }
+    },
+  );
+
+  it('restores hydration if deleteEntry fails while the editor still owns the entry', async () => {
+    const entries = [makeEntry({ id: 1 }), makeEntry({ id: 2 })];
+    mocks.confirmInApp.mockResolvedValueOnce(true);
+    mocks.deleteEntry.mockRejectedValueOnce(new Error('SQLITE_BUSY'));
+
+    const { nav, pendingEntryId, hydratedEntryId, setHydratedEntryId } = makeNav(
+      entries,
+      async () => true,
+    );
+    await nav.handleDeleteEntry();
+
+    expect(setHydratedEntryId).not.toHaveBeenCalled();
+    expect(hydratedEntryId()).toBe(1);
+    expect(pendingEntryId()).toBe(1);
+  });
+
+  it('preserves stale navigation guards when date changes during confirm or delete', async () => {
+    let currentDate = '2026-01-01';
+    let generation = 0;
+    const confirmGate = deferred<boolean>();
+    mocks.confirmInApp.mockImplementationOnce(() => confirmGate.promise);
+
+    const { nav, pendingEntryId } = makeNav(
+      [makeEntry({ id: 1 }), makeEntry({ id: 2 })],
+      async () => true,
+      () => generation,
+      { selectedDate: () => currentDate },
+    );
+
+    const firstDelete = nav.handleDeleteEntry();
+    currentDate = '2026-01-02';
+    generation++;
+    confirmGate.resolve(true);
+    await firstDelete;
+
+    expect(mocks.deleteEntry).not.toHaveBeenCalled();
+    expect(pendingEntryId()).toBe(1);
+
+    // Date change during in-flight delete must not clobber the new date's editor state.
+    const deleteGate = deferred<void>();
+    mocks.confirmInApp.mockResolvedValueOnce(true);
+    mocks.deleteEntry.mockImplementationOnce(() => deleteGate.promise);
+    const secondDelete = nav.handleDeleteEntry();
+    await vi.waitFor(() => expect(mocks.deleteEntry).toHaveBeenCalledWith('91', 1));
+
+    currentDate = '2026-01-03';
+    generation++;
+    deleteGate.resolve();
+    await secondDelete;
+
+    expect(mocks.getEntriesForDate).not.toHaveBeenCalled();
+    expect(pendingEntryId()).toBe(1);
+  });
+});
+
+describe('addEntry — drainEditor contention and stale orphan cleanup', () => {
+  beforeEach(resetMocks);
+
+  it('aborts before createEntry when drainEditor is already held', async () => {
+    const outerGate = deferred<void>();
+    const outerDrain = drainEditor(() => outerGate.promise);
+    const { nav } = makeNav([makeEntry({ id: 1 })], async () => true);
+
+    await nav.addEntry();
+
+    expect(mocks.createEntry).not.toHaveBeenCalled();
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+
+    outerGate.resolve();
+    await outerDrain;
+  });
+
+  it('holds drainEditor across createEntry and commit so concurrent close/lock drain is rejected', async () => {
+    const existing = makeEntry({ id: 1 });
+    const created = makeEntry({ id: 2, title: '', text: '' });
+    const createGate = deferred<DiaryEntry>();
+    mocks.createEntry.mockImplementationOnce(() => createGate.promise);
+    mocks.getEntriesForDate.mockResolvedValueOnce([created, existing]);
+
+    const { nav, pendingEntryId } = makeNav([existing], async () => true);
+    const adding = nav.addEntry();
+
+    await vi.waitFor(() => expect(mocks.createEntry).toHaveBeenCalledOnce());
+    expect(editorDraining()).toBe(true);
+    await expect(drainEditor(async () => true)).rejects.toThrow('already in progress');
+
+    createGate.resolve(created);
+    await adding;
+
+    expect(editorDraining()).toBe(false);
+    expect(pendingEntryId()).toBe(2);
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+  });
+
+  it('deletes the orphan blank row when date changes while createEntry is in flight', async () => {
+    let currentDate = '2026-01-01';
+    let generation = 1;
+    const createGate = deferred<DiaryEntry>();
+    mocks.createEntry.mockImplementationOnce(() => createGate.promise);
+
+    const { nav, pendingEntryId } = makeNav(
+      [makeEntry({ id: 1 })],
+      async () => true,
+      () => generation,
+      { selectedDate: () => currentDate },
+    );
+
+    const adding = nav.addEntry();
+    await vi.waitFor(() => expect(mocks.createEntry).toHaveBeenCalledWith('91', '2026-01-01'));
+
+    currentDate = '2026-01-02';
+    generation++;
+    createGate.resolve(makeEntry({ id: 2, date: '2026-01-01', title: '', text: '' }));
+    await adding;
+
+    expect(mocks.getEntriesForDate).not.toHaveBeenCalled();
+    expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 2, '', '');
+    expect(pendingEntryId()).toBe(1);
+  });
+
+  it('deletes the orphan blank row when date changes while fetchEntriesOrdered is in flight', async () => {
+    let currentDate = '2026-01-01';
+    const created = makeEntry({ id: 2, date: '2026-01-01', title: '', text: '' });
+    const fetchGate = deferred<DiaryEntry[]>();
+    mocks.createEntry.mockResolvedValueOnce(created);
+    mocks.getEntriesForDate.mockImplementationOnce(() => fetchGate.promise);
+
+    const { nav, pendingEntryId } = makeNav(
+      [makeEntry({ id: 1 })],
+      async () => true,
+      () => 0,
+      {
+        selectedDate: () => currentDate,
+      },
+    );
+
+    const adding = nav.addEntry();
+    await vi.waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledOnce());
+
+    currentDate = '2026-01-02';
+    fetchGate.resolve([created, makeEntry({ id: 1 })]);
+    await adding;
+
+    expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 2, '', '');
+    expect(pendingEntryId()).toBe(1);
+  });
+
+  it('deletes the orphan blank row when the editor disposes during createEntry with no replacement', async () => {
+    let disposed = false;
+    const createGate = deferred<DiaryEntry>();
+    mocks.createEntry.mockImplementationOnce(() => createGate.promise);
+
+    const { nav } = makeNav(
+      [makeEntry({ id: 1 })],
+      async () => true,
+      () => 0,
+      {
+        isDisposed: () => disposed,
+      },
+    );
+
+    const adding = nav.addEntry();
+    await vi.waitFor(() => expect(mocks.createEntry).toHaveBeenCalledOnce());
+
+    disposed = true;
+    createGate.resolve(makeEntry({ id: 2, title: '', text: '' }));
+    await adding;
+
+    expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 2, '', '');
+  });
+
+  it('aborts in-flight Add and cleans up the orphan blank row before lock/close cleanup resolves', async () => {
+    const createGate = deferred<DiaryEntry>();
+    const deleteGate = deferred<boolean>();
+    mocks.createEntry.mockImplementationOnce(() => createGate.promise);
+    mocks.deleteEntryIfEmpty.mockImplementationOnce(() => deleteGate.promise);
+
+    const { nav, pendingEntryId } = makeNav([makeEntry({ id: 1 })], async () => true);
+    const adding = nav.addEntry();
+    await vi.waitFor(() => expect(mocks.createEntry).toHaveBeenCalledOnce());
+
+    let cleanupFinished = false;
+    const cleanup = executeCleanupCallbacks().then(() => {
+      cleanupFinished = true;
+    });
+    await Promise.resolve();
+    expect(cleanupFinished).toBe(false);
+
+    createGate.resolve(makeEntry({ id: 2, title: '', text: '' }));
+    await vi.waitFor(() => expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 2, '', ''));
+    expect(cleanupFinished).toBe(false);
+
+    deleteGate.resolve(true);
+    await Promise.all([adding, cleanup]);
+
+    expect(cleanupFinished).toBe(true);
+    expect(mocks.getEntriesForDate).not.toHaveBeenCalled();
+    expect(pendingEntryId()).toBe(1);
+  });
+
+  it('does NOT delete the row if another mounted editor adopted it after the first editor disposed', async () => {
+    let disposed1 = false;
+    const createGate = deferred<DiaryEntry>();
+    mocks.createEntry.mockImplementationOnce(() => createGate.promise);
+
+    const editor1 = makeNav(
+      [makeEntry({ id: 1 })],
+      async () => true,
+      () => 0,
+      {
+        isDisposed: () => disposed1,
+      },
+    );
+
+    const adding = editor1.nav.addEntry();
+    await vi.waitFor(() => expect(mocks.createEntry).toHaveBeenCalledOnce());
+
+    disposed1 = true;
+    const adopted = makeEntry({ id: 2, title: '', text: '' });
+    makeNav(
+      [makeEntry({ id: 1 }), adopted],
+      async () => true,
+      () => 0,
+      {
+        initialPendingEntryId: 2,
+      },
+    );
+
+    createGate.resolve(adopted);
+    await adding;
+
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+  });
+
+  it('does NOT delete the row if a replacement editor is actively loading the same date', async () => {
+    let disposed1 = false;
+    const createGate = deferred<DiaryEntry>();
+    mocks.createEntry.mockImplementationOnce(() => createGate.promise);
+
+    const editor1 = makeNav(
+      [makeEntry({ id: 1 })],
+      async () => true,
+      () => 0,
+      {
+        isDisposed: () => disposed1,
+      },
+    );
+
+    const adding = editor1.nav.addEntry();
+    await vi.waitFor(() => expect(mocks.createEntry).toHaveBeenCalledOnce());
+
+    disposed1 = true;
+    makeNav(
+      [],
+      async () => true,
+      () => 0,
+      {
+        selectedDate: () => '2026-01-01',
+        isLoadInFlight: () => true,
+        initialPendingEntryId: null,
+      },
+    );
+
+    createGate.resolve(makeEntry({ id: 2, title: '', text: '' }));
+    await adding;
+
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+  });
+
+  it('deletes the orphan row when a replacement editor mounted on a different date', async () => {
+    let disposed1 = false;
+    const createGate = deferred<DiaryEntry>();
+    mocks.createEntry.mockImplementationOnce(() => createGate.promise);
+
+    const editor1 = makeNav(
+      [makeEntry({ id: 1 })],
+      async () => true,
+      () => 0,
+      {
+        isDisposed: () => disposed1,
+      },
+    );
+
+    const adding = editor1.nav.addEntry();
+    await vi.waitFor(() => expect(mocks.createEntry).toHaveBeenCalledOnce());
+
+    disposed1 = true;
+    makeNav(
+      [],
+      async () => true,
+      () => 0,
+      {
+        selectedDate: () => '2026-01-02',
+        isLoadInFlight: () => true,
+        initialPendingEntryId: null,
+      },
+    );
+
+    createGate.resolve(makeEntry({ id: 2, date: '2026-01-01', title: '', text: '' }));
+    await adding;
+
+    expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 2, '', '');
+  });
+
+  it('does NOT delete the row if a same-day reload in the same editor adopted it', async () => {
+    let generation = 1;
+    const created = makeEntry({ id: 2, title: '', text: '' });
+    const createGate = deferred<DiaryEntry>();
+    mocks.createEntry.mockImplementationOnce(() => createGate.promise);
+
+    const { nav, setDayEntries, setPendingEntryId } = makeNav(
+      [makeEntry({ id: 1 })],
+      async () => true,
+      () => generation,
+    );
+
+    const adding = nav.addEntry();
+    await vi.waitFor(() => expect(mocks.createEntry).toHaveBeenCalledOnce());
+
+    generation++;
+    setDayEntries([makeEntry({ id: 1 }), created]);
+    setPendingEntryId(2);
+    createGate.resolve(created);
+    await adding;
+
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
   });
 });
 

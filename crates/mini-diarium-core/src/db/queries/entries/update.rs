@@ -5,6 +5,38 @@ use crate::db::queries::with_write_transaction;
 use crate::db::schema::DatabaseConnection;
 use rusqlite::params;
 
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub enum SaveOutcome {
+    Saved,
+    ProtectedClear,
+}
+
+/// An automatic editor save cannot silently clear persisted text. The check
+/// and image/link replacement share a transaction, including attachment changes.
+pub fn save_editor_entry(
+    db: &DatabaseConnection,
+    id: i64,
+    title: &str,
+    text: &str,
+    metadata: Option<EntryMetadata>,
+) -> Result<SaveOutcome, String> {
+    if !super::is_blank_entry_text(title, text) {
+        update_entry_with_images(db, id, title, text, metadata)?;
+        return Ok(SaveOutcome::Saved);
+    }
+    with_write_transaction(db, || {
+        ensure_entry_unlocked(db, id)?;
+        let stored = get_entry_by_id(db, id)?.ok_or("Entry not found")?;
+        if !super::is_blank_entry_text(&stored.title, &stored.text)
+            && !crate::db::queries::attachments::entry_has_attachments(db, id)?
+        {
+            return Ok(SaveOutcome::ProtectedClear);
+        }
+        update_entry_with_images(db, id, title, text, metadata)?;
+        Ok(SaveOutcome::Saved)
+    })
+}
+
 /// Updates an entry and atomically extracts any embedded images.
 ///
 /// Refuses a locked entry with `Err(ERR_ENTRY_LOCKED)` and changes nothing.
@@ -25,7 +57,6 @@ pub fn update_entry_with_images(
         let (rewritten, image_ids) =
             crate::db::queries::images::extract_and_replace_image_refs(text, db)?;
         crate::db::queries::images::replace_entry_image_links(db, id, &image_ids)?;
-        crate::db::queries::images::cleanup_orphaned_images(db)?;
 
         let now = chrono::Utc::now().to_rfc3339();
         let word_count = count_words(&rewritten);
@@ -95,6 +126,42 @@ mod tests {
     use super::super::*;
     use crate::db::schema::create_database;
     use rusqlite::params;
+
+    #[test]
+    fn editor_protects_title_and_body_and_preserves_timestamp() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = create_database(
+            tmp.path().join("editor.db"),
+            rand::random::<u128>().to_string(),
+        )
+        .unwrap();
+        for (title, text) in [("title", ""), ("", "<p>text</p>")] {
+            let mut entry = create_test_entry("2024-02-10");
+            entry.title = title.into();
+            entry.text = text.into();
+            let id = insert_entry(&db, &entry).unwrap();
+            assert_eq!(
+                save_editor_entry(&db, id, "", "<p><br></p>", None).unwrap(),
+                SaveOutcome::ProtectedClear
+            );
+            let unchanged = get_entry_by_id(&db, id).unwrap().unwrap();
+            assert_eq!(unchanged.title, title);
+            assert_eq!(unchanged.text, text);
+            assert_eq!(unchanged.date_updated, entry.date_updated);
+            let metadata = Some(EntryMetadata {
+                font_family: None,
+                font_size: Some(18.0),
+            });
+            assert_eq!(
+                save_editor_entry(&db, id, title, text, metadata.clone()).unwrap(),
+                SaveOutcome::Saved
+            );
+            assert_eq!(
+                get_entry_by_id(&db, id).unwrap().unwrap().metadata,
+                metadata
+            );
+        }
+    }
 
     #[test]
     fn test_update_entry_by_id() {
@@ -228,6 +295,67 @@ mod tests {
             img_count, 1,
             "re-saving same image must not create a second row"
         );
+    }
+
+    fn image_fixture() -> (tempfile::TempDir, crate::db::DatabaseConnection, i64) {
+        let tmp = tempfile::tempdir().unwrap();
+        let db =
+            crate::db::create_database_auto(tmp.path().join("links.db"), &rand::random()).unwrap();
+        let mut entry = create_test_entry("2024-09-03");
+        entry.text = tiny_png_html();
+        let id = insert_entry_with_images(&db, &entry).unwrap();
+        (tmp, db, id)
+    }
+
+    #[test]
+    fn unchanged_image_links_are_not_rewritten() {
+        let (_tmp, db, id) = image_fixture();
+        db.conn()
+            .execute_batch(
+                "CREATE TEMP TRIGGER reject_unlink BEFORE DELETE ON entry_images
+            BEGIN SELECT RAISE(ABORT, 'unexpected unlink'); END;
+            CREATE TEMP TRIGGER reject_link BEFORE INSERT ON entry_images
+            BEGIN SELECT RAISE(ABORT, 'unexpected link'); END;",
+            )
+            .unwrap();
+        let text = get_entry_by_id(&db, id).unwrap().unwrap().text;
+        update_entry_with_images(&db, id, "edited", &text, None).unwrap();
+        assert_eq!(get_entry_by_id(&db, id).unwrap().unwrap().title, "edited");
+    }
+
+    #[test]
+    fn failed_entry_write_restores_removed_link_and_blob() {
+        let (_tmp, db, id) = image_fixture();
+        db.conn()
+            .execute_batch(
+                "CREATE TEMP TRIGGER fail_write BEFORE UPDATE ON entries
+            BEGIN SELECT RAISE(ABORT, 'forced write failure'); END;",
+            )
+            .unwrap();
+        let result = update_entry_with_images(&db, id, "edited", "text only", None);
+        assert!(result.unwrap_err().contains("forced write failure"));
+        assert_eq!(crate::db::get_images_for_entry(&db, id).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn ordinary_writes_ignore_unrelated_orphans_and_preserve_shared_images() {
+        use crate::db::queries::images::{
+            cleanup_orphaned_images, test_support::valid_jpeg_bytes, upsert_image,
+        };
+        let (_tmp, db, first) = image_fixture();
+        let image = crate::db::get_images_for_entry(&db, first).unwrap()[0].id;
+        let orphan = upsert_image(&db, "image/jpeg", &valid_jpeg_bytes()).unwrap();
+        let exists = |id| crate::db::get_image_by_id(&db, id).unwrap().is_some();
+        let mut entry = create_test_entry("2024-09-04");
+        entry.text = tiny_png_html();
+        let second = insert_entry_with_images(&db, &entry).unwrap();
+        update_entry_with_images(&db, first, "changed", "text only", None).unwrap();
+        assert!(exists(image));
+        assert!(crate::db::delete_entry_by_id(&db, second).unwrap());
+        assert!(!exists(image));
+        assert!(exists(orphan));
+        cleanup_orphaned_images(&db).unwrap();
+        assert!(!exists(orphan));
     }
 
     #[test]

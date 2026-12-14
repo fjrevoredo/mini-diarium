@@ -1,3 +1,8 @@
+vi.mock('../../../state/editorSession', () => ({
+  captureEditorSession: () => '91',
+  editorSession: () => '91',
+  drainEditor: (run: () => Promise<boolean>) => run(),
+}));
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createSignal } from 'solid-js';
 import type { Editor } from '@tiptap/core';
@@ -27,6 +32,7 @@ vi.mock('../../../lib/tauri', async () => {
     ...actual,
     createEntry: mocks.createEntry,
     deleteEntry: mocks.deleteEntry,
+    deleteEntryIfEmpty: vi.fn(async () => true),
     entryHasContent: mocks.entryHasContent,
     getAllEntryDates: mocks.getAllEntryDates,
     getEntriesForDate: mocks.getEntriesForDate,
@@ -124,6 +130,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
 
     lifecycle.startEntryCreation('first edit');
     lifecycle.startEntryCreation('second edit');
+    await Promise.resolve();
     expect(mocks.createEntry).toHaveBeenCalledTimes(1);
 
     resolveCreation({
@@ -177,7 +184,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
     const { lifecycle } = makeLifecycle({ pendingEntryId: 2, title: '', content: '' });
     const result = await lifecycle.canLeaveCurrentEntry('test');
     expect(result).toBe(true);
-    expect(mocks.entryHasContent).toHaveBeenCalledWith(2);
+    expect(mocks.entryHasContent).toHaveBeenCalledWith('91', 2);
     expect(mocks.confirmInApp).not.toHaveBeenCalled();
     expect(mocks.deleteEntry).not.toHaveBeenCalled();
   });
@@ -208,7 +215,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
 
     expect(result).toBe(false);
     expect(mocks.deleteEntry).not.toHaveBeenCalled();
-    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-01-01');
+    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-01-01');
     expect(title()).toBe('Real title');
     expect(content()).toBe('<p>Real content</p>');
     expect(currentIndex()).toBe(0);
@@ -278,7 +285,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
     // not a restore was ever attempted. Assert the restore fetch actually ran — that is
     // the only way this test can fail against the pre-fix implementation, which never
     // calls getEntriesForDate from the cancel branch at all.
-    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-01-01');
+    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-01-01');
     expect(title()).toBe('');
     expect(content()).toBe('');
   });
@@ -299,7 +306,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
     // Same reasoning as the previous test: assert the restore was actually attempted
     // (this is what makes the test meaningful pre- vs. post-fix), not just that nothing
     // crashed — a no-op cancel branch would also trivially satisfy the assertions below.
-    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('2026-01-01');
+    expect(mocks.getEntriesForDate).toHaveBeenCalledWith('91', '2026-01-01');
     // The restore itself failed — this degrades to the pre-fix visual state (blank, but
     // nothing was deleted) rather than throwing past the caller. Deliberate, narrow
     // fallback: this failure is rare, and the entry is still safe on disk regardless —
@@ -316,7 +323,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
     const { lifecycle } = makeLifecycle({ pendingEntryId: 4, title: '', content: '' });
     const result = await lifecycle.canLeaveCurrentEntry('test');
     expect(result).toBe(true);
-    expect(mocks.deleteEntry).toHaveBeenCalledWith(4);
+    expect(mocks.deleteEntry).toHaveBeenCalledWith('91', 4);
     // Regression: a confirmed hard delete must refresh entryDates the same way the
     // soft-delete path does, or the calendar's "has entry" indicator goes stale for
     // this date (caught by e2e/specs/backup-restore.spec.ts).
@@ -587,46 +594,7 @@ describe('saveCurrentById post-delete state reset (Bug 2: stale id)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// justCreatedEntryId guard — suppresses auto-delete debounce for a freshly
-// created blank entry.
-//
-// Race: addEntry() calls debouncedSave.cancel() synchronously, but DiaryEditor's
-// createEffect runs as a SolidJS microtask at the next await inside addEntry().
-// onSetContent(isEmpty=true) then re-queues a fresh debounce that was never
-// cancelled, deleting the just-created entry before the user types.
-//
-// Fix: addEntry() sets justCreatedEntryId = newEntry.id. The onSetContent
-// callback skips the debounce when id === justCreatedEntryId. handleContentUpdate
-// and handleTitleInput clear the ref on first real keystroke.
-// ---------------------------------------------------------------------------
-
-/** Mirrors the guard in the onSetContent callback wired by the shell. */
-function shouldQueueAutoDeleteDebounce(
-  id: number | null,
-  justCreatedEntryId: number | null,
-): boolean {
-  return id !== null && id !== justCreatedEntryId;
-}
-
-describe('justCreatedEntryId guard — onSetContent skips auto-delete debounce', () => {
-  it('suppresses debounce immediately after entry creation (id === justCreatedEntryId)', () => {
-    expect(shouldQueueAutoDeleteDebounce(42, 42)).toBe(false);
-  });
-
-  it('allows debounce for a blank entry loaded from DB (justCreatedEntryId is null)', () => {
-    expect(shouldQueueAutoDeleteDebounce(42, null)).toBe(true);
-  });
-
-  it('allows debounce when a different (newer) entry was just created', () => {
-    expect(shouldQueueAutoDeleteDebounce(42, 43)).toBe(true);
-  });
-
-  it('never queues debounce when no entry is active (id is null)', () => {
-    expect(shouldQueueAutoDeleteDebounce(null, null)).toBe(false);
-    expect(shouldQueueAutoDeleteDebounce(null, 42)).toBe(false);
-  });
-
-  // ---------------------------------------------------------------------------
+describe('entry image hydration', () => {
   // Task 4.3 guard: legacy data-URL entries must not trigger getEntryImages
   // ---------------------------------------------------------------------------
 
@@ -663,10 +631,5 @@ describe('justCreatedEntryId guard — onSetContent skips auto-delete debounce',
     // ID 1 replaced, ID 10 unchanged (no image for id=10 provided)
     expect(resolved).toContain('data:image/png;base64,AAA');
     expect(resolved).toContain('image-id://10');
-  });
-
-  it('allows debounce after first keystroke clears justCreatedEntryId', () => {
-    const afterFirstKeystroke: number | null = null;
-    expect(shouldQueueAutoDeleteDebounce(42, afterFirstKeystroke)).toBe(true);
   });
 });

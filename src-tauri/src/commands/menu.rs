@@ -2,6 +2,7 @@ use crate::menu::TranslatableMenuItems;
 use tauri::State;
 
 struct MenuLabels {
+    quit: &'static str,
     preferences: &'static str,
     #[cfg(not(target_os = "macos"))]
     file_menu: &'static str,
@@ -12,53 +13,25 @@ struct MenuLabels {
 /// added to `src/i18n/locales/` — the key must match the locale code used in
 /// the frontend `localeMap` in `src/i18n/index.ts`.
 fn labels_for_locale(locale: &str) -> MenuLabels {
-    match locale {
-        "es" => MenuLabels {
-            preferences: "Preferencias...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "Archivo",
-        },
-        "de" => MenuLabels {
-            preferences: "Einstellungen...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "Datei",
-        },
-        "it" => MenuLabels {
-            preferences: "Preferenze...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "File",
-        },
-        "hi" => MenuLabels {
-            preferences: "प्राथमिकताएं...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "फ़ाइल",
-        },
-        "ja" => MenuLabels {
-            preferences: "環境設定...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "ファイル",
-        },
-        "pt-BR" => MenuLabels {
-            preferences: "Preferências...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "Arquivo",
-        },
-        "ru" => MenuLabels {
-            preferences: "Настройки...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "Файл",
-        },
-        "zh-CN" => MenuLabels {
-            preferences: "首选项...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "文件",
-        },
-        // Default / fallback — English for any unknown locale code
-        _ => MenuLabels {
-            preferences: "Preferences...",
-            #[cfg(not(target_os = "macos"))]
-            file_menu: "File",
-        },
+    let (quit, preferences, file_menu) = match locale {
+        "es" => ("Salir", "Preferencias...", "Archivo"),
+        "de" => ("Beenden", "Einstellungen...", "Datei"),
+        "it" => ("Esci", "Preferenze...", "File"),
+        "hi" => ("बाहर निकलें", "प्राथमिकताएं...", "फ़ाइल"),
+        "ja" => ("終了", "環境設定...", "ファイル"),
+        "pt-BR" => ("Sair", "Preferências...", "Arquivo"),
+        "ru" => ("Выйти", "Настройки...", "Файл"),
+        "zh-CN" => ("退出", "首选项...", "文件"),
+        "fr" => ("Quitter", "Préférences...", "Fichier"),
+        _ => ("Quit", "Preferences...", "File"),
+    };
+    #[cfg(target_os = "macos")]
+    let _ = file_menu;
+    MenuLabels {
+        quit,
+        preferences,
+        #[cfg(not(target_os = "macos"))]
+        file_menu,
     }
 }
 
@@ -70,21 +43,15 @@ pub fn update_menu_locale(
     locale: String,
     state: State<TranslatableMenuItems>,
 ) -> Result<(), String> {
-    let l = labels_for_locale(&locale);
-
-    state
-        .preferences
-        .set_text(l.preferences)
-        .map_err(|e| e.to_string())?;
+    let labels = labels_for_locale(&locale);
+    let result = state
+        .quit
+        .set_text(labels.quit)
+        .and_then(|()| state.preferences.set_text(labels.preferences));
     #[cfg(not(target_os = "macos"))]
-    {
-        state
-            .file_menu
-            .set_text(l.file_menu)
-            .map_err(|e| e.to_string())?;
-    }
+    let result = result.and_then(|()| state.file_menu.set_text(labels.file_menu));
 
-    Ok(())
+    result.map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -95,6 +62,7 @@ mod tests {
     fn pt_br_arm_returns_brazilian_portuguese_labels() {
         let l = labels_for_locale("pt-BR");
         assert_eq!(l.preferences, "Preferências...");
+        assert_eq!(l.quit, "Sair");
         #[cfg(not(target_os = "macos"))]
         assert_eq!(l.file_menu, "Arquivo");
     }

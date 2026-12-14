@@ -1,3 +1,5 @@
+import { refreshEntryMembership } from '../../state/entries';
+import { editorSession, editorDraining } from '../../state/editorSession';
 import { onSettled, Show } from 'solid-js';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -119,9 +121,13 @@ export default function MainLayout() {
         <Header showMenu onMenuClick={() => setIsSidebarCollapsed(!isSidebarCollapsed())} />
 
         {/* Main panel: editor or timeline list */}
-        <main class="flex-1 overflow-hidden">
-          <Show when={mainView() === 'timeline'} fallback={<EditorPanel />}>
-            <Timeline />
+        <main class="flex-1 overflow-hidden" inert={editorDraining()}>
+          <Show when={editorSession()} keyed>
+            {(_session) => (
+              <Show when={mainView() === 'timeline'} fallback={<EditorPanel />}>
+                <Timeline />
+              </Show>
+            )}
           </Show>
         </main>
       </div>
@@ -136,10 +142,7 @@ export default function MainLayout() {
       <ImportOverlay
         isOpen={isImportOpen()}
         onClose={() => setIsImportOpen(false)}
-        onImportComplete={() => {
-          // Sidebar will auto-refresh calendar dates via its own effect
-          // Just notify user visually that import succeeded (already in overlay)
-        }}
+        onImportComplete={() => void refreshEntryMembership()}
       />
       <ExportOverlay isOpen={isExportOpen()} onClose={() => setIsExportOpen(false)} />
       <NotificationsOverlay />

@@ -1,3 +1,8 @@
+import { contentVersion, entryDates, setEntryDates } from '../../../state/entries';
+vi.mock('../../../state/editorSession', () => ({
+  captureEditorSession: () => '91',
+  editorSession: () => '91',
+}));
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRoot, createSignal, flush } from 'solid-js';
 import type { Editor } from '@tiptap/core';
@@ -104,7 +109,7 @@ function setup(initial?: { entryId?: number | null; content?: string; title?: st
 describe('useEntryPersistence', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.saveEntry.mockResolvedValue(undefined);
+    mocks.saveEntry.mockResolvedValue('Saved');
     mocks.deleteEntryIfEmpty.mockResolvedValue(true);
     mocks.getAllEntryDates.mockResolvedValue([]);
   });
@@ -180,7 +185,7 @@ describe('useEntryPersistence', () => {
       s.setContent('<p></p>');
       await vi.advanceTimersByTimeAsync(600);
       expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
-      expect(mocks.saveEntry).toHaveBeenCalledWith(7, '', '<p>real content</p>', null);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, '', '<p>real content</p>', null);
       s.dispose();
     });
 
@@ -194,7 +199,7 @@ describe('useEntryPersistence', () => {
       s.hook.debouncedSave(7, '', '<p>body</p>', false, queued);
       s.setEntryMetadata(later);
       await vi.advanceTimersByTimeAsync(600);
-      expect(mocks.saveEntry).toHaveBeenCalledWith(7, '', '<p>body</p>', queued);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, '', '<p>body</p>', queued);
       s.dispose();
     });
 
@@ -206,21 +211,37 @@ describe('useEntryPersistence', () => {
       s.hook.debouncedSave(7, 'Kept by title', '<p></p>', true, null);
       await vi.advanceTimersByTimeAsync(600);
       expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
-      expect(mocks.saveEntry).toHaveBeenCalledWith(7, 'Kept by title', '<p></p>', null);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, 'Kept by title', '<p></p>', null);
       s.dispose();
     });
+  });
+
+  it('keeps the active placeholder through a pause and flushes replacement text on immediate close', async () => {
+    vi.useFakeTimers();
+    const s = setup({ entryId: 7, content: '<p></p>' });
+    s.hook.setHydratedEntryId(7);
+    s.hook.debouncedSave(7, '', '<p></p>', true, null);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+    expect(s.hook.dirty()).toBe(true);
+    flush(() => s.setTitle('replacement'));
+    s.hook.debouncedSave(7, 'replacement', '<p></p>', true, null);
+    await s.hook.flushCurrent('close');
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, 'replacement', '<p></p>', null);
+    expect(s.hook.dirty()).toBe(false);
+    s.dispose();
   });
 
   describe('delete branch reconcile', () => {
     it('hands the remaining entries to the reconcile callback', async () => {
       vi.useFakeTimers();
-      const s = setup({ entryId: 7 });
+      const s = setup({ entryId: 7, content: '<p></p>' });
       s.setDayEntries([makeEntry(7, '<p></p>'), makeEntry(9, '<p>kept</p>')]);
       s.hook.setHydratedEntryId(7);
       s.hook.debouncedSave(7, '', '<p></p>', true, null);
-      await vi.advanceTimersByTimeAsync(600);
+      await s.hook.flushCurrent('leave');
 
-      expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith(7, '', '<p></p>');
+      expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 7, '', '<p></p>');
       // The deleted entry is dropped from the day's list by the coordinator...
       expect(s.dayEntries().map((e) => e.id)).toEqual([9]);
       // ...and only "which entry shows now" is delegated.
@@ -230,27 +251,43 @@ describe('useEntryPersistence', () => {
       s.dispose();
     });
 
+    it.each([true, false])(
+      'reflects whether a sibling remains after deletion (%s)',
+      async (sibling) => {
+        const day = '2026-07-28';
+        setEntryDates([day]);
+        mocks.getAllEntryDates.mockResolvedValueOnce(sibling ? [day] : []);
+        const s = setup({ entryId: 7, content: '<p></p>' });
+        s.hook.setHydratedEntryId(7);
+        await s.hook.flushCurrent('cleanup');
+        expect(mocks.getAllEntryDates).toHaveBeenCalledTimes(1);
+        expect(entryDates()).toEqual(sibling ? [day] : []);
+        s.dispose();
+      },
+    );
+
     it('does not reconcile when the backend refuses the delete', async () => {
       vi.useFakeTimers();
       mocks.deleteEntryIfEmpty.mockResolvedValue(false);
-      const s = setup({ entryId: 7 });
+      const s = setup({ entryId: 7, content: '<p></p>' });
       s.setDayEntries([makeEntry(7, '<p>actually not blank</p>')]);
       s.hook.setHydratedEntryId(7);
       s.hook.debouncedSave(7, '', '<p></p>', true, null);
-      await vi.advanceTimersByTimeAsync(600);
+      await s.hook.flushCurrent('leave');
 
       expect(s.onEmptyEntryDeleted).not.toHaveBeenCalled();
+      expect(mocks.getAllEntryDates).not.toHaveBeenCalled();
       expect(s.dayEntries().map((e) => e.id)).toEqual([7]);
       s.dispose();
     });
 
     it('reports staleness to the callback after disposal', async () => {
       vi.useFakeTimers();
-      const s = setup({ entryId: 7 });
+      const s = setup({ entryId: 7, content: '<p></p>' });
       s.setDayEntries([makeEntry(7, '<p></p>'), makeEntry(9, '<p>kept</p>')]);
       s.hook.setHydratedEntryId(7);
       s.hook.debouncedSave(7, '', '<p></p>', true, null);
-      await vi.advanceTimersByTimeAsync(600);
+      await s.hook.flushCurrent('leave');
       // The callback awaits an image resolve of its own, so the guard it commits behind
       // has to keep reporting the coordinator's current state — not a captured boolean.
       const isStale = s.onEmptyEntryDeleted.mock.calls[0][1];
@@ -266,10 +303,12 @@ describe('useEntryPersistence', () => {
       const s = setup({ entryId: 7 });
       s.hook.setHydratedEntryId(7);
       const snap = s.hook.captureCurrentSnapshot();
+      s.hook.debouncedSave(7, snap!.title, snap!.content, snap!.isEmpty, snap!.metadata);
+      s.hook.debouncedSave.cancel();
       expect(snap).not.toBeNull();
       s.hook.markDisposed();
       await s.hook.writeSnapshot(snap!, 'dispose');
-      expect(mocks.saveEntry).toHaveBeenCalledWith(7, '', '<p>hello</p>', null);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, '', '<p>hello</p>', null);
       s.dispose();
     });
 
@@ -286,11 +325,29 @@ describe('useEntryPersistence', () => {
       const s = setup({ entryId: 7, content: '<p></p>' });
       s.hook.setHydratedEntryId(7);
       const snap = s.hook.captureCurrentSnapshot();
+      s.hook.debouncedSave(7, snap!.title, snap!.content, snap!.isEmpty, snap!.metadata);
+      s.hook.debouncedSave.cancel();
       await s.hook.writeSnapshot(snap!, 'dispose');
-      expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith(7, '', '<p></p>');
+      expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 7, '', '<p></p>');
       expect(mocks.saveEntry).not.toHaveBeenCalled();
       s.dispose();
     });
+  });
+
+  it('invalidates previews only on a successful write and never reads dates on retry', async () => {
+    const s = setup({ entryId: 7 });
+    s.hook.setHydratedEntryId(7);
+    s.hook.debouncedSave(7, '', '<p>hello</p>', false, null);
+    const before = contentVersion();
+    mocks.saveEntry.mockRejectedValueOnce(new Error('terminal'));
+    await expect(s.hook.flushCurrent('first')).rejects.toThrow('Entry save failed');
+    expect(contentVersion()).toBe(before);
+    await s.hook.flushCurrent('retry');
+    await s.hook.flushCurrent('clean');
+    expect(contentVersion()).toBe(before + 1);
+    expect(mocks.getAllEntryDates).not.toHaveBeenCalled();
+    expect(mocks.saveEntry).toHaveBeenCalledTimes(2);
+    s.dispose();
   });
 
   describe('flushCurrent', () => {
@@ -302,7 +359,7 @@ describe('useEntryPersistence', () => {
       await s.hook.flushCurrent('navigateToEntry');
       await vi.advanceTimersByTimeAsync(600);
       expect(mocks.saveEntry).toHaveBeenCalledTimes(1);
-      expect(mocks.saveEntry).toHaveBeenCalledWith(7, '', '<p>body</p>', null);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, '', '<p>body</p>', null);
       s.dispose();
     });
 

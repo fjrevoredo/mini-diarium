@@ -1,3 +1,5 @@
+import { saveNotice, serialized } from './editor-panel/saveQueue';
+import { captureEditorSession } from '../../state/editorSession';
 import { createSignal, createEffect, onSettled, Show, untrack } from 'solid-js';
 import { Editor } from '@tiptap/core';
 import { createLogger } from '../../lib/logger';
@@ -28,6 +30,7 @@ import { hasFocusedEditorOnUnlock, setHasFocusedEditorOnUnlock } from '../../sta
 const log = createLogger('Editor');
 
 export default function EditorPanel() {
+  const session = captureEditorSession();
   const t = useI18n();
   const [title, setTitle] = createSignal('');
   const [content, setContent] = createSignal('');
@@ -82,6 +85,17 @@ export default function EditorPanel() {
     lifecycle,
   });
 
+  // Keep the old document read-only through the refetch and HTML resolution.
+  const [moves, setMoves] = createSignal(0);
+  const move = async (operation: Promise<void>) => {
+    setMoves((n) => n + 1);
+    try {
+      await operation;
+    } finally {
+      setMoves((n) => n - 1);
+    }
+  };
+
   createEffect(selectedDate, (date) => {
     void lifecycle.loadEntriesForDate(date);
   });
@@ -97,7 +111,7 @@ export default function EditorPanel() {
     const idx = untrack(() => dayEntries().findIndex((e) => e.id === targetId));
     if (idx >= 0) {
       setSelectedEntryId(null);
-      void nav.navigateToEntry(idx);
+      void move(nav.navigateToEntry(idx));
     }
   });
 
@@ -133,7 +147,6 @@ export default function EditorPanel() {
   );
 
   const handleContentUpdate = (newContent: string) => {
-    lifecycle.setJustCreatedEntryId(null); // user typed — entry is no longer "just created"
     setContent(newContent);
     // Update the reactive trigger so isContentEmpty() re-evaluates with TipTap's actual
     // document state. Fires after TipTap processes the content, not when the SolidJS
@@ -160,7 +173,6 @@ export default function EditorPanel() {
   };
 
   const handleTitleInput = (newTitle: string) => {
-    lifecycle.setJustCreatedEntryId(null); // user typed — entry is no longer "just created"
     setTitle(newTitle);
     const id = pendingEntryId();
     if (id !== null) {
@@ -206,11 +218,10 @@ export default function EditorPanel() {
         // editor (pendingEntryId -> null) — there is nothing left to lock. Bail rather
         // than calling setEntryLocked on a now-deleted id.
         if (pendingEntryId() !== id) return;
-        // Flush current content before locking. The entry is still unlocked in the DB
-        // here, so the save succeeds and no in-flight edit is lost.
-        await lifecycle.flushCurrent('toggleLock');
       }
-      await setEntryLocked(id, next);
+      if (lifecycle.isDisposed()) return;
+      await serialized(session, () => setEntryLocked(session, id, next));
+      if (lifecycle.isDisposed()) return;
       // Update the local entry so currentLocked() flips and the editor becomes read-only
       // (or editable) immediately, without a full reload.
       setDayEntries((prev) => prev.map((e) => (e.id === id ? { ...e, locked: next } : e)));
@@ -263,29 +274,18 @@ export default function EditorPanel() {
     }
   };
 
-  // Save on window unload
-  onSettled(() => {
-    const handleBeforeUnload = () => {
-      void lifecycle.flushCurrent('beforeunload');
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      lifecycle.dispose();
-    };
-  });
+  // The native close handshake owns saving. Unload cannot await an IPC write.
+  onSettled(() => () => lifecycle.dispose());
 
   return (
-    <div class="flex h-full flex-col">
+    <div class="flex h-full flex-col" inert={moves() > 0 || lifecycle.isLoadInFlight()}>
       <EntryNavBar
         total={dayEntries().length}
         index={currentIndex()}
-        onPrev={() => void nav.navigateToEntry(currentIndex() - 1)}
-        onNext={() => void nav.navigateToEntry(currentIndex() + 1)}
-        onGoTo={(idx) => void nav.navigateToEntry(idx)}
-        onAdd={() => void nav.addEntry()}
+        onPrev={() => void move(nav.navigateToEntry(currentIndex() - 1))}
+        onNext={() => void move(nav.navigateToEntry(currentIndex() + 1))}
+        onGoTo={(idx) => void move(nav.navigateToEntry(idx))}
+        onAdd={() => void move(nav.addEntry())}
         addDisabled={isCreatingEntry() || pendingEntryId() === null || isEntryBlank()}
         addTitle={
           isCreatingEntry()
@@ -294,10 +294,10 @@ export default function EditorPanel() {
               ? t('editor.addEntryHint')
               : t('editor.addEntryTitle')
         }
-        onDelete={nav.handleDeleteEntry}
+        onDelete={() => void move(nav.handleDeleteEntry())}
         deleteDisabled={isCreatingEntry() || dayEntries().length <= 1 || currentLocked()}
         deleteTitle={t('editor.deleteEntry')}
-        onToggleLock={() => void handleToggleLock()}
+        onToggleLock={() => void move(handleToggleLock())}
         locked={currentLocked()}
         lockDisabled={isCreatingEntry() || pendingEntryId() === null}
         lockTitle={currentLocked() ? t('editor.unlockEntry') : t('editor.lockEntry')}
@@ -357,29 +357,7 @@ export default function EditorPanel() {
                 }
               }}
               onUpdate={handleContentUpdate}
-              onSetContent={(isEmpty) => {
-                emptyCheck.setEditorIsEmpty(isEmpty);
-                // When a blank entry is programmatically loaded, trigger the debounce so it
-                // gets auto-deleted (replaces the onUpdate path suppressed by emitUpdate:false).
-                if (isEmpty) {
-                  const id = untrack(pendingEntryId);
-                  // Skip the auto-delete debounce for freshly created entries — see
-                  // justCreatedEntryId comment in useEntryLifecycle.ts. For blank entries
-                  // loaded from DB (e.g. on navigation or date reload), justCreatedEntryId
-                  // is null/mismatched and the debounce fires normally.
-                  if (id !== null && id !== lifecycle.getJustCreatedEntryId()) {
-                    // isEmpty is the callback's own argument (true here) — TipTap has
-                    // already processed the document, so this is the authoritative verdict.
-                    lifecycle.debouncedSave(
-                      id,
-                      untrack(title),
-                      untrack(content),
-                      true,
-                      untrack(entryMetadata),
-                    );
-                  }
-                }
-              }}
+              onSetContent={emptyCheck.setEditorIsEmpty}
               placeholder={t('editor.editorPlaceholder')}
               onEditorReady={setEditorInstance}
               spellCheck={preferences().enableSpellcheck}
@@ -417,6 +395,25 @@ export default function EditorPanel() {
       <div class="border-t border-primary bg-tertiary px-6 py-2">
         <div class="flex items-center justify-between">
           <WordCount count={wordCount()} />
+          <Show when={saveNotice()}>
+            {(notice) => (
+              <p role="alert" class="text-sm text-error">
+                {notice() === 'failed' ? t('editor.notSaved') : t('editor.clearProtected')}
+              </p>
+            )}
+          </Show>
+          <Show when={saveNotice() === 'failed'}>
+            <button
+              type="button"
+              class="text-sm underline"
+              onClick={() => {
+                if (pendingEntryId() === null) lifecycle.startEntryCreation('retry');
+                else void lifecycle.flushCurrent('retry').catch(() => undefined);
+              }}
+            >
+              {t('common.save')}
+            </button>
+          </Show>
           {isSaving() && <p class="text-sm text-tertiary">{t('editor.saving')}</p>}
         </div>
       </div>

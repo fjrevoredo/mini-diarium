@@ -10,6 +10,7 @@ import {
 } from '../../lib/tauri';
 import { useI18n } from '../../i18n';
 import { mapTauriError } from '../../lib/errors';
+import { editorSession } from '../../state/editorSession';
 import { preferences } from '../../state/preferences';
 import { X, FileUp, CheckCircle, AlertCircle } from '@lucide/solid';
 
@@ -103,9 +104,11 @@ export default function ImportOverlay(props: ImportOverlayProps) {
     setResult(null);
 
     try {
+      const session = editorSession();
       const importResult = await runImportPlugin(pluginId, file);
+      if (session !== editorSession()) return;
       setResult(importResult);
-      props.onImportComplete?.();
+      if (importResult.entries_imported > 0) props.onImportComplete?.();
     } catch (err) {
       log.error('Import failed:', err);
       setError(mapTauriError(err, t) || t('import.importFailed'));
