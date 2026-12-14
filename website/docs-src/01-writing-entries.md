@@ -58,7 +58,7 @@ This lock guards against accidental edits. It is not a security feature, and it 
 
 ## Auto-Save
 
-Fenmark saves edits after you pause for half a second. Saves run in order, and browsing an unchanged entry leaves its last-edited time alone. Fenmark waits for pending edits before changing days, entering Timeline, or restoring entries to the open day. If saving fails, the editor stays on the current entry. Choose **Save** to try again.
+Fenmark saves edits after you pause for half a second. Saves run in order, and browsing an unchanged entry leaves its last-edited time alone. Fenmark waits for pending edits before changing days, entering Timeline, or restoring entries to the open day. If saving fails, the editor stays on the current entry. Choose **Save** to try again. If Fenmark could not create a new entry and you want to discard the draft, clear its title and body. You can then leave the day without creating a blank entry.
 
 Closing the window or choosing **Quit** waits for pending edits, even if you just typed. If saving fails or takes longer than eight seconds, Fenmark keeps the window open. Check the entry and try closing again.
 
