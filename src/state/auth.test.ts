@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flush } from 'solid-js';
 import { mockTauriBarrel } from '../test/mock-tauri';
@@ -10,6 +11,8 @@ import { mapTauriError } from '../lib/errors';
 // no-journal / unlocked / error branches.
 
 const mocks = vi.hoisted(() => ({
+  activeJournalId: vi.fn<() => string | null>(() => null),
+  unlockJournalAuto: vi.fn(async () => undefined),
   journalExists: vi.fn(),
   isJournalUnlocked: vi.fn(),
   createJournal: vi.fn(),
@@ -26,6 +29,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../lib/tauri', () =>
   mockTauriBarrel({
     journalExists: mocks.journalExists,
+    unlockJournalAuto: mocks.unlockJournalAuto,
     isJournalUnlocked: mocks.isJournalUnlocked,
     createJournal: mocks.createJournal,
     unlockJournal: mocks.unlockJournal,
@@ -39,8 +43,8 @@ vi.mock('../lib/tauri', () =>
 
 vi.mock('./journals', () => ({
   loadJournals: mocks.loadJournals,
-  activeJournalId: () => null,
-  journals: () => [],
+  activeJournalId: mocks.activeJournalId,
+  journals: () => [{ id: 'local', auto_protected: true }],
 }));
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }));
@@ -432,6 +436,41 @@ describe('state/auth', () => {
     await refreshAuthState();
     expect(authState()).toBe('journal-select');
     expect(error()).toBe('Failed to check journal status');
+  });
+
+  describe('automatic journal startup', () => {
+    beforeEach(() => {
+      mocks.activeJournalId.mockReturnValueOnce('local');
+      mocks.journalExists.mockResolvedValue(true);
+    });
+
+    it('opens the current local journal and loads its calendar', async () => {
+      mocks.getAllEntryDates.mockResolvedValueOnce(['2026-03-05']);
+      await initializeAuth();
+      expect(mocks.unlockJournalAuto).toHaveBeenCalledOnce();
+      expect(authState()).toBe('unlocked');
+      expect(entryDates()).toEqual(['2026-03-05']);
+    });
+
+    it('skips auto-unlock when the journal file is missing', async () => {
+      mocks.journalExists.mockResolvedValueOnce(false);
+      await initializeAuth();
+      expect(authState()).toBe('no-journal');
+      expect(mocks.unlockJournalAuto).not.toHaveBeenCalled();
+    });
+
+    it.each(['locked', 'lock-failed'])(
+      'preserves %s after editor startup fails',
+      async (expected) => {
+        const ipc = vi.mocked(invoke);
+        ipc.mockRejectedValueOnce(new Error('session unavailable'));
+        if (expected === 'lock-failed') ipc.mockRejectedValueOnce(new Error('lock failed'));
+        await initializeAuth();
+        expect(ipc).toHaveBeenCalledWith('lock_diary');
+        expect(authState()).toBe(expected);
+        expect(mocks.getAllEntryDates).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it('initializeAuth shows the journal list and checks no file when no journal is active', async () => {

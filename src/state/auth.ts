@@ -100,27 +100,25 @@ export async function initializeAuth(): Promise<void> {
     setError('Failed to load journal list');
   }
 
-  if (activeJournalId() !== null) {
-    const activeJournal = journals().find((j) => j.id === activeJournalId());
-    if (activeJournal?.auto_protected) {
-      // Attempt silent auto-unlock; fall back to lock screen on failure
-      try {
-        const exists = await tauri.journalExists();
-        if (!exists) {
-          setAuthState('no-journal');
-          return;
-        }
-        await tauri.unlockJournalAuto();
-        await prepareUnlockedSession();
-      } catch (err) {
-        log.warn('Auto-unlock failed, falling back to lock screen:', err);
-        if (authState() !== 'lock-failed' && authState() !== 'unlocked') resetForLockedSession();
-      }
-    } else {
-      await refreshAuthState();
-    }
-  } else {
+  const id = activeJournalId();
+  if (id === null) {
     setAuthState('journal-select');
+    return;
+  }
+  const activeJournal = journals().find((journal) => journal.id === id);
+  if (!activeJournal?.auto_protected) return refreshAuthState();
+
+  try {
+    if (!(await tauri.journalExists())) {
+      setAuthState('no-journal');
+      return;
+    }
+    await tauri.unlockJournalAuto();
+    await prepareUnlockedSession();
+  } catch (err) {
+    log.warn('Auto-unlock failed:', err);
+    // Keep the retry screen if locking failed, or a newer session if it succeeded.
+    if (authState() !== 'lock-failed' && authState() !== 'unlocked') resetForLockedSession();
   }
 }
 
