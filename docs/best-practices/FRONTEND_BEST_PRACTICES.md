@@ -151,6 +151,12 @@ Kobalte moves focus two animation frames after an overlay opens or closes, and i
 - Import `Dialog` from `src/components/ui/Dialog.tsx`, never from `@kobalte/core/dialog` (lint enforces this).
 - Give each `DropdownMenu.Content` `ref={keepFocusOutside}` from `src/lib/focus-guard.ts`.
 
+### Automatic Focus — Never After The First User Input
+
+An animation frame can come more than a second late on a busy machine. Code that moves focus without a user action must stop at the first key or pointer press, and must move the DOM focus in the same frame as its check.
+
+- Do not use TipTap's `commands.focus()` for automatic focus: it moves the DOM focus one frame later, after your check. Use `focusEditorEnd` from `src/components/layout/editor-panel/initialEditorFocus.ts`.
+
 ### Controlled Dialog Lifecycle — Reset On Open
 
 All overlay dialogs in this project use Kobalte's **controlled** `Dialog` (`<Dialog open={props.isOpen}>`). Kobalte's controlled Dialog does **not** fire `onOpenChange` when the parent externally sets `open={false}`. This means cleanup on close is unreliable — avoid it.
