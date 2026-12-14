@@ -162,3 +162,10 @@ Companion to `docs/plans/2026-12-13-pipeline-optimization-plan.md`.
 - Task: 3.5
 - Decision: The 5.5 minute target for benchmark.yml is dropped. The benchmark list and the Criterion times do not change.
 - Rationale: With a full cache hit the run takes 8:42 (run 49232304106). It was 10:01 before Phase 3 and 12.3 minutes in the plan's baseline. The 26 benchmarks alone need almost 5 minutes. Shorter Criterion times would reach the target but change the measured statistics. After a change of Cargo.lock the cache does not match fully, and the run takes 12:13 (run 49230068610).
+
+### DEC-024 — Keep one macOS runner for the release build
+
+- Date: 2026-12-14
+- Task: 3.2
+- Decision: The macOS release job stays on one runner with the universal target. The plan's gate asks for a split above 14 minutes, and the job took 14:08 (run 49230159442).
+- Rationale: The result is 8 seconds above the limit, from one run. The Windows job took 12:19 in the same run, so a split can shorten the workflow by less than 2 minutes. It needs a second macOS runner, a `lipo` step, and a new signature on the combined app.
