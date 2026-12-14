@@ -2,7 +2,7 @@ use crate::commands::auth::{with_same_session, with_unlocked_db, DiaryState};
 use crate::db::{self, DiaryEntry, EntryMetadata};
 use log::debug;
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 /// A lightweight, read-only row for the timeline list view.
 ///
@@ -48,40 +48,46 @@ impl EditorSession {
 }
 
 #[tauri::command]
-pub fn editor_session(state: State<DiaryState>) -> Result<Option<String>, String> {
-    let guard = state
-        .db
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?;
-    Ok(guard.as_ref().map(|db| db.session_id().to_string()))
+pub async fn editor_session(app: AppHandle) -> Result<Option<String>, String> {
+    super::run_editor_command(app, move |state| {
+        let guard = state
+            .db
+            .lock()
+            .map_err(|_| "Journal state lock failed".to_string())?;
+        Ok(guard.as_ref().map(|db| db.session_id().to_string()))
+    })
+    .await
 }
 
 /// Creates a new blank diary entry for the given date and returns it with its assigned id
 #[tauri::command]
-pub fn create_entry(
+pub async fn create_entry(
     date: String,
     session: EditorSession,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<DiaryEntry, String> {
-    session.access(&state, |db| {
-        let now = chrono::Utc::now().to_rfc3339();
-        let entry = DiaryEntry {
-            id: 0,
-            date: date.clone(),
-            title: String::new(),
-            text: String::new(),
-            word_count: 0,
-            date_created: now.clone(),
-            date_updated: now,
-            metadata: None,
-            locked: false,
-        };
-        let new_id = db::insert_entry_with_images(db, &entry)?;
-        debug!("Created entry id={} for {}", new_id, date);
-        let created = db::get_entry_by_id(db, new_id)?
-            .ok_or_else(|| format!("Failed to retrieve newly created entry for {}", date))?;
-        Ok(created)
+    super::run_editor_command(app, move |state| {
+        session.access(state, |db| {
+            let now = chrono::Utc::now().to_rfc3339();
+            let entry = DiaryEntry {
+                id: 0,
+                date: date.clone(),
+                title: String::new(),
+                text: String::new(),
+                word_count: 0,
+                date_created: now.clone(),
+                date_updated: now,
+                metadata: None,
+                locked: false,
+            };
+            let new_id = db::insert_entry_with_images(db, &entry)?;
+            debug!("Created entry id={} for {}", new_id, date);
+            let created = db::get_entry_by_id(db, new_id)?
+                .ok_or_else(|| format!("Failed to retrieve newly created entry for {}", date))?;
+            Ok(created)
+        })
     })
+    .await
 }
 
 /// Pure inner of `save_entry` — takes `&DiaryState` so it can be tested without Tauri.
@@ -104,25 +110,31 @@ pub(crate) fn save_entry_inner(
 
 /// Saves (updates) a diary entry by id
 #[tauri::command]
-pub fn save_entry(
+pub async fn save_entry(
     id: i64,
     title: String,
     text: String,
     metadata: Option<EntryMetadata>,
     session: EditorSession,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<db::SaveOutcome, String> {
-    save_entry_inner(id, &title, &text, metadata, session, &state)
+    super::run_editor_command(app, move |state| {
+        save_entry_inner(id, &title, &text, metadata, session, state)
+    })
+    .await
 }
 
 /// Gets all diary entries for a specific date, newest-first
 #[tauri::command]
-pub fn get_entries_for_date(
+pub async fn get_entries_for_date(
     date: String,
     session: EditorSession,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<Vec<DiaryEntry>, String> {
-    session.access(&state, |db| db::get_entries_by_date(db, &date))
+    super::run_editor_command(app, move |state| {
+        session.access(state, |db| db::get_entries_by_date(db, &date))
+    })
+    .await
 }
 
 /// Pure inner of `delete_entry_if_empty` — takes `&DiaryState` so it can be tested without Tauri.
@@ -160,14 +172,17 @@ pub(crate) fn delete_entry_if_empty_inner(
 ///
 /// Returns true if the entry was deleted, false otherwise
 #[tauri::command]
-pub fn delete_entry_if_empty(
+pub async fn delete_entry_if_empty(
     id: i64,
     title: String,
     text: String,
     session: EditorSession,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<bool, String> {
-    delete_entry_if_empty_inner(id, &title, &text, session, &state)
+    super::run_editor_command(app, move |state| {
+        delete_entry_if_empty_inner(id, &title, &text, session, state)
+    })
+    .await
 }
 
 /// Pure inner of `delete_entry` — takes `&DiaryState` so it can be tested without Tauri.
@@ -195,12 +210,8 @@ pub(crate) fn delete_entry_inner(
 
 /// Deletes an entry by id
 #[tauri::command]
-pub fn delete_entry(
-    id: i64,
-    session: EditorSession,
-    state: State<DiaryState>,
-) -> Result<(), String> {
-    delete_entry_inner(id, session, &state)
+pub async fn delete_entry(id: i64, session: EditorSession, app: AppHandle) -> Result<(), String> {
+    super::run_editor_command(app, move |state| delete_entry_inner(id, session, state)).await
 }
 
 /// Pure inner of `entry_has_content` — takes `&DiaryState` so it can be tested without Tauri.
@@ -221,43 +232,55 @@ pub(crate) fn entry_has_content_inner(
 /// Read-only — mutates nothing. Lets the frontend guard check before deciding whether to
 /// show a confirm dialog, without trusting its own possibly-stale in-memory copy (TODO-0104).
 #[tauri::command]
-pub fn entry_has_content(
+pub async fn entry_has_content(
     id: i64,
     session: EditorSession,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<bool, String> {
-    entry_has_content_inner(id, session, &state)
+    super::run_editor_command(app, move |state| {
+        entry_has_content_inner(id, session, state)
+    })
+    .await
 }
 
 /// Sets the per-entry `locked` flag (UX affordance against accidental edits).
 ///
 /// Targeted UPDATE that never re-encrypts entry content — see `db::set_entry_locked`.
 #[tauri::command]
-pub fn set_entry_locked(
+pub async fn set_entry_locked(
     id: i64,
     locked: bool,
     session: EditorSession,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    session.access(&state, |db| {
-        db::set_entry_locked(db, id, locked)?;
-        debug!("Set entry id={} locked={}", id, locked);
-        Ok(())
+    super::run_editor_command(app, move |state| {
+        session.access(state, |db| {
+            db::set_entry_locked(db, id, locked)?;
+            debug!("Set entry id={} locked={}", id, locked);
+            Ok(())
+        })
     })
+    .await
 }
 
 /// Returns the distinct dates that have at least one locked entry (calendar indicator).
 #[tauri::command]
-pub fn get_locked_entry_dates(state: State<DiaryState>) -> Result<Vec<String>, String> {
-    with_unlocked_db(&state, db::get_locked_entry_dates)
+pub async fn get_locked_entry_dates(app: AppHandle) -> Result<Vec<String>, String> {
+    super::run_editor_command(app, move |state| {
+        with_unlocked_db(state, db::get_locked_entry_dates)
+    })
+    .await
 }
 
 /// Gets all dates that have entries
 ///
 /// Returns a sorted list of distinct dates in YYYY-MM-DD format
 #[tauri::command]
-pub fn get_all_entry_dates(state: State<DiaryState>) -> Result<Vec<String>, String> {
-    with_unlocked_db(&state, db::get_all_entry_dates)
+pub async fn get_all_entry_dates(app: AppHandle) -> Result<Vec<String>, String> {
+    super::run_editor_command(app, move |state| {
+        with_unlocked_db(state, db::get_all_entry_dates)
+    })
+    .await
 }
 
 /// Pure inner of `recalculate_word_counts` — takes `&DiaryState` so it can be tested without Tauri.
@@ -282,21 +305,24 @@ pub fn recalculate_word_counts(
 /// Decrypts only title and preview per entry — never the full entry text.
 /// For legacy entries (saved before v12), falls back to full-text decryption.
 #[tauri::command]
-pub fn get_timeline_entries(state: State<DiaryState>) -> Result<Vec<TimelineEntry>, String> {
-    with_unlocked_db(&state, |db| {
-        let rows = db::get_entries_for_timeline(db)?;
-        Ok(rows
-            .into_iter()
-            .map(|r| TimelineEntry {
-                id: r.id,
-                date: r.date,
-                title: r.title,
-                preview: r.preview,
-                locked: r.locked,
-                tag_ids: r.tag_ids,
-            })
-            .collect())
+pub async fn get_timeline_entries(app: AppHandle) -> Result<Vec<TimelineEntry>, String> {
+    super::run_editor_command(app, move |state| {
+        with_unlocked_db(state, |db| {
+            let rows = db::get_entries_for_timeline(db)?;
+            Ok(rows
+                .into_iter()
+                .map(|r| TimelineEntry {
+                    id: r.id,
+                    date: r.date,
+                    title: r.title,
+                    preview: r.preview,
+                    locked: r.locked,
+                    tag_ids: r.tag_ids,
+                })
+                .collect())
+        })
     })
+    .await
 }
 
 #[cfg(test)]

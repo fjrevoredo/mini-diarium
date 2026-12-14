@@ -1,6 +1,6 @@
 use crate::commands::auth::{with_unlocked_db, DiaryState};
 use crate::db::{self, Tag};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub fn create_tag(name: String, state: State<DiaryState>) -> Result<Tag, String> {
@@ -8,8 +8,8 @@ pub fn create_tag(name: String, state: State<DiaryState>) -> Result<Tag, String>
 }
 
 #[tauri::command]
-pub fn get_all_tags(state: State<DiaryState>) -> Result<Vec<Tag>, String> {
-    with_unlocked_db(&state, db::get_all_tags)
+pub async fn get_all_tags(app: AppHandle) -> Result<Vec<Tag>, String> {
+    super::run_editor_command(app, move |state| with_unlocked_db(state, db::get_all_tags)).await
 }
 
 #[tauri::command]
@@ -61,16 +61,19 @@ pub fn remove_tag_from_entry(
 }
 
 #[tauri::command]
-pub fn get_tags_for_entry(entry_id: i64, state: State<DiaryState>) -> Result<Vec<Tag>, String> {
-    with_unlocked_db(&state, |db| db::get_tags_for_entry(db, entry_id))
+pub async fn get_tags_for_entry(entry_id: i64, app: AppHandle) -> Result<Vec<Tag>, String> {
+    super::run_editor_command(app, move |state| {
+        with_unlocked_db(state, |db| db::get_tags_for_entry(db, entry_id))
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn get_entry_dates_by_tag(
-    tag_id: i64,
-    state: State<DiaryState>,
-) -> Result<Vec<String>, String> {
-    with_unlocked_db(&state, |db| db::get_entry_dates_by_tag(db, tag_id))
+pub async fn get_entry_dates_by_tag(tag_id: i64, app: AppHandle) -> Result<Vec<String>, String> {
+    super::run_editor_command(app, move |state| {
+        with_unlocked_db(state, |db| db::get_entry_dates_by_tag(db, tag_id))
+    })
+    .await
 }
 
 #[cfg(test)]

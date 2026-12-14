@@ -1,11 +1,14 @@
 use crate::commands::auth::{with_unlocked_db, DiaryState};
 use crate::db::{ImageData, ImageSummaryPage, ImageSummarySort};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 /// Returns all decrypted images associated with a specific entry.
 #[tauri::command]
-pub fn get_entry_images(entry_id: i64, state: State<DiaryState>) -> Result<Vec<ImageData>, String> {
-    with_unlocked_db(&state, |db| crate::db::get_images_for_entry(db, entry_id))
+pub async fn get_entry_images(entry_id: i64, app: AppHandle) -> Result<Vec<ImageData>, String> {
+    super::run_editor_command(app, move |state| {
+        with_unlocked_db(state, |db| crate::db::get_images_for_entry(db, entry_id))
+    })
+    .await
 }
 
 /// Returns metadata-only image summaries stored in the journal, newest-first.
