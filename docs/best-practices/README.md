@@ -18,3 +18,5 @@ Use these together with the domain guides:
 - [Frontend guide](../../src/CLAUDE.md)
 - [Backend guide](../../src-tauri/CLAUDE.md)
 - [E2E guide](../../e2e/CLAUDE.md)
+
+<!-- temporary CI path filter test -->
