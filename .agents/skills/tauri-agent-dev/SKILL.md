@@ -358,8 +358,9 @@ agent-desktop click "<ref>"                                                 # qu
 agent-desktop list-windows                                                  # repeat until no dialog is left
 ```
 
-Two clicks can leave two dialogs open. The button text follows the Windows display language. Ask the
-user to click Cancel only when `agent-desktop` is not installed or fails.
+Two clicks can leave two dialogs open. The button text follows the Windows display language. If `find`
+fails with `PERM_DENIED` on the state folder, set `AGENT_DESKTOP_HOME` to a new absolute folder for
+these commands. Ask the user to click Cancel only when `agent-desktop` is not installed or fails.
 
 ### Capture A Screenshot
 
