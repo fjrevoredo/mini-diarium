@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797231663120,
+  "lastUpdate": 1797232451245,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41614,6 +41614,34 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 702000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo",
+            "email": "39350477+fjrevoredo@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "0959dd693c4ae58b70ae387f84796b2557112815",
+          "message": "Speed up the release, Store and benchmark workflows (pipeline optimization, phase 3) (#428)\n\nPhase 3 of `docs/plans/2026-12-13-pipeline-optimization-plan.md`. It\nfollows #420 and #425.\n\n## Changes\n\n- **Release**: remove the Cargo cache of tag builds, because no later\nbuild can read it. A manual run signs the Windows files only when the\nnew input `sign_windows` is set. A tag push always signs.\n- **Microsoft Store**: the workflow packages the Windows executable from\nthe release run instead of building it again. Before the download it\nchecks that the run is a `Release` run, that it built the requested\ncommit, and that its Windows job passed. A manual run without\n`release_run_id` still builds from source.\n- **Benchmarks**: thin LTO for the bench profile, no Criterion plotting\ncrates, and no Argon2id in the setup of the insert and delete\nbenchmarks. `[profile.release]` and `auth_bench.rs` do not change.\n- **Nix**: the source filter ignores files that do not affect the\npackage. `scripts/sync-skills.js` skips when `.agents/skills` does not\nexist.\n\n## Expected effects\n\n- The benchmark trend gets a one-time step down. Local results:\n`db_insert_entry` 58 µs to 18 µs, `db_delete_entry` 96 µs to 40 µs. The\ncause is the setup, which no longer clears the CPU caches before each\ncall.\n- The plan's 35 s limit for `db_bench` is not possible: 13 benchmarks\nneed at least 8 s each (DEC-018).\n- The Nix workflow keeps its time of 8 to 10 minutes. This PR first\nadded `magic-nix-cache-action`, but two runs showed that it saved no\nderivations, so it is removed (DEC-022).\n\n## Verification\n\n- `bun run pre-commit` passes: 1046 backend tests, frontend tests,\nclippy, patch coverage.\n- `cargo bench` gives all 26 benchmark names.\n- The Store download checks reject a bad run ID, a wrong workflow and a\nwrong commit.\n- Two Nix runs built the same package derivation, although the second\ncommit changed `benchmarks/` and `docs/`.\n\n**Not verified yet:** the changes to `release.yml` and\n`msstore-publish.yml` have not run on GitHub. They need a manual\ndispatch after the merge.",
+          "timestamp": "2026-12-14T06:49:09Z",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/0959dd693c4ae58b70ae387f84796b2557112815"
+        },
+        "date": 1797232449813,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 507000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
