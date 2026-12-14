@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797232451245,
+  "lastUpdate": 1797277965614,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41642,6 +41642,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 507000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39350477+fjrevoredo@users.noreply.github.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "58271a0f38b163baab4172fab1be4f0584ab5bca",
+          "message": "Protect journal edits across navigation, locking, restore and exit, and improve search (#421)\n\nThis PR consolidates #413, #414, #415, #417, #418 and #419. It covers\njournal persistence, locking, search and image cleanup.\n\n## Behavior\n\n- Each editor and search request carries its original journal session.\nRust validates that identity while holding the database guard.\n- Edits are serialized. Failed saves remain visible and retryable.\nNavigation, restore, native Quit and window close wait for pending\nwrites. A timed-out close leaves the window open.\n- Idle and focus-loss locks wait at most one second for the editor\nflush. A confirmed operating-system lock clears the editor immediately.\nAn unconfirmed save produces a warning.\n- Search streams entries by descending date and ascending ID, counts all\nmatches and keeps up to 200 previews. Changing the query, closing search\nor locking cancels obsolete scans.\n- Timeline refreshes independently of date membership. Ordinary edits\navoid fetching every calendar date.\n- Image cleanup checks only removed references. Shared images survive\nuntil the final reference disappears. Unrelated orphan rows remain\nuntouched.\n\n## Release measurements on Windows\n\nSynthetic local core benchmarks used the same workloads before and after\neach change. These measurements exclude UI rendering.\n\n- For 10,000 matching entries, peak process working set including\nseeding fell from 15.4 to 9.8 MiB. Median search time across 20 runs\nfell from 128.9 to 117.5 ms. Serialized results matched at 1,000 and\n10,000 entries.\n- With 50,000 synthetic image rows linked to another entry, median\ntext-only save time across 60 writes fell from 12.94 to 1.69 ms. A\nsecond run reproduced the improvement. The difference at 100 images was\nsmall.\n\n## Verification\n\nWindows desktop tests used isolated synthetic journals. Tests covered\nsave failure and retry, navigation during creation, confirmed blank\ndeletion, same-ID journal switches, same-path reopen, whole and\nselective restore, delayed search replies, shared images, and native\nclose and Quit within the debounce interval. Idle and focus loss ran\nthrough the app. A simulated Windows session-lock notification went only\nto the sandbox window during a stalled save. No workstation lock was\nperformed. Native macOS and Linux interactions were not exercised\nlocally.\n\nVerification on `10a330bb` passed with 1,491 frontend tests, 135 script\ntests, 1,063 Rust tests and 12 release E2E cases across six Windows\nspecs. Type-check, lint (25 warnings, zero errors), formatting, build,\nlocale validation, runner validation and workspace Clippy passed.\n\n- Close and Quit requests 9 ms and 12 ms after typing both preserved\nedits on restart. Failed and timed-out saves kept the app open.\n- In the debug desktop app, a lock requested 53 ms into a 1,000-match\nsearch was confirmed at 72 ms. The editor stayed closed when a stalled\nsave finished after a simulated session lock.\n- The menu focus regression passed 40 local repetitions and five\nfeedback-dialog cycles in the Windows app. Escape returned focus to the\ntrigger.\n- With 850 synthetic entries, a save queued behind a debug search\npreviously blocked cancellation until the scan finished. After moving\neditor work off the WebView event thread, the scan cancelled 96 ms after\nit started. The uncancelled baseline took 759 ms.\n- The Windows app preserved a replacement draft across immediate close\nand restart and kept edits made after the eight-second close timeout\nduring entry creation. Delayed Add and Delete replies left the selected\nday intact. Opening a locked title-only entry sent no save.\n- Both idle and focus-loss timeouts escalated a stalled manual lock. A\nfailed editor session read closed the native journal. Calendar results\narriving after lock left the calendar empty.\n- A sandbox restore retained its successful result when refresh and\nnative locking failed. Retrying kept the journal hidden. A locked\njournal closed with an unresponsive renderer. An open journal still\nrequires a positive save receipt.\n- Interrupted Add left no blank row. Failed Delete preserved the unsaved\ndraft, and a delayed successful Delete settled before unattended lock.\nErasing a failed draft allowed navigation, a single replacement\ncharacter persisted, and repeated save failures showed one warning.\n- The release suite used a verified Microsoft Edge 159 driver cached\nmanually after automatic extraction failed. One diary workflow run timed\nout at startup. All six specs passed on the unchanged binary on rerun.\nThe log did not establish the timeout cause.\n- No database schema migration is required.",
+          "timestamp": "2026-12-14T20:44:02+01:00",
+          "tree_id": "da31f41b7b37246a2c89f739edf0815bd5dd31bb",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/58271a0f38b163baab4172fab1be4f0584ab5bca"
+        },
+        "date": 1797277964290,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 508000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
