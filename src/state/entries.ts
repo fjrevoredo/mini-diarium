@@ -73,8 +73,12 @@ export function resetEntriesState(): void {
 // Cleanup callback system
 let cleanupCallbacks: (() => void | Promise<void>)[] = [];
 
-export function registerCleanupCallback(callback: () => void | Promise<void>): () => void {
-  cleanupCallbacks.push(callback);
+export function registerCleanupCallback(
+  callback: () => void | Promise<void>,
+  phase: 'before-flush' | 'flush' = 'flush',
+): () => void {
+  if (phase === 'before-flush') cleanupCallbacks.unshift(callback);
+  else cleanupCallbacks.push(callback);
   return () => {
     cleanupCallbacks = cleanupCallbacks.filter((registered) => registered !== callback);
   };

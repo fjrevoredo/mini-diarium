@@ -1,9 +1,14 @@
 import { serialized } from './saveQueue';
-import { captureEditorSession } from '../../../state/editorSession';
-import { type Accessor, type Setter } from 'solid-js';
-import { createEntry, deleteEntry, getEntriesForDate } from '../../../lib/tauri';
+import { captureEditorSession, drainEditor, editorSession } from '../../../state/editorSession';
+import { getOwner, onCleanup, untrack, type Accessor, type Setter } from 'solid-js';
+import {
+  createEntry,
+  deleteEntry,
+  deleteEntryIfEmpty,
+  getEntriesForDate,
+} from '../../../lib/tauri';
 import type { DiaryEntry } from '../../../lib/tauri';
-import { refreshEntryMembership } from '../../../state/entries';
+import { refreshEntryMembership, registerCleanupCallback } from '../../../state/entries';
 import { createLogger } from '../../../lib/logger';
 import { confirmInApp } from '../../../state/confirm-dialog';
 import { attachmentPresence } from '../../../state/entryAttachments';
@@ -13,6 +18,27 @@ import type { EntryLifecycleHook } from './useEntryLifecycle';
 import { clearEntryFromEditor, commitEntryToEditor, resolveEntryHtml } from './entryHydration';
 
 const log = createLogger('Editor');
+
+interface ActiveEditor {
+  isDisposed: () => boolean;
+  isLoadInFlight: () => boolean;
+  selectedDate: () => string;
+  pendingEntryId: () => number | null;
+  dayEntries: () => DiaryEntry[];
+}
+
+// Tracks the latest mounted editor per session so a stale Add from a disposed editor
+// can check whether a replacement editor (e.g. Timeline -> Editor) adopted the row.
+const activeEditors = new Map<string, ActiveEditor>();
+
+function editorOwnsOrLoads(editor: ActiveEditor, date: string, entryId: number): boolean {
+  return untrack(() => {
+    if (editor.isDisposed()) return false;
+    if (editor.pendingEntryId() === entryId) return true;
+    if (editor.dayEntries().some((e) => e.id === entryId)) return true;
+    return editor.selectedDate() === date && editor.isLoadInFlight();
+  });
+}
 
 /**
  * Backend returns entries newest-first; reverse so index 0 = oldest and index N-1 = newest.
@@ -51,19 +77,57 @@ export interface MultiEntryNavHook {
 
 export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHook {
   const session = captureEditorSession();
+  const self: ActiveEditor = {
+    isDisposed: opts.lifecycle.isDisposed,
+    isLoadInFlight: opts.lifecycle.isLoadInFlight,
+    selectedDate: opts.selectedDate,
+    pendingEntryId: opts.pendingEntryId,
+    dayEntries: opts.dayEntries,
+  };
+  activeEditors.set(session, self);
+  if (getOwner())
+    onCleanup(() => {
+      if (activeEditors.get(session) === self) activeEditors.delete(session);
+    });
+
   let navToken = 0;
   let addInFlight = false;
+
+  const isAdoptedByActiveEditor = (date: string, entryId: number): boolean => {
+    if (editorOwnsOrLoads(self, date, entryId)) return true;
+    const active = activeEditors.get(session);
+    if (!active || active === self) return false;
+    if (active.isDisposed()) {
+      activeEditors.delete(session);
+      return false;
+    }
+    return editorOwnsOrLoads(active, date, entryId);
+  };
+
+  const cleanupOrphanEntry = async (entryId: number, date: string): Promise<void> => {
+    if (editorSession() !== session || isAdoptedByActiveEditor(date, entryId)) return;
+    try {
+      const deleted = await serialized(session, async () => {
+        if (editorSession() !== session || isAdoptedByActiveEditor(date, entryId)) return false;
+        return await deleteEntryIfEmpty(session, entryId, '', '');
+      });
+      if (deleted && editorSession() === session) void refreshEntryMembership();
+    } catch {
+      log.warn('Failed to clean up uncommitted blank entry');
+    }
+  };
 
   const beginNavigation = () => {
     const token = ++navToken;
     const date = opts.selectedDate();
     const generation = opts.lifecycle.loadGeneration();
-    const stale = () =>
-      opts.lifecycle.isDisposed() ||
-      token !== navToken ||
-      date !== opts.selectedDate() ||
-      generation !== opts.lifecycle.loadGeneration();
-    return { date, stale };
+    const sameContext = () =>
+      !opts.lifecycle.isDisposed() &&
+      editorSession() === session &&
+      date === opts.selectedDate() &&
+      generation === opts.lifecycle.loadGeneration();
+    const stale = () => token !== navToken || !sameContext();
+    return { date, sameContext, stale };
   };
 
   const navigateToEntry = async (newIndex: number) => {
@@ -102,6 +166,43 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
     }
   };
 
+  // Elective transitions use drainEditor. Mandatory locks bypass it, so they
+  // must settle a structural change before the lifecycle snapshots the draft.
+  const mutate = (operation: () => Promise<void>) =>
+    drainEditor(async () => {
+      const work = operation();
+      const unregister = registerCleanupCallback(async () => {
+        navToken++;
+        // A rejected delete leaves the original draft dirty for the normal flush.
+        await work.catch(() => undefined);
+      }, 'before-flush');
+      try {
+        await work;
+      } finally {
+        unregister();
+      }
+    });
+
+  const createAndCommit = async (date: string, stale: () => boolean) => {
+    if (stale()) return;
+    const entry = await serialized(session, () => createEntry(session, date));
+    let committed = false;
+    try {
+      if (stale()) return;
+      const refreshed = await fetchEntriesOrdered(session, date);
+      if (stale()) return;
+      const index = refreshed.findIndex((e) => e.id === entry.id);
+      if (index < 0) return;
+      opts.setDayEntries(refreshed);
+      commitEntryToEditor(opts.lifecycle.entryCommitTargets, entry, '', index);
+      opts.lifecycle.debouncedSave.cancel();
+      committed = true;
+      void refreshEntryMembership();
+    } finally {
+      if (!committed) await cleanupOrphanEntry(entry.id, date);
+    }
+  };
+
   const addEntry = async () => {
     if (addInFlight || opts.isCreatingEntry()) return;
     // Only allow adding a second entry when the current one has real content.
@@ -122,25 +223,7 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
       if (!(await opts.lifecycle.canLeaveCurrentEntry('addEntry'))) return;
       if (stale()) return;
 
-      const newEntry = await serialized(session, () => createEntry(session, date));
-      if (!opts.lifecycle.isDisposed()) void refreshEntryMembership();
-      if (stale()) return;
-
-      const refreshed = await fetchEntriesOrdered(session, date);
-      if (stale()) return;
-
-      opts.setDayEntries(refreshed);
-      // New entry is newest-first, so it should be at index 0 in the raw list;
-      // after reversal the index depends on position — look it up by id.
-      const idx = refreshed.findIndex((e) => e.id === newEntry.id);
-      if (idx < 0) return;
-
-      // A brand-new entry is blank by definition, so its body needs no resolution:
-      // the empty document IS its content, and the commit is atomic on its own.
-      commitEntryToEditor(opts.lifecycle.entryCommitTargets, newEntry, '', idx);
-      // Cancel any previously queued debounced save from the current entry before
-      // switching to the new blank entry — prevents saving the wrong entry data.
-      opts.lifecycle.debouncedSave.cancel();
+      await mutate(() => createAndCommit(date, stale));
     } catch (error) {
       log.error('Failed to add entry:', error);
     } finally {
@@ -154,7 +237,7 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
 
     const entryToDelete = opts.dayEntries()[opts.currentIndex()];
     if (!entryToDelete || entryToDelete.id !== opts.pendingEntryId()) return;
-    const { date, stale } = beginNavigation();
+    const { date, sameContext, stale } = beginNavigation();
     const confirmed = await confirmInApp(opts.t('editor.deleteConfirmMessage'), {
       title: opts.t('editor.deleteConfirmTitle'),
     });
@@ -162,15 +245,21 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
     if (!confirmed || stale() || opts.pendingEntryId() !== entryToDelete.id) return;
 
     try {
-      // The entry is about to disappear — do not let a queued save fire against it.
-      opts.lifecycle.debouncedSave.cancel();
       const index = opts.currentIndex();
-      await serialized(session, () => deleteEntry(session, entryToDelete.id));
-      if (!opts.lifecycle.isDisposed()) void refreshEntryMembership();
+      await mutate(async () => {
+        if (stale() || opts.pendingEntryId() !== entryToDelete.id) return;
+        // Keep the dirty revision and hydration until the database confirms deletion.
+        // On failure the next cleanup can still save the draft.
+        opts.lifecycle.debouncedSave.cancel();
+        await serialized(session, () => deleteEntry(session, entryToDelete.id));
+        if (!opts.lifecycle.isDisposed() && editorSession() === session)
+          void refreshEntryMembership();
+        if (sameContext() && opts.pendingEntryId() === entryToDelete.id) {
+          clearEntryFromEditor(opts.lifecycle.entryCommitTargets);
+          opts.setDayEntries(opts.dayEntries().filter((e) => e.id !== entryToDelete.id));
+        }
+      });
       if (stale()) return;
-      // Do not leave a deleted id editable if the subsequent read fails.
-      clearEntryFromEditor(opts.lifecycle.entryCommitTargets);
-      opts.setDayEntries(opts.dayEntries().filter((e) => e.id !== entryToDelete.id));
 
       const refreshed = await fetchEntriesOrdered(session, date);
       if (stale()) return;
