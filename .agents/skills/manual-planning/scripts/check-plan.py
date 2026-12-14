@@ -20,7 +20,7 @@ import re
 import subprocess
 import sys
 
-VERSION = "2.1.0"
+VERSION = "2.1.1"
 HERE = os.path.dirname(os.path.realpath(__file__))
 
 

@@ -11,7 +11,7 @@ description: |
   template, resume plan, update the plan, continue the plan, plan status, task checklist, roadmap,
   milestones, exit criteria, approval gate, decision log, cleanup phase, check-plan, new-plan.
 metadata:
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Manual Planning
@@ -135,7 +135,7 @@ The metadata block is exactly four fields:
 
 ```markdown
 - Plan Status: DRAFT
-- Plan Format: manual-planning v2.1.0
+- Plan Format: manual-planning v2.1.1
 - Template: milestoned
 - Tracking: untracked
 ```

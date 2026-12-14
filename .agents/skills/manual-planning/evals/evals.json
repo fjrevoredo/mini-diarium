@@ -81,7 +81,7 @@
       "should_trigger": true,
       "expected_output": "Agent creates a milestoned plan, gives every milestone Exit Criteria broader than a single task validation, and leaves the Approval Gate boilerplate in place until approval is actually given.",
       "assertions": [
-        "The milestoned template is used and Plan Format reads manual-planning v2.1.0",
+        "The milestoned template is used and Plan Format reads manual-planning v2.1.1",
         "Every milestone has Status, Purpose and Exit Criteria",
         "check-plan.py reports no E008 finding"
       ],

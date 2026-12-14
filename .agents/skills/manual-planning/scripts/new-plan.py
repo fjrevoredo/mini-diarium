@@ -85,6 +85,16 @@ def git_root(start):
     return out.stdout.strip() or None
 
 
+def exclude_path(root):
+    """The repository's `info/exclude` file.
+
+    Asked from git, because in a linked worktree `.git` is a file and the
+    exclude file lives in the main repository.
+    """
+    out = git(["git", "rev-parse", "--git-path", "info/exclude"], root)
+    return os.path.normpath(os.path.join(root, out.stdout.strip()))
+
+
 def has_tracked_plans(root, plan_dir):
     """Follow an existing repository convention rather than imposing one."""
     if not root:
@@ -202,7 +212,7 @@ def main(argv=None):
     print(target)
 
     if args.exclude_locally and root:
-        exclude = os.path.join(root, ".git", "info", "exclude")
+        exclude = exclude_path(root)
         entry = args.dir.rstrip("/") + "/"
         existing = ""
         if os.path.isfile(exclude):
