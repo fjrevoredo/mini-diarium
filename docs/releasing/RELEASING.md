@@ -582,6 +582,17 @@ signed file returned by SignPath replaces the unsigned one before checksums are 
 No changes were needed to `tauri.conf.json` — SignPath signs the finished installer after
 the Tauri build, rather than through a native Tauri signing hook.
 
+A pushed release tag is always signed. A manual `workflow_dispatch` run builds **unsigned**
+installers, because each signed run uses SignPath quota. To test the signing itself, set
+`sign_windows`:
+
+```bash
+gh workflow run release.yml --ref master --field sign_windows=true
+```
+
+The release workflow has no Cargo cache: GitHub does not let one tag read the cache of
+another tag, so each release would only write a cache that no later run can use.
+
 **One-time SignPath dashboard setup** (org, project, artifact configurations, signing
 policy, CI submitter, API token) is **not done in this repo** and is not repeated here —
 see [`SIGNPATH_FIRST_TIME_SETUP.md`](SIGNPATH_FIRST_TIME_SETUP.md) for the full
