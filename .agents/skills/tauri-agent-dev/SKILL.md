@@ -348,19 +348,21 @@ Rules:
 
 ### Close A Stray Native Dialog
 
-Use the `agent-desktop` CLI, which drives the Windows desktop outside the WebView. Cancel is safe: the
-app treats it as "nothing picked".
+1. Run `bun run agent:dev:probe`. Confirm that the sandbox session is running.
+2. Run `agent-desktop list-windows`. Identify the sandbox app window by its PID. Verify
+   that the process runs this checkout's `target/debug/mini-diarium.exe` and descends from
+   the verified session launcher in `.agent-dev/state.json`.
+3. Match the file dialog's `pid` to the verified app PID. Record the dialog window ID.
+   If the owner is unclear, ask the user to close the dialog.
+4. Run `agent-desktop find --window-id "<id>" --role button --name Cancel --exact`.
+   Use the Cancel label in the Windows display language. Click the returned ref with
+   `agent-desktop click "<ref>"`.
+5. Run `agent-desktop list-windows` again. Verify that the recorded dialog window ID
+   is gone. Check the owner of each additional dialog before you act on it.
 
-```powershell
-agent-desktop list-windows                                                  # find the dialog's window id
-agent-desktop find --window-id "<id>" --role button --name Cancel --exact   # returns a ref
-agent-desktop click "<ref>"                                                 # quote the ref in PowerShell
-agent-desktop list-windows                                                  # repeat until no dialog is left
-```
-
-Two clicks can leave two dialogs open. The button text follows the Windows display language. If `find`
-fails with `PERM_DENIED` on the state folder, set `AGENT_DESKTOP_HOME` to a new absolute folder for
-these commands. Ask the user to click Cancel only when `agent-desktop` is not installed or fails.
+If `find` returns `PERM_DENIED` for the state folder, set `AGENT_DESKTOP_HOME`
+to a new absolute folder for these commands. If the tool is unavailable or still fails, ask
+the user to close the dialog.
 
 ### Capture A Screenshot
 

@@ -7,7 +7,7 @@ printed.
 
 `.gitignore` is itself a tracked file, so writing the exclusion there would
 create exactly the commit the untracked default exists to avoid. That is why
-`--exclude-locally` writes to `.git/info/exclude` instead.
+`--exclude-locally` writes to the shared Git exclude file instead.
 
 The title should be ASCII. A non-ASCII title degrades badly
 (`unicode-ish title` with accents slugs down to its consonants) -- valid against
@@ -92,7 +92,10 @@ def exclude_path(root):
     exclude file lives in the main repository.
     """
     out = git(["git", "rev-parse", "--git-path", "info/exclude"], root)
-    return os.path.normpath(os.path.join(root, out.stdout.strip()))
+    path = out.stdout.strip()
+    if out.returncode != 0 or not path:
+        raise OSError(out.stderr.strip() or "git returned no exclude path")
+    return os.path.normpath(os.path.join(root, path))
 
 
 def has_tracked_plans(root, plan_dir):
@@ -131,7 +134,8 @@ def main(argv=None):
     group.add_argument(
         "--exclude-locally",
         action="store_true",
-        help="append the plan directory to .git/info/exclude and stamp "
+        help="in a Git repository, append the plan directory to the shared exclude file "
+        "(git rev-parse --git-path info/exclude) and stamp "
         "`Tracking: untracked (locally excluded)`",
     )
     group.add_argument(
@@ -190,7 +194,7 @@ def main(argv=None):
     tracked_convention = has_tracked_plans(root, args.dir)
     if args.tracked or (tracked_convention and not args.exclude_locally):
         tracking = "tracked (by user request)"
-    elif args.exclude_locally:
+    elif args.exclude_locally and root:
         tracking = "untracked (locally excluded)"
     else:
         tracking = "untracked"
@@ -205,26 +209,33 @@ def main(argv=None):
     )
     text = re.sub(r"^- Tracking: .*$", "- Tracking: " + tracking, text, count=1, flags=re.M)
 
+    if args.exclude_locally and root:
+        try:
+            exclude = exclude_path(root)
+            entry = normalized_dir.replace(os.sep, "/").rstrip("/") + "/"
+            if os.path.isfile(exclude):
+                with open(exclude, encoding="utf-8") as fh:
+                    existing = fh.read()
+            else:
+                existing = ""
+            if entry not in existing.splitlines():
+                os.makedirs(os.path.dirname(exclude), exist_ok=True)
+                with open(exclude, "a", encoding="utf-8") as fh:
+                    if existing and not existing.endswith("\n"):
+                        fh.write("\n")
+                    fh.write(entry + "\n")
+            sys.stderr.write("%s excluded via %s\n" % (entry, exclude))
+        except OSError as exc:
+            sys.stderr.write("error: cannot update the shared Git exclude file: %s\n" % exc)
+            return 1
+
     os.makedirs(plan_dir, exist_ok=True)
     with open(target, "w", encoding="utf-8") as fh:
         fh.write(text)
 
     print(target)
 
-    if args.exclude_locally and root:
-        exclude = exclude_path(root)
-        entry = args.dir.rstrip("/") + "/"
-        existing = ""
-        if os.path.isfile(exclude):
-            existing = open(exclude, encoding="utf-8").read()
-        if entry not in existing.split():
-            os.makedirs(os.path.dirname(exclude), exist_ok=True)
-            with open(exclude, "a", encoding="utf-8") as fh:
-                if existing and not existing.endswith("\n"):
-                    fh.write("\n")
-                fh.write(entry + "\n")
-        sys.stderr.write("%s appended to .git/info/exclude\n" % entry)
-    elif args.exclude_locally and not root:
+    if args.exclude_locally and not root:
         sys.stderr.write("note: not a git repository; --exclude-locally had nothing to do\n")
 
     if not root:
@@ -243,7 +254,7 @@ def main(argv=None):
         sys.stderr.write(
             "%s : not tracked, not excluded\n"
             "-> the plan will appear as `??` in git status\n"
-            "   --exclude-locally   append %s to .git/info/exclude\n"
+            "   --exclude-locally   append %s to the shared Git exclude file (git rev-parse --git-path info/exclude)\n"
             "   --tracked           this project commits plans; leave git alone\n"
             % (display_dir, display_dir)
         )
