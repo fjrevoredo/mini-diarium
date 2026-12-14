@@ -55,6 +55,10 @@ Template:
     - **CI caches**: Remove the Bun download cache and the unused D2 install. Only `master` saves Rust caches, and a daily job deletes the caches of closed pull requests. Dependabot groups the updates for GitHub Actions.
     - **Rust toolchain check**: Workflows install the version that `rust-toolchain.toml` pins, and `bun run check:rust-toolchain` fails when they differ.
     - **Flatpak sources**: `flatpak/generate-node-sources.mjs` requests package sizes in parallel and retries temporary network failures. Its output is byte-identical.
+    - **Parallel CI jobs**: Lint, tests, and builds start together. Pull requests run only the jobs and CodeQL languages that their files can affect, and their builds use faster compiler settings. A push to `master` runs every job, and the new `ci-gate` job fails when a required job did not run. The benchmark workflow runs only for changes that can affect its results.
+    - **E2E tests**: Run the clean and stateful modes as two parallel jobs. Remove a 30-second wait at each app start on Linux, and wait for the loaded app instead of a fixed 5 seconds.
+    - **Flatpak cache**: Remove the Flatpak build cache, because it saved only 11 seconds and filled the cache quota.
+    - **Local checks**: `bun run check` and the static checks of `bun run pre-commit` run in parallel.
 
 ## [0.9.0] - 01-12-2026
 
