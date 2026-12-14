@@ -262,18 +262,17 @@ describe('Backup restore round trip', () => {
         .isExisting()
         .catch(() => false);
       const rows = await $$('[data-testid="backup-inspect-entry-item"]');
-      const rowDumps = await Promise.all(
-        rows.map(async (row, i) => {
-          const text = await browser
-            .execute((el: HTMLElement) => el.textContent ?? '', row)
-            .catch(() => '<getText failed>');
-          const statusTestId = await row
-            .$('[data-testid^="backup-inspect-status-"]')
-            .getAttribute('data-testid')
-            .catch(() => '<no status badge>');
-          return `  row[${i}] status=${statusTestId} text=${JSON.stringify(text)}`;
-        }),
-      );
+      // WebdriverIO's own `map` on a `$$()` result already returns one promise for all rows.
+      const rowDumps = await rows.map(async (row, i) => {
+        const text = await browser
+          .execute((el: HTMLElement) => el.textContent ?? '', row)
+          .catch(() => '<getText failed>');
+        const statusTestId = await row
+          .$('[data-testid^="backup-inspect-status-"]')
+          .getAttribute('data-testid')
+          .catch(() => '<no status badge>');
+        return `  row[${i}] status=${statusTestId} text=${JSON.stringify(text)}`;
+      });
       throw new Error(
         `${(waitError as Error).message}\n` +
           `Diagnostics: rowCount=${rows.length} emptyState=${emptyState} alertText=${JSON.stringify(openErrorText)}\n` +
