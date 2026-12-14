@@ -26,7 +26,21 @@ export function invalidateEditorSession(): void {
   publish(null);
 }
 
-export async function bootstrapEditorSession(onFailure?: (locked: boolean) => void): Promise<void> {
+/** Reports whether the native lock succeeded. `false` means the connection may still be open. */
+export type SessionLost = (locked: boolean) => void;
+
+// Close a connection whose editor session could not be confirmed. The lock outcome is
+// reported, never thrown, so the caller's own result or error always survives it.
+async function closeUnconfirmed(epoch: number, onLost?: SessionLost): Promise<void> {
+  publish(null);
+  const locked = await lockJournal().then(
+    () => true,
+    () => false,
+  );
+  if (generation === epoch) onLost?.(locked);
+}
+
+export async function bootstrapEditorSession(onFailure?: SessionLost): Promise<void> {
   const epoch = ++generation;
   try {
     const id = await readEditorSession();
@@ -35,14 +49,7 @@ export async function bootstrapEditorSession(onFailure?: (locked: boolean) => vo
   } catch (error) {
     // Unlock has already installed a connection. A failed IPC reply must not
     // leave it accessible behind the password prompt or lock a newer session.
-    if (generation === epoch) {
-      publish(null);
-      const locked = await lockJournal().then(
-        () => true,
-        () => false,
-      );
-      if (generation === epoch) onFailure?.(locked);
-    }
+    if (generation === epoch) await closeUnconfirmed(epoch, onFailure);
     throw error;
   }
 }
@@ -60,10 +67,11 @@ export async function drainEditor<T>(operation: () => Promise<T>): Promise<T> {
 
 // A failed restore can leave the original connection, reopen a rollback or
 // lose the connection entirely. Only publish a replacement after rehydration.
+// The restore's own result or error always wins: reconciliation never throws.
 export async function reconcileRestore<T>(
   restore: () => Promise<T>,
   refresh: () => Promise<void>,
-  locked: () => void,
+  lost: SessionLost,
 ): Promise<T> {
   const previous = captureEditorSession();
   invalidateEditorSession();
@@ -71,7 +79,7 @@ export async function reconcileRestore<T>(
   try {
     return await restore();
   } finally {
-    await reconcileSession(previous, epoch, refresh, locked);
+    await reconcileSession(previous, epoch, refresh, lost);
   }
 }
 
@@ -79,25 +87,21 @@ async function reconcileSession(
   previous: string,
   epoch: number,
   refresh: () => Promise<void>,
-  locked: () => void,
+  lost: SessionLost,
 ) {
   if (generation !== epoch) return;
   try {
     const current = await readEditorSession();
     if (generation !== epoch) return;
     if (!current) {
-      locked();
+      lost(true);
       return;
     }
     if (current !== previous) await refresh();
     if (generation === epoch) publish(current);
   } catch {
-    // A committed restore stays committed. Never enable a stale editor on failure.
-    if (generation !== epoch) return;
-    try {
-      await lockJournal();
-    } finally {
-      if (generation === epoch) locked();
-    }
+    // A committed restore stays committed. Never enable a stale editor on failure,
+    // and never report a journal as locked unless the native lock confirmed it.
+    if (generation === epoch) await closeUnconfirmed(epoch, lost);
   }
 }

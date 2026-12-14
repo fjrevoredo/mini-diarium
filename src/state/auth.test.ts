@@ -62,6 +62,7 @@ import {
   resetAuthTransientState,
   initializeAuth,
   lockNotice,
+  sessionLost,
 } from './auth';
 import { entryDates, refreshEntryMembership, registerCleanupCallback } from './entries';
 import { resetSessionState } from './session';
@@ -274,6 +275,46 @@ describe('state/auth', () => {
       await lockJournal('unattended');
       expect(mocks.lockJournal).toHaveBeenCalledTimes(2);
       expect(authState()).toBe('locked');
+    });
+
+    it.each(['manual', 'unattended'] as const)(
+      'keeps a %s lock retry off the editor and shares one native call',
+      async (mode) => {
+        mocks.unlockJournal.mockResolvedValue(undefined);
+        await unlockJournal('pw');
+        mocks.lockJournal.mockRejectedValueOnce('backend failed');
+        await expect(lockJournal('unattended')).rejects.toThrow();
+        expect(authState()).toBe('lock-failed');
+        let fail!: (reason: unknown) => void;
+        mocks.lockJournal.mockReturnValueOnce(
+          new Promise<void>((_, reject) => {
+            fail = reject;
+          }),
+        );
+        const retry = lockJournal(mode);
+        // `locking` would mount MainLayout again; the retry must stay on its own screen.
+        expect(authState()).toBe('lock-failed');
+        expect(lockJournal(mode)).toBe(retry);
+        await vi.waitFor(() => expect(mocks.lockJournal).toHaveBeenCalledTimes(2));
+        fail('still failing');
+        await expect(retry).rejects.toThrow();
+        // Even a manual retry is never elective: it must not fall back to `unlocked`.
+        expect(authState()).toBe('lock-failed');
+        mocks.lockJournal.mockResolvedValueOnce(undefined);
+        await lockJournal(mode);
+        expect(authState()).toBe('locked');
+      },
+    );
+
+    it.each([
+      [true, 'locked'],
+      [false, 'lock-failed'],
+    ] as const)('sessionLost(%s) enters %s', async (locked, expected) => {
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      await unlockJournal('pw');
+      sessionLost(locked);
+      expect(authState()).toBe(expected);
+      expect((await import('./editorSession')).editorSession()).toBeNull();
     });
 
     it('disposes the editor when an OS lock interrupts a stalled manual flush', async () => {

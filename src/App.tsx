@@ -1,7 +1,9 @@
-import { Match, Show, Switch, createEffect, onSettled } from 'solid-js';
+import { Match, Show, Switch, createEffect, createSignal, onSettled } from 'solid-js';
 import { authState, initializeAuth, lockJournal, setupAuthEventListeners } from './state/auth';
 import { initializeTheme } from './lib/theme';
 import { createLogger } from './lib/logger';
+import { createImmediateBoolean } from './lib/createImmediateValue';
+import { mapTauriError } from './lib/errors';
 import { createFocusLossAutoLock } from './lib/focus-lock';
 import { preferences } from './state/preferences';
 import { setLocale, useI18n } from './i18n';
@@ -25,6 +27,24 @@ function App() {
   // The backend still holds the journal while a manual lock waits for a save.
   const needsAutoLock = () => authState() === 'unlocked' || authState() === 'locking';
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  const [retryingLock, setRetryingLock] = createImmediateBoolean(false);
+  const [lockRetryError, setLockRetryError] = createSignal<string | null>(null);
+
+  // The retry screen replaces MainLayout and stays mounted while retrying, so a
+  // second click must be ignored rather than queue another native lock.
+  async function retryLock() {
+    if (retryingLock()) return;
+    setRetryingLock(true);
+    setLockRetryError(null);
+    try {
+      await lockJournal('unattended');
+    } catch (err) {
+      // auth.ts maps with the English fallback; re-map the cause in the active locale.
+      setLockRetryError(mapTauriError(err instanceof Error && err.cause ? err.cause : err, t));
+    } finally {
+      setRetryingLock(false);
+    }
+  }
 
   // Sync locale signal from persisted preference — runs immediately on mount
   // and re-runs whenever preferences().language changes.
@@ -77,6 +97,14 @@ function App() {
         }
         ACTIVITY_EVENTS.forEach((e) => document.removeEventListener(e, handleActivity));
       };
+    },
+  );
+
+  // A retry error belongs to one lock-failed episode only.
+  createEffect(
+    () => authState() === 'lock-failed',
+    (failed) => {
+      if (!failed) setLockRetryError(null);
     },
   );
 
@@ -144,14 +172,24 @@ function App() {
         </Match>
 
         <Match when={authState() === 'lock-failed'}>
-          <div class="flex h-screen items-center justify-center">
+          <div class="flex h-screen flex-col items-center justify-center gap-3">
             <button
               type="button"
-              class="btn-primary"
-              onClick={() => void lockJournal('unattended').catch(() => undefined)}
+              class="rounded-md interactive-primary px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={retryingLock()}
+              aria-busy={retryingLock() ? 'true' : undefined}
+              aria-describedby={lockRetryError() ? 'lock-retry-error' : undefined}
+              onClick={() => void retryLock()}
             >
               {t('layout.header.lockJournal')}
             </button>
+            <Show when={lockRetryError()}>
+              {(message) => (
+                <p id="lock-retry-error" class="text-sm text-error" role="alert">
+                  {message()}
+                </p>
+              )}
+            </Show>
           </div>
         </Match>
 

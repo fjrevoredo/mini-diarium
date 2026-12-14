@@ -46,13 +46,18 @@ export function resetForLockedSession(): void {
   setAuthState('locked');
 }
 
-function bootstrapFailed(locked: boolean) {
+/**
+ * The editor session was lost (bootstrap or restore reconciliation failed). Only a
+ * confirmed native lock shows the unlock screen; otherwise the journal may still be
+ * open, so offer the lock retry instead.
+ */
+export function sessionLost(locked: boolean): void {
   resetForLockedSession();
   if (!locked) setAuthState('lock-failed');
 }
 
 async function prepareUnlockedSession(): Promise<void> {
-  await bootstrapEditorSession(bootstrapFailed);
+  await bootstrapEditorSession(sessionLost);
   resetSessionState();
   resetAuthTransientState();
   setLockNotice(null);
@@ -76,7 +81,7 @@ export async function refreshAuthState(): Promise<void> {
 
     const unlocked = await tauri.isJournalUnlocked();
     if (unlocked) {
-      await bootstrapEditorSession(bootstrapFailed);
+      await bootstrapEditorSession(sessionLost);
       setAuthState('unlocked');
     } else {
       resetForLockedSession();
@@ -236,6 +241,8 @@ const LOCK_ANIMATION_MS = 700;
 const LOCK_FLUSH_MS = 1000;
 type LockMode = 'manual' | 'unattended';
 type LockAttempt = {
+  /** Retrying from `lock-failed`: no editor exists, so nothing may remount it. */
+  retry: boolean;
   mandatory: boolean;
   missed: boolean;
   stop: () => void;
@@ -269,6 +276,7 @@ export function lockJournal(mode: LockMode = 'manual'): Promise<void> {
     stop = resolve;
   });
   const attempt: LockAttempt = {
+    retry,
     mandatory: false,
     missed: retry,
     deadline,
@@ -276,7 +284,8 @@ export function lockJournal(mode: LockMode = 'manual'): Promise<void> {
     result: Promise.resolve(),
   };
   activeLock = attempt;
-  if (mode === 'unattended') requireLock(attempt);
+  // A retry is never elective: a failure must return to `lock-failed`, not `unlocked`.
+  if (mode === 'unattended' || retry) requireLock(attempt);
   const run = () => performLock(attempt);
   // An elective transition cannot veto an unattended lock.
   const operation = attempt.mandatory && editorDraining() ? run() : drainEditor(run);
@@ -301,8 +310,12 @@ async function flushForLock(attempt: LockAttempt) {
 async function performLock(attempt: LockAttempt): Promise<void> {
   try {
     setError(null);
-    setAuthState('locking');
-    const animation = new Promise<void>((resolve) => setTimeout(resolve, LOCK_ANIMATION_MS));
+    // `locking` keeps MainLayout mounted for the backdrop. A retry stays on its own
+    // screen: the editor was already disposed and must not be remounted.
+    if (!attempt.retry) setAuthState('locking');
+    const animation = attempt.retry
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => setTimeout(resolve, LOCK_ANIMATION_MS));
     if (!attempt.missed) await flushForLock(attempt);
     if (activeLock !== attempt) return;
     if (attempt.missed) invalidateEditorSession();

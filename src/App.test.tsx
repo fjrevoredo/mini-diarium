@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createSignal, flush } from 'solid-js';
+import { screen, waitFor } from '@solidjs/testing-library';
+import { fireEvent } from './test/fire-event';
 import { renderWithI18n } from './test/i18n-test-utils';
 import type { AuthState } from './state/auth';
 import type { Preferences } from './state/preferences';
@@ -82,7 +84,8 @@ vi.mock('./lib/focus-lock', () => ({
 vi.mock('./components/auth/JournalPicker', () => ({ default: () => null }));
 vi.mock('./components/auth/PasswordCreation', () => ({ default: () => null }));
 vi.mock('./components/auth/PasswordPrompt', () => ({ default: () => null }));
-vi.mock('./components/layout/MainLayout', () => ({ default: () => null }));
+const { mockMainLayout } = vi.hoisted(() => ({ mockMainLayout: vi.fn(() => null) }));
+vi.mock('./components/layout/MainLayout', () => ({ default: mockMainLayout }));
 vi.mock('./components/overlays/AboutOverlay', () => ({ default: () => null }));
 
 beforeEach(() => {
@@ -131,6 +134,48 @@ describe('App — focus-loss auto-lock wiring (TODO-0068)', () => {
     options.lock();
     expect(mockLockJournal).toHaveBeenCalledTimes(1);
     expect(mockLockJournal).toHaveBeenCalledWith('unattended');
+  });
+});
+
+describe('App — lock retry screen', () => {
+  beforeEach(() => {
+    mockAuthState.mockReturnValue('lock-failed');
+  });
+
+  it('retries once at a time without remounting MainLayout and announces a localized failure', async () => {
+    setPreferenceState({ ...DEFAULT_PREFERENCES, language: 'es' });
+    let fail!: (reason: unknown) => void;
+    mockLockJournal.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        fail = reject;
+      }),
+    );
+    renderWithI18n(() => <App />);
+    flush();
+
+    const button = screen.getByRole('button', { name: 'Bloquear diario' });
+    expect(button).toHaveClass('interactive-primary');
+    expect(button).not.toHaveClass('btn-primary');
+    fireEvent.click(button);
+    flush();
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(button);
+    expect(mockLockJournal).toHaveBeenCalledExactlyOnceWith('unattended');
+
+    // auth.ts wraps with an English message; the screen re-maps the raw cause.
+    fail(new Error('English wrapper', { cause: 'Journal is not unlocked' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Por favor desbloquea tu diario primero.');
+    expect(alert).not.toHaveTextContent('English wrapper');
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-describedby', alert.id);
+    expect(mockMainLayout).not.toHaveBeenCalled();
+
+    mockLockJournal.mockResolvedValueOnce(undefined);
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(mockLockJournal).toHaveBeenCalledTimes(2);
   });
 });
 

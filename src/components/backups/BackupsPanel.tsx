@@ -8,7 +8,7 @@ import { journals, activeJournalId } from '../../state/journals';
 import { executeCleanupCallbacks } from '../../state/entries';
 import { refreshAfterRestore } from '../../state/session';
 import { drainEditor, reconcileRestore } from '../../state/editorSession';
-import { resetForLockedSession } from '../../state/auth';
+import { sessionLost } from '../../state/auth';
 import BackupInspectDialog from './BackupInspectDialog';
 
 /**
@@ -223,7 +223,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
         return reconcileRestore(
           () => tauri.restoreBackup(snapshot.file_name),
           refreshAfterRestore,
-          resetForLockedSession,
+          sessionLost,
         );
       });
       // `load()` catches and reports its own errors via `error()` — it never throws, so a

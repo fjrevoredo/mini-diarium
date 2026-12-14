@@ -62,6 +62,50 @@ it('blocks edits if rehydration fails after a committed restore', async () => {
   expect(locked).toHaveBeenCalledOnce();
 });
 
+it.each([
+  { name: 'committed restore, failed session read', success: true, readFails: true },
+  { name: 'failed restore, failed session read', success: false, readFails: true },
+  { name: 'committed restore, failed refresh', success: true, readFails: false },
+])('keeps the $name result when the fallback lock also fails', async ({ success, readFails }) => {
+  if (readFails) ipc.mockRejectedValueOnce(new Error('session read failed'));
+  else ipc.mockResolvedValueOnce('2');
+  ipc.mockRejectedValueOnce(new Error('native lock failed'));
+  const lost = vi.fn();
+  const result = reconcileRestore(
+    async () => {
+      if (!success) throw new Error('restore failed');
+      return 'committed';
+    },
+    async () => {
+      throw new Error('reload failed');
+    },
+    lost,
+  );
+  if (success) await expect(result).resolves.toBe('committed');
+  else await expect(result).rejects.toThrow('restore failed');
+  expect(ipc).toHaveBeenLastCalledWith('lock_diary');
+  // Not locked: the caller must enter lock-failed, never the unlock screen.
+  expect(lost).toHaveBeenCalledExactlyOnceWith(false);
+  expect(editorSession()).toBeNull();
+});
+
+it('does not report a failed fallback lock for a superseded restore', async () => {
+  ipc.mockRejectedValueOnce(new Error('session read failed'));
+  let failLock!: (e: Error) => void;
+  ipc.mockReturnValueOnce(
+    new Promise((_, reject) => {
+      failLock = reject;
+    }),
+  );
+  const lost = vi.fn();
+  const result = reconcileRestore(async () => true, vi.fn(), lost);
+  await vi.waitFor(() => expect(ipc).toHaveBeenLastCalledWith('lock_diary'));
+  invalidateEditorSession();
+  failLock(new Error('native lock failed'));
+  await expect(result).resolves.toBe(true);
+  expect(lost).not.toHaveBeenCalled();
+});
+
 it('does not re-enable an editor after a concurrent lock', async () => {
   ipc.mockResolvedValueOnce('2');
   await reconcileRestore(
