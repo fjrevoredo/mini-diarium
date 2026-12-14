@@ -59,7 +59,7 @@ import {
   initializeAuth,
   lockNotice,
 } from './auth';
-import { entryDates, registerCleanupCallback } from './entries';
+import { entryDates, refreshEntryMembership, registerCleanupCallback } from './entries';
 import { resetSessionState } from './session';
 
 describe('state/auth', () => {
@@ -120,6 +120,30 @@ describe('state/auth', () => {
     expect(entryDates()).toEqual(['2024-02-02']);
     expect(order).toEqual(['backend', 'dates']);
   });
+
+  it.each(['reset', 'refresh'])(
+    'ignores a delayed unlock calendar read after %s',
+    async (action) => {
+      let finish!: (dates: string[]) => void;
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      mocks.getAllEntryDates.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const pending = unlockJournal('pw');
+      await vi.waitFor(() => expect(mocks.getAllEntryDates).toHaveBeenCalledOnce());
+      if (action === 'reset') resetSessionState();
+      else {
+        mocks.getAllEntryDates.mockResolvedValueOnce(['2026-03-05']);
+        await refreshEntryMembership();
+      }
+      finish(['2026-03-04']);
+      await pending;
+      expect(entryDates()).toEqual(action === 'reset' ? [] : ['2026-03-05']);
+      expect(mocks.getAllTags).toHaveBeenCalledOnce();
+    },
+  );
 
   it('unlockJournal gates state changes behind a successful backend unlock', async () => {
     mocks.unlockJournal.mockRejectedValue('wrong password');

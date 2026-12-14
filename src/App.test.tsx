@@ -123,6 +123,8 @@ describe('App — focus-loss auto-lock wiring (TODO-0068)', () => {
     mockAuthState.mockReturnValue('unlocked');
     expect(options.isUnlocked()).toBe(true);
 
+    mockAuthState.mockReturnValue('locking');
+    expect(options.isUnlocked()).toBe(true);
     mockAuthState.mockReturnValue('locked');
     expect(options.isUnlocked()).toBe(false);
 
@@ -144,16 +146,20 @@ describe('App — idle auto-lock', () => {
     vi.useRealTimers();
   });
 
-  it('locks after the timeout without activity', () => {
-    renderWithI18n(() => <App />);
-    flush();
+  it.each(['unlocked', 'locking'] as const)(
+    'locks after the timeout without activity while %s',
+    (state) => {
+      mockAuthState.mockReturnValue(state);
+      renderWithI18n(() => <App />);
+      flush();
 
-    vi.advanceTimersByTime(59_999);
-    expect(mockLockJournal).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
-    expect(mockLockJournal).toHaveBeenCalledTimes(1);
-    expect(mockLockJournal).toHaveBeenCalledWith('unattended');
-  });
+      vi.advanceTimersByTime(59_999);
+      expect(mockLockJournal).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(mockLockJournal).toHaveBeenCalledTimes(1);
+      expect(mockLockJournal).toHaveBeenCalledWith('unattended');
+    },
+  );
 
   it('restarts the timeout on activity', () => {
     renderWithI18n(() => <App />);

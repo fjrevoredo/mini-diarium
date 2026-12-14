@@ -6,6 +6,7 @@ import { getAllEntryDates, getLockedEntryDates } from '../lib/tauri';
 // List of all entry dates
 const [entryDates, publishDates] = createImmediateValue<string[]>([]);
 let membershipRequest = 0;
+let lockedRequest = 0;
 const [contentVersion, setContentVersion] = createImmediateValue<number>(0);
 
 export function entryContentChanged(): void {
@@ -17,15 +18,19 @@ function setEntryDates(dates: string[]): void {
   publishDates(dates);
 }
 
+export async function loadEntryDates(): Promise<void> {
+  const request = ++membershipRequest;
+  const dates = await getAllEntryDates();
+  if (request === membershipRequest) publishDates(dates);
+}
+
 // Only structural changes can alter calendar membership. Do not make a durable
 // write depend on a secondary read, or let an old read repopulate a locked session.
 export async function refreshEntryMembership(): Promise<void> {
-  const request = ++membershipRequest;
   entryContentChanged();
   const filter = refreshTagFilter();
   try {
-    const dates = await getAllEntryDates();
-    if (request === membershipRequest) publishDates(dates);
+    await loadEntryDates();
   } catch {
     // Keep the last known membership until a later refresh succeeds.
   }
@@ -43,18 +48,21 @@ const [isSaving, setIsSaving] = createSignal(false);
 
 /** Refreshes the set of dates that have locked entries and bumps the lock version. */
 export async function refreshLockedDates(): Promise<void> {
+  const request = ++lockedRequest;
   try {
     // `?? []` guards the string[] signal against a null/undefined IPC result.
-    setLockedDates((await getLockedEntryDates()) ?? []);
+    const dates = await getLockedEntryDates();
+    if (request === lockedRequest) setLockedDates(dates ?? []);
   } catch {
     // Non-fatal: indicators are cosmetic. Leave the previous set in place.
   }
-  setLockVersion(lockVersion() + 1);
+  if (request === lockedRequest) setLockVersion(lockVersion() + 1);
 }
 
 export function resetEntriesState(): void {
   setEntryDates([]);
   setContentVersion(0);
+  lockedRequest++;
   setLockedDates([]);
   setLockVersion(0);
   setIsSaving(false);

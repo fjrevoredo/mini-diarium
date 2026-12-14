@@ -113,3 +113,34 @@ it('discards held and queued saves when restore replaces the connection', async 
   expect(queuedWrite).not.toHaveBeenCalled();
   expect(current.dirty()).toBe(false);
 });
+
+it.each([true, false])(
+  'closes the native connection when bootstrap fails (lock success %s)',
+  async (success) => {
+    ipc.mockRejectedValueOnce(new Error('session read failed'));
+    if (success) ipc.mockResolvedValueOnce(undefined);
+    else ipc.mockRejectedValueOnce(new Error('lock failed'));
+    const failed = vi.fn();
+    await expect(bootstrapEditorSession(failed)).rejects.toThrow('session read failed');
+    expect(ipc).toHaveBeenLastCalledWith('lock_diary');
+    expect(failed).toHaveBeenCalledWith(success);
+    expect(editorSession()).toBeNull();
+  },
+);
+
+it('does not close a newer connection when a superseded bootstrap fails', async () => {
+  let fail!: (e: Error) => void;
+  ipc
+    .mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    )
+    .mockResolvedValueOnce('2');
+  const old = bootstrapEditorSession();
+  await bootstrapEditorSession();
+  fail(new Error('stale'));
+  await expect(old).rejects.toThrow('stale');
+  expect(editorSession()).toBe('2');
+  expect(ipc).not.toHaveBeenCalledWith('lock_diary');
+});

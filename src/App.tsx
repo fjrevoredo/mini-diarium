@@ -22,6 +22,8 @@ const log = createLogger('App');
 function App() {
   const t = useI18n();
   const ACTIVITY_EVENTS = ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'] as const;
+  // The backend still holds the journal while a manual lock waits for a save.
+  const needsAutoLock = () => authState() === 'unlocked' || authState() === 'locking';
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Sync locale signal from persisted preference — runs immediately on mount
@@ -50,10 +52,10 @@ function App() {
     () => ({
       autoLockEnabled: preferences().autoLockEnabled,
       autoLockTimeout: preferences().autoLockTimeout,
-      state: authState(),
+      active: needsAutoLock(),
     }),
-    ({ autoLockEnabled, autoLockTimeout, state }) => {
-      if (!autoLockEnabled || state !== 'unlocked') return;
+    ({ autoLockEnabled, autoLockTimeout, active }) => {
+      if (!autoLockEnabled || !active) return;
 
       function handleActivity() {
         if (idleTimer !== null) clearTimeout(idleTimer);
@@ -94,7 +96,7 @@ function App() {
 
   createFocusLossAutoLock({
     enabled: () => preferences().autoLockOnFocusLoss,
-    isUnlocked: () => authState() === 'unlocked',
+    isUnlocked: needsAutoLock,
     lock: () => void lockJournal('unattended').catch(() => undefined),
   });
 
@@ -157,7 +159,7 @@ function App() {
           <PasswordPrompt />
         </Match>
 
-        <Match when={authState() === 'unlocked' || authState() === 'locking'}>
+        <Match when={needsAutoLock()}>
           <MainLayout />
         </Match>
       </Switch>

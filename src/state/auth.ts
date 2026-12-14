@@ -9,7 +9,7 @@ import { createSignal } from 'solid-js';
 import { createImmediateValue } from '../lib/createImmediateValue';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import * as tauri from '../lib/tauri';
-import { setEntryDates, executeCleanupCallbacks, refreshLockedDates } from './entries';
+import { loadEntryDates, executeCleanupCallbacks, refreshLockedDates } from './entries';
 import { createLogger } from '../lib/logger';
 import { mapTauriError } from '../lib/errors';
 import { journals, activeJournalId, loadJournals } from './journals';
@@ -46,15 +46,20 @@ export function resetForLockedSession(): void {
   setAuthState('locked');
 }
 
+function bootstrapFailed(locked: boolean) {
+  resetForLockedSession();
+  if (!locked) setAuthState('lock-failed');
+}
+
 async function prepareUnlockedSession(): Promise<void> {
-  await bootstrapEditorSession();
+  await bootstrapEditorSession(bootstrapFailed);
   resetSessionState();
   resetAuthTransientState();
   setLockNotice(null);
   setAuthState('unlocked');
   // Populate the locked-entry indicators for the freshly unlocked journal.
-  // Fire-and-forget: indicators are cosmetic and the DB is already unlocked here.
-  void refreshLockedDates();
+  // A cosmetic read failure must never send an open journal back to the lock screen.
+  await Promise.allSettled([refreshLockedDates(), loadEntryDates(), loadAllTags()]);
 }
 
 // Refresh auth state using the current backend journal path without reloading journal metadata.
@@ -71,12 +76,13 @@ export async function refreshAuthState(): Promise<void> {
 
     const unlocked = await tauri.isJournalUnlocked();
     if (unlocked) {
-      await bootstrapEditorSession();
+      await bootstrapEditorSession(bootstrapFailed);
       setAuthState('unlocked');
     } else {
       resetForLockedSession();
     }
   } catch (err) {
+    if (authState() === 'lock-failed' || authState() === 'unlocked') return;
     log.error('Failed to refresh auth state:', err);
     resetSessionState();
     setAuthMethods([]);
@@ -106,12 +112,9 @@ export async function initializeAuth(): Promise<void> {
         }
         await tauri.unlockJournalAuto();
         await prepareUnlockedSession();
-        const dates = await tauri.getAllEntryDates();
-        setEntryDates(dates);
-        await loadAllTags();
       } catch (err) {
         log.warn('Auto-unlock failed, falling back to lock screen:', err);
-        resetForLockedSession();
+        if (authState() !== 'lock-failed' && authState() !== 'unlocked') resetForLockedSession();
       }
     } else {
       await refreshAuthState();
@@ -125,16 +128,13 @@ export async function createJournalAutoProtected(): Promise<void> {
   try {
     setError(null);
     await tauri.createJournalAuto();
+    startOnboarding();
+    await prepareUnlockedSession();
     // Reload journals so auto_protected = true is reflected in the signal.
     // Without this, locking the journal in the same session would show the
     // password form instead of auto-unlocking (journals() would be stale).
-    await loadJournals();
-    startOnboarding();
-    await prepareUnlockedSession();
+    await loadJournals().catch(() => log.warn('Journal list refresh failed'));
     log.info('Local-only journal created');
-    const dates = await tauri.getAllEntryDates();
-    setEntryDates(dates);
-    await loadAllTags();
   } catch (err) {
     const message = mapTauriError(err);
     setError(message);
@@ -148,9 +148,6 @@ export async function unlockJournalAutoProtected(): Promise<void> {
     await tauri.unlockJournalAuto();
     await prepareUnlockedSession();
     log.info('Local-only journal auto-unlocked');
-    const dates = await tauri.getAllEntryDates();
-    setEntryDates(dates);
-    await loadAllTags();
   } catch (err) {
     const message = mapTauriError(err);
     setError(message);
@@ -182,11 +179,6 @@ export async function createJournal(password: string): Promise<void> {
     startOnboarding();
     await prepareUnlockedSession();
     log.info('Journal created');
-
-    // Fetch entry dates after creating diary
-    const dates = await tauri.getAllEntryDates();
-    setEntryDates(dates);
-    await loadAllTags();
   } catch (err) {
     const message = mapTauriError(err);
     setError(message);
@@ -201,11 +193,6 @@ export async function unlockJournal(password: string): Promise<void> {
     await tauri.unlockJournal(password);
     await prepareUnlockedSession();
     log.info('Journal unlocked');
-
-    // Fetch entry dates after unlocking diary
-    const dates = await tauri.getAllEntryDates();
-    setEntryDates(dates);
-    await loadAllTags();
   } catch (err) {
     const message = mapTauriError(err);
     setError(message);
@@ -220,10 +207,6 @@ export async function unlockWithKeypair(keyPath: string): Promise<void> {
     await tauri.unlockJournalWithKeypair(keyPath);
     await prepareUnlockedSession();
     log.info('Journal unlocked with key file');
-
-    const dates = await tauri.getAllEntryDates();
-    setEntryDates(dates);
-    await loadAllTags();
   } catch (err) {
     const message = mapTauriError(err);
     setError(message);
@@ -238,10 +221,6 @@ export async function unlockAllMethods(credentials: tauri.MultiAuthCredential[])
     await tauri.unlockJournalAllMethods(credentials);
     await prepareUnlockedSession();
     log.info('Journal unlocked via multi-auth');
-
-    const dates = await tauri.getAllEntryDates();
-    setEntryDates(dates);
-    await loadAllTags();
   } catch (err) {
     const message = mapTauriError(err);
     setError(message);

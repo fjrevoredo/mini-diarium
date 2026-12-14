@@ -26,11 +26,25 @@ export function invalidateEditorSession(): void {
   publish(null);
 }
 
-export async function bootstrapEditorSession(): Promise<void> {
+export async function bootstrapEditorSession(onFailure?: (locked: boolean) => void): Promise<void> {
   const epoch = ++generation;
-  const id = await readEditorSession();
-  if (!id || generation !== epoch) throw new Error('Editor session unavailable');
-  publish(id);
+  try {
+    const id = await readEditorSession();
+    if (!id || generation !== epoch) throw new Error('Editor session unavailable');
+    publish(id);
+  } catch (error) {
+    // Unlock has already installed a connection. A failed IPC reply must not
+    // leave it accessible behind the password prompt or lock a newer session.
+    if (generation === epoch) {
+      publish(null);
+      const locked = await lockJournal().then(
+        () => true,
+        () => false,
+      );
+      if (generation === epoch) onFailure?.(locked);
+    }
+    throw error;
+  }
 }
 
 export async function drainEditor<T>(operation: () => Promise<T>): Promise<T> {
