@@ -19,12 +19,12 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-14 01:55 UTC
-- State: Milestone 2 is complete. PR 428 (Phase 3) passed all 21 checks on 929db141 and its review has no blockers. A docs-only follow-up commit gives the second Nix run.
+- Updated: 2026-12-14 02:07 UTC
+- State: Milestone 2 is complete. PR 428 (Phase 3) passed all 21 checks on 94593fb4 and its review has no blockers. The Nix cache action is removed after two measured runs (DEC-022).
 - Green / Red: not recorded
 - Next runnable: 3.4,3.5
 - Live environment: none
-- Next IDs: Task 3.6; DEC-022
+- Next IDs: Task 3.6; DEC-023
 - Risks: release.yml and msstore-publish.yml changes have not run on GitHub yet (DEC-017). Cache usage is above the 7 GiB goal until old caches expire.
 - Stop: gate — The maintainer approves the merge of PR 428, then the dispatch checks of release.yml and msstore-publish.yml.
 
@@ -349,7 +349,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 - Status: IN PROGRESS
 - Purpose: Cut secondary workflow times by 55-77% across `msstore-publish.yml`, `release.yml`, `benchmark.yml`, and `nix.yml`, and verify them after merging to `master`.
-- Exit Criteria: Phase 3 PR is merged to `master`, `msstore-publish.yml` dry-run completes in <=6m reusing a `release.yml` artifact (smoke-tested on Windows), `benchmark.yml` completes in <=5.5m with all 26 benchmarks intact (DEC-018), `nix.yml` passes with tightened `src` filter and `magic-nix-cache-action`, and `release.yml` removes unshared tag caching.
+- Exit Criteria: Phase 3 PR is merged to `master`, `msstore-publish.yml` dry-run completes in <=6m reusing a `release.yml` artifact (smoke-tested on Windows), `benchmark.yml` completes in <=5.5m with all 26 benchmarks intact (DEC-018), `nix.yml` passes with tightened `src` filter (no Nix cache, DEC-022), and `release.yml` removes unshared tag caching.
 
 #### Task 3.1: Reuse `release.yml` Windows Binary Inside `msstore-publish.yml`
 
@@ -402,7 +402,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.4: Tighten `nix/package.nix` `src` Filter, Add `magic-nix-cache-action`, and Evaluate `crane`
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 1.2, 1.3
 - Objective: Prevent unrelated repo edits from invalidating Nix derivations and cut `nix.yml` warm builds from ~11-13m down to ~3-5m without breaking `buildNpmPackage` `postinstall` or `include_str!`.
 - Steps:

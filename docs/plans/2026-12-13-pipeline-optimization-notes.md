@@ -24,3 +24,4 @@ Append-only evidence and run ledger for [2026-12-13-pipeline-optimization-plan.m
 - 2026-12-14 01:45 UTC — Task 2.6: PR 425 merged to master as 8db8ce36. Master CI run 49191622530: 11 jobs green, Flatpak still installs its SDK. CodeQL run 49191622521: all 4 languages green in 8:06.
 - 2026-12-14 01:55 UTC — Task 2.6: Master CI run 49191622530: all 12 jobs green. Wall 29:02, because Flatpak took 28:44 (a slow SDK download in that run; 9:04 in the PR 428 run). All other jobs ended within 10:25.
 - 2026-12-14 01:55 UTC — Task 3.4: Nix run 49193791967 (PR 428, cold cache): green, 8:34, Build step 486 s. Cache usage 10.8 GB: 5.9 GB on master, the rest on open PRs.
+- 2026-12-14 02:07 UTC — Task 3.4: Nix run 49194919117 (PR 428, second run): green, 9:40, no cache hit. The cache action is removed (DEC-022).

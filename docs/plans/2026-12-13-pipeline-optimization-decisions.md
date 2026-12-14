@@ -148,3 +148,10 @@ Companion to `docs/plans/2026-12-13-pipeline-optimization-plan.md`.
 - Task: 3.4
 - Decision: The action is pinned by SHA, but it downloads the current stable magic-nix-cache program and sends an anonymous check-in to install.determinate.systems. diagnostic-endpoint is empty, which turns off the diagnostics upload.
 - Rationale: The job has read-only contents permission, no secrets, and publishes nothing. The vendor publishes no checksum file for the program, so a hash lock is not available.
+
+### DEC-022 — Remove magic-nix-cache-action and do not use crane
+
+- Date: 2026-12-14
+- Task: 3.4
+- Decision: nix.yml gets no Nix cache, and nix/package.nix stays on buildRustPackage. This replaces DEC-021 and the 3-5 minute warm target. The tighter source filter stays.
+- Rationale: The action saved no derivations. Run 49193791967 uploaded nothing, and run 49194919117 built all 409 derivations again (8:37 and 9:40). The cause in the action is not known. A working cache would also help little: the workflow runs only for changes to package-lock.json, the Nix files or itself, and a change to package-lock.json rebuilds the one derivation that takes about 8 minutes. crane could reuse the compiled dependencies, but it needs a working cache and a part of the shared quota. The filter works: both runs have the same mini-diarium derivation, although the second commit changed benchmarks/ and docs/.

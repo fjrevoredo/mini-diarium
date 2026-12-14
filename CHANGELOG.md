@@ -63,7 +63,7 @@ Template:
     - **Release workflow**: Remove the Cargo cache of tag builds, which no later build could read. A manual test run signs the Windows files only when `sign_windows` is set.
     - **Microsoft Store workflow**: Package the Windows executable from the release run instead of a second build. A manual run without `release_run_id` still builds from source.
     - **Benchmarks**: Build the benchmarks with thin LTO and without the Criterion plotting crates. The insert and delete benchmarks no longer derive a password key for each iteration, so their trend has one step down.
-    - **Nix build**: Ignore files that do not affect the package, and keep built derivations in the GitHub Actions cache.
+    - **Nix build**: Ignore files that do not affect the package, so an edit to them does not start a new build.
 
 ## [0.9.0] - 01-12-2026
 
