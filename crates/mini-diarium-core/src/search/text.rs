@@ -16,6 +16,11 @@ fn fold_char(ch: char) -> impl Iterator<Item = char> {
     ch.to_lowercase().nfd().filter(|c| !is_combining_mark(*c))
 }
 
+/// Count-only matches need no byte offsets for highlighting.
+pub(super) fn fold(src: &str) -> String {
+    src.chars().flat_map(fold_char).collect()
+}
+
 /// AND semantics: every term must appear in the (folded) title or body.
 pub(super) fn matches_all(title_lc: &str, text_lc: &str, terms: &[String]) -> bool {
     terms
@@ -27,7 +32,7 @@ pub(super) fn matches_all(title_lc: &str, text_lc: &str, terms: &[String]) -> bo
 pub(super) fn normalize_terms(query: &str) -> Vec<String> {
     let mut terms: Vec<String> = Vec::new();
     for raw in query.split_whitespace() {
-        let folded: String = raw.chars().flat_map(fold_char).collect();
+        let folded = fold(raw);
         if !folded.is_empty() && !terms.contains(&folded) {
             terms.push(folded);
         }

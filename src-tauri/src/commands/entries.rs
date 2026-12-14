@@ -38,7 +38,7 @@ impl TryFrom<String> for EditorSession {
 }
 
 impl EditorSession {
-    fn access<T>(
+    pub(super) fn access<T>(
         self,
         state: &DiaryState,
         f: impl FnOnce(&db::DatabaseConnection) -> Result<T, String>,

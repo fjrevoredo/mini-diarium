@@ -40,6 +40,7 @@ Template:
 - **Local development**: Added a read-only environment check, isolated Windows desktop sessions with automatic port selection, synthetic journal fixtures, controlled IPC timing and a dry-run retention report. See the [developer guide](docs/agent-development.md).
 
 ### Fixed
+- **Search**: Large searches now retain only the first 200 results while counting every match. Replacing or closing a search cancels the previous scan.
 - **Calendar and Timeline**: Editing an entry refreshes its preview without rereading every journal date. Imports and deletions now refresh calendar markers, including the active tag filter.
 - **Closing Fenmark**: Window close and Quit now wait for pending edits. A failed or timed-out save keeps the window open, and repeated close requests cannot skip the save.
 - **Editor navigation**: Changing days, switching entries, opening Timeline and restoring entries to the open day now wait for pending edits. A failed save keeps the draft available for retry.

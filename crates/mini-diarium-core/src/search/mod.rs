@@ -10,7 +10,7 @@
 
 use serde::Serialize;
 
-use crate::db::{queries::entries::read::visit_entries, DatabaseConnection};
+use crate::db::{queries::entries::read::visit_search_entries, DatabaseConnection};
 
 mod text;
 
@@ -68,18 +68,29 @@ pub fn search_entries_cancellable(
         });
     }
 
-    let mut results: Vec<SearchResult> = Vec::new();
-    visit_entries(db, &cancelled, |entry| {
+    let mut results = Vec::new();
+    let mut total_matches = 0;
+    visit_search_entries(db, &cancelled, |entry| {
         // `entry.text` is raw TipTap HTML (`editor.getHTML()`). Match and snippet over the
         // visible prose, not the markup, so terms like "p"/"strong"/"em" don't hit tag
         // names in every entry. Titles are plain text and need no stripping.
         let text_plain = strip_html(&entry.text);
+        if results.len() == MAX_RESULTS {
+            total_matches += usize::from(matches_all(
+                &text::fold(&entry.title),
+                &text::fold(&text_plain),
+                &terms,
+            ));
+            return;
+        }
         let (title_lc, title_map) = lower_with_map(&entry.title);
         let (text_lc, text_map) = lower_with_map(&text_plain);
 
         if !matches_all(&title_lc, &text_lc, &terms) {
             return;
         }
+
+        total_matches += 1;
 
         // Prefer a body snippet; fall back to the title.
         let snippet = build_snippet(&text_plain, &text_lc, &text_map, &terms)
@@ -97,10 +108,6 @@ pub fn search_entries_cancellable(
         return Err("Search cancelled".into());
     }
 
-    // ISO dates → lexicographic == chronological; newest first.
-    results.sort_by(|a, b| b.date.cmp(&a.date));
-    let total_matches = results.len();
-    results.truncate(MAX_RESULTS);
     Ok(SearchResponse {
         results,
         total_matches,
@@ -129,7 +136,7 @@ mod tests {
 }
 
 /// Integration tests: call `search_entries` with a real (temp-file) database so the
-/// full scan path — get_all_entries decryption, snippet building, sort, truncation — is
+/// full scan path — ordered decryption, matching and snippet construction — is
 /// exercised under coverage.
 #[cfg(test)]
 mod db_tests {
@@ -240,18 +247,34 @@ mod db_tests {
     }
 
     #[test]
-    fn total_matches_counts_before_truncation() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
-        let count = MAX_RESULTS + 5;
-        for i in 0..count {
-            let date = format!("2024-{:02}-{:02}", (i % 12) + 1, (i % 28) + 1);
-            insert_entry(&db, &make_entry(&date, "Entry", "<p>needle</p>")).unwrap();
+    fn counts_beyond_cutoff_preserving_ties_and_validating_hidden_rows() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db =
+            crate::db::create_database_auto(tmp.path().join("search.db"), &rand::random()).unwrap();
+        let earlier = insert_entry(&db, &make_entry("2024-01-01", "École", "東京")).unwrap();
+        let mut ids = Vec::new();
+        for _ in 0..MAX_RESULTS + 5 {
+            ids.push(insert_entry(&db, &make_entry("2024-02-01", "École", "<p>東京</p>")).unwrap());
         }
+        insert_entry(
+            &db,
+            &make_entry("2024-02-01", "École", "<p title='東京'>no match</p>"),
+        )
+        .unwrap();
+        let resp = search_entries(&db, "ecole 東京").unwrap();
+        assert_eq!(resp.total_matches, MAX_RESULTS + 6);
+        assert_eq!(
+            resp.results.iter().map(|r| r.id).collect::<Vec<_>>(),
+            ids[..MAX_RESULTS]
+        );
+        assert_eq!(resp.results[0].snippet, "<mark>東京</mark>");
 
-        let resp = search_entries(&db, "needle").unwrap();
-
-        assert_eq!(resp.total_matches, count);
-        assert_eq!(resp.results.len(), MAX_RESULTS);
+        db.conn()
+            .execute(
+                "UPDATE entries SET entry_metadata_encrypted = x'00' WHERE id = ?1",
+                [earlier],
+            )
+            .unwrap();
+        assert!(search_entries(&db, "ecole 東京").is_err());
     }
 }

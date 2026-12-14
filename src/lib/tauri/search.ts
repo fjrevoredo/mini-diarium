@@ -18,6 +18,6 @@ export interface SearchResponse {
   totalMatches: number;
 }
 
-export async function searchEntries(query: string): Promise<SearchResponse> {
-  return await invoke('search_entries', { query });
+export async function searchEntries(query: string, session: string): Promise<SearchResponse> {
+  return await invoke('search_entries', { query, session });
 }

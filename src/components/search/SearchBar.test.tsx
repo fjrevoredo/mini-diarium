@@ -24,12 +24,13 @@ const harness = vi.hoisted(() => {
     deferreds.push({ resolve, reject });
     return promise;
   });
-  return { deferreds, searchEntries };
+  return { deferreds, searchEntries, cancelSearch: vi.fn(async () => undefined), session: '42' };
 });
 
+vi.mock('../../state/editorSession', () => ({ editorSession: () => harness.session }));
 vi.mock('../../lib/tauri', async () => {
   const actual = await vi.importActual<typeof import('../../lib/tauri')>('../../lib/tauri');
-  return { ...actual, searchEntries: harness.searchEntries };
+  return { ...actual, cancelSearch: harness.cancelSearch, searchEntries: harness.searchEntries };
 });
 
 // ── Import-after-mock ─────────────────────────────────────────────────────────
@@ -63,6 +64,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.clearAllMocks();
   harness.deferreds.length = 0;
+  harness.session = '42';
   resetSearchState();
 });
 
@@ -74,6 +76,34 @@ afterEach(() => {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('SearchBar stale-response guard', () => {
+  it('cancels a dispatched scan when the request is replaced or cleared', async () => {
+    renderWithI18n(() => <SearchBar />);
+    setSearchQuery('alpha');
+    await advance(500);
+    setSearchQuery('beta');
+    await advance();
+    expect(harness.cancelSearch).toHaveBeenCalledTimes(1);
+    await advance(500);
+    resetSearchState();
+    await advance();
+    expect(harness.cancelSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the session captured before debounce and rejects late replies', async () => {
+    renderWithI18n(() => <SearchBar />);
+    setSearchQuery('alpha');
+    await advance(500);
+    harness.session = '43';
+    harness.deferreds[0].resolve({ results: [makeResult(1, 'old')], totalMatches: 1 });
+    await advance();
+    expect(searchResults()).toEqual([]);
+    setSearchQuery('beta');
+    await advance(499);
+    harness.session = '44';
+    await advance(1);
+    expect(harness.searchEntries).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['resolve', 'reject'])(
     'invalidates an old %s before the replacement dispatches',
     async (outcome) => {
@@ -93,7 +123,7 @@ describe('SearchBar stale-response guard', () => {
       expect(searchResults()).toEqual([]);
       expect(totalMatches()).toBe(0);
       await advance(1);
-      expect(harness.searchEntries).toHaveBeenLastCalledWith('beta');
+      expect(harness.searchEntries).toHaveBeenLastCalledWith('beta', '42');
       expect(isSearching()).toBe(true);
     },
   );

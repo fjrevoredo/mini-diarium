@@ -393,7 +393,7 @@ image row; `db::queries` re-exports it internally under the historical names.
 - `search_entries_cancellable(db, query, cancelled)` checks the predicate before decryption of each row and discards partial results on cancellation.
 - `search_entries(db, query) -> Result<SearchResponse, String>`
 
-The scan decrypts entries in memory per query and never persists a plaintext index.
+The scan decrypts one row at a time in descending date and ascending ID order. It retains at most 200 results, counts every match and validates encrypted metadata even after reaching the limit. It never persists a plaintext index.
 
 ---
 

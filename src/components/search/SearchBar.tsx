@@ -1,4 +1,4 @@
-import { createEffect, onSettled } from 'solid-js';
+import { createEffect, onSettled, untrack } from 'solid-js';
 import { X } from '@lucide/solid';
 import {
   searchQuery,
@@ -13,7 +13,8 @@ import {
   setFocusedResultIndex,
   meetsMinQueryLength,
 } from '../../state/search';
-import { searchEntries } from '../../lib/tauri';
+import { editorSession } from '../../state/editorSession';
+import { cancelSearch, searchEntries } from '../../lib/tauri';
 import { debounce } from '../../lib/debounce';
 import { createLogger } from '../../lib/logger';
 import { useI18n } from '../../i18n';
@@ -25,29 +26,41 @@ export default function SearchBar() {
 
   let inputRef: HTMLInputElement | undefined;
 
-  const performSearch = async (request: ReturnType<typeof searchRequest>) => {
-    if (request !== searchRequest()) return;
+  type Request = ReturnType<typeof searchRequest>;
+  let running: Request | undefined;
+
+  const performSearch = async (request: Request, session: string) => {
+    const current = () => request === untrack(searchRequest) && session === untrack(editorSession);
+    if (!current()) return;
+    running = request;
     const [query] = request;
     try {
-      const { results, totalMatches } = await searchEntries(query);
-      if (request !== searchRequest()) return;
+      const { results, totalMatches } = await searchEntries(query, session);
+      if (!current()) return;
       setSearchResults(results);
       setTotalMatches(totalMatches);
     } catch (error) {
-      if (request !== searchRequest()) return;
+      if (!current()) return;
       log.error('Search failed:', error);
       setSearchResults([]);
       setTotalMatches(0);
     } finally {
-      if (request === searchRequest()) setIsSearching(false);
+      if (running === request) running = undefined;
+      if (current()) setIsSearching(false);
     }
   };
 
   const debouncedSearch = debounce(performSearch, 500);
 
   createEffect(searchRequest, (request) => {
-    if (meetsMinQueryLength(request[0])) debouncedSearch(request);
-    return () => debouncedSearch.cancel();
+    const session = untrack(editorSession);
+    if (session && meetsMinQueryLength(request[0])) debouncedSearch(request, session);
+    return () => {
+      debouncedSearch.cancel();
+      if (running === request) {
+        void cancelSearch().catch(() => log.warn('Search cancellation unavailable'));
+      }
+    };
   });
 
   // When keyboard focus returns to the input (index -1), actually focus the element.

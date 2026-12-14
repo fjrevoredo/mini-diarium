@@ -10,13 +10,13 @@ describe('search command wrappers (IPC contract)', () => {
     vi.clearAllMocks();
   });
 
-  it('searchEntries → search_entries { query } and passes the response through', async () => {
+  it('searchEntries → search_entries { query, session } and passes the response through', async () => {
     const response: SearchResponse = {
       results: [{ id: 1, date: '2024-01-01', title: 'T', snippet: 'S' }],
       totalMatches: 1,
     };
     mockInvoke.mockResolvedValue(response);
-    await expect(searchEntries('hello')).resolves.toEqual(response);
-    expect(mockInvoke).toHaveBeenCalledWith('search_entries', { query: 'hello' });
+    await expect(searchEntries('hello', '42')).resolves.toEqual(response);
+    expect(mockInvoke).toHaveBeenCalledWith('search_entries', { query: 'hello', session: '42' });
   });
 });

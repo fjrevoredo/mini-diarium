@@ -139,7 +139,7 @@ async function verifyRows(preset, label, size, invoke) {
     );
   if (preset === 'large')
     requireCheck(
-      (await invoke('search_entries', { query: '東京' })).totalMatches === size,
+      (await invoke('search_entries', { session, query: '東京' })).totalMatches === size,
       'mixed-language count',
     );
   return { id: rows[0]?.id, count };

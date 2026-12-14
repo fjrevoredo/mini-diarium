@@ -21,6 +21,8 @@ const mockResult: SearchResult = {
 
 const mockResponse: SearchResponse = { results: [mockResult], totalMatches: 1 };
 
+vi.mock('../../state/editorSession', () => ({ editorSession: () => '42' }));
+
 vi.mock('../../lib/tauri', async () => {
   const actual = await vi.importActual<typeof import('../../lib/tauri')>('../../lib/tauri');
   return { ...actual, searchEntries: vi.fn(async () => mockResponse) };

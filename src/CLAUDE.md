@@ -7,6 +7,8 @@
 
 State modules live in `src/state/` — one file per domain, all SolidJS signals. See each file for current signals and exports.
 
+Search captures the editor session before debounce and passes it to Rust. Cancel dispatched scans on replacement and close, and keep the request and session checks on replies.
+
 The mounted editor captures its connection identity from `state/editorSession.ts`. Preserve it across awaits and teardown. Only bootstrap and restore reconciliation may read a new identity. A whole-journal restore can replace the connection even when the restore returns an error.
 
 **Key invariant:** `session.ts:resetSessionState()` orchestrates lock cleanup — it calls reset functions from `entries`, `search`, `ui`, `tags`, and `entryAttachments` (also reset by `refreshAfterRestore()`). If you add a module that holds session-scoped data, add its reset call there.

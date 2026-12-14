@@ -8,7 +8,7 @@ Source: https://fenmark.app/docs/search/
 
 Fenmark includes full-text search across every entry in the current journal. Open the search overlay from the magnifier button in the header, or press **Ctrl+F** (Cmd+F on macOS). Type at least three characters and matching entries appear, newest first, with the matching text highlighted in a short snippet. Nothing is searched until the query reaches that minimum — no results appear for one or two characters. For Chinese and Japanese text, the minimum drops to a single character, since many complete words in those languages are one or two characters long.
 
-When you change the query, the previous results disappear immediately. Fenmark waits half a second after your last keystroke before searching.
+Changing the query or closing the overlay cancels the previous search and clears its results. Fenmark waits half a second after your last keystroke before searching.
 
 Clicking a result jumps straight to that entry in the editor, even on a day that holds several entries.
 
@@ -22,7 +22,7 @@ Navigate results with your keyboard: **ArrowDown** and **ArrowUp** move between 
 
 Fenmark stores every entry encrypted at rest with AES-256-GCM. Search does **not** keep a separate plaintext index on disk, because that would expose your writing to anyone with access to the file.
 
-Instead, when you run a search the app decrypts your entries in memory, scans them, and discards everything when it is done. Nothing searchable is ever written to disk, and the search never makes a network request. It is as private as reading the entries yourself.
+Instead, when you run a search Fenmark decrypts one entry at a time in memory. It counts every match and keeps previews for up to 200 results. Nothing searchable is ever written to disk, and the search never makes a network request. It is as private as reading the entries yourself.
 
 Search is case- and accent-insensitive: typing "cafe" will match "Café", and "RUST" will match "rust". Multiple words use AND semantics, so every word must appear in the title or body of an entry for it to match.
 

@@ -158,24 +158,52 @@ pub fn get_all_entry_dates(db: &DatabaseConnection) -> Result<Vec<String>, Strin
 /// # Returns
 /// A vector of all diary entries sorted chronologically (date ASC, id ASC)
 pub fn get_all_entries(db: &DatabaseConnection) -> Result<Vec<DiaryEntry>, String> {
+    let mut stmt = db
+        .conn()
+        .prepare(&format!("{ENTRY_SELECT} ORDER BY date ASC, id ASC"))
+        .map_err(|e| format!("Failed to prepare query: {e}"))?;
     let mut entries = Vec::new();
-    visit_entries(db, || false, |entry| entries.push(entry))?;
+    visit_rows(db, &mut stmt, [], &|| false, &mut |entry| {
+        entries.push(entry)
+    })?;
     Ok(entries)
 }
 
-/// Check for cancellation before decrypting each row, even during a large scan.
-pub(crate) fn visit_entries(
+/// Newest dates first, preserving ascending ids within ties. A single mixed-order
+/// scan makes SQLite buffer an entire day's encrypted rows in a temporary B-tree.
+/// Both cursors use idx_entries_date and share one read snapshot.
+pub(crate) fn visit_search_entries(
     db: &DatabaseConnection,
     cancelled: impl Fn() -> bool,
     mut visit: impl FnMut(DiaryEntry),
 ) -> Result<(), String> {
+    let mut dates = db
+        .conn()
+        .prepare("SELECT DISTINCT date FROM entries ORDER BY date DESC")
+        .map_err(|e| format!("Failed to prepare dates: {e}"))?;
     let mut stmt = db
         .conn()
-        .prepare(&format!("{} ORDER BY date ASC, id ASC", ENTRY_SELECT))
-        .map_err(|e| format!("Failed to prepare query: {}", e))?;
+        .prepare(&format!("{ENTRY_SELECT} WHERE date = ?1 ORDER BY id ASC"))
+        .map_err(|e| format!("Failed to prepare query: {e}"))?;
+    let days = dates
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(|e| format!("Failed to query dates: {e}"))?;
+    for day in days {
+        let date = day.map_err(|e| format!("Failed to read date: {e}"))?;
+        visit_rows(db, &mut stmt, [date], &cancelled, &mut visit)?;
+    }
+    Ok(())
+}
 
+fn visit_rows(
+    db: &DatabaseConnection,
+    stmt: &mut rusqlite::Statement<'_>,
+    params: impl rusqlite::Params,
+    cancelled: &impl Fn() -> bool,
+    visit: &mut impl FnMut(DiaryEntry),
+) -> Result<(), String> {
     let rows = stmt
-        .query_map([], |row| {
+        .query_map(params, |row| {
             Ok((
                 row.get::<_, i64>(0)?,
                 row.get::<_, String>(1)?,
