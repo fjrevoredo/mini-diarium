@@ -2,7 +2,7 @@
 use tauri::menu::PredefinedMenuItem;
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder},
-    AppHandle, Emitter, Manager, Wry,
+    AppHandle, Emitter, Wry,
 };
 
 /// Handles to all menu items and submenus whose text must update when the locale changes.
@@ -91,11 +91,7 @@ pub fn build_menu(app: &AppHandle<Wry>) -> tauri::Result<TranslatableMenuItems> 
         "preferences" => {
             let _ = app.emit("menu-preferences", ());
         }
-        "quit" => {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.close();
-            }
-        }
+        "quit" => crate::exit::request_quit(app),
         _ => {}
     });
 
