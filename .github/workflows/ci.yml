@@ -655,7 +655,9 @@ jobs:
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6
         with:
           manifest-path: flatpak/io.github.fjrevoredo.mini-diarium.yml
-          cache-key: flatpak-builder-${{ hashFiles('flatpak/**', 'Cargo.lock', 'bun.lock') }}
+          # An exact cache hit saved 11 s of a 6-minute build, and each PR stored about 0.9 GiB
+          # of the 10 GiB cache quota.
+          cache: false
           build-bundle: false
           arch: x86_64
           verbose: true

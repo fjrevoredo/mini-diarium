@@ -125,7 +125,7 @@ bun install --frozen-lockfile   # bun
 pip install --require-hashes    # pip
 ```
 
-> Mini Diarium: the workflows do not cache Bun downloads, because the restore took 4 to 7 minutes on Windows and a clean install takes less than 2. In `ci.yml`, every `Swatinem/rust-cache` step sets `save-if` so that only `master` saves. `.github/workflows/cache-cleanup.yml` deletes the caches of closed pull requests each day.
+> Mini Diarium: the workflows do not cache Bun downloads, because the restore took 4 to 7 minutes on Windows and a clean install takes less than 2. The `flatpak` job does not cache its build, because a hit saved 11 seconds and each copy used about 0.9 GiB. In `ci.yml`, every `Swatinem/rust-cache` step sets `save-if` so that only `master` saves. `.github/workflows/cache-cleanup.yml` deletes the caches of closed pull requests each day.
 
 **Toolchain versions:** install the version that the repository pins. If a workflow installs another one, the job downloads two toolchains and uses only the pinned one.
 
