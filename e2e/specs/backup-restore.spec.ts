@@ -56,53 +56,6 @@ describe('Backup restore round trip', () => {
   it('restores a deleted entry from a manually created snapshot', async () => {
     // ── 1. Connect, auth, write the entry ────────────────────────────────────
     await connectToApp();
-    await browser.execute(() => {
-      const w = window as unknown as { __t: string[] };
-      w.__t = [];
-      const name = (e: unknown) => {
-        const el = e as HTMLElement | null;
-        if (!el || !el.tagName) return String(e);
-        return `${el.tagName}.${(el.className ?? '').toString().slice(0, 14)}[${el.getAttribute('data-testid') ?? ''}]`;
-      };
-      const stack = () =>
-        (new Error().stack ?? '')
-          .split('\n')
-          .slice(1, 12)
-          .map((l) => l.trim().replace('tauri://localhost/assets/', ''))
-          .join(' < ');
-      const push = (m: string) =>
-        w.__t.push(
-          `${Math.round(performance.now())} ${m} | active=${name(document.activeElement)}`,
-        );
-      const wrap = (proto: object, key: string) => {
-        const target = proto as Record<string, (...a: unknown[]) => unknown>;
-        const orig = target[key];
-        target[key] = function (this: unknown, ...a: unknown[]) {
-          push(`CALL ${key} ${this instanceof HTMLElement ? name(this) : ''} at ${stack()}`);
-          const result = orig.apply(this, a);
-          push(`DONE ${key}`);
-          return result;
-        };
-      };
-      wrap(HTMLElement.prototype, 'focus');
-      for (const k of ['collapse', 'extend', 'addRange', 'setBaseAndExtent', 'removeAllRanges'])
-        wrap(Selection.prototype, k);
-      for (const t of ['focusin', 'focusout', 'click', 'input', 'submit'])
-        document.addEventListener(
-          t,
-          (e) => {
-            const v = (e.target as HTMLInputElement).value;
-            push(`${t} ${name(e.target)}${t === 'input' ? ` len=${v?.length}` : ''}`);
-          },
-          true,
-        );
-    });
-    const dump = async (why: string) => {
-      const t = await browser.execute(() =>
-        (window as unknown as { __t: string[] }).__t.join('\n'),
-      );
-      return new Error(`FTRACE ${why}\n${t}\nFTRACE END`);
-    };
     await authenticate(TEST_PASSWORD);
     await dismissOnboardingTour();
 
@@ -115,9 +68,6 @@ describe('Backup restore round trip', () => {
 
     await $('[data-testid="title-input"]').waitForDisplayed({ timeout: 5000 });
     await $('[data-testid="title-input"]').setValue(ENTRY_TITLE);
-    const typedTitle = await $('[data-testid="title-input"]').getValue();
-    if (typedTitle !== ENTRY_TITLE) throw await dump(`title=${typedTitle.length}`);
-    console.log((await dump('good')).message);
     const editor = await $('.ProseMirror');
     await editor.click();
     // Stateful lane (e2e/CLAUDE.md gotcha 1) persists the journal across runs, so this date's
@@ -331,7 +281,6 @@ describe('Backup restore round trip', () => {
           .catch(() => '<no status badge>');
         return `  row[${i}] status=${statusTestId} text=${JSON.stringify(text)}`;
       });
-      console.log((await dump('open')).message);
       throw new Error(
         `${(waitError as Error).message}\n` +
           `Diagnostics: rowCount=${rows.length} emptyState=${emptyState} alertText=${JSON.stringify(openErrorText)} ` +
