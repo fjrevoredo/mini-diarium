@@ -182,6 +182,85 @@ describe('Backup restore round trip', () => {
       { timeout: 10000, timeoutMsg: 'Entry was not deleted within 10s of confirming the dialog' },
     );
 
+    // DIAGNOSTIC LOOP (temporary branch only)
+    await browser.execute(() => {
+      const w = window as unknown as { __t: string[]; __t0: number };
+      w.__t = [];
+      w.__t0 = performance.now();
+      const name = (e: unknown) => {
+        const el = e as HTMLElement | null;
+        if (!el || !el.tagName) return String(e);
+        const id = el.getAttribute('data-testid') ?? el.getAttribute('type') ?? '';
+        const text = el.tagName === 'BUTTON' ? (el.textContent ?? '').slice(0, 18) : '';
+        return `${el.tagName}#${el.id}[${id}]${text}`;
+      };
+      for (const type of ['focusin', 'focusout', 'input', 'click', 'keydown', 'submit']) {
+        document.addEventListener(
+          type,
+          (e) => {
+            const value = (e.target as HTMLInputElement).value;
+            const extra =
+              type === 'input'
+                ? ` len=${value?.length}`
+                : type === 'focusin'
+                  ? ` at ${(new Error().stack ?? '').split('\n').slice(1, 6).join(' < ').slice(0, 300)}`
+                  : '';
+            w.__t.push(
+              `${Math.round(performance.now() - w.__t0)} ${type} ${name(e.target)}${extra} | active=${name(document.activeElement)}`,
+            );
+          },
+          true,
+        );
+      }
+    });
+    const bad: string[] = [];
+    let badCount = 0;
+    for (let n = 0; n < 30; n++) {
+      await $('[data-testid="header-more-menu-trigger"]').waitForClickable({ timeout: 10000 });
+      await browser.execute(() => {
+        const w = window as unknown as { __t: string[]; __t0: number };
+        w.__t = [];
+        w.__t0 = performance.now();
+      });
+      await $('[data-testid="header-more-menu-trigger"]').click();
+      await $('[data-testid="header-more-menu-preferences-item"]').waitForDisplayed({
+        timeout: 5000,
+      });
+      await $('[data-testid="header-more-menu-preferences-item"]').click();
+      await $('[data-testid="preferences-overlay"]').waitForDisplayed({ timeout: 5000 });
+      await $('#pref-tab-backups').waitForClickable({ timeout: 5000 });
+      await $('#pref-tab-backups').click();
+      await $('[data-testid="backups-list-item"]').waitForDisplayed({ timeout: 5000 });
+      const diagRows = await $$('[data-testid="backups-list-item"]');
+      await diagRows[0].$('[data-testid="backups-restore-entries-button"]').click();
+      await $('[data-testid="backup-inspect-dialog"]').waitForDisplayed({ timeout: 5000 });
+      const field = $('[data-testid="backup-inspect-dialog"] input[type="password"]');
+      await field.waitForDisplayed({ timeout: 5000 });
+      await field.setValue(TEST_PASSWORD);
+      const lenNow = ((await field.getValue()) ?? '').length;
+      await browser.pause(200);
+      const lenLater = ((await field.getValue()) ?? '').length;
+      const trace = await browser.execute(() =>
+        (window as unknown as { __t: string[] }).__t.join('\n'),
+      );
+      const isBad = lenLater !== TEST_PASSWORD.length || lenNow !== TEST_PASSWORD.length;
+      if (isBad) badCount++;
+      if (isBad || n === 0) {
+        bad.push(`iteration ${n}: lenNow=${lenNow} lenLater=${lenLater}\n${trace}`);
+      }
+      await browser.keys(['Escape']);
+      await $('[data-testid="backup-inspect-dialog"]').waitForDisplayed({
+        timeout: 5000,
+        reverse: true,
+      });
+      await browser.keys(['Escape']);
+      await $('[data-testid="preferences-overlay"]').waitForDisplayed({
+        timeout: 5000,
+        reverse: true,
+      });
+    }
+    throw new Error(`DIAGTRACE ${badCount} bad of 30\n${bad.join('\n====\n')}`);
+
     // ── 4. Reopen Preferences → Backups and restore the entry via the inspect dialog ──
     await $('[data-testid="header-more-menu-trigger"]').waitForClickable({ timeout: 10000 });
     await $('[data-testid="header-more-menu-trigger"]').click();
