@@ -30,7 +30,7 @@ All UI strings are extracted into `src/i18n/locales/en.ts` (the canonical Englis
 3. Interpolation syntax: `{{ name }}` (spaces required) — e.g. `"Hello {{ name }}"`.
 4. Plurals: use `_one` / `_other` key suffixes and select in the component:
    ```typescript
-   t(count === 1 ? 'editor.wordCount_one' : 'editor.wordCount_other', { count })
+   t(count === 1 ? 'editor.wordCount_one' : 'editor.wordCount_other', { count });
    ```
 5. In the component, call `const t = useI18n()` and use `t('namespace.key')`.
 
@@ -80,7 +80,7 @@ import { Show } from 'solid-js';
 // Wrap the entry point only — not every sub-component.
 <Show when={import.meta.env.VITE_EXPERIMENTAL}>
   <YourInprogressFeature />
-</Show>
+</Show>;
 ```
 
 `import.meta.env.VITE_EXPERIMENTAL` is a compile-time `boolean` injected by the `define` block in `vite.config.ts`. When `false` (all production and CI builds), the bundler tree-shakes the guarded subtree entirely. Activate for local development:
@@ -121,6 +121,7 @@ Note the arrow wrapper `() => <Component />` — required for SolidJS test rende
 Every app-level shortcut lives in `src/lib/keyboard-shortcuts.ts` — one `keydown` handler on `document`, registered by `MainLayout` via `registerKeyboardShortcuts()` and cleaned up when it unmounts. Add new combos there, not in a component. Two rules the file already encodes and new bindings must follow: match brackets on `e.code` (`e.key` is `{`/`}` when Shift is held) and bail when `isAnyOverlayOpen()` (`src/state/ui.ts`) — overlays own the keyboard while open.
 
 The same guard protects `MainLayout`'s global Escape action (e.g. Quit), so it only works if it sees every dialog:
+
 - Every modal's open signal lives in `src/state/ui.ts` and is part of `isAnyOverlayOpen()` — including component-owned dialogs such as the toolbar's Insert Link / Insert Timestamp (`isLinkDialogOpen` / `isTimestampDialogOpen`). Never keep a modal's open state in a local signal. Reset the signal in `resetUiState()`, and in the owner's `onCleanup` if the owner can unmount while the dialog is open.
 - A dialog's own Escape handler closes it **before** `handleGlobalEsc` runs (Solid delegates `onKeyDown` to `document` at import time, before `MainLayout` mounts). So `MainLayout` records "an overlay was open" in a `window` capture-phase listener, before any handler runs, and `handleGlobalEsc` reads that record. Do not move the overlay check back to read only the live signal.
 - A non-modal popup that handles Escape itself (e.g. the `EntryTags` dropdown) must call `claimEscape(e)` from `src/lib/escape-claim.ts`; the global Escape handler skips claimed events. It does not read `defaultPrevented`, because ProseMirror sets it on every Escape in the editor body (TODO-0150).
@@ -133,7 +134,7 @@ These were OS-level native-menu accelerators until TODO-0065 reduced the native 
 Menu event names are prefixed `menu-`. `menu-preferences` is the only one the backend still emits (TODO-0065); `MainLayout.tsx` listens for it:
 
 ```typescript
-listen("menu-preferences", handler)
+listen('menu-preferences', handler);
 ```
 
 The backend emits via `app.emit("menu-preferences", ())` in `menu.rs`. See root CLAUDE.md for the full cross-layer pattern.
@@ -152,101 +153,101 @@ cmd.exe /c bun run test:coverage      # Coverage report (single run, writes cove
 
 These are used by E2E tests — **do not remove** from components.
 
-| Component | Element | data-testid |
-|-----------|---------|-------------|
-| `OnboardingOverlay.tsx` | Next / Done button in tour card | `onboarding-next-btn` |
-| `PasswordCreation.tsx` | Password input | `password-create-input` |
-| `PasswordCreation.tsx` | Confirm password input | `password-repeat-input` |
-| `PasswordCreation.tsx` | Create button | `create-journal-button` |
-| `PasswordPrompt.tsx` | Password input | `password-unlock-input` |
-| `PasswordPrompt.tsx` | Unlock submit button | `unlock-journal-button` |
-| `Header.tsx` | Sidebar toggle (hamburger) | `toggle-sidebar-button` |
-| `Header.tsx` | Search button (opens `SearchOverlay`) | `search-button` |
-| `Header.tsx` | Previous-day button (◀) | `header-prev-day-button` |
-| `Header.tsx` | Date title button (opens `GoToDateOverlay`) | `header-date-title` |
-| `Header.tsx` | Next-day button (▶) | `header-next-day-button` |
-| `SearchOverlay.tsx` | Search dialog content | `search-overlay` |
-| `Header.tsx` | Lock button | `lock-journal-button` |
-| `Header.tsx` | Timeline toggle button | `timeline-toggle-button` |
-| `Header.tsx` | Streak-milestone Support icon (rendered only when a milestone is pending) | `support-milestone-button` |
-| `HeaderMoreMenu.tsx` | Overflow menu trigger (⋮); also carries `data-tour-target="import"` for the onboarding tour | `header-more-menu-trigger` |
-| `HeaderMoreMenu.tsx` | Overflow menu dropdown content | `header-more-menu-content` |
-| `HeaderMoreMenu.tsx` | Preferences item in overflow menu | `header-more-menu-preferences-item` |
-| `HeaderMoreMenu.tsx` | Statistics item in overflow menu | `header-more-menu-statistics-item` |
-| `HeaderMoreMenu.tsx` | Import item in overflow menu | `header-more-menu-import-item` |
-| `HeaderMoreMenu.tsx` | Export item in overflow menu | `header-more-menu-export-item` |
-| `HeaderMoreMenu.tsx` | Send feedback item in overflow menu (opens `FeedbackOverlay`) | `header-more-menu-feedback-item` |
-| `FeedbackOverlay.tsx` | Dialog content root | `feedback-overlay` |
-| `FeedbackOverlay.tsx` | Report a bug button | `feedback-bug` |
-| `FeedbackOverlay.tsx` | Suggest a feature button | `feedback-feature` |
-| `FeedbackOverlay.tsx` | Email the developer button (prefilled `mailto:`) | `feedback-email` |
-| `PreferencesOverlay.tsx` | Preferences dialog content | `preferences-overlay` |
-| `ChangePasswordForm.tsx` | Persistent snapshot-credential-drift notice (not the auto-dismissing success toast) | `change-password-snapshot-warning` |
-| `BackupsPanel.tsx` | Panel root (Preferences → Backups and the pre-auth view) | `backups-panel` |
-| `BackupsPanel.tsx` | One snapshot row | `backups-list-item` |
-| `BackupsPanel.tsx` | Empty-state message | `backups-empty` |
-| `BackupsPanel.tsx` | "Backups are working" line | `backups-health-ok` |
-| `BackupsPanel.tsx` | Pending-first-backup line (healthy journal, no snapshot taken yet) | `backups-health-pending` |
-| `BackupsPanel.tsx` | Degraded-health line (unreachable folder / failed attempt / over budget) | `backups-health-problem` |
-| `BackupsPanel.tsx` | Back up now button | `backups-create-button` |
-| `BackupsPanel.tsx` | Open backups folder button | `backups-reveal-button` |
-| `BackupsPanel.tsx` | Per-row checked / not-checked badge | `backups-item-verified` / `backups-item-unverified` |
-| `BackupsPanel.tsx` | Per-row Restore button | `backups-restore-button` |
-| `BackupsPanel.tsx` | Restore success message, naming the safety snapshot | `backups-restore-success` |
-| `BackupsPanel.tsx` | Passwordless-journal notice (UX-7) | `backups-local-only-notice` |
-| `BackupsPanel.tsx` | Reduced-mode explanation for disabled actions | `backups-locked-hint` |
-| `BackupsPanel.tsx` | Per-row "Restore entries…" button (opens `BackupInspectDialog`; hidden in reduced mode) | `backups-restore-entries-button` |
-| `BackupsPanel.tsx` | Per-row required-credential hint (from `auth_slot_types`; absent when only `auto`) | `backups-required-credential` |
-| `BackupsOverlay.tsx` | Standalone backups dialog (pre-auth) | `backups-overlay` |
-| `BackupInspectDialog.tsx` | Per-entry restore dialog root | `backup-inspect-dialog` |
-| `BackupInspectDialog.tsx` | Credential-differs notice (UX-3) | `backup-inspect-credential-differs` |
-| `BackupInspectDialog.tsx` | "View entries" submit button | `backup-inspect-open-button` |
-| `BackupInspectDialog.tsx` | Entry count in snapshot metadata | `backup-inspect-entry-count` |
-| `BackupInspectDialog.tsx` | Empty-state message | `backup-inspect-empty` |
-| `BackupInspectDialog.tsx` | "Select all missing or shorter" button | `backup-inspect-select-all` |
-| `BackupInspectDialog.tsx` | One snapshot entry row | `backup-inspect-entry-item` |
-| `BackupInspectDialog.tsx` | Per-entry status badge (UX-4) | `backup-inspect-status-missing` / `backup-inspect-status-shorter_in_live` / `backup-inspect-status-present` |
-| `BackupInspectDialog.tsx` | Restore-selected button | `backup-inspect-restore-button` |
-| `BackupInspectDialog.tsx` | Restore success message | `backup-inspect-success` |
-| `PreAuthTools.tsx` | Row of tools reachable without unlocking | `pre-auth-tools` |
-| `PreAuthTools.tsx` | View-backups entry point on the unlock screen | `pre-auth-backups-button` |
-| `PreAuthTools.tsx` | Send-feedback entry point on the unlock screen (opens `FeedbackOverlay`) | `pre-auth-feedback-button` |
-| `StatsOverlay.tsx` | Statistics dialog content | `stats-overlay` |
-| `ImportOverlay.tsx` | Import dialog content | `import-overlay` |
-| `ExportOverlay.tsx` | Export dialog content | `export-overlay` |
-| `TitleEditor.tsx` | Title input | `title-input` |
-| `Calendar.tsx` | Each day button | `calendar-day-YYYY-MM-DD` |
-| `EntryNavBar.tsx` | Nav bar container | `entry-nav-bar` |
-| `EntryNavBar.tsx` | Previous entry button (`←`) | `entry-prev-button` |
-| `EntryNavBar.tsx` | Entry number button N (1-based); active entry has `aria-current="true"` | `entry-number-button-{N}` |
-| `EntryNavBar.tsx` | Next entry button (`→`) | `entry-next-button` |
-| `EntryNavBar.tsx` | Delete entry button (`−`) | `entry-delete-button` |
-| `EntryNavBar.tsx` | Add entry button (`+`) | `entry-add-button` |
-| `EntryNavBar.tsx` | Lock/unlock entry button; `aria-pressed` reflects locked state | `entry-lock-button` |
-| `EntryAttachments.tsx` | Attachment strip root (under the editor, beside tags) | `entry-attachments` |
-| `EntryAttachments.tsx` | One attachment chip | `entry-attachment-chip` |
-| `EntryAttachments.tsx` | Attach file button (hidden on a locked entry) | `entry-attachment-add-button` |
-| `EntryAttachments.tsx` | Chip name button (Save a copy…; stays on a locked entry) | `entry-attachment-save-button` |
-| `EntryAttachments.tsx` | Insert inline reference button (hidden on a locked entry) | `entry-attachment-insert-ref-button` |
-| `EntryAttachments.tsx` | Remove attachment button (hidden on a locked entry) | `entry-attachment-remove-button` |
-| `Timeline.tsx` | Passive lock indicator on a locked entry's row | `timeline-lock-indicator` |
-| `Timeline.tsx` | Active tag-filter banner (below `lg` only; the Sidebar shows its own above) | `timeline-tag-filter-banner` |
-| `Timeline.tsx` | Tag chip under a row (only with the `showTimelineTags` preference on); click toggles the tag filter | `timeline-tag-chip` |
-| `Calendar.tsx` | Passive lock glyph on a day with a locked entry | `calendar-lock-YYYY-MM-DD` |
-| `ConfirmDialog.tsx` | Dialog content root | `confirm-dialog` |
-| `ConfirmDialog.tsx` | Cancel button | `confirm-dialog-cancel-button` |
-| `ConfirmDialog.tsx` | Confirm button | `confirm-dialog-confirm-button` |
-| `ProjectSupportOverlay.tsx` | Dialog content root | `project-support-overlay` |
-| `ProjectSupportOverlay.tsx` | Per-item action button | `support-item-{star\|review\|share\|newsletter\|contribute\|donate}` |
-| `NotificationsOverlay.tsx` | Unread dot on one entry | `unread-dot-{id}` |
-| `NotificationsOverlay.tsx` | External link button on one entry | `link-{id}` |
-| `NotificationsOverlay.tsx` | "Read more" button (visible only when `entry.body` is set; opens `NotificationDetailDialog`) | `read-more-{id}` |
-| `NotificationsOverlay.tsx` | Mark-read button on one entry | `mark-read-{id}` |
-| `NotificationsOverlay.tsx` | "Mark all read" footer button | `mark-all-read-button` |
-| `NotificationsOverlay.tsx` | Close button | `notifications-close-button` |
-| `NotificationDetailDialog.tsx` | Dialog content root | `notification-detail-dialog` |
-| `NotificationDetailDialog.tsx` | External link button | `notification-detail-link` |
-| `NotificationDetailDialog.tsx` | Close button | `notification-detail-close-button` |
+| Component                      | Element                                                                                             | data-testid                                                                                                 |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `OnboardingOverlay.tsx`        | Next / Done button in tour card                                                                     | `onboarding-next-btn`                                                                                       |
+| `PasswordCreation.tsx`         | Password input                                                                                      | `password-create-input`                                                                                     |
+| `PasswordCreation.tsx`         | Confirm password input                                                                              | `password-repeat-input`                                                                                     |
+| `PasswordCreation.tsx`         | Create button                                                                                       | `create-journal-button`                                                                                     |
+| `PasswordPrompt.tsx`           | Password input                                                                                      | `password-unlock-input`                                                                                     |
+| `PasswordPrompt.tsx`           | Unlock submit button                                                                                | `unlock-journal-button`                                                                                     |
+| `Header.tsx`                   | Sidebar toggle (hamburger)                                                                          | `toggle-sidebar-button`                                                                                     |
+| `Header.tsx`                   | Search button (opens `SearchOverlay`)                                                               | `search-button`                                                                                             |
+| `Header.tsx`                   | Previous-day button (◀)                                                                             | `header-prev-day-button`                                                                                    |
+| `Header.tsx`                   | Date title button (opens `GoToDateOverlay`)                                                         | `header-date-title`                                                                                         |
+| `Header.tsx`                   | Next-day button (▶)                                                                                 | `header-next-day-button`                                                                                    |
+| `SearchOverlay.tsx`            | Search dialog content                                                                               | `search-overlay`                                                                                            |
+| `Header.tsx`                   | Lock button                                                                                         | `lock-journal-button`                                                                                       |
+| `Header.tsx`                   | Timeline toggle button                                                                              | `timeline-toggle-button`                                                                                    |
+| `Header.tsx`                   | Streak-milestone Support icon (rendered only when a milestone is pending)                           | `support-milestone-button`                                                                                  |
+| `HeaderMoreMenu.tsx`           | Overflow menu trigger (⋮); also carries `data-tour-target="import"` for the onboarding tour         | `header-more-menu-trigger`                                                                                  |
+| `HeaderMoreMenu.tsx`           | Overflow menu dropdown content                                                                      | `header-more-menu-content`                                                                                  |
+| `HeaderMoreMenu.tsx`           | Preferences item in overflow menu                                                                   | `header-more-menu-preferences-item`                                                                         |
+| `HeaderMoreMenu.tsx`           | Statistics item in overflow menu                                                                    | `header-more-menu-statistics-item`                                                                          |
+| `HeaderMoreMenu.tsx`           | Import item in overflow menu                                                                        | `header-more-menu-import-item`                                                                              |
+| `HeaderMoreMenu.tsx`           | Export item in overflow menu                                                                        | `header-more-menu-export-item`                                                                              |
+| `HeaderMoreMenu.tsx`           | Send feedback item in overflow menu (opens `FeedbackOverlay`)                                       | `header-more-menu-feedback-item`                                                                            |
+| `FeedbackOverlay.tsx`          | Dialog content root                                                                                 | `feedback-overlay`                                                                                          |
+| `FeedbackOverlay.tsx`          | Report a bug button                                                                                 | `feedback-bug`                                                                                              |
+| `FeedbackOverlay.tsx`          | Suggest a feature button                                                                            | `feedback-feature`                                                                                          |
+| `FeedbackOverlay.tsx`          | Email the developer button (prefilled `mailto:`)                                                    | `feedback-email`                                                                                            |
+| `PreferencesOverlay.tsx`       | Preferences dialog content                                                                          | `preferences-overlay`                                                                                       |
+| `ChangePasswordForm.tsx`       | Persistent snapshot-credential-drift notice (not the auto-dismissing success toast)                 | `change-password-snapshot-warning`                                                                          |
+| `BackupsPanel.tsx`             | Panel root (Preferences → Backups and the pre-auth view)                                            | `backups-panel`                                                                                             |
+| `BackupsPanel.tsx`             | One snapshot row                                                                                    | `backups-list-item`                                                                                         |
+| `BackupsPanel.tsx`             | Empty-state message                                                                                 | `backups-empty`                                                                                             |
+| `BackupsPanel.tsx`             | "Backups are working" line                                                                          | `backups-health-ok`                                                                                         |
+| `BackupsPanel.tsx`             | Pending-first-backup line (healthy journal, no snapshot taken yet)                                  | `backups-health-pending`                                                                                    |
+| `BackupsPanel.tsx`             | Degraded-health line (unreachable folder / failed attempt / over budget)                            | `backups-health-problem`                                                                                    |
+| `BackupsPanel.tsx`             | Back up now button                                                                                  | `backups-create-button`                                                                                     |
+| `BackupsPanel.tsx`             | Open backups folder button                                                                          | `backups-reveal-button`                                                                                     |
+| `BackupsPanel.tsx`             | Per-row checked / not-checked badge                                                                 | `backups-item-verified` / `backups-item-unverified`                                                         |
+| `BackupsPanel.tsx`             | Per-row Restore button                                                                              | `backups-restore-button`                                                                                    |
+| `BackupsPanel.tsx`             | Restore success message, naming the safety snapshot                                                 | `backups-restore-success`                                                                                   |
+| `BackupsPanel.tsx`             | Passwordless-journal notice (UX-7)                                                                  | `backups-local-only-notice`                                                                                 |
+| `BackupsPanel.tsx`             | Reduced-mode explanation for disabled actions                                                       | `backups-locked-hint`                                                                                       |
+| `BackupsPanel.tsx`             | Per-row "Restore entries…" button (opens `BackupInspectDialog`; hidden in reduced mode)             | `backups-restore-entries-button`                                                                            |
+| `BackupsPanel.tsx`             | Per-row required-credential hint (from `auth_slot_types`; absent when only `auto`)                  | `backups-required-credential`                                                                               |
+| `BackupsOverlay.tsx`           | Standalone backups dialog (pre-auth)                                                                | `backups-overlay`                                                                                           |
+| `BackupInspectDialog.tsx`      | Per-entry restore dialog root                                                                       | `backup-inspect-dialog`                                                                                     |
+| `BackupInspectDialog.tsx`      | Credential-differs notice (UX-3)                                                                    | `backup-inspect-credential-differs`                                                                         |
+| `BackupInspectDialog.tsx`      | "View entries" submit button                                                                        | `backup-inspect-open-button`                                                                                |
+| `BackupInspectDialog.tsx`      | Entry count in snapshot metadata                                                                    | `backup-inspect-entry-count`                                                                                |
+| `BackupInspectDialog.tsx`      | Empty-state message                                                                                 | `backup-inspect-empty`                                                                                      |
+| `BackupInspectDialog.tsx`      | "Select all missing or shorter" button                                                              | `backup-inspect-select-all`                                                                                 |
+| `BackupInspectDialog.tsx`      | One snapshot entry row                                                                              | `backup-inspect-entry-item`                                                                                 |
+| `BackupInspectDialog.tsx`      | Per-entry status badge (UX-4)                                                                       | `backup-inspect-status-missing` / `backup-inspect-status-shorter_in_live` / `backup-inspect-status-present` |
+| `BackupInspectDialog.tsx`      | Restore-selected button                                                                             | `backup-inspect-restore-button`                                                                             |
+| `BackupInspectDialog.tsx`      | Restore success message                                                                             | `backup-inspect-success`                                                                                    |
+| `PreAuthTools.tsx`             | Row of tools reachable without unlocking                                                            | `pre-auth-tools`                                                                                            |
+| `PreAuthTools.tsx`             | View-backups entry point on the unlock screen                                                       | `pre-auth-backups-button`                                                                                   |
+| `PreAuthTools.tsx`             | Send-feedback entry point on the unlock screen (opens `FeedbackOverlay`)                            | `pre-auth-feedback-button`                                                                                  |
+| `StatsOverlay.tsx`             | Statistics dialog content                                                                           | `stats-overlay`                                                                                             |
+| `ImportOverlay.tsx`            | Import dialog content                                                                               | `import-overlay`                                                                                            |
+| `ExportOverlay.tsx`            | Export dialog content                                                                               | `export-overlay`                                                                                            |
+| `TitleEditor.tsx`              | Title input                                                                                         | `title-input`                                                                                               |
+| `Calendar.tsx`                 | Each day button                                                                                     | `calendar-day-YYYY-MM-DD`                                                                                   |
+| `EntryNavBar.tsx`              | Nav bar container                                                                                   | `entry-nav-bar`                                                                                             |
+| `EntryNavBar.tsx`              | Previous entry button (`←`)                                                                         | `entry-prev-button`                                                                                         |
+| `EntryNavBar.tsx`              | Entry number button N (1-based); active entry has `aria-current="true"`                             | `entry-number-button-{N}`                                                                                   |
+| `EntryNavBar.tsx`              | Next entry button (`→`)                                                                             | `entry-next-button`                                                                                         |
+| `EntryNavBar.tsx`              | Delete entry button (`−`)                                                                           | `entry-delete-button`                                                                                       |
+| `EntryNavBar.tsx`              | Add entry button (`+`)                                                                              | `entry-add-button`                                                                                          |
+| `EntryNavBar.tsx`              | Lock/unlock entry button; `aria-pressed` reflects locked state                                      | `entry-lock-button`                                                                                         |
+| `EntryAttachments.tsx`         | Attachment strip root (under the editor, beside tags)                                               | `entry-attachments`                                                                                         |
+| `EntryAttachments.tsx`         | One attachment chip                                                                                 | `entry-attachment-chip`                                                                                     |
+| `EntryAttachments.tsx`         | Attach file button (hidden on a locked entry)                                                       | `entry-attachment-add-button`                                                                               |
+| `EntryAttachments.tsx`         | Chip name button (Save a copy…; stays on a locked entry)                                            | `entry-attachment-save-button`                                                                              |
+| `EntryAttachments.tsx`         | Insert inline reference button (hidden on a locked entry)                                           | `entry-attachment-insert-ref-button`                                                                        |
+| `EntryAttachments.tsx`         | Remove attachment button (hidden on a locked entry)                                                 | `entry-attachment-remove-button`                                                                            |
+| `Timeline.tsx`                 | Passive lock indicator on a locked entry's row                                                      | `timeline-lock-indicator`                                                                                   |
+| `Timeline.tsx`                 | Active tag-filter banner (below `lg` only; the Sidebar shows its own above)                         | `timeline-tag-filter-banner`                                                                                |
+| `Timeline.tsx`                 | Tag chip under a row (only with the `showTimelineTags` preference on); click toggles the tag filter | `timeline-tag-chip`                                                                                         |
+| `Calendar.tsx`                 | Passive lock glyph on a day with a locked entry                                                     | `calendar-lock-YYYY-MM-DD`                                                                                  |
+| `ConfirmDialog.tsx`            | Dialog content root                                                                                 | `confirm-dialog`                                                                                            |
+| `ConfirmDialog.tsx`            | Cancel button                                                                                       | `confirm-dialog-cancel-button`                                                                              |
+| `ConfirmDialog.tsx`            | Confirm button                                                                                      | `confirm-dialog-confirm-button`                                                                             |
+| `ProjectSupportOverlay.tsx`    | Dialog content root                                                                                 | `project-support-overlay`                                                                                   |
+| `ProjectSupportOverlay.tsx`    | Per-item action button                                                                              | `support-item-{star\|review\|share\|newsletter\|contribute\|donate}`                                        |
+| `NotificationsOverlay.tsx`     | Unread dot on one entry                                                                             | `unread-dot-{id}`                                                                                           |
+| `NotificationsOverlay.tsx`     | External link button on one entry                                                                   | `link-{id}`                                                                                                 |
+| `NotificationsOverlay.tsx`     | "Read more" button (visible only when `entry.body` is set; opens `NotificationDetailDialog`)        | `read-more-{id}`                                                                                            |
+| `NotificationsOverlay.tsx`     | Mark-read button on one entry                                                                       | `mark-read-{id}`                                                                                            |
+| `NotificationsOverlay.tsx`     | "Mark all read" footer button                                                                       | `mark-all-read-button`                                                                                      |
+| `NotificationsOverlay.tsx`     | Close button                                                                                        | `notifications-close-button`                                                                                |
+| `NotificationDetailDialog.tsx` | Dialog content root                                                                                 | `notification-detail-dialog`                                                                                |
+| `NotificationDetailDialog.tsx` | External link button                                                                                | `notification-detail-link`                                                                                  |
+| `NotificationDetailDialog.tsx` | Close button                                                                                        | `notification-detail-close-button`                                                                          |
 
 ## Gotchas and Pitfalls
 
