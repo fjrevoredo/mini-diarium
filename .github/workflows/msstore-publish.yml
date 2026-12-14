@@ -221,7 +221,9 @@ jobs:
           # --uploadTimeout works around a msstore CLI bug: omitting it leaves the Azure
           # blob upload's NetworkTimeout at 0, so every upload fails instantly.
           # https://github.com/microsoft/msstore-cli/issues/162 (fixed upstream, unreleased)
-          $publishArgs = @('publish', $msix, '-id', $env:PRODUCT_ID, '--verbose', '--uploadTimeout', '300')
+          # Do not add --verbose: it prints the signed upload URL of the draft, and the
+          # logs of this repository are public.
+          $publishArgs = @('publish', $msix, '-id', $env:PRODUCT_ID, '--uploadTimeout', '300')
           if ($env:DRY_RUN -eq 'true') {
             Write-Host "DRY RUN: creating/updating a draft submission (no commit)."
             $publishArgs += '--noCommit'
