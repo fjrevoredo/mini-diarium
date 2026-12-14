@@ -529,10 +529,19 @@ jobs:
           verbose: true
 
   e2e:
-    name: E2E Tests
+    name: E2E Tests (${{ matrix.mode }})
     # Ubuntu 24.04 provides webkit2gtk-driver; keep this runner aligned with build-linux.
     runs-on: ubuntu-24.04
     needs: build-linux   # only needs Linux binary; decoupled from slow macOS/Windows builds
+    strategy:
+      fail-fast: false
+      matrix:
+        # One runner per lane: wdio must keep maxInstances at 1 because tauri-driver uses one port.
+        include:
+          - mode: clean
+            script: test:e2e
+          - mode: stateful
+            script: test:e2e:stateful
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -565,12 +574,17 @@ jobs:
       - name: Install Linux system dependencies
         # Using raw apt-get (not cache-apt-pkgs-action) — webkit2gtk-driver post-install
         # scripts must run via apt to properly register the WebKitWebDriver binary for tauri-driver.
+        #
+        # --no-install-recommends keeps xdg-desktop-portal out. Its GTK backend cannot start
+        # without the Xvfb display, so each app start would wait 25 s for D-Bus and then 5 s more
+        # for the theme setting. xvfb-run needs xauth, which is only a recommended package.
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
+          sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev \
             webkit2gtk-driver \
             xvfb \
+            xauth \
             libappindicator3-dev \
             librsvg2-dev
 
@@ -586,10 +600,7 @@ jobs:
       - name: Install JS dependencies
         run: bun install --frozen-lockfile
 
-      - name: Run E2E tests (clean mode)
-        run: xvfb-run --auto-servernum bun run test:e2e
-
-      - name: Run E2E tests (stateful mode)
+      - name: Run E2E tests
         env:
-          E2E_STATEFUL_ROOT: ${{ github.workspace }}/.e2e-stateful-ci
-        run: xvfb-run --auto-servernum bun run test:e2e:stateful
+          E2E_STATEFUL_ROOT: ${{ github.workspace }}/.e2e-stateful-ci   # the clean lane ignores it
+        run: xvfb-run --auto-servernum bun run ${{ matrix.script }}
