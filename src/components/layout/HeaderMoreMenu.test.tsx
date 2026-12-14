@@ -59,6 +59,25 @@ describe('HeaderMoreMenu', () => {
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
   });
 
+  it('cancels delayed opening focus after a field takes focus', async () => {
+    const user = userEvent.setup();
+    renderWithI18n(() => (
+      <>
+        <HeaderMoreMenu />
+        <input aria-label="New field" />
+      </>
+    ));
+    const trigger = screen.getByTestId('header-more-menu-trigger');
+    await user.click(trigger);
+    const menu = await screen.findByTestId('header-more-menu-content');
+    const input = screen.getByLabelText('New field');
+    input.focus();
+    const opening = new CustomEvent('focusTrap.initialFocus', { cancelable: true });
+    menu.dispatchEvent(opening);
+    expect(opening.defaultPrevented).toBe(true);
+    expect(input).toHaveFocus();
+  });
+
   it('does not take focus from a field that the user already uses', async () => {
     const user = userEvent.setup();
     renderWithI18n(() => (

@@ -40,6 +40,7 @@ Template:
 - **Local development**: Added a read-only environment check, isolated Windows desktop sessions with automatic port selection, synthetic journal fixtures, controlled IPC timing and a dry-run retention report. See the [developer guide](docs/agent-development.md).
 
 ### Fixed
+- **Keyboard focus**: Selecting a More menu item quickly no longer pulls focus away from a field you have started using.
 - **Image storage**: Saving text no longer scans every image in the journal. Removing the last reference to an image still deletes its stored copy.
 - **Search**: Large searches now retain only the first 200 results while counting every match. Replacing or closing a search cancels the previous scan.
 - **Calendar and Timeline**: Editing an entry refreshes its preview without rereading every journal date. Imports and deletions now refresh calendar markers, including the active tag filter.
