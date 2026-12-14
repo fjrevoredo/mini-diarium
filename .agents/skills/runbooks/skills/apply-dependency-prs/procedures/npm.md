@@ -96,9 +96,9 @@ PRs. Read before starting.
   push; apply it as a follow-up commit (Phase 5).
   The workflow never commits the fix by itself.
 - **`@playwright/test` bumps must move the CI pins in `.github/workflows/ci.yml`.**
-  The CI `Test` job pins the Playwright version in two places, each with a
+  The CI `test-frontend` job pins the Playwright version in two places, each with a
   "bump alongside `@playwright/test`" comment: the
-  `playwright-chromium-<version>-${hashFiles('bun.lock')}` cache key and the
+  `playwright-chromium-<version>-<os>` cache key and the
   `bunx playwright@<version> install --with-deps chromium` step. If either
   lags, CI restores or installs the old browser revision and the "Print
   layout tests" step fails with
