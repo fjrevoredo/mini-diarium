@@ -216,14 +216,30 @@ describe('useEntryPersistence', () => {
     });
   });
 
+  it('keeps the active placeholder through a pause and flushes replacement text on immediate close', async () => {
+    vi.useFakeTimers();
+    const s = setup({ entryId: 7, content: '<p></p>' });
+    s.hook.setHydratedEntryId(7);
+    s.hook.debouncedSave(7, '', '<p></p>', true, null);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+    expect(s.hook.dirty()).toBe(true);
+    flush(() => s.setTitle('replacement'));
+    s.hook.debouncedSave(7, 'replacement', '<p></p>', true, null);
+    await s.hook.flushCurrent('close');
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 7, 'replacement', '<p></p>', null);
+    expect(s.hook.dirty()).toBe(false);
+    s.dispose();
+  });
+
   describe('delete branch reconcile', () => {
     it('hands the remaining entries to the reconcile callback', async () => {
       vi.useFakeTimers();
-      const s = setup({ entryId: 7 });
+      const s = setup({ entryId: 7, content: '<p></p>' });
       s.setDayEntries([makeEntry(7, '<p></p>'), makeEntry(9, '<p>kept</p>')]);
       s.hook.setHydratedEntryId(7);
       s.hook.debouncedSave(7, '', '<p></p>', true, null);
-      await vi.advanceTimersByTimeAsync(600);
+      await s.hook.flushCurrent('leave');
 
       expect(mocks.deleteEntryIfEmpty).toHaveBeenCalledWith('91', 7, '', '<p></p>');
       // The deleted entry is dropped from the day's list by the coordinator...
@@ -253,11 +269,11 @@ describe('useEntryPersistence', () => {
     it('does not reconcile when the backend refuses the delete', async () => {
       vi.useFakeTimers();
       mocks.deleteEntryIfEmpty.mockResolvedValue(false);
-      const s = setup({ entryId: 7 });
+      const s = setup({ entryId: 7, content: '<p></p>' });
       s.setDayEntries([makeEntry(7, '<p>actually not blank</p>')]);
       s.hook.setHydratedEntryId(7);
       s.hook.debouncedSave(7, '', '<p></p>', true, null);
-      await vi.advanceTimersByTimeAsync(600);
+      await s.hook.flushCurrent('leave');
 
       expect(s.onEmptyEntryDeleted).not.toHaveBeenCalled();
       expect(mocks.getAllEntryDates).not.toHaveBeenCalled();
@@ -267,11 +283,11 @@ describe('useEntryPersistence', () => {
 
     it('reports staleness to the callback after disposal', async () => {
       vi.useFakeTimers();
-      const s = setup({ entryId: 7 });
+      const s = setup({ entryId: 7, content: '<p></p>' });
       s.setDayEntries([makeEntry(7, '<p></p>'), makeEntry(9, '<p>kept</p>')]);
       s.hook.setHydratedEntryId(7);
       s.hook.debouncedSave(7, '', '<p></p>', true, null);
-      await vi.advanceTimersByTimeAsync(600);
+      await s.hook.flushCurrent('leave');
       // The callback awaits an image resolve of its own, so the guard it commits behind
       // has to keep reporting the coordinator's current state — not a captured boolean.
       const isStale = s.onEmptyEntryDeleted.mock.calls[0][1];

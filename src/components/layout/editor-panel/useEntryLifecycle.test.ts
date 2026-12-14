@@ -594,46 +594,7 @@ describe('saveCurrentById post-delete state reset (Bug 2: stale id)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// justCreatedEntryId guard — suppresses auto-delete debounce for a freshly
-// created blank entry.
-//
-// Race: addEntry() calls debouncedSave.cancel() synchronously, but DiaryEditor's
-// createEffect runs as a SolidJS microtask at the next await inside addEntry().
-// onSetContent(isEmpty=true) then re-queues a fresh debounce that was never
-// cancelled, deleting the just-created entry before the user types.
-//
-// Fix: addEntry() sets justCreatedEntryId = newEntry.id. The onSetContent
-// callback skips the debounce when id === justCreatedEntryId. handleContentUpdate
-// and handleTitleInput clear the ref on first real keystroke.
-// ---------------------------------------------------------------------------
-
-/** Mirrors the guard in the onSetContent callback wired by the shell. */
-function shouldQueueAutoDeleteDebounce(
-  id: number | null,
-  justCreatedEntryId: number | null,
-): boolean {
-  return id !== null && id !== justCreatedEntryId;
-}
-
-describe('justCreatedEntryId guard — onSetContent skips auto-delete debounce', () => {
-  it('suppresses debounce immediately after entry creation (id === justCreatedEntryId)', () => {
-    expect(shouldQueueAutoDeleteDebounce(42, 42)).toBe(false);
-  });
-
-  it('allows debounce for a blank entry loaded from DB (justCreatedEntryId is null)', () => {
-    expect(shouldQueueAutoDeleteDebounce(42, null)).toBe(true);
-  });
-
-  it('allows debounce when a different (newer) entry was just created', () => {
-    expect(shouldQueueAutoDeleteDebounce(42, 43)).toBe(true);
-  });
-
-  it('never queues debounce when no entry is active (id is null)', () => {
-    expect(shouldQueueAutoDeleteDebounce(null, null)).toBe(false);
-    expect(shouldQueueAutoDeleteDebounce(null, 42)).toBe(false);
-  });
-
-  // ---------------------------------------------------------------------------
+describe('entry image hydration', () => {
   // Task 4.3 guard: legacy data-URL entries must not trigger getEntryImages
   // ---------------------------------------------------------------------------
 
@@ -670,10 +631,5 @@ describe('justCreatedEntryId guard — onSetContent skips auto-delete debounce',
     // ID 1 replaced, ID 10 unchanged (no image for id=10 provided)
     expect(resolved).toContain('data:image/png;base64,AAA');
     expect(resolved).toContain('image-id://10');
-  });
-
-  it('allows debounce after first keystroke clears justCreatedEntryId', () => {
-    const afterFirstKeystroke: number | null = null;
-    expect(shouldQueueAutoDeleteDebounce(42, afterFirstKeystroke)).toBe(true);
   });
 });

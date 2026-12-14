@@ -54,8 +54,20 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
   let navToken = 0;
   let addInFlight = false;
 
-  const navigateToEntry = async (newIndex: number) => {
+  const beginNavigation = () => {
     const token = ++navToken;
+    const date = opts.selectedDate();
+    const generation = opts.lifecycle.loadGeneration();
+    const stale = () =>
+      opts.lifecycle.isDisposed() ||
+      token !== navToken ||
+      date !== opts.selectedDate() ||
+      generation !== opts.lifecycle.loadGeneration();
+    return { date, stale };
+  };
+
+  const navigateToEntry = async (newIndex: number) => {
+    const { date, stale } = beginNavigation();
     // Captured before anything below can mutate dayEntries — canLeaveCurrentEntry may
     // delete the *current* entry (never the target), which shifts every later index by
     // one. Re-finding the target by id after the refresh (below) is what keeps the user
@@ -64,11 +76,11 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
 
     if (targetEntryId === null) return;
     if (!(await opts.lifecycle.canLeaveCurrentEntry('navigateToEntry'))) return;
-    if (opts.lifecycle.isDisposed() || token !== navToken) return;
+    if (stale()) return;
 
     try {
-      const refreshed = await fetchEntriesOrdered(session, opts.selectedDate());
-      if (opts.lifecycle.isDisposed() || token !== navToken) return;
+      const refreshed = await fetchEntriesOrdered(session, date);
+      if (stale()) return;
       opts.setDayEntries(refreshed);
 
       // Prefer the target's own id — correct even when canLeaveCurrentEntry deleted the
@@ -83,7 +95,7 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
       const entry = refreshed[validIndex];
       // Resolve the body BEFORE committing anything — see commitEntryToEditor.
       const html = await resolveEntryHtml(entry);
-      if (opts.lifecycle.isDisposed() || token !== navToken) return;
+      if (stale()) return;
       commitEntryToEditor(opts.lifecycle.entryCommitTargets, entry, html, validIndex);
     } catch (error) {
       log.error('Failed to navigate to entry:', error);
@@ -99,6 +111,7 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
     const id = opts.pendingEntryId();
     if (id === null || (opts.emptyCheck.isContentEmpty() && attachmentPresence(id) !== 'has'))
       return;
+    const { date, stale } = beginNavigation();
     addInFlight = true;
     opts.setIsCreatingEntry(true);
 
@@ -107,25 +120,24 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
       // navigateToEntry/toggleLock — the isContentEmpty() gate above already keeps this
       // guard's delete branch unreachable through normal UI flow.
       if (!(await opts.lifecycle.canLeaveCurrentEntry('addEntry'))) return;
-      if (opts.lifecycle.isDisposed()) return;
+      if (stale()) return;
 
-      const date = opts.selectedDate();
       const newEntry = await serialized(session, () => createEntry(session, date));
-      if (opts.lifecycle.isDisposed()) return;
-      void refreshEntryMembership();
+      if (!opts.lifecycle.isDisposed()) void refreshEntryMembership();
+      if (stale()) return;
 
-      const refreshed = await fetchEntriesOrdered(session, opts.selectedDate());
-      if (opts.lifecycle.isDisposed()) return;
+      const refreshed = await fetchEntriesOrdered(session, date);
+      if (stale()) return;
 
       opts.setDayEntries(refreshed);
       // New entry is newest-first, so it should be at index 0 in the raw list;
       // after reversal the index depends on position — look it up by id.
       const idx = refreshed.findIndex((e) => e.id === newEntry.id);
-      const newIndex = idx >= 0 ? idx : 0;
-      opts.lifecycle.setJustCreatedEntryId(newEntry.id);
+      if (idx < 0) return;
+
       // A brand-new entry is blank by definition, so its body needs no resolution:
       // the empty document IS its content, and the commit is atomic on its own.
-      commitEntryToEditor(opts.lifecycle.entryCommitTargets, newEntry, '', newIndex);
+      commitEntryToEditor(opts.lifecycle.entryCommitTargets, newEntry, '', idx);
       // Cancel any previously queued debounced save from the current entry before
       // switching to the new blank entry — prevents saving the wrong entry data.
       opts.lifecycle.debouncedSave.cancel();
@@ -140,37 +152,37 @@ export function useMultiEntryNav(opts: UseMultiEntryNavOptions): MultiEntryNavHo
   const handleDeleteEntry = async () => {
     if (opts.dayEntries().length <= 1) return;
 
+    const entryToDelete = opts.dayEntries()[opts.currentIndex()];
+    if (!entryToDelete || entryToDelete.id !== opts.pendingEntryId()) return;
+    const { date, stale } = beginNavigation();
     const confirmed = await confirmInApp(opts.t('editor.deleteConfirmMessage'), {
       title: opts.t('editor.deleteConfirmTitle'),
     });
 
-    if (!confirmed) return;
+    if (!confirmed || stale() || opts.pendingEntryId() !== entryToDelete.id) return;
 
     try {
-      const entryToDelete = opts.dayEntries()[opts.currentIndex()];
-      if (!entryToDelete?.id) return;
-
       // The entry is about to disappear — do not let a queued save fire against it.
       opts.lifecycle.debouncedSave.cancel();
+      const index = opts.currentIndex();
       await serialized(session, () => deleteEntry(session, entryToDelete.id));
-      if (opts.lifecycle.isDisposed()) return;
-      void refreshEntryMembership();
+      if (!opts.lifecycle.isDisposed()) void refreshEntryMembership();
+      if (stale()) return;
+      // Do not leave a deleted id editable if the subsequent read fails.
+      clearEntryFromEditor(opts.lifecycle.entryCommitTargets);
+      opts.setDayEntries(opts.dayEntries().filter((e) => e.id !== entryToDelete.id));
 
-      const refreshed = await fetchEntriesOrdered(session, opts.selectedDate());
-      if (opts.lifecycle.isDisposed()) return;
+      const refreshed = await fetchEntriesOrdered(session, date);
+      if (stale()) return;
 
       if (refreshed.length === 0) {
-        clearEntryFromEditor(opts.lifecycle.entryCommitTargets);
         opts.setDayEntries([]);
       } else {
-        let newIndex = opts.currentIndex();
-        if (newIndex >= refreshed.length) {
-          newIndex = refreshed.length - 1;
-        }
+        const newIndex = Math.min(index, refreshed.length - 1);
         const entry = refreshed[newIndex];
         // Resolve the body BEFORE committing anything — see commitEntryToEditor.
         const html = await resolveEntryHtml(entry);
-        if (opts.lifecycle.isDisposed()) return;
+        if (stale()) return;
         opts.setDayEntries(refreshed);
         commitEntryToEditor(opts.lifecycle.entryCommitTargets, entry, html, newIndex);
       }

@@ -7,6 +7,7 @@ vi.mock('../../state/editorSession', () => ({
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createEffect, onCleanup, onSettled } from 'solid-js';
 import { screen, waitFor, fireEvent } from '@solidjs/testing-library';
+import { executeCleanupCallbacks } from '../../state/entries';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import type { DiaryEntry } from '../../lib/tauri';
 
@@ -406,6 +407,28 @@ describe('EditorPanel integration', () => {
     expect(saveCalls).toHaveLength(1);
   });
 
+  it.each([
+    [true, 'Title'],
+    [false, 'Title'],
+    [true, ''],
+  ])('browses locked=%s title="%s" without a write', async (locked, title) => {
+    const first = makeEntry({ id: 20, title: 'First', text: '<p>Text</p>' });
+    const second = makeEntry({ id: 21, title, locked, text: '<p></p>', date: '2026-04-24' });
+    mocks.getEntriesForDate.mockImplementation(async (_session: string, date: string) =>
+      date === second.date ? [second] : [first],
+    );
+    renderWithI18n(() => <EditorPanel />);
+    const input = () => (screen.getByTestId('title-input') as HTMLInputElement).value;
+    await waitFor(() => expect(input()).toBe('First'));
+    setSelectedDate(second.date);
+    await waitFor(() => expect(input()).toBe(title));
+    await vi.advanceTimersByTimeAsync(650);
+    setSelectedDate('2026-04-23');
+    await waitFor(() => expect(input()).toBe('First'));
+    expect(mocks.saveEntry).not.toHaveBeenCalled();
+    expect(mocks.deleteEntryIfEmpty).not.toHaveBeenCalled();
+  });
+
   it('delete-empty-on-nav: clears a blank entry when the user navigates to a new date', async () => {
     const blank = makeEntry({ id: 11, date: '2026-04-23', title: '', text: '<p></p>' });
     const other = makeEntry({ id: 12, date: '2026-04-24', title: 'Real', text: '<p>Real</p>' });
@@ -484,6 +507,51 @@ describe('EditorPanel integration', () => {
     expect(mocks.saveEntry).toHaveBeenCalledWith('91', 99, '', '<p>H</p>', null);
     // Interface sanity: the shim rendered.
     expect(screen.getByTestId('diary-editor-shim')).toBeInTheDocument();
+  });
+
+  it('keeps edits after a cancelled close while creation is outstanding', async () => {
+    let release!: (entry: DiaryEntry) => void;
+    mocks.createEntry.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+    await flushMicrotasks();
+    typeIntoEditor('<p>Before</p>');
+    await waitFor(() => expect(mocks.createEntry).toHaveBeenCalled());
+    const closing = executeCleanupCallbacks();
+    await flushMicrotasks();
+    typeIntoEditor('<p>After</p>');
+    release(makeEntry({ id: 75, title: '', text: '' }));
+    await closing;
+    expect(mocks.saveEntry).toHaveBeenCalledWith('91', 75, '', '<p>After</p>', null);
+  });
+
+  it('ignores a late delete refresh after another date has loaded', async () => {
+    const first = makeEntry({ id: 1, title: 'First', text: '<p>First</p>' });
+    const second = makeEntry({ id: 2, title: 'Second', text: '<p>Second</p>' });
+    const other = makeEntry({ id: 3, title: 'Other', date: '2026-04-24', text: '<p>Other</p>' });
+    let release!: (entries: DiaryEntry[]) => void;
+    mocks.getEntriesForDate
+      .mockResolvedValueOnce([second, first])
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      )
+      .mockResolvedValue([other]);
+    renderWithI18n(() => <EditorPanel />);
+    const input = () => (screen.getByTestId('title-input') as HTMLInputElement).value;
+    await waitFor(() => expect(input()).toBe('Second'));
+    fireEvent.click(screen.getByTestId('entry-delete-button'));
+    await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledTimes(2));
+    setSelectedDate(other.date);
+    await waitFor(() => expect(input()).toBe('Other'));
+    release([first]);
+    await flushMicrotasks();
+    expect(input()).toBe('Other');
   });
 
   it('creation-race: unmounting before createEntry resolves still persists the typed content', async () => {

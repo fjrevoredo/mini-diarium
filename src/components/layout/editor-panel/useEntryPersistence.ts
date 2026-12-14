@@ -1,6 +1,6 @@
 import { revisions, setSaveNotice, type SaveReceipt } from './saveQueue';
 import { captureEditorSession, editorSession } from '../../../state/editorSession';
-import { untrack, type Accessor, type Setter } from 'solid-js';
+import { createSignal, untrack, type Accessor, type Setter } from 'solid-js';
 import type { Editor } from '@tiptap/core';
 import { saveEntry, deleteEntryIfEmpty } from '../../../lib/tauri';
 import type { DiaryEntry, EntryMetadata } from '../../../lib/tauri';
@@ -93,6 +93,7 @@ export interface EntryPersistenceHook {
   setHydratedEntryId: (id: number | null) => void;
   getHydratedEntryId: () => number | null;
   dirty: () => boolean;
+  cleaning: Accessor<boolean>;
   isDisposed: () => boolean;
   /** Flips the disposal flag and invalidates every in-flight write. */
   markDisposed: () => void;
@@ -154,9 +155,9 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
       };
     });
 
-  const write = async (snap: SaveSnapshot): Promise<SaveReceipt> => {
+  const write = async (snap: SaveSnapshot, allowDelete: boolean): Promise<SaveReceipt> => {
     const { entryId, title, content, isEmpty, metadata } = snap;
-    if (await isBlankEntry(entryId, title, isEmpty)) {
+    if (allowDelete && (await isBlankEntry(entryId, title, isEmpty))) {
       if (!(await deleteEntryIfEmpty(session, entryId, title, content))) return 'refused';
       if (session === editorSession()) void refreshEntryMembership();
       return 'deleted';
@@ -168,12 +169,16 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
     return 'saved';
   };
 
-  const persist = async (snap: SaveSnapshot, path: string): Promise<SaveReceipt> => {
+  const persist = async (
+    snap: SaveSnapshot,
+    path: string,
+    allowDelete = true,
+  ): Promise<SaveReceipt> => {
     const owner = record;
     const requestId = ++saveRequestId;
     const stale = () => isDisposed() || owner !== record || requestId !== saveRequestId;
     if (!stale()) setIsSaving(true);
-    const receipt = await owner.submit(session, () => write(snap));
+    const receipt = await owner.submit(session, () => write(snap, allowDelete));
     if (stale()) return receipt;
     setIsSaving(false);
     if (receipt === 'failed') {
@@ -199,6 +204,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
     return receipt;
   };
 
+  const [cleanups, setCleanups] = createSignal(0);
   const writeSnapshot = async (
     snap: SaveSnapshot,
     path: string,
@@ -207,33 +213,26 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
     if (editorSession() !== session) return;
     if (created) record.edit();
     if (!record.dirty()) return;
-    const result = await persist(snap, path);
-    if (result === 'failed') throw new Error('Entry save failed');
+    // A native timeout can release the outer exit guard before a destructive
+    // request settles. Keep this editor inert until its identity is reconciled.
+    const cleanup = snap.isEmpty && !snap.title.trim();
+    if (cleanup) setCleanups((n) => n + 1);
+    try {
+      const result = await persist(snap, path);
+      if (result === 'failed') throw new Error('Entry save failed');
+    } finally {
+      if (cleanup) setCleanups((n) => n - 1);
+    }
   };
 
-  const scheduleSave = debounce(
-    (
-      entryId: number,
-      titleArg: string,
-      contentArg: string,
-      isEmptyArg: boolean,
-      metadataArg: EntryMetadata | null,
-    ) => {
-      pendingSnapshot = null;
-      if (isDisposed() || hydratedEntryId !== entryId) return;
-      void persist(
-        {
-          entryId,
-          title: titleArg,
-          content: contentArg,
-          isEmpty: isEmptyArg,
-          metadata: metadataArg,
-        },
-        'debouncedSave',
-      );
-    },
-    500,
-  );
+  // A delete receipt cannot safely replace an editable document. Keep the
+  // placeholder and its dirty revision until navigation or close drains it.
+  const scheduleSave = debounce(async (snap: SaveSnapshot) => {
+    if (await isBlankEntry(snap.entryId, snap.title, snap.isEmpty)) return;
+    if (pendingSnapshot !== snap || isDisposed() || hydratedEntryId !== snap.entryId) return;
+    pendingSnapshot = null;
+    await persist(snap, 'debouncedSave', false);
+  }, 500);
   const debouncedSave: DebouncedSaveFn = Object.assign(
     (
       entryId: number,
@@ -246,7 +245,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
       record.edit();
       setSaveNotice(null);
       pendingSnapshot = { entryId, title, content, isEmpty, metadata };
-      scheduleSave(entryId, title, content, isEmpty, metadata);
+      scheduleSave(pendingSnapshot);
     },
     {
       cancel: () => {
@@ -271,6 +270,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
     const owner = record;
     // Unfilled placeholder entries still need the existing guarded cleanup on leave.
     if (!owner.dirty()) {
+      if (opts.dayEntries().some((e) => e.id === snap.entryId && e.locked)) return;
       if (!(await isBlankEntry(snap.entryId, snap.title, snap.isEmpty))) return;
       if (owner !== record || isDisposed() || owner.dirty()) return;
       owner.edit();
@@ -284,6 +284,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
     captureCurrentSnapshot,
     writeSnapshot,
     setHydratedEntryId: (id) => {
+      debouncedSave.cancel();
       hydratedEntryId = id;
       record = revisions();
       setSaveNotice(null);
@@ -291,6 +292,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
     },
     getHydratedEntryId: () => hydratedEntryId,
     dirty: () => record.dirty(),
+    cleaning: () => cleanups() > 0,
     isDisposed,
     markDisposed: () => {
       disposed = true;

@@ -78,12 +78,7 @@ export interface EntryLifecycleHook {
   debouncedSave: DebouncedSaveFn;
   /** Setters that must be written together whenever the displayed entry changes. */
   entryCommitTargets: EntryCommitTargets;
-  /**
-   * Guards the onSetContent(isEmpty=true) auto-delete debounce for a freshly
-   * created entry. See `EditorPanel.tsx` history for the race this prevents.
-   */
-  getJustCreatedEntryId: () => number | null;
-  setJustCreatedEntryId: (id: number | null) => void;
+  loadGeneration: () => number;
   /** Reactive: true while a loadEntriesForDate() is in flight. */
   isLoadInFlight: Accessor<boolean>;
   isDisposed: () => boolean;
@@ -104,7 +99,6 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
   let creationInFlight = false;
   let creationDate = '';
   let failedCreationDate: string | null = null;
-  let justCreatedEntryId: number | null = null;
   /**
    * Coalesces concurrent `canLeaveCurrentEntry` callers into one check (TODO-0104
    * follow-up). Two call sites can legitimately race for the same click: a search-result
@@ -443,15 +437,17 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       if (!persistence.isDisposed()) setSaveNotice('failed');
       throw new Error('Entry creation failed', { cause: error });
     }
+    let snapshot = { entryId: newEntry.id, ...captured };
     if (!persistence.isDisposed()) {
       flush(() => opts.setPendingEntryId(newEntry.id));
       persistence.setHydratedEntryId(newEntry.id);
+      // A native close may have timed out and reopened input before the id arrived.
+      // Only the still-mounted draft on the creation date can supersede the capture.
+      if (untrack(opts.selectedDate) === creationDate) {
+        snapshot = persistence.captureCurrentSnapshot() ?? snapshot;
+      }
     }
-    await persistence.writeSnapshot(
-      { entryId: newEntry.id, ...captured },
-      'flushPendingCreation',
-      true,
-    );
+    await persistence.writeSnapshot(snapshot, 'flushPendingCreation', true);
   };
 
   /**
@@ -488,7 +484,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     if (!current() || persistence.dirty()) throw new Error('Save not confirmed');
   };
 
-  // The debounce may already have removed a blank placeholder. Other errors must
+  // A concurrent cleanup may already have removed a blank placeholder. Other errors must
   // block the transition because we cannot tell whether there is content to protect.
   const storedContent = async (id: number) => {
     try {
@@ -503,6 +499,8 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     try {
       const snap = persistence.captureCurrentSnapshot();
       if (snap === null) return true;
+      if (!persistence.dirty() && opts.dayEntries().some((e) => e.id === snap.entryId && e.locked))
+        return true;
 
       // Same save-vs-delete decision saveCurrentById uses — an ordinary save needs no consent.
       // Awaited: when the attachment list is not loaded for this entry, the backend decides.
@@ -596,11 +594,8 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     canLeaveCurrentEntry,
     debouncedSave: persistence.debouncedSave,
     entryCommitTargets,
-    getJustCreatedEntryId: () => justCreatedEntryId,
-    setJustCreatedEntryId: (id) => {
-      justCreatedEntryId = id;
-    },
-    isLoadInFlight: loadInFlight,
+    loadGeneration: () => loadRequestId,
+    isLoadInFlight: () => loadInFlight() || persistence.cleaning(),
     isDisposed: persistence.isDisposed,
     dispose,
   };

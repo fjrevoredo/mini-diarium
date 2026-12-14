@@ -62,7 +62,11 @@ function makeEntry(overrides: Partial<DiaryEntry> = {}): DiaryEntry {
  * hook only calls a handful of `EntryLifecycleHook` methods, so a fake is more direct
  * here than instantiating the real `useEntryLifecycle`.
  */
-function makeNav(initialEntries: DiaryEntry[], canLeaveCurrentEntry: () => Promise<boolean>) {
+function makeNav(
+  initialEntries: DiaryEntry[],
+  canLeaveCurrentEntry: () => Promise<boolean>,
+  loadGeneration = () => 0,
+) {
   const [dayEntries, setDayEntries] = createSignal<DiaryEntry[]>(initialEntries);
   const [currentIndex, setCurrentIndex] = createSignal(0);
   const [pendingEntryId, setPendingEntryId] = createSignal<number | null>(
@@ -95,8 +99,7 @@ function makeNav(initialEntries: DiaryEntry[], canLeaveCurrentEntry: () => Promi
       setEntryMetadata,
       setHydratedEntryId,
     },
-    getJustCreatedEntryId: () => null,
-    setJustCreatedEntryId: vi.fn(),
+    loadGeneration,
     isLoadInFlight: () => false,
     isDisposed: () => false,
     dispose: vi.fn(),
@@ -176,6 +179,24 @@ describe('addEntry — canLeaveCurrentEntry gate (TODO-0104)', () => {
     mocks.createEntry.mockReset();
     mocks.getEntriesForDate.mockReset();
     mocks.getAllEntryDates.mockReset();
+  });
+
+  it('discards a delayed Add after a date reload even when the same day is selected again', async () => {
+    let generation = 1;
+    const { nav, pendingEntryId } = makeNav(
+      [makeEntry()],
+      async () => true,
+      () => generation,
+    );
+    mocks.createEntry.mockImplementationOnce(async () => {
+      generation++;
+      return makeEntry({ id: 2 });
+    });
+    mocks.getAllEntryDates.mockResolvedValue([]);
+    await nav.addEntry();
+    expect(mocks.createEntry).toHaveBeenCalledOnce();
+    expect(mocks.getEntriesForDate).not.toHaveBeenCalled();
+    expect(pendingEntryId()).toBe(1);
   });
 
   it('coalesces add requests made before reactive state settles', async () => {

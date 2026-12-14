@@ -45,10 +45,10 @@ Template:
 - **Search**: Large searches now retain only the first 200 results while counting every match. Replacing or closing a search cancels the previous scan.
 - **Calendar and Timeline**: Editing an entry refreshes its preview without rereading every journal date. Imports and deletions now refresh calendar markers, including the active tag filter.
 - **Closing Fenmark**: Window close and Quit now wait for pending edits. A failed or timed-out save keeps the window open, and repeated close requests cannot skip the save.
-- **Editor navigation**: Changing days, switching entries, opening Timeline and restoring entries to the open day now wait for pending edits. A failed save keeps the draft available for retry.
-- **Automatic locking**: Idle and focus-loss locks interrupt searches and limit the wait for pending edits. A warning on unlock tells you when the last save could not be confirmed.
+- **Editor navigation**: Changing days, switching entries, opening Timeline and restoring entries to the open day now wait for pending edits. A failed save keeps the draft available for retry. Pausing after clearing a draft keeps it editable, and browsing title-only entries leaves them unchanged. New edits survive a close timeout while an entry is being created.
+- **Automatic locking**: Idle and focus-loss locks interrupt searches and limit the wait for pending edits, even during a manual lock. A warning on unlock tells you when the last save could not be confirmed.
 - **Auto-save**: Writes run in order, unchanged entries keep their timestamps, and a failed save offers a retry. Blank saves cannot silently overwrite stored text in entries without attachments.
-- **Journal isolation**: A delayed editor operation can no longer read or change an entry with the same ID in a switched, reopened or restored journal.
+- **Journal isolation**: A failed editor startup now locks the journal again. A delayed editor operation can no longer read or change an entry with the same ID in a switched, reopened or restored journal.
 - **Search while typing**: Changing the query immediately removes old results. A delayed reply can no longer make an entry from the previous search selectable.
 - **Search results after a lock**: A search that was still running when the journal locked, or when you cleared the search box, can no longer put its results back.
 - **Typing in the title directly after unlock**: On a slow or busy computer, the cursor could jump from the title to the entry body while you typed, so the rest of the title went into the body. The app now leaves the cursor where it is when you press a key or click first.

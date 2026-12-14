@@ -147,7 +147,6 @@ export default function EditorPanel() {
   );
 
   const handleContentUpdate = (newContent: string) => {
-    lifecycle.setJustCreatedEntryId(null); // user typed — entry is no longer "just created"
     setContent(newContent);
     // Update the reactive trigger so isContentEmpty() re-evaluates with TipTap's actual
     // document state. Fires after TipTap processes the content, not when the SolidJS
@@ -174,7 +173,6 @@ export default function EditorPanel() {
   };
 
   const handleTitleInput = (newTitle: string) => {
-    lifecycle.setJustCreatedEntryId(null); // user typed — entry is no longer "just created"
     setTitle(newTitle);
     const id = pendingEntryId();
     if (id !== null) {
@@ -296,7 +294,7 @@ export default function EditorPanel() {
               ? t('editor.addEntryHint')
               : t('editor.addEntryTitle')
         }
-        onDelete={nav.handleDeleteEntry}
+        onDelete={() => void move(nav.handleDeleteEntry())}
         deleteDisabled={isCreatingEntry() || dayEntries().length <= 1 || currentLocked()}
         deleteTitle={t('editor.deleteEntry')}
         onToggleLock={() => void move(handleToggleLock())}
@@ -359,29 +357,7 @@ export default function EditorPanel() {
                 }
               }}
               onUpdate={handleContentUpdate}
-              onSetContent={(isEmpty) => {
-                emptyCheck.setEditorIsEmpty(isEmpty);
-                // When a blank entry is programmatically loaded, trigger the debounce so it
-                // gets auto-deleted (replaces the onUpdate path suppressed by emitUpdate:false).
-                if (isEmpty) {
-                  const id = untrack(pendingEntryId);
-                  // Skip the auto-delete debounce for freshly created entries — see
-                  // justCreatedEntryId comment in useEntryLifecycle.ts. For blank entries
-                  // loaded from DB (e.g. on navigation or date reload), justCreatedEntryId
-                  // is null/mismatched and the debounce fires normally.
-                  if (id !== null && id !== lifecycle.getJustCreatedEntryId()) {
-                    // isEmpty is the callback's own argument (true here) — TipTap has
-                    // already processed the document, so this is the authoritative verdict.
-                    lifecycle.debouncedSave(
-                      id,
-                      untrack(title),
-                      untrack(content),
-                      true,
-                      untrack(entryMetadata),
-                    );
-                  }
-                }
-              }}
+              onSetContent={emptyCheck.setEditorIsEmpty}
               placeholder={t('editor.editorPlaceholder')}
               onEditorReady={setEditorInstance}
               spellCheck={preferences().enableSpellcheck}
