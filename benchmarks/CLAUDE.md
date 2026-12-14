@@ -22,7 +22,7 @@ The bench files themselves are the inventory — read `cipher_bench.rs`, `db_ben
 
 Three design choices that the bench code does not explain:
 
-- **`[profile.bench]` uses thin LTO, the release profile uses full LTO.** Full LTO of five bench executables dominated the job time. Points from before 2026-12-14 used full LTO, so a small step at that date is not a regression.
+- **`[profile.bench]` uses thin LTO, the release profile uses full LTO.** Full LTO of five bench executables dominated the job time. Points from before 2026-12-14 used full LTO. A small step at that date is not a regression.
 - **The `db_*` benches use an in-memory DB on purpose** — it isolates query CPU cost from disk-flush variance.
 - **`db_search_entries/3650` (decade scale) is the architecture decision gate: 150 ms.** If the in-memory scan exceeds it, the no-plaintext-index design has to be revisited.
 

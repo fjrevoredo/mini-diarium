@@ -499,7 +499,7 @@ The Store workflow then downloads the `windows-msix-payload` artifact of that ru
 it, instead of building the app again. Before the download it checks that the run belongs to
 the Release workflow, that it built the same commit as `tag`, and that its Windows build
 succeeded. The artifact is kept for 7 days. Without a `release_run_id`, the workflow builds
-the app from `tag`; use this for a later manual run or a branch dry run.
+the app from `tag`. Use this for a later manual run or a branch dry run.
 
 **Upload timeout workaround:** the "Publish package update to the Store" step passes
 `--uploadTimeout 300` to `msstore publish`. Without it, a bug in `msstore-cli` v0.4.0/v0.4.1

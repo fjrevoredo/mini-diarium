@@ -104,7 +104,7 @@ Companion to `docs/plans/2026-12-13-pipeline-optimization-plan.md`.
 
 - Date: 2026-12-14
 - Task: 3.1
-- Decision: Milestone 3 starts before PR 425 is merged, on explore/pipeline-optimization-phase-3, After the merge of PR 425 (8db8ce36) the branch moved onto master, so its PR has master as base.
+- Decision: Milestone 3 starts before PR 425 is merged, on explore/pipeline-optimization-phase-3. After the merge of PR 425 (8db8ce36) the branch moved onto master, so its PR has master as base.
 - Rationale: The maintainer asked not to wait for the approval of Milestone 2. A PR with master as base also runs ci.yml and nix.yml, which a stacked PR does not.
 
 ### DEC-016 — Sign only on request in a manual release run
