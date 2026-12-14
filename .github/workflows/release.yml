@@ -199,6 +199,26 @@ jobs:
           find target/release/bundle -name "*.msi" -exec cp {} release-artifacts/Mini-Diarium-${VERSION}-windows.msi \;
           find target/release/bundle/nsis -name "*.exe" -exec cp {} release-artifacts/Mini-Diarium-${VERSION}-windows.exe \; || true
 
+      # msstore-publish.yml packs this executable instead of building it again. It is copied after
+      # the bundling, so it carries Tauri's bundle-type marker for NSIS; no app code reads it.
+      - name: Prepare MSIX payload
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          mkdir -p msix-payload
+          cp target/release/mini-diarium.exe msix-payload/
+          find target/release -maxdepth 1 -name '*.dll' -exec cp {} msix-payload/ \;
+          ls -lh msix-payload
+
+      - name: Upload MSIX payload
+        if: matrix.platform == 'windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-msix-payload
+          path: msix-payload/*
+          if-no-files-found: error
+          retention-days: 7
+
       # SignPath Foundation OSS code signing (test certificate — see
       # docs/releasing/RELEASING.md "Windows Code Signing (SignPath)"). Each installer is uploaded as a GitHub Actions
       # artifact, submitted to SignPath for signing, and the signed file is copied back
@@ -397,7 +417,8 @@ jobs:
           gh workflow run msstore-publish.yml \
             --repo "${{ github.repository }}" \
             --ref master \
-            --field tag="$GITHUB_REF_NAME"
+            --field tag="$GITHUB_REF_NAME" \
+            --field release_run_id="$GITHUB_RUN_ID"
 
       - name: Check out master for changelog cleanup
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

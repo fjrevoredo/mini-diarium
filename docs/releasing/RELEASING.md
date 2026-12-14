@@ -490,9 +490,16 @@ cannot be automated, so the first submission was done by hand in Partner Center:
 
 ### Automated update submissions (every release after the first)
 
-The `msstore-publish.yml` workflow builds the MSIX and pushes a package update,
+The `msstore-publish.yml` workflow packs the MSIX and pushes a package update,
 dispatched from the release workflow alongside WinGet/Homebrew/Flathub. It is
 **non-blocking**: a failure never fails the core release.
+
+**Executable source:** the release workflow passes its own run ID as `release_run_id`.
+The Store workflow then downloads the `windows-msix-payload` artifact of that run and packs
+it, instead of building the app again. Before the download it checks that the run belongs to
+the Release workflow, that it built the same commit as `tag`, and that its Windows build
+succeeded. The artifact is kept for 7 days. Without a `release_run_id`, the workflow builds
+the app from `tag`; use this for a later manual run or a branch dry run.
 
 **Upload timeout workaround:** the "Publish package update to the Store" step passes
 `--uploadTimeout 300` to `msstore publish`. Without it, a bug in `msstore-cli` v0.4.0/v0.4.1
