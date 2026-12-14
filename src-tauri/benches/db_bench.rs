@@ -1,8 +1,9 @@
 use criterion::{criterion_group, criterion_main, BatchSize, BenchmarkId, Criterion};
 use mini_diarium_core::search::search_entries;
 use mini_diarium_lib::db::{
-    count_words, create_database, delete_entry_by_id, get_all_entries, get_all_entry_dates,
-    get_entries_by_date, insert_entry, update_entry, DiaryEntry,
+    count_words, create_database, create_database_auto, delete_entry_by_id, get_all_entries,
+    get_all_entry_dates, get_entries_by_date, insert_entry, update_entry, DatabaseConnection,
+    DiaryEntry,
 };
 
 const BENCH_PASSWORD: &str = "bench-only-not-a-real-secret";
@@ -55,15 +56,19 @@ fn make_date(i: usize) -> String {
     format!("{year}-{month:02}-{day:02}")
 }
 
+/// Fresh database for the setup of one iteration. It is in memory, which isolates the query CPU
+/// cost from fsync variance, and it uses a device key, because the Argon2id work of a password
+/// would dominate the total bench time.
+fn create_bench_db() -> DatabaseConnection {
+    create_database_auto(":memory:", &[7u8; 32]).unwrap()
+}
+
 /// Creates a new entry — happens once when opening a blank date.
 /// The real auto-save path is `bench_update` below.
 fn bench_insert(c: &mut Criterion) {
     c.bench_function("db_insert_entry", |b| {
         b.iter_batched(
-            || {
-                // In-memory DB: isolates query CPU cost from per-iteration fsync variance.
-                create_database(":memory:", BENCH_PASSWORD.to_string()).unwrap()
-            },
+            create_bench_db,
             |db| insert_entry(&db, &make_entry("2024-01-01")).unwrap(),
             BatchSize::SmallInput,
         );
@@ -174,8 +179,7 @@ fn bench_delete(c: &mut Criterion) {
     c.bench_function("db_delete_entry", |b| {
         b.iter_batched(
             || {
-                // In-memory DB: isolates query CPU cost from per-iteration fsync variance.
-                let db = create_database(":memory:", BENCH_PASSWORD.to_string()).unwrap();
+                let db = create_bench_db();
                 insert_entry(&db, &make_entry("2024-01-01")).unwrap();
                 let id = get_entries_by_date(&db, "2024-01-01").unwrap()[0].id;
                 (db, id)

@@ -164,6 +164,12 @@ function syncSkills({
   pluginSkills = PLUGIN_SKILLS,
   librarySkills = LIBRARY_SKILLS,
 } = {}) {
+  // The Nix build runs the npm postinstall on a source tree without .agents.
+  if (!readPathStat(sourceRoot)) {
+    console.log(`  no skills to link: ${sourceRoot} does not exist`);
+    return;
+  }
+
   ensureTargetRoot(targetRoot);
   const skillType = getSkillLinkType();
   const removed = cleanupLibrarySkillMirrors({

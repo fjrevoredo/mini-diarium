@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*.*.*'
   workflow_dispatch:
+    inputs:
+      sign_windows:
+        description: 'Sign the Windows installers with SignPath. Each signed run uses SignPath quota, so leave this off unless you test the signing itself.'
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -85,6 +90,9 @@ jobs:
     needs: create-release
     if: (!cancelled()) && (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
     runs-on: ${{ matrix.os }}
+    env:
+      # A release is always signed. A manual run is signed only on request.
+      SIGN_WINDOWS: ${{ github.event_name == 'push' || inputs.sign_windows }}
     permissions:
       contents: write
       # Required by SignPath's GitHub Actions trusted-build-system integration when the
@@ -119,24 +127,13 @@ jobs:
         with:
           toolchain: "1.95"
 
-      - name: Cache cargo dependencies
-        uses: actions/cache@v6.1.0
-        with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ runner.os }}-cargo-release-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-release-
-            ${{ runner.os }}-cargo-
-
       - name: Install Linux system dependencies
         if: matrix.platform == 'linux'
         run: |
-          sudo apt-get update
+          # The image also lists Microsoft's package repository. This job does not need it, and
+          # `apt-get update` fails when it is not available. On Ubuntu 22.04 the Ubuntu archive
+          # is in /etc/apt/sources.list, so it is enough to skip sources.list.d.
+          sudo apt-get update -o Dir::Etc::sourceparts=-
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Install macOS Rust targets (universal binary)
@@ -150,10 +147,6 @@ jobs:
         if: matrix.platform == 'macos'
         run: |
           echo "JENKINS_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" >> "$GITHUB_ENV"
-
-      - name: Clear stale bundle artifacts from cache
-        shell: bash
-        run: rm -rf target/release/bundle
 
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
@@ -206,12 +199,32 @@ jobs:
           find target/release/bundle -name "*.msi" -exec cp {} release-artifacts/Mini-Diarium-${VERSION}-windows.msi \;
           find target/release/bundle/nsis -name "*.exe" -exec cp {} release-artifacts/Mini-Diarium-${VERSION}-windows.exe \; || true
 
+      # msstore-publish.yml packs this executable instead of building it again. It is copied after
+      # the bundling, so it carries Tauri's bundle-type marker for NSIS; no app code reads it.
+      - name: Prepare MSIX payload
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          mkdir -p msix-payload
+          cp target/release/mini-diarium.exe msix-payload/
+          find target/release -maxdepth 1 -name '*.dll' -exec cp {} msix-payload/ \;
+          ls -lh msix-payload
+
+      - name: Upload MSIX payload
+        if: matrix.platform == 'windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-msix-payload
+          path: msix-payload/*
+          if-no-files-found: error
+          retention-days: 7
+
       # SignPath Foundation OSS code signing (test certificate — see
       # docs/releasing/RELEASING.md "Windows Code Signing (SignPath)"). Each installer is uploaded as a GitHub Actions
       # artifact, submitted to SignPath for signing, and the signed file is copied back
       # over the unsigned one before checksums are computed.
       - name: Verify SignPath secrets are set
-        if: matrix.platform == 'windows'
+        if: matrix.platform == 'windows' && env.SIGN_WINDOWS == 'true'
         shell: bash
         run: |
           missing=()
@@ -232,7 +245,7 @@ jobs:
           SIGNPATH_SIGNING_POLICY_SLUG: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
 
       - name: Upload unsigned MSI for signing
-        if: matrix.platform == 'windows'
+        if: matrix.platform == 'windows' && env.SIGN_WINDOWS == 'true'
         id: upload-msi-unsigned
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -241,7 +254,7 @@ jobs:
           retention-days: 1
 
       - name: Submit MSI signing request (SignPath)
-        if: matrix.platform == 'windows'
+        if: matrix.platform == 'windows' && env.SIGN_WINDOWS == 'true'
         uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -254,7 +267,7 @@ jobs:
           output-artifact-directory: signed-windows/msi
 
       - name: Upload unsigned EXE for signing
-        if: matrix.platform == 'windows'
+        if: matrix.platform == 'windows' && env.SIGN_WINDOWS == 'true'
         id: upload-exe-unsigned
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -263,7 +276,7 @@ jobs:
           retention-days: 1
 
       - name: Submit EXE signing request (SignPath)
-        if: matrix.platform == 'windows'
+        if: matrix.platform == 'windows' && env.SIGN_WINDOWS == 'true'
         uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -276,7 +289,7 @@ jobs:
           output-artifact-directory: signed-windows/exe
 
       - name: Replace unsigned installers with signed ones
-        if: matrix.platform == 'windows'
+        if: matrix.platform == 'windows' && env.SIGN_WINDOWS == 'true'
         shell: bash
         run: |
           cp signed-windows/msi/*.msi release-artifacts/
@@ -404,7 +417,8 @@ jobs:
           gh workflow run msstore-publish.yml \
             --repo "${{ github.repository }}" \
             --ref master \
-            --field tag="$GITHUB_REF_NAME"
+            --field tag="$GITHUB_REF_NAME" \
+            --field release_run_id="$GITHUB_RUN_ID"
 
       - name: Check out master for changelog cleanup
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

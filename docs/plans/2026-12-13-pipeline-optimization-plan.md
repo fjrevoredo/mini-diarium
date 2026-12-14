@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-14 01:13 UTC
-- State: Phase 2 is PR 425, speed targets met. The title focus bug is fixed (132560e3) and the trace is reverted.
+- Updated: 2026-12-14 02:07 UTC
+- State: Milestone 2 is complete. PR 428 (Phase 3) passed all 21 checks on 94593fb4 and its review has no blockers. The Nix cache action is removed after two measured runs (DEC-022).
 - Green / Red: not recorded
-- Next runnable: 2.2,2.3,2.4,2.7,2.6
+- Next runnable: 3.4,3.5
 - Live environment: none
-- Next IDs: Task 2.8; DEC-015
-- Risks: Merge of PR 425 is not approved. release.yml line 139 still has the plain apt-get update (do it in Task 3.2). src/components/ui/tmp-nested.test.tsx is untracked and must not be committed.
-- Stop: gate — When PR 425 is green, set the statuses of 2.2, 2.3, 2.4 and 2.7, then ask the maintainer to approve the merge.
+- Next IDs: Task 3.6; DEC-023
+- Risks: release.yml and msstore-publish.yml changes have not run on GitHub yet (DEC-017). Cache usage is above the 7 GiB goal until old caches expire.
+- Stop: gate — The maintainer approves the merge of PR 428, then the dispatch checks of release.yml and msstore-publish.yml.
 
 ## Context For A Clean Session
 
@@ -231,7 +231,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 ### Milestone 2: Phase 2 — E2E Stall Fix, Parallel CI DAG, PR Path Gating, and Local Scripts
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Purpose: Diagnose and eliminate ~5m of Linux E2E startup freezes, parallelize `ci.yml` PR builds with tests, add PR-only path gating across `ci.yml`/`benchmark.yml`/`codeql.yml` (keeping `master` pushes full), and parallelize local check scripts to break past 50% reduction (~9.5-11.5m full-stack PR, ~0.8m docs PR).
 - Exit Criteria: Phase 2 PR is merged to `master`, Linux E2E drops from 10m09s to ~2m30s-3m00s, full-stack `ci.yml` PR completes in <=11.5m (>-67%), docs-only PR completes in <=1m (>-97%), `push` to `master` runs full unfiltered `ci.yml` and `codeql.yml` cleanly, and `docs/best-practices/CI_BEST_PRACTICES.md` + `benchmarks/CLAUDE.md` match the new workflows.
 
@@ -251,7 +251,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 2.2: Apply Verified E2E Fix, Replace `browser.pause(5000)`, and Split E2E Into Parallel Matrix
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 2.1
 - Objective: Cut `E2E Tests` wall-clock time from 10m09s down to ~2m30s-3m00s on Linux CI while preserving both `clean` and `stateful` lanes and Windows WebView2 local E2E reliability.
 - Steps:
@@ -265,7 +265,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 2.3: Restructure `ci.yml` Parallel DAG, PR-Only Path Gating, Fast PR Builds, and Update `CI_BEST_PRACTICES.md`
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 2.2
 - Objective: Cut full-stack PR `ci.yml` wall-clock time to ~9.5-11.5m and docs/website PRs to ~0.8m while keeping `push` to `master` 100% unfiltered so `release-preflight.mjs:29` never sees a false green.
 - Steps:
@@ -295,7 +295,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 2.4: Add Path Filters to `benchmark.yml` and PR-Only Path Filters to `codeql.yml`
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 1.7
 - Objective: Stop ~80% of non-Rust merges from wasting 12.3m in `benchmark.yml` and stop non-matching PRs from running 7.3m Rust CodeQL analysis while keeping `push` to `master` and weekly scans 100% comprehensive.
 - Steps:
@@ -322,7 +322,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 2.7: Turn Off the Flatpak Build Cache
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 1.7
 - Objective: Stop `master` and each open PR from saving a Flatpak build cache of about 0.87 GiB that gives almost no speed gain, so that a few open PRs cannot fill the 10 GiB Actions cache limit. Added on 2026-12-14 at the maintainer's request.
 - Steps:
@@ -334,7 +334,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 2.6: Phase 2 Changelog, PR Gate, Merge, and Live CI Verification
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 2.3, 2.4, 2.5, 2.7
 - Objective: Verify the combined Phase 1 + Phase 2 speedup on live GitHub Actions PRs and post-merge `master` runs, confirming >50% reduction and all repo invariants.
 - Steps:
@@ -347,13 +347,13 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 ### Milestone 3: Phase 3 — Release, Microsoft Store, Benchmarks, and Nix Acceleration
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Purpose: Cut secondary workflow times by 55-77% across `msstore-publish.yml`, `release.yml`, `benchmark.yml`, and `nix.yml`, and verify them after merging to `master`.
-- Exit Criteria: Phase 3 PR is merged to `master`, `msstore-publish.yml` dry-run completes in <=6m reusing a `release.yml` artifact (smoke-tested on Windows), `benchmark.yml` completes in <=5.5m with all 18 expected benchmarks intact, `nix.yml` passes with tightened `src` filter and `magic-nix-cache-action`, and `release.yml` removes unshared tag caching.
+- Exit Criteria: Phase 3 PR is merged to `master`, `msstore-publish.yml` dry-run completes in <=6m reusing a `release.yml` artifact (smoke-tested on Windows), `benchmark.yml` completes in <=5.5m with all 26 benchmarks intact (DEC-018), `nix.yml` passes with tightened `src` filter (no Nix cache, DEC-022), and `release.yml` removes unshared tag caching.
 
 #### Task 3.1: Reuse `release.yml` Windows Binary Inside `msstore-publish.yml`
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 1.2, 3.2
 - Objective: Cut `msstore-publish.yml` from 19m48s median to ~4m45s-5m30s (-75%) by reusing the Windows release binary built in `release.yml` without failing on in-progress release runs.
 - Steps:
@@ -372,7 +372,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.2: Clean Up `release.yml` Unshared Tag Cache and Measure Post-Phase-1 macOS Release Time
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 1.7
 - Objective: Remove structurally unshared tag-scoped cargo cache writes in `release.yml:122-135`, protect SignPath on manual `workflow_dispatch`, and decide empirically whether macOS needs a parallel split.
 - Steps:
@@ -388,7 +388,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.3: Optimize `benchmark.yml` Compile Time, `criterion` Features, and `db_bench.rs` Setup
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 1.2, 2.4
 - Objective: Cut `benchmark.yml` runtime on Rust merges from 12.3m median down to ~4.0-5.5m without distorting measured SQLite/crypto benchmark metrics.
 - Steps:
@@ -402,7 +402,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.4: Tighten `nix/package.nix` `src` Filter, Add `magic-nix-cache-action`, and Evaluate `crane`
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 1.2, 1.3
 - Objective: Prevent unrelated repo edits from invalidating Nix derivations and cut `nix.yml` warm builds from ~11-13m down to ~3-5m without breaking `buildNpmPackage` `postinstall` or `include_str!`.
 - Steps:
@@ -417,7 +417,7 @@ Cut `ci.yml` full-stack PR wall-clock time by >65% (from 35.2m avg / 33.9m med t
 
 #### Task 3.5: Phase 3 Changelog, Merge, and Live Verification
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 3.1, 3.2, 3.3, 3.4
 - Objective: Verify all Phase 3 secondary pipeline improvements on `master` and record measured results in `CHANGELOG.md`.
 - Steps:

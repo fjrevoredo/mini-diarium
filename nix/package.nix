@@ -31,24 +31,31 @@ let
       path: type:
       let
         rel = lib.removePrefix (toString ../. + "/") (toString path);
+        isUnder = dir: rel == dir || lib.hasPrefix "${dir}/" rel;
       in
       !(
-        rel == "node_modules"
-        || lib.hasPrefix "node_modules/" rel
-        || rel == "dist"
-        || lib.hasPrefix "dist/" rel
-        || rel == "target"
-        || lib.hasPrefix "target/" rel
-        || rel == "result"
-        || lib.hasPrefix "result/" rel
-        # The Nix files themselves don't affect the build, so editing them
-        # shouldn't invalidate the (expensive) Rust+npm build. Markdown is NOT
-        # excluded: crates/mini-diarium-core/src/plugin/rhai_loader/mod.rs
-        # include_str!()s a docs/*.md file.
-        || rel == "flake.nix"
-        || rel == "flake.lock"
-        || rel == "nix"
-        || lib.hasPrefix "nix/" rel
+        lib.any isUnder [
+          "node_modules"
+          "dist"
+          "target"
+          "result"
+          # These paths do not affect the build, so an edit to them must not
+          # invalidate the (expensive) Rust+npm build. Without .agents, the npm
+          # postinstall (scripts/sync-skills.js) has no skills to link and skips.
+          "flake.nix"
+          "flake.lock"
+          "nix"
+          ".agents"
+          ".github"
+          "benchmarks"
+          "e2e"
+          "flatpak"
+          "msix"
+          "website"
+        ]
+        # The core crate include_str!()s files from docs/user-plugins. "docs"
+        # itself must stay in: Nix does not enter a directory that is excluded.
+        || (lib.hasPrefix "docs/" rel && !(isUnder "docs/user-plugins"))
       );
   };
 

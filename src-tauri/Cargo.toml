@@ -79,7 +79,8 @@ experimental = []
 # the app crate's own tests. This feature is off in normal lib/bin builds.
 mini-diarium-core = { path = "../crates/mini-diarium-core", features = ["test-support"] }
 tempfile = "3"
-criterion = { version = "0.8.2", features = ["html_reports"] }
+# Without the default features, Criterion does not compile its plotting crates.
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support", "rayon"] }
 
 [[bench]]
 name = "auth_bench"

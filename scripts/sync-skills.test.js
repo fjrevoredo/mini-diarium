@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import { cleanupLibrarySkillMirrors } from './sync-skills.js';
+import { cleanupLibrarySkillMirrors, syncSkills } from './sync-skills.js';
 
 function makeTempRoot(name) {
   const root = join(
@@ -93,6 +93,18 @@ test('cleanupLibrarySkillMirrors refuses cleanup while canonical source still ex
       /canonical source still exists/,
     );
     assert.equal(existsSync(mirrorPath), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('syncSkills links nothing and does not fail when the skill source is missing', () => {
+  const root = makeTempRoot('missing-source');
+  const targetRoot = join(root, '.claude', 'skills');
+
+  try {
+    syncSkills({ sourceRoot: join(root, '.agents', 'skills'), targetRoot });
+    assert.equal(existsSync(targetRoot), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
