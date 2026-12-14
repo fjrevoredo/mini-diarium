@@ -202,6 +202,9 @@ sealed (`pub(crate)`); the names below are re-exported at `db`.
 - `open_database`, `open_database_auto`, `open_database_with_keypair`
 
 ### Entry CRUD
+
+Entry edits and deletions check only the image links they remove. The last reference releases the encrypted image in the same transaction. Unrelated orphan rows are left untouched.
+
 - `insert_entry_with_images` → **`Result<i64, String>`** (returns the new AUTOINCREMENT row
   id), `update_entry_with_images`
 - `get_entry_by_id`, `get_entries_by_date`, `get_all_entries`, `get_entries_in_range`

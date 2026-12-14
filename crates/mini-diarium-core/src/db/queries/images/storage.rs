@@ -7,6 +7,7 @@ use crate::db::queries::with_write_transaction;
 use crate::db::schema::DatabaseConnection;
 use base64::{engine::general_purpose, Engine as _};
 use rusqlite::params;
+use std::collections::BTreeSet;
 
 use crate::db::queries::MAX_STORED_BLOB_BYTES;
 
@@ -135,31 +136,60 @@ pub fn upsert_image(
     })
 }
 
-/// Atomically replaces all image associations for an entry.
-///
-/// Deletes the old `entry_images` rows for `entry_id` and inserts the new set.
-/// Called inside the `update_entry_with_images` transaction.
-pub fn replace_entry_image_links(
+/// Capture references before changing links or cascading an entry deletion.
+pub(crate) fn entry_image_ids(
+    db: &DatabaseConnection,
+    entry_id: i64,
+) -> Result<BTreeSet<i64>, String> {
+    let mut stmt = db
+        .conn()
+        .prepare("SELECT image_id FROM entry_images WHERE entry_id = ?1")
+        .map_err(|e| format!("Failed to prepare image links: {e}"))?;
+    let ids = stmt
+        .query_map([entry_id], |row| row.get(0))
+        .map_err(|e| format!("Failed to query image links: {e}"))?;
+    ids.collect::<Result<_, _>>()
+        .map_err(|e| format!("Failed to read image links: {e}"))
+}
+
+/// Within the caller's write transaction, link new images first and leave
+/// unchanged links alone. Only removed references can make a blob unused.
+pub(crate) fn replace_entry_image_links(
     db: &DatabaseConnection,
     entry_id: i64,
     image_ids: &[i64],
 ) -> Result<(), String> {
-    db.conn()
-        .execute(
-            "DELETE FROM entry_images WHERE entry_id = ?1",
-            params![entry_id],
-        )
-        .map_err(|e| format!("Failed to clear entry_images: {}", e))?;
-
-    for &image_id in image_ids {
+    let previous = entry_image_ids(db, entry_id)?;
+    let next: BTreeSet<_> = image_ids.iter().copied().collect();
+    for &image_id in next.difference(&previous) {
         db.conn()
             .execute(
                 "INSERT INTO entry_images (entry_id, image_id) VALUES (?1, ?2)",
                 params![entry_id, image_id],
             )
-            .map_err(|e| format!("Failed to insert entry_images row: {}", e))?;
+            .map_err(|e| format!("Failed to insert entry_images row: {e}"))?;
     }
+    for &image_id in previous.difference(&next) {
+        db.conn()
+            .execute(
+                "DELETE FROM entry_images WHERE entry_id = ?1 AND image_id = ?2",
+                params![entry_id, image_id],
+            )
+            .map_err(|e| format!("Failed to remove image link: {e}"))?;
+        delete_image_if_unused(db, image_id)?;
+    }
+    Ok(())
+}
 
+pub(crate) fn delete_image_if_unused(db: &DatabaseConnection, image_id: i64) -> Result<(), String> {
+    db.conn()
+        .execute(
+            "DELETE FROM images WHERE id = ?1 AND NOT EXISTS (
+            SELECT 1 FROM entry_images WHERE image_id = ?1
+        )",
+            [image_id],
+        )
+        .map_err(|e| format!("Failed to remove unused image: {e}"))?;
     Ok(())
 }
 
@@ -250,9 +280,10 @@ pub(super) fn image_exists(db: &DatabaseConnection, id: i64) -> Result<bool, Str
 
 /// Removes images that are not referenced by any entry_images row.
 ///
-/// Safe to call after deleting entries or updating entry image links.
+/// Reserved for explicit integrity maintenance in fixtures.
 /// Journal-wide: never call it between storing a blob and linking it in the same write unit
 /// (see `with_write_transaction`).
+#[cfg(test)]
 pub fn cleanup_orphaned_images(db: &DatabaseConnection) -> Result<(), String> {
     db.conn()
         .execute(

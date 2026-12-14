@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/writing-entries/#article",
       "headline": "Writing Entries",
       "description": "Fenmark's rich text editor supports formatting, images, file attachments, named links, tags, and multiple entries per day. Auto-save and RTL language support are built in.",
-      "dateModified": "2026-12-13T00:00:00Z",
+      "dateModified": "2026-12-14T00:00:00Z",
       "keywords": "editor, formatting, entries, writing, attachments",
       "publisher": {
         "@type": "Organization",
@@ -584,7 +584,7 @@
         <li>Use the <strong>Insert Existing Image</strong> button to pick from images already stored in the journal (see below).</li>
         </ul>
         <p>All dropped or pasted images are resized to a maximum of 1200 px on either side and re-encoded as JPEG or PNG before being embedded. Supported source formats are JPG, PNG, GIF, WebP, and BMP.</p>
-        <h3 id="how-images-are-stored">How images are stored</h3><p>Images are encrypted and stored in a dedicated content-addressed table inside the same <code>diary.db</code> database. Each unique image is stored exactly once. If you insert the same image into multiple entries (using the image picker), only one copy is kept. All image data is encrypted with your master key, the same as entry text.</p>
+        <h3 id="how-images-are-stored">How images are stored</h3><p>Images are encrypted and stored in a dedicated content-addressed table inside the same <code>diary.db</code> database. Each unique image is stored exactly once. If you insert the same image into multiple entries (using the image picker), only one copy is kept. Removing an image from one entry leaves it available in the others. When you remove the last reference or delete the last entry that uses it, Fenmark deletes the stored image from the journal. All image data is encrypted with your master key, the same as entry text.</p>
         <h3 id="insert-existing-image">Insert Existing Image</h3><p>The <strong>Insert Existing Image</strong> button (stack-of-photos icon) in the advanced toolbar opens a visual picker for images already stored in the journal.</p>
         <ul>
         <li>The picker shows encrypted thumbnails in a grid so you can recognize saved images at a glance.</li>

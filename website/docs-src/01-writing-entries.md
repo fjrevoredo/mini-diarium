@@ -3,7 +3,7 @@ title: Writing Entries
 slug: writing-entries
 description: Fenmark's rich text editor supports formatting, images, file attachments, named links, tags, and multiple entries per day. Auto-save and RTL language support are built in.
 order: 2
-updated: 2026-12-13
+updated: 2026-12-14
 tags: editor, formatting, entries, writing, attachments
 ---
 
@@ -82,7 +82,7 @@ All dropped or pasted images are resized to a maximum of 1200 px on either side 
 
 ### How images are stored
 
-Images are encrypted and stored in a dedicated content-addressed table inside the same `diary.db` database. Each unique image is stored exactly once. If you insert the same image into multiple entries (using the image picker), only one copy is kept. All image data is encrypted with your master key, the same as entry text.
+Images are encrypted and stored in a dedicated content-addressed table inside the same `diary.db` database. Each unique image is stored exactly once. If you insert the same image into multiple entries (using the image picker), only one copy is kept. Removing an image from one entry leaves it available in the others. When you remove the last reference or delete the last entry that uses it, Fenmark deletes the stored image from the journal. All image data is encrypted with your master key, the same as entry text.
 
 ### Insert Existing Image
 
