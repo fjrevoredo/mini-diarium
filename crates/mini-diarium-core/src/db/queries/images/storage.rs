@@ -161,7 +161,17 @@ pub(crate) fn replace_entry_image_links(
 ) -> Result<(), String> {
     let previous = entry_image_ids(db, entry_id)?;
     let next: BTreeSet<_> = image_ids.iter().copied().collect();
-    for &image_id in next.difference(&previous) {
+    add_entry_image_links(db, entry_id, next.difference(&previous).copied())?;
+    remove_entry_image_links(db, entry_id, previous.difference(&next).copied())
+}
+
+/// Newly inserted entries have no prior links, so they can skip the lookup.
+pub(crate) fn add_entry_image_links(
+    db: &DatabaseConnection,
+    entry_id: i64,
+    image_ids: impl IntoIterator<Item = i64>,
+) -> Result<(), String> {
+    for image_id in image_ids {
         db.conn()
             .execute(
                 "INSERT INTO entry_images (entry_id, image_id) VALUES (?1, ?2)",
@@ -169,7 +179,15 @@ pub(crate) fn replace_entry_image_links(
             )
             .map_err(|e| format!("Failed to insert entry_images row: {e}"))?;
     }
-    for &image_id in previous.difference(&next) {
+    Ok(())
+}
+
+fn remove_entry_image_links(
+    db: &DatabaseConnection,
+    entry_id: i64,
+    image_ids: impl IntoIterator<Item = i64>,
+) -> Result<(), String> {
+    for image_id in image_ids {
         db.conn()
             .execute(
                 "DELETE FROM entry_images WHERE entry_id = ?1 AND image_id = ?2",

@@ -70,7 +70,7 @@ pub fn insert_entry_with_images(
             stored.word_count = count_words(&stored.text);
             stored.metadata = entry.metadata.clone();
             update_entry(db, &stored)?;
-            crate::db::queries::images::replace_entry_image_links(db, entry_id, &image_ids)?;
+            crate::db::queries::images::add_entry_image_links(db, entry_id, image_ids)?;
         }
 
         Ok(entry_id)
