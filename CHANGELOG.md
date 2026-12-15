@@ -41,6 +41,7 @@ Template:
 
 ### Fixed
 - **Keyboard focus**: Selecting a More menu item quickly no longer pulls focus away from a field you have started using.
+- **Import Markdown**: Importing a Markdown file into an entry that already has text no longer adds a horizontal rule, and the imported text always starts in a new paragraph.
 - **Image storage**: Saving text no longer scans every image in the journal. Removing the last reference to an image still deletes its stored copy.
 - **Search**: Large searches now retain only the first 200 results while counting every match. Replacing or closing a search cancels the previous scan.
 - **Calendar and Timeline**: Editing an entry refreshes its preview without rereading every journal date. Imports and deletions now refresh calendar markers, including the active tag filter.

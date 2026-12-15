@@ -28,6 +28,14 @@ import type { DiaryEntry } from '../../lib/tauri';
 
 // ── Shared editor bus + tauri mocks (hoisted so vi.mock sees them) ────────────
 
+interface MockChain {
+  focus: (position?: string) => MockChain;
+  setHorizontalRule: () => MockChain;
+  insertContent: (html: string) => MockChain;
+  insertContentAt: (position: unknown, html: string) => MockChain;
+  run: () => boolean;
+}
+
 const bus = vi.hoisted(() => {
   const state = {
     onUpdate: null as ((html: string) => void) | null,
@@ -47,17 +55,24 @@ const bus = vi.hoisted(() => {
         scrollIntoView: () => void;
       };
       view: { focus: () => void; dispatch: () => void };
-      chain: () => {
-        focus: () => { setHorizontalRule: () => { insertContent: () => { run: () => void } } };
-      };
+      chain: () => MockChain;
       state: {
         tr: { setSelection: () => null };
-        doc: { descendants: (fn: (node: { type: { name: string } }) => void) => void };
+        doc: {
+          content: { size: number };
+          lastChild: null;
+          descendants: (fn: (node: { type: { name: string } }) => void) => void;
+        };
       };
     },
+    /** Every command that a chain ran, with its arguments. */
+    chainCalls: [] as [command: string, ...args: unknown[]][],
   };
   return state;
 });
+
+/** The mock document has no nodes, so its end position is a fixed number. */
+const MOCK_DOC_SIZE = vi.hoisted(() => 77);
 
 /** Mirrors TipTap's notion of an empty document for the HTML shells the editor emits. */
 const isBlankHtml = vi.hoisted(
@@ -158,16 +173,27 @@ vi.mock('../editor/DiaryEditor', () => {
           scrollIntoView: () => {},
         },
         view: { focus: () => shimRef.focus(), dispatch: () => {} },
-        chain: () => ({
-          focus: () => ({
-            setHorizontalRule: () => ({
-              insertContent: () => ({ run: () => {} }),
-            }),
-          }),
-        }),
+        chain: () => {
+          const record =
+            (command: string) =>
+            (...args: unknown[]) => {
+              bus.chainCalls.push([command, ...args]);
+              return chain;
+            };
+          const chain: MockChain = {
+            focus: record('focus'),
+            setHorizontalRule: record('setHorizontalRule'),
+            insertContent: record('insertContent'),
+            insertContentAt: record('insertContentAt'),
+            run: () => true,
+          };
+          return chain;
+        },
         state: {
           tr: { setSelection: () => null },
           doc: {
+            content: { size: MOCK_DOC_SIZE },
+            lastChild: null,
             // An image-only document has no text but is NOT empty — computeIsEmpty
             // relies on this to keep editorHasImages() honest.
             descendants: (fn: (node: { type: { name: string } }) => void) => {
@@ -255,6 +281,7 @@ describe('EditorPanel integration', () => {
     bus.onUpdate = null;
     bus.onSetContent = null;
     bus.lastContent = '';
+    bus.chainCalls = [];
     mocks.getEntriesForDate.mockResolvedValue([]);
     mocks.getAllEntryDates.mockResolvedValue([]);
     mocks.getEntryImages.mockResolvedValue([]);
@@ -1127,6 +1154,30 @@ describe('EditorPanel integration', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
     expect(screen.getByText('permission denied')).toBeInTheDocument();
     expect(mocks.saveEntry).not.toHaveBeenCalled();
+  });
+
+  it('import-markdown: appends to a non-empty entry without a horizontal rule', async () => {
+    const existing = makeEntry({ id: 42, title: 'Day', text: '<p>Existing text</p>' });
+    mocks.getEntriesForDate.mockResolvedValue([existing]);
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(bus.lastContent).toBe('<p>Existing text</p>'));
+    await flushMicrotasks();
+
+    mocks.open.mockResolvedValueOnce('/home/user/notes.md');
+    mocks.readTextFile.mockResolvedValueOnce('## Health');
+
+    bus.onImportMarkdown?.();
+    await waitFor(() => expect(bus.chainCalls).not.toEqual([]));
+
+    const inserts = bus.chainCalls.filter(([command]) => command.startsWith('insertContent'));
+    expect(inserts).toEqual([
+      [
+        'insertContentAt',
+        { from: MOCK_DOC_SIZE, to: MOCK_DOC_SIZE },
+        expect.stringContaining('<h2>Health</h2>'),
+      ],
+    ]);
+    expect(bus.chainCalls.map(([command]) => command)).not.toContain('setHorizontalRule');
   });
 
   it('deep-link-found: opens the requested entry within the day, not the newest, and clears the target', async () => {

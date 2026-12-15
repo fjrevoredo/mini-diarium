@@ -18,6 +18,7 @@ import { formatTimestamp } from '../../lib/dates';
 import { isSaving, refreshLockedDates } from '../../state/entries';
 import { preferences } from '../../state/preferences';
 import { open as openDialog } from '../../lib/dialog';
+import { appendHtml } from '../../lib/append-html';
 import { parseMarkdownToHtml } from '../../lib/markdown';
 import { mapTauriError } from '../../lib/errors';
 import { countWordsInHtml, countWordsFromText } from '../../lib/wordcount';
@@ -269,8 +270,8 @@ export default function EditorPanel() {
       // auto-creates entry if needed, then queues debouncedSave.
       editor.commands.setContent(html, { emitUpdate: true });
     } else {
-      // Non-empty entry: append after horizontal rule separator.
-      editor.chain().focus('end').setHorizontalRule().insertContent(html).run();
+      // Non-empty entry: add the blocks at the end. The user adds a separator if they want one.
+      appendHtml(editor, html);
     }
   };
 
