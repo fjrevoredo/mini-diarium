@@ -1,9 +1,10 @@
 ---
 title: Can AI Access Your Journal? Cloud Storage and the Case for Local
+seoTitle: "Can AI Access Your Journal? The Case for Local Storage"
 slug: journal-app-ai-privacy
-description: Cloud journaling apps can expose your entries to AI training, policy updates, or server-side analysis. An offline, local-first journal provides a structural guarantee that cloud privacy settings cannot match.
+description: "Cloud journal apps can expose entries to AI features, policy changes, and server-side analysis. See why an offline journal gives a guarantee no setting can."
 date: 2026-04-27
-updated: 2026-04-27
+updated: 2026-12-15
 author: Francisco J. Revoredo
 tags: private diary app, encrypted journal, offline journal, AI privacy, local-first journaling
 excerpt: Cloud apps can change their AI policies without warning. A local-first encrypted journal gives you a structural guarantee, not a setting.

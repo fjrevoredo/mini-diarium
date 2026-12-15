@@ -1,5 +1,6 @@
 ---
 title: Private Diary App for Desktop: 5 Things Cloud Apps Can't Promise
+seoTitle: "Private Diary App for Desktop: 5 Things Cloud Can't Promise"
 slug: private-diary-app-for-desktop
 description: A private diary app for desktop should encrypt entries at rest, work fully offline, and give you an exit path. Here's the checklist for evaluating one.
 date: 2026-03-12

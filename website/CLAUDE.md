@@ -34,6 +34,7 @@ same way `updated:` front matter is bumped for blog posts and docs pages.
 When editing any of the static manual pages above, ensure these elements stay consistent:
 - **Navigation** — every manual page shares the same nav structure. If you add or remove a nav item, update all of them plus the generator's `buildNav()` in `scripts/generate-website-blog.mjs`.
 - **Footer** — the footer is duplicated the same way the nav is: once per manual page, plus `buildFooter()` in **both** `scripts/generate-website-blog.mjs` and `scripts/generate-website-docs.mjs` (those two are byte-identical, so any footer edit goes into both). Changing a footer link means editing every manual page and both generators, then re-running `bun run website:build-static` so `blog/` and `docs/` pick it up.
+- **Email guard** — keep all body content between `<!--email_off-->` and `<!--/email_off-->`. Without them, Cloudflare rewrites `mailto:` links to `/cdn-cgi/l/email-protection`, which returns 404 to crawlers.
 - **Hreflang** — every page must have `<link rel="alternate" hreflang="x-default" href="...">` pointing to its canonical URL. The generators handle this for blog and docs pages automatically.
 
 ---
@@ -128,6 +129,7 @@ Delete the `.md` file from `posts-src/` and run `bun run website:build-static`. 
 | Field | Required | Notes |
 |-------|----------|-------|
 | `title` | Yes | Used in `<title>`, OG tags, breadcrumbs, article cards. **Max 70 chars. Target under 60 chars for SERP display.** Use specific hooks: numbers, years, questions, or concrete claims. |
+| `seoTitle` | No | Shorter text for `<title>` and the social titles when `title` is over 60 chars. The H1 and cards keep `title`. The generator adds `\| Fenmark Blog` or `\| Fenmark` only while the result stays within 60 chars. |
 | `slug` | Yes | Stable URL segment: `fenmark.app/blog/<slug>/` |
 | `description` | Yes | Meta description + OG/Twitter description. **140–160 chars. Must be click-worthy** — promise a takeaway, not a summary. The page title already summarizes; the description should make the user want to click. |
 | `date` | Yes | Publication date (`YYYY-MM-DD`) |

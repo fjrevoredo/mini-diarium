@@ -1,9 +1,9 @@
 ---
 title: Why an Offline Journal Protects More Than Just Your Privacy
 slug: why-an-offline-journal-is-different
-description: An offline journal can't sync your entries to a server or share them with AI. That's not a setting. It's the absence of network code. Here's why architecture outlasts privacy policies.
+description: "An offline journal cannot sync your entries to a server or share them with AI, because it has no network code. See why architecture outlasts privacy policies."
 date: 2026-03-06
-updated: 2026-03-06
+updated: 2026-12-15
 author: Francisco J. Revoredo
 tags: offline journaling, privacy-first software, encrypted journal
 excerpt: An encrypted offline journal changes who controls your writing and your long-term ownership. Privacy-first journaling starts with architecture.

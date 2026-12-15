@@ -1,9 +1,9 @@
 ---
 title: Writing Entries
 slug: writing-entries
-description: Fenmark's rich text editor supports formatting, images, file attachments, named links, tags, and multiple entries per day. Auto-save and RTL language support are built in.
+description: Fenmark's rich text editor supports formatting, images, attachments, links, tags, and multiple entries per day, with auto-save and right-to-left text.
 order: 2
-updated: 2026-12-14
+updated: 2026-12-15
 tags: editor, formatting, entries, writing, attachments
 ---
 

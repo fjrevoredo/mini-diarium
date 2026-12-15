@@ -1,9 +1,9 @@
 ---
 title: Journal App Without Cloud: What Actually Matters
 slug: journal-app-without-cloud
-description: A journal app without cloud dependency should keep entries local, work offline, encrypt writing before storage, and make export straightforward when you want full control.
+description: "A journal app without cloud should keep entries local, work offline, encrypt before storage, and export easily. Here is what to check before you choose one."
 date: 2026-03-25
-updated: 2026-03-25
+updated: 2026-12-15
 author: Francisco J. Revoredo
 tags: journal app without cloud, offline journal, local-first journaling
 excerpt: What to look for in a journal app without cloud dependency if you want local storage, offline use, and a clearer ownership model.

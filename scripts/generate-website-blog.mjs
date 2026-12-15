@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { marked } from 'marked';
-import { escapeHtml, slugify } from './website-generator-utils.mjs';
+import { buildPostPageTitle, escapeHtml, slugify } from './website-generator-utils.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,7 +17,7 @@ const DEFAULT_OG_IMAGE = `${SITE_URL}/assets/og-cover.png`;
 const INDEX_PATH = path.join(WEBSITE_DIR, 'index.html');
 // Manually bumped whenever the homepage's actual content changes — see
 // STATIC_PAGES for the same discipline on the other manual static pages.
-const HOMEPAGE_UPDATED = '2026-11-16';
+const HOMEPAGE_UPDATED = '2026-12-15';
 const SITEMAP_PATH = path.join(WEBSITE_DIR, 'sitemap.xml');
 const LLMS_PATH = path.join(WEBSITE_DIR, 'llms.txt');
 
@@ -407,12 +407,15 @@ ${JSON.stringify(structuredData, null, 2)}
 function buildShell({ head, content }) {
   return `${head}
 <body>
+<!-- Stops Cloudflare from rewriting the contact address into a link that returns 404 to crawlers. -->
+<!--email_off-->
 ${buildNav()}
 <main class="blog-shell">
 ${content}
 </main>
 ${buildFooter()}
 <script src="/js/main.js"></script>
+<!--/email_off-->
 </body>
 </html>
 `;
@@ -601,7 +604,7 @@ function renderPostPage(post, posts) {
   ].join('\n  ');
 
   const head = buildHead({
-    pageTitle: `${post.title} | Fenmark Blog`,
+    pageTitle: buildPostPageTitle(post.seoTitle || post.title),
     description: post.description,
     canonical: post.canonical,
     ogType: 'article',

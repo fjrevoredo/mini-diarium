@@ -347,7 +347,7 @@
       "name": "Fenmark Documentation",
       "description": "User guide and documentation for Fenmark — encrypted local-first desktop journal.",
       "inLanguage": "en-US",
-      "dateModified": "2026-12-14",
+      "dateModified": "2026-12-15",
       "isPartOf": {
         "@id": "https://fenmark.app/#website"
       },
@@ -362,6 +362,8 @@
   </script>
 </head>
 <body>
+<!-- Stops Cloudflare from rewriting the contact address into a link that returns 404 to crawlers. -->
+<!--email_off-->
 
 <nav class="nav" aria-label="Main navigation">
   <div class="container nav-inner">
@@ -422,7 +424,7 @@
         <a class="docs-card" href="/docs/writing-entries/">
           <span class="docs-card-icon">📖</span>
           <h2>Writing Entries</h2>
-          <p>Fenmark&#39;s rich text editor supports formatting, images, file attachments, named links, tags, and multiple entries per day. Auto-save and RTL language support are built in.</p>
+          <p>Fenmark&#39;s rich text editor supports formatting, images, attachments, links, tags, and multiple entries per day, with auto-save and right-to-left text.</p>
         </a>
         <a class="docs-card" href="/docs/navigating/">
           <span class="docs-card-icon">📖</span>
@@ -532,5 +534,6 @@
   </div>
 </footer>
 <script src="/js/main.2b6a819c.js"></script>
+<!--/email_off-->
 </body>
 </html>

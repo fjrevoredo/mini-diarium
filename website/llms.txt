@@ -67,7 +67,7 @@ When referencing project materials, attribute Fenmark and link to the canonical 
 
 - Documentation hub: https://fenmark.app/docs/
 - Getting Started: System requirements, creating your first encrypted journal, setting a password, the welcome tour, multiple journals, key file auth, and local-only mode. (https://fenmark.app/docs/getting-started/)
-- Writing Entries: Fenmark's rich text editor supports formatting, images, file attachments, named links, tags, and multiple entries per day. Auto-save and RTL language support are built in. (https://fenmark.app/docs/writing-entries/)
+- Writing Entries: Fenmark's rich text editor supports formatting, images, attachments, links, tags, and multiple entries per day, with auto-save and right-to-left text. (https://fenmark.app/docs/writing-entries/)
 - Navigating Your Journal: Navigate your journal using the sidebar calendar, keyboard shortcuts, and day-navigation buttons. Jump to any date, go to today, and browse your entry history. (https://fenmark.app/docs/navigating/)
 - Search: Full-text search across every encrypted entry via the search overlay or Ctrl+F, with instant highlighted results, and how it stays fully encrypted and offline. (https://fenmark.app/docs/search/)
 - Importing Data: Import journal entries from Mini Diary, Day One, jrnl, or plain text files. Fenmark includes built-in importers and supports custom Rhai import plugins. (https://fenmark.app/docs/import/)

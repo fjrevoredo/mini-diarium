@@ -4,7 +4,12 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import { escapeHtml, readImageDimensions, slugify } from './website-generator-utils.mjs';
+import {
+  buildPostPageTitle,
+  escapeHtml,
+  readImageDimensions,
+  slugify,
+} from './website-generator-utils.mjs';
 
 function makeTempRoot(name) {
   const root = join(
@@ -17,6 +22,14 @@ function makeTempRoot(name) {
 
 test('escapeHtml escapes the five reserved characters', () => {
   assert.equal(escapeHtml(`<a href="x">&'</a>`), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;');
+});
+
+test('buildPostPageTitle shortens the brand suffix, then drops it, to stay within 60 characters', () => {
+  const fits = 'a'.repeat(45);
+  assert.equal(buildPostPageTitle(fits), `${fits} | Fenmark Blog`);
+  assert.equal(buildPostPageTitle(`${fits}a`), `${fits}a | Fenmark`);
+  assert.equal(buildPostPageTitle('a'.repeat(50)), `${'a'.repeat(50)} | Fenmark`);
+  assert.equal(buildPostPageTitle('a'.repeat(51)), 'a'.repeat(51));
 });
 
 test('slugify lowercases, replaces runs of non-alphanumerics, and trims edges', () => {

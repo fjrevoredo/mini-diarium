@@ -24,6 +24,14 @@ export function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
+// Google cuts titles at about 60 characters. Keep the brand suffix only while the title fits.
+const MAX_PAGE_TITLE_LENGTH = 60;
+
+export function buildPostPageTitle(title) {
+  const candidates = [`${title} | Fenmark Blog`, `${title} | Fenmark`];
+  return candidates.find((candidate) => candidate.length <= MAX_PAGE_TITLE_LENGTH) ?? title;
+}
+
 export function slugify(value) {
   const normalized = value.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   return trimEdgeChar(normalized, '-');

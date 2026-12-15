@@ -53,7 +53,7 @@ Template:
 - **Search results after a lock**: A search that was still running when the journal locked, or when you cleared the search box, can no longer put its results back.
 - **Typing in the title directly after unlock**: On a slow or busy computer, the cursor could jump from the title to the entry body while you typed, so the rest of the title went into the body. The app now leaves the cursor where it is when you press a key or click first.
 - **Local development**: The Windows agent launcher now keeps Tauri and its child tools in a dedicated hidden console to prevent intermittent startup interruptions.
-- **Website links and missing pages**: Links between sections on the website's Navigating docs page open the correct page again. An address that does not exist now shows a "Page not found" page instead of the homepage.
+- **Website links and missing pages**: Links between sections on the website's Navigating docs page open the correct page again. An address that does not exist now shows a "Page not found" page instead of the homepage. The FAQ link to the privacy policy works again, and an address without its final slash no longer passes through an unencrypted `http://` address.
 
 ### Changed
 - **The old website address forwards to fenmark.app**: The `mini-diarium.com` homepage now forwards directly to [fenmark.app](https://fenmark.app/), like all its other pages. The website footer keeps a "formerly Mini Diarium" note, and links in the app's notifications point to fenmark.app.

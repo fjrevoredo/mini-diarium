@@ -828,12 +828,15 @@ ${JSON.stringify(structuredData, null, 2)}
 function buildShell({ head, content }) {
   return `${head}
 <body>
+<!-- Stops Cloudflare from rewriting the contact address into a link that returns 404 to crawlers. -->
+<!--email_off-->
 ${buildNav('docs')}
 <main class="blog-shell">
 ${content}
 </main>
 ${buildFooter()}
 <script src="/js/main.js"></script>
+<!--/email_off-->
 </body>
 </html>
 `;

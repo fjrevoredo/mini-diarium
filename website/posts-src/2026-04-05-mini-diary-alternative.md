@@ -1,9 +1,10 @@
 ---
 title: Mini Diary Alternative in 2026: A Maintained, Encrypted Successor
+seoTitle: "Mini Diary Alternative in 2026: Maintained and Encrypted"
 slug: mini-diary-alternative
-description: Mini Diary went unmaintained. Mini Diarium is its successor, rebuilt with AES-256-GCM encryption, key file auth, and direct import from Mini Diary JSON. Same philosophy, stronger guarantees.
+description: "Mini Diary is unmaintained. Fenmark (formerly Mini Diarium) is its successor, with AES-256-GCM encryption, key file unlock, and direct Mini Diary JSON import."
 date: 2026-04-05
-updated: 2026-04-05
+updated: 2026-12-15
 author: Francisco J. Revoredo
 tags: mini diary alternative, offline journal, private diary app
 excerpt: Mini Diary was simple, local, and private. Mini Diarium is its maintained successor, with direct import from Mini Diary JSON and a stronger encryption model.

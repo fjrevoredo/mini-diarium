@@ -1,9 +1,10 @@
 ---
 title: Offline Journal That You Own: Portability, Privacy, and No Cloud Strings
+seoTitle: "Offline Journal That You Own: Privacy and Portability"
 slug: offline-journal-that-you-own
-description: Owning your journal means keeping entries local, exporting them in open formats, and never depending on a service to access your own writing. Here's what that requires.
+description: "Owning your journal means local entries, open export formats, and no service between you and your own writing. Here is what that takes in practice."
 date: 2026-03-12
-updated: 2026-03-12
+updated: 2026-12-15
 author: Francisco J. Revoredo
 tags: offline journal, local-first writing, data ownership
 excerpt: Why offline journaling is about more than privacy alone: it also changes portability, continuity, and long-term ownership.

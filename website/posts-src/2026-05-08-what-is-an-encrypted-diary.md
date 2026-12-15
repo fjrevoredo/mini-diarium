@@ -1,9 +1,9 @@
 ---
 title: What Is an Encrypted Diary? Why Encryption at Rest Matters
 slug: what-is-an-encrypted-diary
-description: An encrypted diary encrypts entries before they are written to disk. It is not the same as a password-protected app. Here is what the term actually means and why it matters for private journaling.
+description: "An encrypted diary encrypts entries before they reach disk, which a password screen alone does not do. Learn what the term means and how to check an app."
 date: 2026-05-08
-updated: 2026-05-08
+updated: 2026-12-15
 author: Francisco J. Revoredo
 tags: encrypted diary, encrypted journal, private diary app, AES-256-GCM
 excerpt: An encrypted diary encrypts entries before they touch disk. It's an architectural guarantee, not a login screen. Here's what that means in practice.

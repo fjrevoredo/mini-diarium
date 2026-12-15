@@ -1,9 +1,10 @@
 ---
 title: Encrypted Journal vs. Cloud Notes: Why Architecture Decides Who Owns Your Writing
+seoTitle: "Encrypted Journal vs. Cloud Notes: Who Owns Your Writing?"
 slug: encrypted-journal-vs-cloud-notes-app
-description: An encrypted journal app stores entries locally and encrypts before disk. Cloud apps store plaintext on servers. The architecture, not a privacy setting, decides who can read your writing.
+description: "An encrypted journal app encrypts entries before they reach disk. Most cloud notes apps can read what you store. See how architecture decides who has access."
 date: 2026-03-12
-updated: 2026-03-12
+updated: 2026-12-15
 author: Francisco J. Revoredo
 tags: encrypted journal, cloud notes, private diary app
 excerpt: A direct comparison of local encrypted journaling versus cloud-first note storage and why the architecture changes who controls the writing.

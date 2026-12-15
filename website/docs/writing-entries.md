@@ -1,6 +1,6 @@
 # Writing Entries
 
-> Fenmark's rich text editor supports formatting, images, file attachments, named links, tags, and multiple entries per day. Auto-save and RTL language support are built in.
+> Fenmark's rich text editor supports formatting, images, attachments, links, tags, and multiple entries per day, with auto-save and right-to-left text.
 
 Source: https://fenmark.app/docs/writing-entries/
 

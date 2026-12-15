@@ -1,9 +1,9 @@
 ---
 title: Day One Alternative for Private Offline Journaling
 slug: day-one-alternative-for-private-offline-journaling
-description: Looking for a Day One alternative? The right replacement should keep journal entries local, work offline, support import and export, and make long-term ownership clearer.
+description: "Looking for a Day One alternative? Find out what to check: local entries, offline use, import and export, and clear long-term ownership of your writing."
 date: 2026-03-18
-updated: 2026-03-18
+updated: 2026-12-15
 author: Francisco J. Revoredo
 tags: day one alternative, offline journal, private diary app
 excerpt: What to look for in a Day One alternative if you want private offline journaling, local ownership, and a cleaner exit path.
