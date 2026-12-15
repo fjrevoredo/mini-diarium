@@ -36,7 +36,7 @@
  */
 
 import { Key } from 'webdriverio';
-import { connectToApp, authenticate, dismissOnboardingTour } from './helpers';
+import { connectToApp, authenticate, dismissOnboardingTour, waitForRemoved } from './helpers';
 
 const TEST_PASSWORD = 'e2e-test-password-123'; // same journal DB as diary-workflow.spec.ts
 
@@ -111,10 +111,7 @@ describe('Backup restore round trip', () => {
     // Nothing to restore yet — the snapshot was just taken with the entry still present.
     // Close Preferences and delete the entry first.
     await browser.keys(['Escape']);
-    await $('[data-testid="preferences-overlay"]').waitForDisplayed({
-      timeout: 5000,
-      reverse: true,
-    });
+    await waitForRemoved('[data-testid="preferences-overlay"]', 'Preferences did not close');
 
     // ── 3. Delete the entry: clear title + body, then confirm the consent-gate dialog ──
     // Both fields are cleared with real keystrokes, not `.setValue('')`: clearing to an empty
@@ -163,7 +160,7 @@ describe('Backup restore round trip', () => {
     await $('[data-testid="confirm-dialog"]').waitForDisplayed({ timeout: 5000 });
     await $('[data-testid="confirm-dialog-confirm-button"]').waitForClickable({ timeout: 5000 });
     await $('[data-testid="confirm-dialog-confirm-button"]').click();
-    await $('[data-testid="confirm-dialog"]').waitForDisplayed({ timeout: 5000, reverse: true });
+    await waitForRemoved('[data-testid="confirm-dialog"]', 'The confirm dialog did not close');
 
     // Confirming left mainView on Timeline (the navigation the dialog was gating). Toggle
     // back to the editor view now, with nothing left to confirm, so step 5 below has an
@@ -300,15 +297,12 @@ describe('Backup restore round trip', () => {
 
     // ── 5. Close both dialogs and confirm the entry is back in the live editor ──
     await browser.keys(['Escape']); // close the inspect dialog
-    await $('[data-testid="backup-inspect-dialog"]').waitForDisplayed({
-      timeout: 5000,
-      reverse: true,
-    });
+    await waitForRemoved(
+      '[data-testid="backup-inspect-dialog"]',
+      'The inspect dialog did not close',
+    );
     await browser.keys(['Escape']); // close Preferences
-    await $('[data-testid="preferences-overlay"]').waitForDisplayed({
-      timeout: 5000,
-      reverse: true,
-    });
+    await waitForRemoved('[data-testid="preferences-overlay"]', 'Preferences did not close');
 
     await browser.waitUntil(
       async () => (await $('[data-testid="title-input"]').getValue()) === ENTRY_TITLE,

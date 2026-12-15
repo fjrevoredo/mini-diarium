@@ -32,7 +32,13 @@
  * these dates, since the calendar initialises on the current month after each unlock.
  */
 
-import { connectToApp, authenticate, dismissOnboardingTour, typeText } from './helpers';
+import {
+  connectToApp,
+  authenticate,
+  dismissOnboardingTour,
+  typeText,
+  waitForRemoved,
+} from './helpers';
 
 const TEST_PASSWORD = 'e2e-test-password-123'; // same journal DB as diary-workflow.spec.ts
 
@@ -512,7 +518,7 @@ describe('Multi-entry workflow', () => {
     // editor now shows the real seeded content again instead of the blank state that
     // triggered the dialog (entry-persistence-cancel-restore-plan.md).
     await $('[data-testid="confirm-dialog-cancel-button"]').click();
-    await $('[data-testid="confirm-dialog"]').waitForDisplayed({ timeout: 5000, reverse: true });
+    await waitForRemoved('[data-testid="confirm-dialog"]', 'The confirm dialog did not close');
     expect(await $('[data-testid="timeline-toggle-button"]').getAttribute('aria-pressed')).toBe(
       'false',
     );
@@ -559,7 +565,7 @@ describe('Multi-entry workflow', () => {
     await toggleTimeline();
     await $('[data-testid="confirm-dialog"]').waitForDisplayed({ timeout: 5000 });
     await $('[data-testid="confirm-dialog-confirm-button"]').click();
-    await $('[data-testid="confirm-dialog"]').waitForDisplayed({ timeout: 5000, reverse: true });
+    await waitForRemoved('[data-testid="confirm-dialog"]', 'The confirm dialog did not close');
 
     // Confirm — Timeline is now showing; the entry was hard-deleted.
     await browser.waitUntil(
