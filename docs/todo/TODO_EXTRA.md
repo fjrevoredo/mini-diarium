@@ -714,3 +714,31 @@ Parent: [`TODO-0154: Integrate the Simplified Chinese locale from PR #354 after 
 - Optional: `prefs.tabWriting` currently uses `记录` for "Writing", which collides with `记录` for "entry". `写作` keeps them distinct; if changed, update `calendar.futureDisabledHint` and `onboarding.tip_toolbar_body` too.
 - Optional: the file mixes `...` (12 strings) and `…` (18 strings). English mixes them in the same places, so this is cosmetic.
 - Keep the 11 values that are identical to English (`Mini Diarium`, `GitHub`, `URL`, `px`, `12 px`, `24 px`, and date-only templates). They are intentional.
+
+---
+
+## TODO-0173-01: Accepted decisions for the backup split
+
+Parent: `TODO-0173`. Accepted by the maintainer on 2026-12-14.
+
+- **Principle**: safety copies never depend on a user setting or on the journal location.
+- **Switch**: it turns off automatic user backups only. Off means no automatic user snapshot and no automatic retention. "Back up now" still works. Safety copies always continue.
+- **Switch storage**: a field on `JournalConfig` in `config.json`, so the lock screen can read it and a restore cannot bring back an old value. Add a note to the settings ADR.
+- **Internal folder**: `<app data>/safety/<journal id>/`, with the journal ID from `config.json`. Not a UUID inside the journal: a copied journal file would share the folder.
+- **Failure rules, as today**: migration, key replacement and restore refuse when their safety copy fails. Reset, import, auth-method removal and move continue.
+- **Internal retention**: keep the newest of each kind, all copies younger than 30 days, and the 5 newest. Then delete the oldest until the total is under max(1 GB, 3 × journal size). Never delete a file in use. If the newest of each kind alone exceed the budget, keep them and warn.
+- **Existing files**: old safety copies in `backups/<journal name>/` stay there. Automatic cleanup does not delete them for 12 months.
+- **When the switch goes off** and the folder has files: ask whether to delete them (default: keep) and say how many are safety copies.
+- **IPC**: a backup is named by `(journal, store, filename)`. The panel shows two lists, both restorable.
+- **Release**: the split and the switch ship together.
+
+---
+
+## TODO-0174-01: Accepted decisions for the user backup folder
+
+Parent: `TODO-0174`. Accepted by the maintainer on 2026-12-14.
+
+- **Network paths**: allow any path that the operating system offers (UNC paths, mapped drives, mounts). Fenmark opens no connection itself. `PHILOSOPHY.md` and `SECURITY.md` need an approved text first.
+- **Manifest in a user folder**: reduced to dates, triggers and sizes. No entry counts and no date ranges.
+- **Flatpak**: real paths only. Document-portal paths are refused, because the grant can end after a restart.
+- **Slow or missing folder**: write and verify the snapshot locally, then copy it with a worker that holds no journal lock. A restore stages the file locally first.
