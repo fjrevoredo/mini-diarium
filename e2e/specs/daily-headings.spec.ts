@@ -11,7 +11,13 @@
  * journal between runs, so a rerun adds a new entry on that day and overwrites the heading list.
  */
 
-import { connectToApp, authenticate, dismissOnboardingTour, typeText } from './helpers';
+import {
+  connectToApp,
+  authenticate,
+  dismissOnboardingTour,
+  typeText,
+  waitForRemoved,
+} from './helpers';
 
 const TEST_PASSWORD = 'e2e-test-password-123'; // same journal DB as the other specs
 
@@ -65,7 +71,7 @@ describe('Daily headings', () => {
 
     const closePreferences = async () => {
       await browser.keys('Escape');
-      await $('[data-testid="preferences-overlay"]').waitForExist({ timeout: 5000, reverse: true });
+      await waitForRemoved('[data-testid="preferences-overlay"]', 'Preferences did not close');
     };
 
     /** The blocks of the editor as `TAG:text`. Empty paragraphs are left out. */
@@ -131,7 +137,7 @@ describe('Daily headings', () => {
     });
     await items()[1].waitForClickable({ timeout: 5000 });
     await items()[1].click();
-    await $('[data-testid="daily-headings-item"]').waitForExist({ timeout: 5000, reverse: true });
+    await waitForRemoved('[data-testid="daily-headings-item"]', 'The menu did not close');
 
     // No click here: the insert must leave the cursor under the heading.
     await typeText(TEXT_UNDER);

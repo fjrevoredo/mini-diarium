@@ -41,6 +41,21 @@ async function waitForAppReady(): Promise<void> {
 }
 
 /**
+ * Wait until no element in the page matches `selector`.
+ *
+ * Use this after an action that closes a menu or a dialog, not
+ * `$(selector).waitForExist({ reverse: true })` (`e2e/CLAUDE.md` gotcha 13).
+ */
+export async function waitForRemoved(selector: string, timeoutMsg: string): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      (await browser.execute((sel: string) => document.querySelectorAll(sel).length, selector)) ===
+      0,
+    { timeout: 5000, interval: 100, timeoutMsg },
+  );
+}
+
+/**
  * Navigate to the app URL and wait for the WebView to render.
  *
  * The WebDriver session connects before the window finishes loading its URL.
