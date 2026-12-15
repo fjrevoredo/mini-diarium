@@ -3,7 +3,7 @@
 ## Metadata
 
 - Plan Status: READY FOR APPROVAL
-- Plan Format: manual-planning v2.1.0
+- Plan Format: manual-planning v2.1.1
 - Template: milestoned
 - Tracking: tracked (project convention)
 
@@ -25,7 +25,7 @@
 
 ## Context For A Clean Session
 
-- Repository: `D:\Repos\mini-diarium`, branch `master` (trunk-based, no feature branches), source clean at `c2cf2c36`. The TODO items and this plan were added after that commit.
+- Repository: `D:\Repos\mini-diarium`, branch `master` (trunk-based, no feature branches), facts checked against `eea081d4` on 2026-12-15. That commit includes PR #421 (editor sessions, save queue, search).
 - Stack: Tauri 2, Solid 2 (`onSettled`, two-argument `createEffect`), TipTap 3, Rust workspace `crates/mini-diarium-crypto` → `crates/mini-diarium-core` → `src-tauri`, SQLite schema v15.
 - Exact commands (PowerShell tool, repo root):
   - Test: `bun run test:run`, `cargo test --workspace`, `bun run test:e2e:local`
@@ -47,8 +47,8 @@
 
 | Fact | Value | How it was verified |
 | --- | --- | --- |
-| The separator | `setHorizontalRule()` in the append branch of `handleImportMarkdown` | `src/components/layout/EditorPanel.tsx:260` |
-| Its test mock | The mock chain has only `setHorizontalRule`; no test covers the append branch | `src/components/layout/EditorPanel.integration.test.tsx:136-142` |
+| The separator | `setHorizontalRule()` in the append branch of `handleImportMarkdown` | `src/components/layout/EditorPanel.tsx:273` |
+| Its test mock | The mock chain has only `setHorizontalRule`; no test covers the append branch | `src/components/layout/EditorPanel.integration.test.tsx:161-167`; its type at line 51 |
 | Schema version | 15, with literal `15` in 10 test assertions | `crates/mini-diarium-core/src/db/schema/mod.rs:122`; `grep -rn "version.*, 15)" crates` |
 | Migration registry | `PENDING_STEPS: [MigrationStep; 12]` | `crates/mini-diarium-core/src/db/schema/migrations/mod.rs:40` |
 | Bump checklist and tripwire | `MARKER_DECIDED_FOR_SCHEMA_VERSION`, `EXPECTED_MARKER` | `crates/mini-diarium-core/src/db/schema/compat.rs` (module doc, tests) |
@@ -56,8 +56,13 @@
 | Snapshot verifier | `verify_key_decrypts`, `verify_attachment_columns` | `crates/mini-diarium-core/src/backup/store.rs:573`, `store.rs:670` |
 | Encryption helpers for queries | `encrypt_for_storage`, `decrypt_utf8` | `crates/mini-diarium-core/src/db/queries/mod.rs:31` |
 | Session state pattern with a stale-reply token | `loadAllTags`, `resetTagsState` | `src/state/tags.ts:33-60` |
-| Where session data loads | `loadAllTags()` after each unlock path and in `refreshAfterRestore` | `src/state/auth.ts:100-232`; `src/state/session.ts:49` |
-| Dropdown pattern | Kobalte `DropdownMenu` with `keepFocusOutside` and an open signal in `ui.ts` | `src/components/layout/HeaderMoreMenu.tsx:24-36` |
+| Where session data loads | `loadAllTags()` in `prepareUnlockedSession()` (`Promise.allSettled`) and in `refreshAfterRestore()` (`Promise.all`) | `src/state/auth.ts:67`; `src/state/session.ts:45-50` |
+| A failed refresh after a restore locks the journal | `reconcileSession` catches the error and calls `closeUnconfirmed`. No session is published during the refresh, so `captureEditorSession()` throws there | `src/state/editorSession.ts` |
+| Session-bound commands | `EditorSession::access` refuses a write from an old session with "Journal session changed" | `src-tauri/src/commands/entries.rs:40-48` |
+| Commands that do not block the window | `async` with `run_editor_command` | `src-tauri/src/commands/mod.rs`; `get_all_tags` in `commands/tags.rs` |
+| The editor can be blocked but still "editable" | `inert` on the panel during a load or a move, and on `<main>` during a lock or a restore. A menu in a portal is outside it | `src/components/layout/EditorPanel.tsx:281`; `src/components/layout/MainLayout.tsx:124` |
+| Immediate editor focus | TipTap's `commands.focus()` moves the DOM focus one animation frame late; `view.focus()` does not | `src/components/layout/editor-panel/initialEditorFocus.ts` (`focusEditorEnd`) |
+| Dropdown pattern | Kobalte `DropdownMenu` with `keepFocusOutside` and an open signal in `ui.ts` | `src/components/layout/HeaderMoreMenu.tsx:24-40` |
 | Toolbar key self-heal | `loadPreferences()` adds missing default keys | `src/state/preferences.ts` (`WAS_ALWAYS_VISIBLE` block) |
 | Toolbar item `headings` exists | It is the H1-H3 format picker, so the new key needs another name | `src/state/preferences.ts` (`ToolbarItemKey`) |
 | Writing tab needs an unlocked journal | Other tabs fall back to General when locked | `src/components/overlays/preferences/PreferencesOverlay.tsx:35-43` |
@@ -118,9 +123,9 @@ None.
 - Objective: Importing into an entry with content adds the Markdown at the end, with no horizontal rule.
 - Steps:
   1. In `EditorPanel.integration.test.tsx`, make the mock chain record its calls. Add the test `import-markdown: appends to a non-empty entry without a horizontal rule`: it checks that the imported HTML is inserted at the end and that `setHorizontalRule` is not called. See it fail.
-  2. In `src/components/layout/EditorPanel.tsx:260`, remove `setHorizontalRule()` from the chain. Update the comment above it.
+  2. In `src/components/layout/EditorPanel.tsx:273`, remove `setHorizontalRule()` from the chain. Update the comment above it.
   3. Check with a real TipTap editor in a unit test that an append after a paragraph and after a list starts a new top-level block, and that existing text does not change. If `insertContent` merges the text, insert at `doc.content.size` with `insertContentAt`.
-  4. Correct the sentence about the separator in `website/docs-src/01-writing-entries.md:235`. A rule that is in the Markdown file itself stays.
+  4. Correct the sentence about the separator in `website/docs-src/01-writing-entries.md:239`. A rule that is in the Markdown file itself stays.
   5. Commit: `fix: append imported Markdown without a separator line`.
 - Validation: `bun run test:run src/components/layout/EditorPanel.integration.test.tsx`; the named test fails before step 2 and passes after it.
 - Notes: None
@@ -164,14 +169,14 @@ None.
 - Depends On: none
 - Objective: New and migrated journals have the same `entry_templates` table and no `min_reader_version` marker.
 - Steps:
-  1. Add `migrations/v15_to_v16.rs` after the pattern of `v14_to_v15.rs`. In one `run_migration_transaction`: create the table, delete the marker, set the version to 16. Columns: `id INTEGER PRIMARY KEY AUTOINCREMENT`, `kind TEXT NOT NULL`, `name_encrypted BLOB`, `body_encrypted BLOB NOT NULL`, `position INTEGER NOT NULL DEFAULT 0`, `created_at TEXT NOT NULL`, `updated_at TEXT NOT NULL`.
+  1. Add `migrations/v15_to_v16.rs` after the pattern of `v14_to_v15.rs`. In one `run_migration_transaction`: create the table with `CREATE TABLE IF NOT EXISTS` (as in `v13_to_v14.rs`), delete the marker, set the version to 16. Columns: `id INTEGER PRIMARY KEY AUTOINCREMENT`, `kind TEXT NOT NULL`, `name_encrypted BLOB`, `body_encrypted BLOB NOT NULL`, `position INTEGER NOT NULL DEFAULT 0`, `created_at TEXT NOT NULL`, `updated_at TEXT NOT NULL`.
   2. Register it in `PENDING_STEPS` (13 steps) and update the module comments in `migrations/mod.rs`.
   3. Add the same table to `create_schema` (`create.rs`) and update the marker comment there.
   4. Set `SCHEMA_VERSION` to 16. Update the literal assertions in `schema/mod.rs`, `legacy.rs` and `migrations/mod.rs`. For the `v14_to_v15.rs` tests, check whether they run one step (stays 15) or `apply_pending` (becomes 16).
-  5. Follow the checklist in `compat.rs`: update the module doc, `MARKER_DECIDED_FOR_SCHEMA_VERSION = 16`, and the reason at `EXPECTED_MARKER`. The test that rolls a journal back to v14 must also drop `entry_templates`, so that it proves the migration creates the table.
+  5. Follow the checklist in `compat.rs`: update the module doc, `MARKER_DECIDED_FOR_SCHEMA_VERSION = 16`, and the reason at `EXPECTED_MARKER`. Two tests there roll a journal back to v14 (`test_fresh_and_migrated_journals_agree_on_the_marker` and `test_a_v14_reader_refuses_fresh_and_migrated_v15_journals`). Both must also drop `entry_templates`, so that they start from a real v14 schema.
   6. Add the tests `test_migrate_v15_to_v16_creates_entry_templates`, `test_fresh_and_migrated_entry_templates_have_the_same_columns` and `test_a_v15_reader_refuses_v16_journals`.
 - Validation: `cargo test --manifest-path crates/mini-diarium-core/Cargo.toml schema`; the three tests exist by name.
-- Notes: Existing open paths already take a pre-migration snapshot. No new code is needed for it.
+- Notes: Existing open paths already take a pre-migration snapshot. No new code is needed for it. Tests in `auth/rotate_tests.rs`, `db/schema/open.rs` and `backup/restore.rs` also lower the version of a journal that has the current tables. `IF NOT EXISTS` keeps them valid.
 
 #### Task 2.3: Add the core functions
 
@@ -208,10 +213,10 @@ None.
 - Depends On: 2.3
 - Objective: The frontend can read and save the list over IPC.
 - Steps:
-  1. Add `src-tauri/src/commands/templates.rs` with `get_daily_headings` and `set_daily_headings`, after the pattern of `commands/tags.rs` (`with_unlocked_db`). Register them in `src-tauri/src/lib.rs` and in `commands/mod.rs`.
-  2. Test the inner functions on a locked and an unlocked `DiaryState`.
-  3. Add `src/lib/tauri/templates.ts` with `getDailyHeadings` and `setDailyHeadings`, its test, and the export in `index.ts`.
-  4. Map the new error texts in `src/lib/errors.ts` with a test for each.
+  1. Add `src-tauri/src/commands/templates.rs` with `get_daily_headings` and `set_daily_headings`. Make both `async` and run them through `run_editor_command`, so that a running search does not block the window. `get_daily_headings` uses `with_unlocked_db`, as `get_all_tags` does. `set_daily_headings` takes `session: EditorSession` and uses `EditorSession::access`, as `save_entry` does. Register them in `src-tauri/src/lib.rs` and in `commands/mod.rs`.
+  2. Test the inner functions on a locked and an unlocked `DiaryState`. Add `test_set_daily_headings_refuses_an_old_session`: the write is refused and the list of the open journal does not change.
+  3. Add `src/lib/tauri/templates.ts` with `getDailyHeadings()` and `setDailyHeadings(session, headings)`, its test, and the export in `index.ts`.
+  4. Map the new error texts in `src/lib/errors.ts` with a test for each. Check how "Journal session changed" is shown.
   5. Commit: `feat: store an encrypted heading list per journal (schema v16)` (Tasks 2.2 to 2.5).
 - Validation: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `bun run type-check`, `bun run test:run src/lib/tauri src/lib/errors.test.ts`
 - Notes: Check if command permissions in `src-tauri/capabilities/` need a change. The `tags` commands are the reference.
@@ -229,10 +234,11 @@ None.
 - Objective: The heading list is available after unlock and gone after lock.
 - Steps:
   1. Add `src/state/templates.ts` with `dailyHeadings`, `loadDailyHeadings`, `saveDailyHeadings` and `resetTemplatesState`. Use a token as in `src/state/tags.ts`, so that a late reply from an old session is dropped.
-  2. Run saves one after the other, so that the last edit wins. On an error, keep the last stored list in the state.
-  3. Load the list in `prepareUnlockedSession()` (`src/state/auth.ts`) without blocking the unlock. A failed load logs an error without heading text and does not change the unlock result.
-  4. Add the reset to `resetSessionState()`. Add reset and load to `refreshAfterRestore()` (`src/state/session.ts`).
-  5. Tests: load after unlock, cleared on lock, late reply dropped, two fast saves keep the last one, reload after a restore.
+  2. `saveDailyHeadings(session, headings)` gets the session that the caller captured, and never reads a new one after an `await`. Run saves one after the other, so that the last edit wins. On an error, keep the last stored list in the state. Drop the reply of a save from an old session.
+  3. `loadDailyHeadings` catches its own errors and never rejects. It logs an error without heading text. It does not call `captureEditorSession()`, because no session is published during a restore refresh.
+  4. Add the load to the `Promise.allSettled` list in `prepareUnlockedSession()` (`src/state/auth.ts`).
+  5. Add the reset to `resetSessionState()`. Add reset and load to `refreshAfterRestore()` (`src/state/session.ts`). A rejection there locks the journal after a successful restore.
+  6. Tests: load after unlock, cleared on lock, late reply dropped, two fast saves keep the last one, reload after a restore, and a failed load after a restore keeps the journal unlocked.
 - Validation: `bun run test:run src/state`
 - Notes: `refreshAuthState()` sets `unlocked` without `prepareUnlockedSession()`. Load the list in that path too, or prove that it cannot start a session.
 
@@ -244,9 +250,9 @@ None.
 - Steps:
   1. Add `src/lib/daily-headings.ts`. Build the nodes with the schema (plain text, H2), never with an HTML string.
   2. Find the top-level block at the end of the selection. Replace it only if it is an empty paragraph. Otherwise insert after it. Handle a selected image and a gap cursor.
-  3. Use one transaction per action, so that one undo removes it. Focus the editor and scroll the cursor into view.
-  4. Return without a change if the editor is destroyed or not editable.
-  5. Test with a real TipTap editor, as in `extensions/AttachmentRef.test.ts`: empty document, empty paragraph, middle of a paragraph, inside a list, inside a blockquote, selected text stays, selected image stays, "Insert all" order and cursor, text such as `<b>` stays text, one undo, read-only editor.
+  3. Use one transaction per action, so that one undo removes it. Focus the editor with `view.focus()` in the same step, not with TipTap's `commands.focus()`, and scroll the cursor into view.
+  4. Return without a change if the editor is destroyed, not editable, or inside an `inert` element (`view.dom.closest('[inert]')`). The editor is `inert` while an entry loads or the journal locks, and the toolbar menu is outside that area.
+  5. Test with a real TipTap editor, as in `extensions/AttachmentRef.test.ts`: empty document, empty paragraph, middle of a paragraph, inside a list, inside a blockquote, selected text stays, selected image stays, "Insert all" order and cursor, text such as `<b>` stays text, one undo, read-only editor, editor in an `inert` element, focus is in the editor directly after the call.
 - Validation: `bun run test:run src/lib/daily-headings.test.ts`
 - Notes: A list item can contain an empty paragraph. It is not a top-level block, so it is not replaced.
 
@@ -258,7 +264,7 @@ None.
 - Steps:
   1. Add `PreferencesDailyHeadingsSection.tsx` and show it in `PreferencesWritingTab.tsx`. One text field per heading, buttons for up, down and remove, and "Add heading". Show the shortcut next to the first nine. Say that the list belongs to this journal.
   2. Keep a local draft. Save a text on `change` (blur or Enter), and save a move or a removal at once. An empty new row stays local until it has text.
-  3. When the dialog closes with an unsaved text and the journal is still unlocked, save it. After a lock or a journal switch, never save: the command writes to the journal that is open at that time.
+  3. When the dialog closes with an unsaved text and the journal is still unlocked, save it. Capture the session with `captureEditorSession()` when the section mounts, and pass it to each save. After a lock or a journal switch, do not save. The session check in the backend refuses a late save.
   4. Disable "Add heading" at 20 headings and limit the field to 200 characters. Show a save error through `mapTauriError()`.
   5. Add all new keys of Tasks 3.3 to 3.5 to `en.ts` and the 9 JSON locales.
   6. Tests: add, edit, remove, reorder, limits, failed save, close with an unsaved text, no save after a lock.
@@ -274,7 +280,7 @@ None.
   1. Add the `ToolbarItemKey` `dailyHeadings` to `DEFAULT_TOOLBAR_ITEMS` (enabled) and to `ITEM_LABELS`. Existing preference lists get it through `loadPreferences()`.
   2. Add the case to `EditorToolbar.tsx` with the Kobalte `DropdownMenu` pattern from `HeaderMoreMenu.tsx`. Show the shortcut next to the first nine headings.
   3. Add `isDailyHeadingsMenuOpen` to `src/state/ui.ts`, to `isAnyOverlayOpen()` and to `resetUiState()`. Clear it when the toolbar unmounts, as for the link dialog.
-  4. After an insert the focus must be in the editor, not on the trigger. `keepFocusOutside` covers this only if the editor already has the focus when the menu closes; test it in the real window.
+  4. After an insert the focus must be in the editor, not on the trigger. `keepFocusOutside` covers this only if the editor already has the focus when the menu closes. The `view.focus()` call of Task 3.2 gives it the focus in time, but the focus trap of the open menu can take it back; test it in the real window.
   5. With an empty list, show one item that opens Preferences.
   6. The menu cannot open or insert on a locked entry, also with the keyboard. The toolbar blocks only the pointer (`pointer-events-none`).
   7. Tests: one heading, "Insert all", empty list, locked entry, old preference list gets the new key.
@@ -325,7 +331,7 @@ None.
 - Objective: The complete path works in the real binary.
 - Steps:
   1. Add `e2e/specs/daily-headings.spec.ts` with the helpers of `multi-entry.spec.ts`: define two headings in Preferences, insert the second one from the toolbar, type under it, lock, unlock, and check the entry and the list.
-  2. Follow `e2e/CLAUDE.md` for mode, viewport and dates. Do not use a date that another spec uses.
+  2. Follow `e2e/CLAUDE.md` for mode, viewport and dates. Wait for the app with `connectToApp()`, not with a fixed pause. Do not use a date that another spec uses.
 - Validation: `bun run test:e2e:local`
 - Notes: Run it alone. Other builds at the same time can cause timeouts.
 
@@ -411,11 +417,10 @@ Implementation must not start until the user approves this plan.
 
 ```
 $ python .claude/skills/manual-planning/scripts/check-plan.py docs/plans/2026-12-14-daily-headings-and-markdown-import-plan.md
-W001 warning 0: Tracking says tracked but git does not track this file
-0 error(s), 1 warning(s)
+0 error(s), 0 warning(s)
 ```
 
-Run: 2026-12-14. `W001` is expected: the plan is tracked by convention, but the maintainer has not committed it yet.
+Run: 2026-12-15, after the plan was updated for `eea081d4`.
 
 ## Execution Notes
 
