@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797277965614,
+  "lastUpdate": 1797375322828,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41672,6 +41672,54 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 508000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "c6e5ac1f38302e967ac1d50f73ff378b8f810a35",
+          "message": "docs: document daily headings and close TODO-0171 and TODO-0172\n\nAlso correct which failed backups stop their action, and add TODO-0180 for two timing races in the E2E suite.",
+          "timestamp": "2026-12-15T23:28:52+01:00",
+          "tree_id": "f138280cbe5a53444a1bf3793de2c50509dece8e",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/c6e5ac1f38302e967ac1d50f73ff378b8f810a35"
+        },
+        "date": 1797375321212,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "backup_snapshot/create_snapshot/small_176128B",
+            "value": 3193939,
+            "range": "± 488823",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "backup_snapshot/create_snapshot/large_8376320B",
+            "value": 51630735,
+            "range": "± 3892489",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "backup_snapshot/create_snapshot/image_heavy_40263680B",
+            "value": 308981450,
+            "range": "± 26948178",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ci_pipeline_duration",
+            "value": 518000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
