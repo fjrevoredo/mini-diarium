@@ -11,11 +11,13 @@ import {
   setIsLinkDialogOpen,
   isTimestampDialogOpen,
   setIsTimestampDialogOpen,
+  setIsDailyHeadingsMenuOpen,
 } from '../../state/ui';
 import { listBundledFonts, listCustomFonts } from '../../lib/tauri';
 import { useI18n } from '../../i18n';
 import TimestampOverlay from './TimestampOverlay';
 import LinkOverlay from './LinkOverlay';
+import DailyHeadingsMenu from './DailyHeadingsMenu';
 import type { LinkWithDialogStorage } from './extensions/LinkWithDialog';
 import {
   Bold,
@@ -154,6 +156,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
   onSettled(() => () => {
     setIsLinkDialogOpen(false);
     setIsTimestampDialogOpen(false);
+    setIsDailyHeadingsMenuOpen(false);
   });
 
   // Wire the LinkWithDialog extension's Mod-k shortcut to open the LinkOverlay.
@@ -411,6 +414,8 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             <Clock size={18} />
           </button>
         );
+      case 'dailyHeadings':
+        return <DailyHeadingsMenu editor={props.editor} locked={props.locked} class={btnBase} />;
       case 'textDirection':
         return (
           <button

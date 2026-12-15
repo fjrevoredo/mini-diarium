@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
 import { registerKeyboardShortcuts } from './keyboard-shortcuts';
 import {
   resetUiState,
@@ -13,6 +15,8 @@ import {
 } from '../state/ui';
 import { setPreferences } from '../state/preferences';
 import { setEntryDates } from '../state/entries';
+import { loadDailyHeadings, resetTemplatesState } from '../state/templates';
+import { clearActiveEditor, setActiveEditor } from './daily-headings';
 
 const {
   mockNavigatePreviousDay,
@@ -20,12 +24,14 @@ const {
   mockNavigateToToday,
   mockNavigatePreviousMonth,
   mockNavigateNextMonth,
+  mockGetDailyHeadings,
 } = vi.hoisted(() => ({
   mockNavigatePreviousDay: vi.fn<(currentDate: string) => Promise<string>>(),
   mockNavigateNextDay: vi.fn<(currentDate: string) => Promise<string>>(),
   mockNavigateToToday: vi.fn<() => Promise<string>>(),
   mockNavigatePreviousMonth: vi.fn<(currentDate: string) => Promise<string>>(),
   mockNavigateNextMonth: vi.fn<(currentDate: string) => Promise<string>>(),
+  mockGetDailyHeadings: vi.fn<() => Promise<string[]>>(),
 }));
 
 vi.mock('./tauri', async () => {
@@ -37,6 +43,7 @@ vi.mock('./tauri', async () => {
     navigateToToday: mockNavigateToToday,
     navigatePreviousMonth: mockNavigatePreviousMonth,
     navigateNextMonth: mockNavigateNextMonth,
+    getDailyHeadings: mockGetDailyHeadings,
   };
 });
 
@@ -232,5 +239,69 @@ describe('keyboard-shortcuts', () => {
     expect(mockNavigatePreviousDay).not.toHaveBeenCalled();
 
     // afterEach calls unregister() again — removeEventListener is idempotent.
+  });
+});
+
+describe('daily heading shortcuts', () => {
+  let editor: Editor;
+  let host: HTMLElement;
+
+  beforeEach(async () => {
+    mockGetDailyHeadings.mockResolvedValue(['Private', 'Health']);
+    await loadDailyHeadings();
+    host = document.body.appendChild(document.createElement('div'));
+    editor = new Editor({ element: host, extensions: [StarterKit], content: '<p>text</p>' });
+    setActiveEditor(editor);
+    editor.view.focus();
+  });
+
+  afterEach(() => {
+    clearActiveEditor(editor);
+    editor.destroy();
+    host.remove();
+    resetTemplatesState();
+  });
+
+  const headings = () => [...editor.view.dom.querySelectorAll('h2')].map((h) => h.textContent);
+
+  it.each([
+    ['Ctrl', { key: '2', code: 'Digit2', ctrlKey: true }],
+    ['Cmd', { key: '2', code: 'Digit2', metaKey: true }],
+    ['Ctrl on AZERTY', { key: 'é', code: 'Digit2', ctrlKey: true }],
+  ])('%s+2 inserts the second heading', (_name, init) => {
+    expect(press(init)).toBe(true);
+    expect(headings()).toEqual(['Health']);
+  });
+
+  it.each([
+    ['AltGr', { key: '²', code: 'Digit2', ctrlKey: true, altKey: true }],
+    ['Shift', { key: '"', code: 'Digit2', ctrlKey: true, shiftKey: true }],
+    ['a held key', { key: '2', code: 'Digit2', ctrlKey: true, repeat: true }],
+    ['a digit alone', { key: '2', code: 'Digit2' }],
+    ['a number without a heading', { key: '3', code: 'Digit3', ctrlKey: true }],
+    ['zero', { key: '0', code: 'Digit0', ctrlKey: true }],
+    ['the numeric keypad', { key: '2', code: 'Numpad2', ctrlKey: true }],
+  ])('%s inserts nothing and keeps the key event', (_name, init) => {
+    expect(press(init)).toBe(false);
+    expect(headings()).toEqual([]);
+  });
+
+  it('inserts nothing while an overlay is open', () => {
+    setIsStatsOpen(true);
+    expect(press({ key: '1', code: 'Digit1', ctrlKey: true })).toBe(false);
+    expect(headings()).toEqual([]);
+  });
+
+  it('inserts nothing while another field has the focus', () => {
+    const title = host.appendChild(document.createElement('input'));
+    title.focus();
+    expect(press({ key: '1', code: 'Digit1', ctrlKey: true })).toBe(false);
+    expect(headings()).toEqual([]);
+  });
+
+  it('inserts nothing in a locked entry', () => {
+    editor.setEditable(false);
+    expect(press({ key: '1', code: 'Digit1', ctrlKey: true })).toBe(false);
+    expect(headings()).toEqual([]);
   });
 });

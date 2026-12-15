@@ -38,6 +38,7 @@ Template:
 
 ### Added
 - **Local development**: Added a read-only environment check, isolated Windows desktop sessions with automatic port selection, synthetic journal fixtures, controlled IPC timing and a dry-run retention report. See the [developer guide](docs/agent-development.md).
+- **Daily headings**: Save the topics that you write about every day in Preferences → Writing, and insert them into an entry from the new toolbar menu or with `Ctrl+1` to `Ctrl+9` (`Cmd` on macOS). Each journal has its own list of up to 20 headings, encrypted in the journal file. Nothing is inserted automatically.
 
 ### Fixed
 - **Keyboard focus**: Selecting a More menu item quickly no longer pulls focus away from a field you have started using.

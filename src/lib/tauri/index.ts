@@ -13,6 +13,7 @@ export * from './menu';
 export * from './spellcheck';
 export * from './fonts';
 export * from './tags';
+export * from './templates';
 export * from './images';
 export * from './attachments';
 export * from './platform';

@@ -15,6 +15,7 @@ import { mapTauriError } from '../lib/errors';
 import { journals, activeJournalId, loadJournals } from './journals';
 import { resetSessionState } from './session';
 import { loadAllTags } from './tags';
+import { loadDailyHeadings } from './templates';
 import { startOnboarding } from './onboarding';
 
 const log = createLogger('Auth');
@@ -64,7 +65,12 @@ async function prepareUnlockedSession(): Promise<void> {
   setAuthState('unlocked');
   // Populate the locked-entry indicators for the freshly unlocked journal.
   // A cosmetic read failure must never send an open journal back to the lock screen.
-  await Promise.allSettled([refreshLockedDates(), loadEntryDates(), loadAllTags()]);
+  await Promise.allSettled([
+    refreshLockedDates(),
+    loadEntryDates(),
+    loadAllTags(),
+    loadDailyHeadings(),
+  ]);
 }
 
 // Refresh auth state using the current backend journal path without reloading journal metadata.
@@ -83,6 +89,7 @@ export async function refreshAuthState(): Promise<void> {
     if (unlocked) {
       await bootstrapEditorSession(sessionLost);
       setAuthState('unlocked');
+      await loadDailyHeadings();
     } else {
       resetForLockedSession();
     }

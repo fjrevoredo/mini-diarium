@@ -11,7 +11,7 @@ Search captures the editor session before debounce and passes it to Rust. Cancel
 
 The mounted editor captures its connection identity from `state/editorSession.ts`. Preserve it across awaits and teardown. Only bootstrap and restore reconciliation may read a new identity. A whole-journal restore can replace the connection even when the restore returns an error.
 
-**Key invariant:** `session.ts:resetSessionState()` orchestrates lock cleanup — it calls reset functions from `entries`, `search`, `ui`, `tags`, and `entryAttachments` (also reset by `refreshAfterRestore()`). If you add a module that holds session-scoped data, add its reset call there.
+**Key invariant:** `session.ts:resetSessionState()` orchestrates lock cleanup — it calls reset functions from `entries`, `search`, `ui`, `tags`, `templates`, and `entryAttachments` (also reset by `refreshAfterRestore()`). If you add a module that holds session-scoped data, add its reset call there.
 
 The `Preferences` interface (fields, types, defaults) is the source of truth in `src/state/preferences.ts`. Stored in `localStorage`.
 
@@ -118,11 +118,11 @@ Note the arrow wrapper `() => <Component />` — required for SolidJS test rende
 
 ### Keyboard Shortcuts
 
-Every app-level shortcut lives in `src/lib/keyboard-shortcuts.ts` — one `keydown` handler on `document`, registered by `MainLayout` via `registerKeyboardShortcuts()` and cleaned up when it unmounts. Add new combos there, not in a component. Two rules the file already encodes and new bindings must follow: match brackets on `e.code` (`e.key` is `{`/`}` when Shift is held) and bail when `isAnyOverlayOpen()` (`src/state/ui.ts`) — overlays own the keyboard while open.
+Every app-level shortcut lives in `src/lib/keyboard-shortcuts.ts` — one `keydown` handler on `document`, registered by `MainLayout` via `registerKeyboardShortcuts()` and cleaned up when it unmounts. Add new combos there, not in a component. Two rules the file already encodes and new bindings must follow: match brackets and digits on `e.code` (`e.key` is `{`/`}` when Shift is held, and `&` for the `1` key on AZERTY) and bail when `isAnyOverlayOpen()` (`src/state/ui.ts`) — overlays own the keyboard while open.
 
 The same guard protects `MainLayout`'s global Escape action (e.g. Quit), so it only works if it sees every dialog:
 
-- Every modal's open signal lives in `src/state/ui.ts` and is part of `isAnyOverlayOpen()` — including component-owned dialogs such as the toolbar's Insert Link / Insert Timestamp (`isLinkDialogOpen` / `isTimestampDialogOpen`). Never keep a modal's open state in a local signal. Reset the signal in `resetUiState()`, and in the owner's `onCleanup` if the owner can unmount while the dialog is open.
+- Every modal's open signal lives in `src/state/ui.ts` and is part of `isAnyOverlayOpen()` — including component-owned dialogs such as the toolbar's Insert Link / Insert Timestamp (`isLinkDialogOpen` / `isTimestampDialogOpen`) and menus (`isDailyHeadingsMenuOpen`). Never keep a modal's open state in a local signal. Reset the signal in `resetUiState()`, and in the owner's `onCleanup` if the owner can unmount while the dialog is open.
 - A dialog's own Escape handler closes it **before** `handleGlobalEsc` runs (Solid delegates `onKeyDown` to `document` at import time, before `MainLayout` mounts). So `MainLayout` records "an overlay was open" in a `window` capture-phase listener, before any handler runs, and `handleGlobalEsc` reads that record. Do not move the overlay check back to read only the live signal.
 - A non-modal popup that handles Escape itself (e.g. the `EntryTags` dropdown) must call `claimEscape(e)` from `src/lib/escape-claim.ts`; the global Escape handler skips claimed events. It does not read `defaultPrevented`, because ProseMirror sets it on every Escape in the editor body (TODO-0150).
 - Global handlers ignore `e.isComposing` — an IME uses Escape to cancel composition.
@@ -224,6 +224,11 @@ These are used by E2E tests — **do not remove** from components.
 | `EntryNavBar.tsx`              | Delete entry button (`−`)                                                                           | `entry-delete-button`                                                                                       |
 | `EntryNavBar.tsx`              | Add entry button (`+`)                                                                              | `entry-add-button`                                                                                          |
 | `EntryNavBar.tsx`              | Lock/unlock entry button; `aria-pressed` reflects locked state                                      | `entry-lock-button`                                                                                         |
+| `DailyHeadingsMenu.tsx`        | Toolbar button that opens the daily headings menu                                                   | `daily-headings-button`                                                                                     |
+| `DailyHeadingsMenu.tsx`        | Menu item of one heading (repeated)                                                                 | `daily-headings-item`                                                                                       |
+| `DailyHeadingsMenu.tsx`        | Menu item that inserts all headings                                                                 | `daily-headings-insert-all`                                                                                 |
+| `PreferencesDailyHeadingsSection.tsx` | Text field of one heading (repeated)                                                                | `daily-headings-input`                                                                                      |
+| `PreferencesDailyHeadingsSection.tsx` | "Add heading" button                                                                                | `daily-headings-add`                                                                                        |
 | `EntryAttachments.tsx`         | Attachment strip root (under the editor, beside tags)                                               | `entry-attachments`                                                                                         |
 | `EntryAttachments.tsx`         | One attachment chip                                                                                 | `entry-attachment-chip`                                                                                     |
 | `EntryAttachments.tsx`         | Attach file button (hidden on a locked entry)                                                       | `entry-attachment-add-button`                                                                               |

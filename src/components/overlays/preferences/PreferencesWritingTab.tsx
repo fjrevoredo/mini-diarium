@@ -5,6 +5,7 @@ import { useI18n } from '../../../i18n';
 import { preferences, setPreferences } from '../../../state/preferences';
 import type { DateFormatStyle, ToolbarItem, ToolbarItemKey } from '../../../state/preferences';
 import type { TabProps } from './shared';
+import PreferencesDailyHeadingsSection from './PreferencesDailyHeadingsSection';
 import PreferencesFontFamilyField from './PreferencesFontFamilyField';
 import { formatDateWithStyle, getTodayString } from '../../../lib/dates';
 import { getSpellcheckStatus } from '../../../lib/tauri';
@@ -64,6 +65,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
         insertImage: t('prefs.writing.toolbarItem.insertImage'),
         importMarkdown: t('prefs.writing.toolbarItem.importMarkdown'),
         insertTimestamp: t('prefs.writing.toolbarItem.insertTimestamp'),
+        dailyHeadings: t('prefs.writing.toolbarItem.dailyHeadings'),
         textDirection: t('prefs.writing.toolbarItem.textDirection'),
         alignment: t('prefs.writing.toolbarItem.alignment'),
         fontFamily: t('prefs.writing.toolbarItem.fontFamily'),
@@ -305,6 +307,8 @@ export default function PreferencesWritingTab(_props: TabProps) {
           </For>
         </div>
       </div>
+
+      <PreferencesDailyHeadingsSection />
 
       {/* Editor Font Size */}
       <div>

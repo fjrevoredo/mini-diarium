@@ -25,6 +25,7 @@ export type ToolbarItemKey =
   | 'insertImage'
   | 'importMarkdown'
   | 'insertTimestamp'
+  | 'dailyHeadings'
   | 'textDirection'
   | 'alignment'
   | 'fontFamily'
@@ -56,6 +57,7 @@ export const DEFAULT_TOOLBAR_ITEMS: ToolbarItem[] = [
   { key: 'insertImage', enabled: true },
   { key: 'importMarkdown', enabled: true },
   { key: 'insertTimestamp', enabled: true },
+  { key: 'dailyHeadings', enabled: true },
   { key: 'textDirection', enabled: true },
   { key: 'alignment', enabled: true },
   { key: 'fontFamily', enabled: false },

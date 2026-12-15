@@ -1,5 +1,6 @@
 import { Link } from '@tiptap/extension-link';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import { getModKeyLabel } from '../../../lib/mod-key';
 import { normalizeSafeLink } from '../../../lib/safe-links';
 
 export interface LinkWithDialogStorage {
@@ -67,12 +68,7 @@ export function isLinkOpenModifier(e: { ctrlKey: boolean; metaKey: boolean }): b
 }
 
 export function getLinkOpenShortcutLabel(): string {
-  const platform =
-    (typeof navigator !== 'undefined'
-      ? (navigator.userAgentData?.platform ?? navigator.platform)
-      : '') ?? '';
-  const isMac = /Mac/i.test(platform);
-  return isMac ? 'Cmd+Click' : 'Ctrl+Click';
+  return `${getModKeyLabel()}+Click`;
 }
 
 // Intercepts clicks on `<a>` elements inside the editor.

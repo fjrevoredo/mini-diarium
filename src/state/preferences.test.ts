@@ -56,6 +56,19 @@ describe('preferences — loadPreferences migration', () => {
     expect(linkItem!.enabled).toBe(true);
   });
 
+  it('appends the enabled "dailyHeadings" key to a stored list without it', async () => {
+    localStorage.setItem(
+      'preferences',
+      JSON.stringify({ toolbarItems: [{ key: 'underline', enabled: false }] }),
+    );
+
+    const { preferences } = await import('./preferences');
+
+    const items = preferences().toolbarItems;
+    expect(items[0]).toEqual({ key: 'underline', enabled: false });
+    expect(items).toContainEqual({ key: 'dailyHeadings', enabled: true });
+  });
+
   it('preserves the user-chosen order of pre-existing toolbar items when appending new keys', async () => {
     // The user has reordered "underline" before "headings" — that custom
     // order must be retained even though new keys are appended.

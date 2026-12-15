@@ -203,6 +203,19 @@ describe('mapTauriError', () => {
     });
   });
 
+  describe('daily headings', () => {
+    it.each([
+      ['The daily headings of this journal could not be read', 'errors.dailyHeadingsUnreadable'],
+      ['Too many daily headings (at most 20)', 'errors.dailyHeadingsTooMany'],
+      ['A daily heading must not be empty', 'errors.dailyHeadingInvalid'],
+      ['A daily heading must be one line of text', 'errors.dailyHeadingInvalid'],
+      ['A daily heading is too long (at most 200 characters)', 'errors.dailyHeadingTooLong'],
+      ['Failed to save daily headings: attempt to write', 'errors.internalError'],
+    ])('maps %s', (raw, key) => {
+      expect(mapTauriError(raw)).toBe(en(key));
+    });
+  });
+
   describe('sanitization', () => {
     it('passes through a message that carries no path and no OS detail', () => {
       expect(mapTauriError('Journal already exists')).toBe('Journal already exists');

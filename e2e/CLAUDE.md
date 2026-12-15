@@ -18,7 +18,7 @@ When adding new tests, use WebdriverIO for app behavior and Playwright for print
 
 ## Specs
 
-Specs live in `e2e/specs/`. Current suite covers: core diary workflow (create → write → lock → unlock → verify persistence); multi-entry persistence with nav bar edge cases — including two v0.4.9 regressions: `+` button enabled state after `←` navigation from a blank entry, and after a day-switch with a blank entry open; header in-app actions (⋮ overflow menu, day navigation, keyboard shortcuts); search; network isolation; and the backup restore round trip (TODO-0098 Task 4.4: write an entry → manual snapshot → delete → per-entry restore → confirm content is back).
+Specs live in `e2e/specs/`. Current suite covers: core diary workflow (create → write → lock → unlock → verify persistence); multi-entry persistence with nav bar edge cases — including two v0.4.9 regressions: `+` button enabled state after `←` navigation from a blank entry, and after a day-switch with a blank entry open; header in-app actions (⋮ overflow menu, day navigation, keyboard shortcuts); search; network isolation; the backup restore round trip (TODO-0098 Task 4.4: write an entry → manual snapshot → delete → per-entry restore → confirm content is back); and daily headings (define in Preferences → insert from the toolbar → type under the heading → lock → unlock).
 
 ## Verification Commands
 

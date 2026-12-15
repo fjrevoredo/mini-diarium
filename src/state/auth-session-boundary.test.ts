@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
     cancelSearch: vi.fn(async () => undefined),
     getAllEntryDates: vi.fn(),
     getAllTags: vi.fn(),
+    getDailyHeadings: vi.fn(),
   },
 }));
 
@@ -42,6 +43,7 @@ import {
 import { entryDates, setEntryDates, setIsSaving } from './entries';
 import { searchQuery, setIsSearching, setSearchQuery, setSearchResults } from './search';
 import { resetSessionState } from './session';
+import { dailyHeadings } from './templates';
 import {
   isAboutOpen,
   isFeedbackOpen,
@@ -103,10 +105,28 @@ describe('auth session boundary reset', () => {
     mocks.tauri.lockJournal.mockResolvedValue(undefined);
     mocks.tauri.getAllEntryDates.mockResolvedValue([]);
     mocks.tauri.getAllTags.mockResolvedValue([]);
+    mocks.tauri.getDailyHeadings.mockResolvedValue([]);
 
     resetSessionState();
     resetAuthTransientState();
     await initializeAuth();
+  });
+
+  it('loads the daily headings on unlock and clears them on lock', async () => {
+    mocks.tauri.getDailyHeadings.mockResolvedValue(['Private']);
+    await unlockJournal('pw');
+    expect(dailyHeadings()).toEqual(['Private']);
+
+    await lockJournal();
+    expect(dailyHeadings()).toEqual([]);
+  });
+
+  it('loads the daily headings when the backend is already unlocked', async () => {
+    resetSessionState();
+    mocks.tauri.getDailyHeadings.mockResolvedValue(['Private']);
+    await refreshAuthState();
+    expect(authState()).toBe('unlocked');
+    expect(dailyHeadings()).toEqual(['Private']);
   });
 
   it('clears transient state on manual lock', async () => {

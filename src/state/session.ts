@@ -8,6 +8,7 @@ import {
 import { resetSearchState } from './search';
 import { resetUiState } from './ui';
 import { resetTagsState, loadAllTags } from './tags';
+import { resetTemplatesState, loadDailyHeadings } from './templates';
 import { resetEntryAttachmentsState } from './entryAttachments';
 import { resetConfirmDialogState } from './confirm-dialog';
 import { resetSupportMilestoneState } from './support-milestone';
@@ -19,6 +20,7 @@ export function resetSessionState(): void {
   resetSearchState();
   resetUiState();
   resetTagsState();
+  resetTemplatesState();
   resetEntryAttachmentsState();
   resetConfirmDialogState();
   resetSupportMilestoneState();
@@ -32,8 +34,8 @@ export function resetSessionState(): void {
  * Deliberately **not** `resetSessionState()`: that also calls `resetUiState()`, which sets
  * `setIsPreferencesOpen(false)` — closing the very Backups panel that is about to show the
  * restore's success message naming the safety snapshot. UI state (open overlays, the
- * selected date) is left alone; only entry-, search-, and tag-derived state is cleared and
- * refetched. The editor itself is not touched directly — `executeReloadCallbacks()` tells it
+ * selected date) is left alone; only entry-, search-, and tag-derived state and the
+ * daily headings are cleared and refetched. The editor itself is not touched directly — `executeReloadCallbacks()` tells it
  * to discard its held entry and re-fetch, never to flush, since flushing here would write
  * pre-restore content back over the restored entry.
  */
@@ -41,12 +43,14 @@ export async function refreshAfterRestore(): Promise<void> {
   resetEntriesState();
   resetSearchState();
   resetTagsState();
+  resetTemplatesState();
   resetEntryAttachmentsState();
   await Promise.all([
     executeReloadCallbacks(),
     loadEntryDates(),
     refreshLockedDates(),
     loadAllTags(),
+    loadDailyHeadings(),
   ]);
 }
 

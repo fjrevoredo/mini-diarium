@@ -55,6 +55,9 @@ const [isImagePickerOpen, setIsImagePickerOpen] = createImmediateBoolean(false);
 const [isLinkDialogOpen, setIsLinkDialogOpen] = createImmediateBoolean(false);
 const [isTimestampDialogOpen, setIsTimestampDialogOpen] = createImmediateBoolean(false);
 
+// Daily headings menu in the editor toolbar. Kept here for the same reason.
+const [isDailyHeadingsMenuOpen, setIsDailyHeadingsMenuOpen] = createImmediateBoolean(false);
+
 // Search overlay state
 const [isSearchOpen, setIsSearchOpen] = createImmediateBoolean(false);
 
@@ -89,6 +92,7 @@ export function isAnyOverlayOpen(): boolean {
     isImagePickerOpen() ||
     isLinkDialogOpen() ||
     isTimestampDialogOpen() ||
+    isDailyHeadingsMenuOpen() ||
     isSearchOpen() ||
     isMoreMenuOpen() ||
     isProjectSupportOpen() ||
@@ -145,6 +149,7 @@ export function resetUiState(): void {
   setIsImagePickerOpen(false);
   setIsLinkDialogOpen(false);
   setIsTimestampDialogOpen(false);
+  setIsDailyHeadingsMenuOpen(false);
   setIsSearchOpen(false);
   setIsMoreMenuOpen(false);
   setIsProjectSupportOpen(false);
@@ -184,6 +189,8 @@ export {
   setIsLinkDialogOpen,
   isTimestampDialogOpen,
   setIsTimestampDialogOpen,
+  isDailyHeadingsMenuOpen,
+  setIsDailyHeadingsMenuOpen,
   isSearchOpen,
   setIsSearchOpen,
   isMoreMenuOpen,

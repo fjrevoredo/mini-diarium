@@ -52,6 +52,22 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
   if (/^entry is locked$/i.test(raw)) {
     return t('errors.entryLocked');
   }
+  // Daily headings
+  if (/^the daily headings of this journal could not be read$/i.test(raw)) {
+    return t('errors.dailyHeadingsUnreadable');
+  }
+  if (/^too many daily headings/i.test(raw)) {
+    return t('errors.dailyHeadingsTooMany');
+  }
+  if (/^a daily heading (must not be empty|must be one line of text)$/i.test(raw)) {
+    return t('errors.dailyHeadingInvalid');
+  }
+  if (/^a daily heading is too long/i.test(raw)) {
+    return t('errors.dailyHeadingTooLong');
+  }
+  if (/^failed to (save|query|encode|encrypt) daily headings/i.test(raw)) {
+    return t('errors.internalError');
+  }
   // Attachment validation (TODO-0114) — localize the raw backend strings.
   if (/^attachment is too large/i.test(raw)) {
     return t('errors.attachmentTooLarge');

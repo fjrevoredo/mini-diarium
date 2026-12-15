@@ -8,6 +8,7 @@ import {
   Show,
 } from 'solid-js';
 import { createAsyncValue } from '../../lib/createAsyncValue';
+import { clearActiveEditor, setActiveEditor } from '../../lib/daily-headings';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -362,6 +363,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
     });
 
     setEditor(editorInstance);
+    setActiveEditor(editorInstance);
     props.onEditorReady?.(editorInstance);
   });
 
@@ -422,7 +424,11 @@ export default function DiaryEditor(props: DiaryEditorProps) {
   );
 
   onCleanup(() => {
-    editor()?.destroy();
+    const current = editor();
+    if (current) {
+      clearActiveEditor(current);
+      current.destroy();
+    }
     clearTimeout(dropHintTimer);
   });
 
