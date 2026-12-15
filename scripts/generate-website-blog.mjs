@@ -764,22 +764,23 @@ ${urls
   writeFileSync(SITEMAP_PATH, xml);
 }
 
+// The llms.txt format lists pages as Markdown links; parsers ignore bare URLs.
 function writeLlms(posts) {
   const lines = [
     '# Fenmark',
     '',
-    '> Encrypted, local-first desktop journaling app and static website.',
+    '> Fenmark (formerly Mini Diarium) is a free, open-source, encrypted, local-first journaling app for Windows, macOS, and Linux.',
     '',
-    `- Canonical website: ${SITE_URL}/`,
-    ...STATIC_PAGES.map((page) => `- ${page.title}: ${page.url}`),
-    '- Blog: https://fenmark.app/blog/',
-    '- RSS feed: https://fenmark.app/blog/feed.xml',
-    '- Source code: https://github.com/fjrevoredo/mini-diarium',
-    '- License: MIT (https://opensource.org/licenses/MIT)',
-    '- Security policy: https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md',
-    '- Privacy policy: https://github.com/fjrevoredo/mini-diarium/blob/master/docs/PRIVACY.md',
-    '- AI crawler policy: https://fenmark.app/ai-crawlers.txt',
-    '- Full documentation text (single file): https://fenmark.app/llms-full.txt',
+    `- [Canonical website](${SITE_URL}/)`,
+    ...STATIC_PAGES.map((page) => `- [${page.title}](${page.url})`),
+    '- [Blog](https://fenmark.app/blog/)',
+    '- [RSS feed](https://fenmark.app/blog/feed.xml)',
+    '- [Source code](https://github.com/fjrevoredo/mini-diarium)',
+    '- [MIT license](https://opensource.org/licenses/MIT)',
+    '- [Security policy](https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md)',
+    '- [Privacy policy source](https://github.com/fjrevoredo/mini-diarium/blob/master/docs/PRIVACY.md)',
+    '- [AI crawler policy](https://fenmark.app/ai-crawlers.txt)',
+    '- [Full documentation text](https://fenmark.app/llms-full.txt): all documentation in one file',
     '- Contact: minidiarium@gmail.com',
     '',
     '## Product Facts',
@@ -789,17 +790,17 @@ function writeLlms(posts) {
     '- The app is local-first and does not send entries to cloud services.',
     '- Fenmark is a private diary app for desktop users who want local-only storage instead of a cloud account.',
     '- Supported imports: Mini Diary JSON, Day One JSON/TXT, jrnl JSON.',
-    '- Supported exports: JSON and Markdown.',
+    '- Supported exports: JSON, Markdown, and PDF.',
     '',
     '## Canonical Pages',
     '',
-    ...STATIC_PAGES.map((page) => `- ${page.title}: ${page.summary} (${page.url})`),
+    ...STATIC_PAGES.map((page) => `- [${page.title}](${page.url}): ${page.summary}`),
     '',
     '## Latest Articles',
     '',
     ...posts.map((post) => {
       const desc = DESCRIPTION_MAP[post.slug] ?? post.description;
-      return `- ${desc} (${SITE_URL}/blog/${post.slug}/)`;
+      return `- [${post.title}](${SITE_URL}/blog/${post.slug}/): ${desc}`;
     }),
     '',
     '## Attribution',

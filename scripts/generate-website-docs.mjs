@@ -1245,9 +1245,9 @@ function updateLlms(sections) {
     '',
     '## Documentation',
     '',
-    `- Documentation hub: ${SITE_URL}/docs/`,
+    `- [Documentation hub](${SITE_URL}/docs/)`,
     ...sections.map(
-      (section) => `- ${section.title}: ${section.description} (${SITE_URL}/docs/${section.slug}/)`,
+      (section) => `- [${section.title}](${SITE_URL}/docs/${section.slug}/): ${section.description}`,
     ),
   ].join('\n');
 

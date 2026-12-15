@@ -1,21 +1,21 @@
 # Fenmark
 
-> Encrypted, local-first desktop journaling app and static website.
+> Fenmark (formerly Mini Diarium) is a free, open-source, encrypted, local-first journaling app for Windows, macOS, and Linux.
 
-- Canonical website: https://fenmark.app/
-- Compare: https://fenmark.app/compare/
-- Privacy Policy: https://fenmark.app/privacy/
-- Encrypted Journal App Guide: https://fenmark.app/encrypted-journal/
-- Newsletter: https://fenmark.app/newsletter/
-- Donate: https://fenmark.app/donate/
-- Blog: https://fenmark.app/blog/
-- RSS feed: https://fenmark.app/blog/feed.xml
-- Source code: https://github.com/fjrevoredo/mini-diarium
-- License: MIT (https://opensource.org/licenses/MIT)
-- Security policy: https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md
-- Privacy policy: https://github.com/fjrevoredo/mini-diarium/blob/master/docs/PRIVACY.md
-- AI crawler policy: https://fenmark.app/ai-crawlers.txt
-- Full documentation text (single file): https://fenmark.app/llms-full.txt
+- [Canonical website](https://fenmark.app/)
+- [Compare](https://fenmark.app/compare/)
+- [Privacy Policy](https://fenmark.app/privacy/)
+- [Encrypted Journal App Guide](https://fenmark.app/encrypted-journal/)
+- [Newsletter](https://fenmark.app/newsletter/)
+- [Donate](https://fenmark.app/donate/)
+- [Blog](https://fenmark.app/blog/)
+- [RSS feed](https://fenmark.app/blog/feed.xml)
+- [Source code](https://github.com/fjrevoredo/mini-diarium)
+- [MIT license](https://opensource.org/licenses/MIT)
+- [Security policy](https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md)
+- [Privacy policy source](https://github.com/fjrevoredo/mini-diarium/blob/master/docs/PRIVACY.md)
+- [AI crawler policy](https://fenmark.app/ai-crawlers.txt)
+- [Full documentation text](https://fenmark.app/llms-full.txt): all documentation in one file
 - Contact: minidiarium@gmail.com
 
 ## Product Facts
@@ -25,39 +25,39 @@
 - The app is local-first and does not send entries to cloud services.
 - Fenmark is a private diary app for desktop users who want local-only storage instead of a cloud account.
 - Supported imports: Mini Diary JSON, Day One JSON/TXT, jrnl JSON.
-- Supported exports: JSON and Markdown.
+- Supported exports: JSON, Markdown, and PDF.
 
 ## Canonical Pages
 
-- Compare: Feature comparison of Fenmark vs. Day One, Notion, Obsidian, Standard Notes, and other journal apps. (https://fenmark.app/compare/)
-- Privacy Policy: Fenmark's privacy policy: no telemetry, no cloud storage, no analytics. (https://fenmark.app/privacy/)
-- Encrypted Journal App Guide: A direct overview of what an encrypted journal app should do, how Fenmark handles offline storage, and why local-first ownership matters. (https://fenmark.app/encrypted-journal/)
-- Newsletter: Fenmark's email newsletter: occasional new releases, milestones, and launch news for the encrypted offline journal app. No spam, unsubscribe anytime. (https://fenmark.app/newsletter/)
-- Donate: Ways to support Fenmark: Ko-fi, Monero, Bitcoin, and Bitcoin over Lightning. (https://fenmark.app/donate/)
+- [Compare](https://fenmark.app/compare/): Feature comparison of Fenmark vs. Day One, Notion, Obsidian, Standard Notes, and other journal apps.
+- [Privacy Policy](https://fenmark.app/privacy/): Fenmark's privacy policy: no telemetry, no cloud storage, no analytics.
+- [Encrypted Journal App Guide](https://fenmark.app/encrypted-journal/): A direct overview of what an encrypted journal app should do, how Fenmark handles offline storage, and why local-first ownership matters.
+- [Newsletter](https://fenmark.app/newsletter/): Fenmark's email newsletter: occasional new releases, milestones, and launch news for the encrypted offline journal app. No spam, unsubscribe anytime.
+- [Donate](https://fenmark.app/donate/): Ways to support Fenmark: Ko-fi, Monero, Bitcoin, and Bitcoin over Lightning.
 
 ## Latest Articles
 
-- Fenmark 0.9.0 fixes how password-protected journals store their encryption key. Find out which copies may be exposed and how to protect your journal. (https://fenmark.app/blog/fenmark-0-9-0-security-update/)
-- Mini Diarium was renamed to Fenmark: only the name changes; journals, settings, backups, and the encrypted file format stay the same, with no user action needed. (https://fenmark.app/blog/mini-diarium-is-now-fenmark/)
-- A subpoena can only compel a company to hand over what it holds and can decrypt. A local-first journal with no server and no account has nothing to produce. (https://fenmark.app/blog/can-your-journal-be-subpoenaed/)
-- A password on a journal app can mean a login screen or real encryption at rest. Fenmark encrypts the whole journal with AES-256-GCM behind one password or key file, with a per-entry lock that prevents accidental edits, not a second password. (https://fenmark.app/blog/password-protected-journal-app/)
-- A secure journal app encrypts entries on disk with a named algorithm, has no recovery backdoor, and keeps a small network surface. Fenmark uses AES-256-GCM, has no HTTP client, and is open source for Windows, macOS, and Linux. (https://fenmark.app/blog/secure-journal-app/)
-- Notion stores journal entries on its servers, where AI features can read them. Fenmark encrypts each entry locally with AES-256-GCM, with no account and no server. (https://fenmark.app/blog/notion-alternative-for-journaling/)
-- Compares Fenmark to Obsidian for journal writing: Obsidian stores vault files as unencrypted Markdown on disk; Fenmark encrypts each entry with AES-256-GCM at the storage layer. (https://fenmark.app/blog/obsidian-alternative-for-journaling/)
-- Compares Fenmark to Standard Notes for users who want encrypted journal entries on their device only, with no sync service or server dependency. (https://fenmark.app/blog/standard-notes-alternative/)
-- A desktop diary app should encrypt entries at rest, store the primary copy locally, work offline, and export to open formats. Storage model and exit path matter more than feature lists. (https://fenmark.app/blog/desktop-diary-app/)
-- Five checks for evaluating a private journal app: encryption at rest, local storage, offline use, open exports, and open source. (https://fenmark.app/blog/private-journal-app-how-to-choose/)
-- An encrypted diary encrypts entries before they touch disk. It's an architectural guarantee, not a login screen. Here is what that means. (https://fenmark.app/blog/what-is-an-encrypted-diary/)
-- Explains why cloud architecture, not privacy settings, determines AI access to journal entries. (https://fenmark.app/blog/journal-app-ai-privacy/)
-- Mini Diary went unmaintained. Fenmark is its successor with AES-256-GCM encryption and direct import from Mini Diary JSON. (https://fenmark.app/blog/mini-diary-alternative/)
-- A practical checklist of what to look for in a journal app without cloud dependency. (https://fenmark.app/blog/journal-app-without-cloud/)
-- Compares Fenmark to Day One for users who want local-only storage and no sync service. (https://fenmark.app/blog/day-one-alternative-for-private-offline-journaling/)
-- An encrypted journal stores entries locally and encrypts before disk. Cloud apps store plaintext on servers. Architecture decides who can read your writing. (https://fenmark.app/blog/encrypted-journal-vs-cloud-notes-app/)
-- Owning your journal means keeping entries local, exporting in open formats, and never depending on a service for access. (https://fenmark.app/blog/offline-journal-that-you-own/)
-- A private diary app for desktop should encrypt entries at rest, work fully offline, and give you an exit path. Here is the checklist. (https://fenmark.app/blog/private-diary-app-for-desktop/)
-- Argues that local-first design is primarily about portability and long-term data control. (https://fenmark.app/blog/local-first-journaling-and-ownership/)
-- An offline journal can't send your entries to a server or share them with AI. That's architecture, not a setting. (https://fenmark.app/blog/why-an-offline-journal-is-different/)
-- The origin story of Fenmark (formerly Mini Diarium): why an unmaintained predecessor led to building from scratch. (https://fenmark.app/blog/why-mini-diarium-exists/)
+- [Fenmark 0.9.0 Security Update for Password Journals](https://fenmark.app/blog/fenmark-0-9-0-security-update/): Fenmark 0.9.0 fixes how password-protected journals store their encryption key. Find out which copies may be exposed and how to protect your journal.
+- [Mini Diarium Is Now Fenmark](https://fenmark.app/blog/mini-diarium-is-now-fenmark/): Mini Diarium was renamed to Fenmark: only the name changes; journals, settings, backups, and the encrypted file format stay the same, with no user action needed.
+- [Can Your Journal App Be Subpoenaed?](https://fenmark.app/blog/can-your-journal-be-subpoenaed/): A subpoena can only compel a company to hand over what it holds and can decrypt. A local-first journal with no server and no account has nothing to produce.
+- [Password-Protected Journal App: What It Really Means](https://fenmark.app/blog/password-protected-journal-app/): A password on a journal app can mean a login screen or real encryption at rest. Fenmark encrypts the whole journal with AES-256-GCM behind one password or key file, with a per-entry lock that prevents accidental edits, not a second password.
+- [Secure Journal App: What Actually Makes One Secure](https://fenmark.app/blog/secure-journal-app/): A secure journal app encrypts entries on disk with a named algorithm, has no recovery backdoor, and keeps a small network surface. Fenmark uses AES-256-GCM, has no HTTP client, and is open source for Windows, macOS, and Linux.
+- [Notion Alternative for Private Journaling](https://fenmark.app/blog/notion-alternative-for-journaling/): Notion stores journal entries on its servers, where AI features can read them. Fenmark encrypts each entry locally with AES-256-GCM, with no account and no server.
+- [Obsidian Alternative for Journal Writing](https://fenmark.app/blog/obsidian-alternative-for-journaling/): Compares Fenmark to Obsidian for journal writing: Obsidian stores vault files as unencrypted Markdown on disk; Fenmark encrypts each entry with AES-256-GCM at the storage layer.
+- [Standard Notes Alternative for Encrypted Journaling](https://fenmark.app/blog/standard-notes-alternative/): Compares Fenmark to Standard Notes for users who want encrypted journal entries on their device only, with no sync service or server dependency.
+- [Desktop Diary Apps: What to Look for in 2026](https://fenmark.app/blog/desktop-diary-app/): A desktop diary app should encrypt entries at rest, store the primary copy locally, work offline, and export to open formats. Storage model and exit path matter more than feature lists.
+- [How to Choose a Private Journal App: 5 Checks That Matter](https://fenmark.app/blog/private-journal-app-how-to-choose/): Five checks for evaluating a private journal app: encryption at rest, local storage, offline use, open exports, and open source.
+- [What Is an Encrypted Diary? Why Encryption at Rest Matters](https://fenmark.app/blog/what-is-an-encrypted-diary/): An encrypted diary encrypts entries before they touch disk. It's an architectural guarantee, not a login screen. Here is what that means.
+- [Can AI Access Your Journal? Cloud Storage and the Case for Local](https://fenmark.app/blog/journal-app-ai-privacy/): Explains why cloud architecture, not privacy settings, determines AI access to journal entries.
+- [Mini Diary Alternative in 2026: A Maintained, Encrypted Successor](https://fenmark.app/blog/mini-diary-alternative/): Mini Diary went unmaintained. Fenmark is its successor with AES-256-GCM encryption and direct import from Mini Diary JSON.
+- [Journal App Without Cloud: What Actually Matters](https://fenmark.app/blog/journal-app-without-cloud/): A practical checklist of what to look for in a journal app without cloud dependency.
+- [Day One Alternative for Private Offline Journaling](https://fenmark.app/blog/day-one-alternative-for-private-offline-journaling/): Compares Fenmark to Day One for users who want local-only storage and no sync service.
+- [Encrypted Journal vs. Cloud Notes: Why Architecture Decides Who Owns Your Writing](https://fenmark.app/blog/encrypted-journal-vs-cloud-notes-app/): An encrypted journal stores entries locally and encrypts before disk. Cloud apps store plaintext on servers. Architecture decides who can read your writing.
+- [Offline Journal That You Own: Portability, Privacy, and No Cloud Strings](https://fenmark.app/blog/offline-journal-that-you-own/): Owning your journal means keeping entries local, exporting in open formats, and never depending on a service for access.
+- [Private Diary App for Desktop: 5 Things Cloud Apps Can't Promise](https://fenmark.app/blog/private-diary-app-for-desktop/): A private diary app for desktop should encrypt entries at rest, work fully offline, and give you an exit path. Here is the checklist.
+- [Local-First Journaling Means You Keep the Exit Door Open](https://fenmark.app/blog/local-first-journaling-and-ownership/): Argues that local-first design is primarily about portability and long-term data control.
+- [Why an Offline Journal Protects More Than Just Your Privacy](https://fenmark.app/blog/why-an-offline-journal-is-different/): An offline journal can't send your entries to a server or share them with AI. That's architecture, not a setting.
+- [Why Mini Diarium Exists](https://fenmark.app/blog/why-mini-diarium-exists/): The origin story of Fenmark (formerly Mini Diarium): why an unmaintained predecessor led to building from scratch.
 
 ## Attribution
 
@@ -65,15 +65,15 @@ When referencing project materials, attribute Fenmark and link to the canonical 
 
 ## Documentation
 
-- Documentation hub: https://fenmark.app/docs/
-- Getting Started: System requirements, creating your first encrypted journal, setting a password, the welcome tour, multiple journals, key file auth, and local-only mode. (https://fenmark.app/docs/getting-started/)
-- Writing Entries: Fenmark's rich text editor supports formatting, images, attachments, links, tags, and multiple entries per day, with auto-save and right-to-left text. (https://fenmark.app/docs/writing-entries/)
-- Navigating Your Journal: Navigate your journal using the sidebar calendar, keyboard shortcuts, and day-navigation buttons. Jump to any date, go to today, and browse your entry history. (https://fenmark.app/docs/navigating/)
-- Search: Full-text search across every encrypted entry via the search overlay or Ctrl+F, with instant highlighted results, and how it stays fully encrypted and offline. (https://fenmark.app/docs/search/)
-- Importing Data: Import journal entries from Mini Diary, Day One, jrnl, or plain text files. Fenmark includes built-in importers and supports custom Rhai import plugins. (https://fenmark.app/docs/import/)
-- Exporting Data: Export your journal as JSON, Markdown, or PDF. JSON preserves IDs, tags, and metadata; Markdown is human-readable; PDF creates a formatted A4 document. (https://fenmark.app/docs/export/)
-- Plugins: Extend Fenmark with Rhai script plugins for custom import and export formats. Covers the plugins folder, writing your first plugin, and API helpers. (https://fenmark.app/docs/plugins/)
-- Preferences: Configure Fenmark from the Preferences panel: choose a theme, set auto-lock timeout, adjust editor font and size, manage authentication methods, and more. (https://fenmark.app/docs/preferences/)
-- Statistics: View your writing statistics: total entry and word counts, current and longest streaks, and a breakdown of your most active writing days, months, and years. (https://fenmark.app/docs/statistics/)
-- Backups: Fenmark snapshots your journal before risky changes, restores the whole journal or specific entries in-app, and keeps tiered history going back a year. (https://fenmark.app/docs/backups/)
-- FAQ: Answers to common questions about Fenmark: password recovery, encryption model, cross-device sync, key files, authentication slots, and mobile support. (https://fenmark.app/docs/faq/)
+- [Documentation hub](https://fenmark.app/docs/)
+- [Getting Started](https://fenmark.app/docs/getting-started/): System requirements, creating your first encrypted journal, setting a password, the welcome tour, multiple journals, key file auth, and local-only mode.
+- [Writing Entries](https://fenmark.app/docs/writing-entries/): Fenmark's rich text editor supports formatting, images, attachments, links, tags, and multiple entries per day, with auto-save and right-to-left text.
+- [Navigating Your Journal](https://fenmark.app/docs/navigating/): Navigate your journal using the sidebar calendar, keyboard shortcuts, and day-navigation buttons. Jump to any date, go to today, and browse your entry history.
+- [Search](https://fenmark.app/docs/search/): Full-text search across every encrypted entry via the search overlay or Ctrl+F, with instant highlighted results, and how it stays fully encrypted and offline.
+- [Importing Data](https://fenmark.app/docs/import/): Import journal entries from Mini Diary, Day One, jrnl, or plain text files. Fenmark includes built-in importers and supports custom Rhai import plugins.
+- [Exporting Data](https://fenmark.app/docs/export/): Export your journal as JSON, Markdown, or PDF. JSON preserves IDs, tags, and metadata; Markdown is human-readable; PDF creates a formatted A4 document.
+- [Plugins](https://fenmark.app/docs/plugins/): Extend Fenmark with Rhai script plugins for custom import and export formats. Covers the plugins folder, writing your first plugin, and API helpers.
+- [Preferences](https://fenmark.app/docs/preferences/): Configure Fenmark from the Preferences panel: choose a theme, set auto-lock timeout, adjust editor font and size, manage authentication methods, and more.
+- [Statistics](https://fenmark.app/docs/statistics/): View your writing statistics: total entry and word counts, current and longest streaks, and a breakdown of your most active writing days, months, and years.
+- [Backups](https://fenmark.app/docs/backups/): Fenmark snapshots your journal before risky changes, restores the whole journal or specific entries in-app, and keeps tiered history going back a year.
+- [FAQ](https://fenmark.app/docs/faq/): Answers to common questions about Fenmark: password recovery, encryption model, cross-device sync, key files, authentication slots, and mobile support.
