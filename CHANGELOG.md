@@ -64,6 +64,7 @@ Template:
 
 ### Internal
 - **Development builds**: Opening an entry with an attachment link in its text no longer stops all UI updates. Solid's development checks refused the way the link was created. Release builds were not affected.
+- **Local E2E tests on Windows**: The suite now runs on a hidden desktop, so the test window no longer covers your work or takes the keyboard focus. Use `--visible` to see it.
 - **Dependency updates**: Update Tiptap, Tauri, Solid, frontend tooling, rusqlite, env_logger, and CI actions. Align Node and Linux WebKit bindings with the updated production build toolchain. Preserve live localization of attachment references and use a fixed viewport for both desktop E2E modes. Key the apt cache by Ubuntu release, and install the Linux build packages with apt-get. Keep the UI working when a font, spellcheck, or timeline load fails.
 - **Agent and test tooling**: Stop a local E2E run before workers start if setup fails or tauri-driver exits during startup. Report the original error and include manual download steps when the msedgedriver download fails. The `tauri-agent-dev` skill explains how to verify ownership before closing a stray native dialog, and the `manual-planning` scripts work in linked worktrees and across Windows drives.
 - **Faster tests and CI builds**: Shorten the backend test suite, the CI workflow, and the Flatpak source generation. Production encryption settings do not change.

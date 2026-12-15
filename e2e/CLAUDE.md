@@ -30,7 +30,10 @@ E2E-specific:
 bun run test:e2e:local                  # Build binary + run full suite
 bun run test:e2e:local -- --skip-build  # Skip build, run suite only (faster on repeat runs)
 bun run test:e2e:stateful               # Stateful E2E mode (persistence-oriented lane)
+bun run test:e2e:local -- --visible     # Show the app window (Windows hides it by default)
 ```
+
+**Windows runs on a hidden desktop.** `scripts/run-e2e.js` starts the suite through `scripts/e2e-hidden-desktop.ps1` on a separate Windows desktop, so the app window cannot cover the user's work, take the keyboard focus or receive the user's typing. All processes are in one job and end with the runner. Use `--visible` or `E2E_VISIBLE=1` only to watch a test. Always start the suite with the `bun run` scripts: a direct `wdio run` opens the window on the user's desktop.
 
 **CI platform coverage gap:** CI E2E runs Linux/WebKitGTK only. WebView2 (Windows) behavior is covered exclusively by local `bun run test:e2e:local` runs and manual `tauri-agent-dev` verification — green CI does not exercise `#[cfg(windows)]` paths (e.g. `WebResourceRequested` network blocking, print image decode timing). Do not treat a green CI E2E run as evidence that platform-specific WebView code works.
 

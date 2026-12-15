@@ -9,6 +9,7 @@
  * Usage:
  *   bun run test:e2e:local              # build + test
  *   bun run test:e2e:local --skip-build # test only (binary already built)
+ *   bun run test:e2e:local --visible    # show the app window (Windows hides it by default)
  */
 
 import { execSync } from 'child_process';
@@ -48,6 +49,7 @@ if (skipBuild) {
   run('bun run tauri build', 'Building Tauri release binary (embeds frontend)');
 }
 
-run('bun run test:e2e', 'Running E2E suite');
+const visibleFlag = process.argv.includes('--visible') ? ' --visible' : '';
+run(`bun run test:e2e${visibleFlag}`, 'Running E2E suite');
 
 log('\n✔ E2E tests passed\n', 'green');
