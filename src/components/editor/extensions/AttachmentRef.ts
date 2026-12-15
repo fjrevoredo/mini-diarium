@@ -1,5 +1,5 @@
 import { Node, mergeAttributes } from '@tiptap/core';
-import { createRoot, createEffect } from 'solid-js';
+import { createRoot, createEffect, runWithOwner, type Owner } from 'solid-js';
 import {
   entryAttachments,
   attachmentsLoaded,
@@ -15,6 +15,12 @@ export interface AttachmentRefOptions {
   ariaLabelFor: (name: string) => string;
   /** Accessible name for a ref while the entry's attachment list is still loading. */
   loadingLabel: () => string;
+  /**
+   * The Solid owner of the component that mounts the editor. An entry loads inside an effect
+   * callback, where Solid's development build refuses a root without an owner and stops all
+   * UI updates. A function, because TipTap merges plain option objects.
+   */
+  owner: () => Owner | null;
 }
 
 declare module '@tiptap/core' {
@@ -53,6 +59,7 @@ export const AttachmentRef = Node.create<AttachmentRefOptions>({
       titleFor: (name: string) => name,
       ariaLabelFor: (name: string) => `Save a copy of ${name}`,
       loadingLabel: () => 'Loading attachment',
+      owner: () => null,
     };
   },
 
@@ -117,7 +124,7 @@ export const AttachmentRef = Node.create<AttachmentRefOptions>({
       dom.setAttribute('role', 'img');
       dom.setAttribute('aria-label', this.options.loadingLabel());
 
-      const dispose = createRoot((disposeRoot) => {
+      const renderRef = (disposeRoot: () => void) => {
         createEffect(
           () => {
             const attachment = entryAttachments().find((a) => a.id === id);
@@ -157,7 +164,11 @@ export const AttachmentRef = Node.create<AttachmentRefOptions>({
           },
         );
         return disposeRoot;
-      });
+      };
+      const owner = this.options.owner();
+      const dispose = owner
+        ? runWithOwner(owner, () => createRoot(renderRef))
+        : createRoot(renderRef);
 
       // The id when it resolves to one of the entry's attachments, else null.
       const resolvedId = (): number | null =>

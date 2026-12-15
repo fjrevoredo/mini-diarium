@@ -1,4 +1,12 @@
-import { createEffect, createMemo, onCleanup, onSettled, createSignal, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  getOwner,
+  onCleanup,
+  onSettled,
+  createSignal,
+  Show,
+} from 'solid-js';
 import { createAsyncValue } from '../../lib/createAsyncValue';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -120,6 +128,7 @@ async function resizeAndEmbedPath(path: string, editor: Editor): Promise<void> {
 
 export default function DiaryEditor(props: DiaryEditorProps) {
   const t = useI18n();
+  const owner = getOwner();
   // eslint-disable-next-line no-unassigned-vars -- SolidJS assigns via ref={editorElement}; ESLint can't see the JSX assignment
   let editorElement!: HTMLDivElement;
   const [editor, setEditor] = createSignal<Editor | null>(null);
@@ -245,6 +254,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
           titleFor: (name) => t('attachments.refTitle', { name }),
           ariaLabelFor: (name) => t('attachments.refAria', { name }),
           loadingLabel: () => t('attachments.refLoading'),
+          owner: () => owner,
         }),
       ],
       content: props.content,

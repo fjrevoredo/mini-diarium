@@ -77,6 +77,17 @@ Current references:
 - `src/components/editor/EntryAttachments.tsx` (`isCurrent`: session mark and entry id re-checked after each backend call)
 - `src/components/layout/editor-panel/entryHydration.ts` (request guard before the atomic editor commit)
 
+### Give Reactive Code Outside Components An Owner
+
+Imperative code that creates a memo, an effect or a root (for example a TipTap node view) can run inside an effect callback or `onSettled`. Solid's development build throws there when no owner is set, and an uncaught error stops every later UI update. Capture `getOwner()` in the component body and create the computation in `runWithOwner(owner, ...)`.
+
+- Test such code through the component that mounts it. A test that creates the editor directly does not run in an effect callback and does not find this error.
+
+Current references:
+
+- `src/components/editor/extensions/AttachmentRef.ts` (`owner` option)
+- `src/components/editor/DiaryEditor.test.tsx`
+
 ### Use Typed Tauri Wrappers
 
 Components and hooks should call typed wrappers from `src/lib/tauri/` or higher-level state helpers, not raw `invoke()` calls.
