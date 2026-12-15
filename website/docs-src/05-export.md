@@ -3,7 +3,7 @@ title: Exporting Data
 slug: export
 description: Export your journal as JSON, Markdown, or PDF. JSON preserves IDs, tags, and metadata; Markdown is human-readable; PDF creates a formatted A4 document.
 order: 6
-updated: 2026-11-01
+updated: 2026-12-15
 tags: export, backup, JSON, Markdown, PDF, print, portability, tags
 ---
 
@@ -90,6 +90,8 @@ If you cancel the save dialog, no file is written. PDF generation happens locall
 - **Processing**: Use JSON for programmatic processing of your entries.
 
 Note that exported files are not encrypted. Store them securely if they contain sensitive content.
+
+An export contains your entries. It does not contain the list of [daily headings](/docs/writing-entries/#daily-headings) from Preferences. Headings that you inserted into an entry are part of that entry, so they are exported. A [backup](/docs/backups/) contains the list.
 
 ## Custom Export Formats via Plugins
 

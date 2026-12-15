@@ -632,6 +632,12 @@
         <p><strong>Alignment toolbar</strong>: when the cursor is in an RTL paragraph, the alignment toolbar reflects the browser&#39;s actual rendering and shows <strong>Right</strong> as the active alignment (not Left). Clicking an alignment button writes an explicit <code>text-align</code> override as normal.</p>
         <p><strong>Persistence</strong>: the <code>dir</code> attribute is stored in the encrypted HTML content of each entry, so direction is preserved across save, export, and re-open cycles.</p>
         <h2 id="inserting-the-current-time">Inserting the Current Time</h2><p>The advanced toolbar includes a <strong>clock button</strong> that inserts the current time at the cursor position. Clicking the button opens a popup where you can choose between <strong>12-hour</strong> and <strong>24-hour</strong> format and select hours:minutes or hours:minutes:seconds precision. Both selections are remembered across sessions.</p>
+        <h2 id="daily-headings">Daily Headings</h2><p>If you write about the same topics every day, save them once as daily headings. Examples are &quot;Private&quot;, &quot;Health&quot;, and &quot;Work&quot;. Then insert them into any entry.</p>
+        <p><strong>Set up the list</strong>: open <strong>Preferences → Writing → Daily headings</strong> and click <strong>Add heading</strong>. You can have up to 20 headings with up to 200 characters each. Use the arrows to change the order.</p>
+        <p><strong>Insert a heading</strong>: click the <strong>H</strong> button in the toolbar and select a heading, or press <code>Ctrl+1</code> to <code>Ctrl+9</code> for the first nine headings (<code>Cmd</code> instead of <code>Ctrl</code> on macOS). The shortcuts work while the cursor is in the entry text. <strong>Insert all</strong> adds the complete list and puts the cursor below the first heading.</p>
+        <p>Fenmark inserts a heading only when you ask for it. A new entry always starts empty. The heading goes below the paragraph, list, or quote that contains the cursor, and it never splits or replaces your text. On an empty line, the heading takes the place of that line. Press <code>Ctrl+Z</code> once to undo an insert.</p>
+        <p>An inserted heading is normal text in your entry. If you change the list later, your existing entries stay as they are.</p>
+        <p>Each journal has its own list. The list is encrypted inside the journal file, like your entries. It is not part of an <a href="/docs/export/">export</a>.</p>
         <h2 id="editor-font-three-level-system">Editor Font: Three-Level System</h2><p>Fenmark uses a three-level font system so you can control fonts at multiple scopes:</p>
         <h3 id="1-app-default-preferences">1. App Default (Preferences)</h3><p>You can change the font used app-wide via <strong>Preferences → Writing → Editor font</strong>. The selector shows two groups:</p>
         <ul>
@@ -679,7 +685,7 @@
         <p>Click a row in the Timeline to open that exact entry, even on a day with more than one entry.</p>
         <p>To see tags in the Timeline itself, turn on <strong>Preferences → Writing → Timeline → Show tags</strong>. Each row then shows its tags as chips. Click a chip to filter by that tag, and click it again to clear the filter.</p>
         <p>Tag names are encrypted with the same key as your diary entries. They are never stored as readable text in the database file.</p>
-        <h2 id="importing-a-markdown-file">Importing a Markdown File</h2><p>The advanced toolbar includes an <strong>Import Markdown</strong> button. This lets you import a <code>.md</code> file from disk into the active entry. If the entry is empty, the imported content replaces it. If the entry already has content, the Markdown is appended after a horizontal rule separator. File size is capped at 1 MB.</p>
+        <h2 id="importing-a-markdown-file">Importing a Markdown File</h2><p>The advanced toolbar includes an <strong>Import Markdown</strong> button. This lets you import a <code>.md</code> file from disk into the active entry. If the entry is empty, the imported content replaces it. If the entry already has content, the Markdown is added at the end. Fenmark adds no separator line; a horizontal rule in the Markdown file itself is kept. File size is capped at 1 MB.</p>
         
         
                 <div class="docs-prevnext">
@@ -706,6 +712,7 @@
           <li class="docs-toc-h2"><a href="#links">Links</a></li>
           <li class="docs-toc-h2"><a href="#right-to-left-and-bidirectional-text">Right-to-Left and Bidirectional Text</a></li>
           <li class="docs-toc-h2"><a href="#inserting-the-current-time">Inserting the Current Time</a></li>
+          <li class="docs-toc-h2"><a href="#daily-headings">Daily Headings</a></li>
           <li class="docs-toc-h2"><a href="#editor-font-three-level-system">Editor Font: Three-Level System</a></li>
           <li class="docs-toc-h3"><a href="#1-app-default-preferences">1. App Default (Preferences)</a></li>
           <li class="docs-toc-h3"><a href="#2-entry-default-per-entry-override">2. Entry Default (Per-Entry Override)</a></li>

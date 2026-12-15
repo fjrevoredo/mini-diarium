@@ -24,8 +24,9 @@
 //!    this is safe.
 //!
 //! Failure semantics are deliberately asymmetric. A failed snapshot is logged and ignored
-//! everywhere except before a schema migration, where the core aborts the migration instead
-//! — a missing backup is recoverable, a half-migrated journal is not.
+//! everywhere except before a schema migration, a master-key rotation and a whole-journal
+//! restore. Those three rewrite or replace the journal, so the core aborts them instead — a
+//! missing backup is recoverable, a half-rewritten journal is not.
 
 use std::path::Path;
 use std::sync::{mpsc, Arc, Mutex};

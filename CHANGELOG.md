@@ -41,8 +41,9 @@ Template:
 - **Daily headings**: Save the topics that you write about every day in Preferences → Writing, and insert them into an entry from the new toolbar menu or with `Ctrl+1` to `Ctrl+9` (`Cmd` on macOS). Each journal has its own list of up to 20 headings, encrypted in the journal file. Nothing is inserted automatically.
 
 ### Fixed
-- **Keyboard focus**: Selecting a More menu item quickly no longer pulls focus away from a field you have started using.
 - **Import Markdown**: Importing a Markdown file into an entry that already has text no longer adds a horizontal rule, and the imported text always starts in a new paragraph.
+- **Backup documentation**: The docs now say which backups stop their action when they fail: schema migration, encryption-key replacement, and whole-journal restore.
+- **Keyboard focus**: Selecting a More menu item quickly no longer pulls focus away from a field you have started using.
 - **Image storage**: Saving text no longer scans every image in the journal. Removing the last reference to an image still deletes its stored copy.
 - **Search**: Large searches now retain only the first 200 results while counting every match. Replacing or closing a search cancels the previous scan.
 - **Calendar and Timeline**: Editing an entry refreshes its preview without rereading every journal date. Imports and deletions now refresh calendar markers, including the active tag filter.
@@ -58,15 +59,15 @@ Template:
 - **Website links and missing pages**: Links between sections on the website's Navigating docs page open the correct page again. An address that does not exist now shows a "Page not found" page instead of the homepage. The FAQ link to the privacy policy works again, and an address without its final slash no longer passes through an unencrypted `http://` address.
 
 ### Changed
+- **Journal schema v16**: Fenmark updates your journal when you first open it and takes a backup before that. Older versions then refuse to open the journal, so update Fenmark on every computer that shares it.
 - **The old website address forwards to fenmark.app**: The `mini-diarium.com` homepage now forwards directly to [fenmark.app](https://fenmark.app/), like all its other pages. The website footer keeps a "formerly Mini Diarium" note, and links in the app's notifications point to fenmark.app.
 
-- **Journal schema v16**: Fenmark updates your journal when you first open it and takes a backup before that. Older versions then refuse to open the journal, so update Fenmark on every computer that shares it.
 ### Internal
+- **Development builds**: Opening an entry with an attachment link in its text no longer stops all UI updates. Solid's development checks refused the way the link was created. Release builds were not affected.
 - **Dependency updates**: Update Tiptap, Tauri, Solid, frontend tooling, rusqlite, env_logger, and CI actions. Align Node and Linux WebKit bindings with the updated production build toolchain. Preserve live localization of attachment references and use a fixed viewport for both desktop E2E modes. Key the apt cache by Ubuntu release, and install the Linux build packages with apt-get. Keep the UI working when a font, spellcheck, or timeline load fails.
 - **Agent and test tooling**: Stop a local E2E run before workers start if setup fails or tauri-driver exits during startup. Report the original error and include manual download steps when the msedgedriver download fails. The `tauri-agent-dev` skill explains how to verify ownership before closing a stray native dialog, and the `manual-planning` scripts work in linked worktrees and across Windows drives.
 - **Faster tests and CI builds**: Shorten the backend test suite, the CI workflow, and the Flatpak source generation. Production encryption settings do not change.
     - **Backend tests**: Compile nine third-party crypto crates with optimization in development builds. Give the backup relocation test distinct snapshot names, because two snapshots made in the same second collided.
-- **Development builds**: Opening an entry with an attachment link in its text no longer stops all UI updates. Solid's development checks refused the way the link was created. Release builds were not affected.
     - **Smaller builds**: Build the app library only as a Rust library, without the mobile library types. Move unused images from `public/` to `docs/archive/assets/`, so installers no longer contain them.
     - **CI caches**: Remove the Bun download cache and the unused D2 install. Only `master` saves Rust caches, and a daily job deletes the caches of closed pull requests. Dependabot groups the updates for GitHub Actions.
     - **Rust toolchain check**: Workflows install the version that `rust-toolchain.toml` pins, and `bun run check:rust-toolchain` fails when they differ.

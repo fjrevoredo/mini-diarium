@@ -30,6 +30,8 @@ Fenmark supports keyboard shortcuts for all navigation actions. On macOS, use `C
 
 `Ctrl+[` and `Ctrl+]` skip days without entries. While a [tag filter](https://fenmark.app/docs/writing-entries/#browsing-entries-by-tag) is active, they only visit days that have an entry with that tag. At the first or last entry they do nothing.
 
+While the cursor is in the entry text, `Ctrl+1` to `Ctrl+9` insert your first nine [daily headings](https://fenmark.app/docs/writing-entries/#daily-headings).
+
 ## Go to Date
 
 Press `Ctrl+G` to open the date picker and jump directly to any date. This is the fastest way to navigate to a specific day without scrolling through the calendar month by month. You can also click the date title in the header to open the same date picker.

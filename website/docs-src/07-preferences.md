@@ -3,7 +3,7 @@ title: Preferences
 slug: preferences
 description: Configure Fenmark from the Preferences panel: choose a theme, set auto-lock timeout, adjust editor font and size, manage authentication methods, and more.
 order: 8
-updated: 2026-11-25
+updated: 2026-12-15
 tags: preferences, settings, theme, auto-lock, configuration
 ---
 
@@ -30,7 +30,8 @@ Preferences are now **close-only**: there is no Save/Cancel footer. Reversible s
 | Hide titles | Remove the title field for a minimal, distraction-free look |
 | Show entry timestamps | Display creation and last-updated timestamps on each entry |
 | Spellcheck | Toggle spellcheck in the editor. The dictionary follows your interface language. See "Spell check on Linux" below if you are on Linux |
-| Toolbar items | Configure which formatting controls appear in the editor toolbar and their order. Each of the 17 controls (Headings, Underline, Strikethrough, Text color, Highlight color, Blockquote, Inline code, Bullet list, Numbered list, Horizontal rule, Insert image, Import Markdown, Insert timestamp, Text direction, Alignment, Font family, Font size) can be enabled/disabled individually and reordered with ↑/↓ buttons. "Select all" and "Select none" toggle all controls at once. Bold and Italic are always present at the start of the toolbar and cannot be removed. Font family and Font size are disabled by default; enable them to get compact dropdown pickers directly in the toolbar. Note: when enabled, these dropdowns apply inline formatting to selected text (not changing this preference). To change the app-wide font default, use the "Editor font" setting below. |
+| Toolbar items | Configure which formatting controls appear in the editor toolbar and their order. Each of the controls (Headings, Underline, Strikethrough, Text color, Highlight color, Blockquote, Inline code, Link, Bullet list, Numbered list, Horizontal rule, Insert image, Import Markdown, Insert timestamp, Daily headings, Text direction, Alignment, Font family, Font size, Insert existing image) can be enabled/disabled individually and reordered with ↑/↓ buttons. "Select all" and "Select none" toggle all controls at once. Bold and Italic are always present at the start of the toolbar and cannot be removed. Font family and Font size are disabled by default; enable them to get compact dropdown pickers directly in the toolbar. Note: when enabled, these dropdowns apply inline formatting to selected text (not changing this preference). To change the app-wide font default, use the "Editor font" setting below. |
+| Daily headings | The list of headings that you can insert into an entry. Add, edit, remove, and reorder up to 20 headings. Changes are saved as soon as you leave a field. The list belongs to the open journal, not to the app. See [Daily Headings](/docs/writing-entries/#daily-headings) |
 | Editor font size | Adjust the app-wide default body text size in the editor (12–24 px). When an entry has an entry-specific font default or inline font formatting applied to the selection, those take precedence over this app default. |
 | Editor font | Choose an app-wide default font family for the editor body from bundled options or uploaded custom fonts. When an entry has an entry-specific font default or inline font formatting applied to the selection, those take precedence over this app default. See Writing Entries for the full three-level font system. |
 | Timeline → Date format | Choose how the date is written next to each row in the Timeline view: Full ("Monday, January 15, 2024"), Long ("January 15, 2024"), Medium ("Jan 15, 2024"), Short ("1/15/24"), or ISO ("2024-01-15"). Every style except ISO follows your interface language; ISO is always `YYYY-MM-DD`, which keeps the date column a fixed width. Each option in the dropdown shows a live example using today's date. The default is Full. |
@@ -110,7 +111,7 @@ Backups taken before the change keep the credentials they were taken with: they 
 
 ### Replace the encryption key
 
-Every journal has one random encryption key that encrypts all of its entries. Your password and key files only unlock that key. **Replace Encryption Key** makes a new random key, encrypts every entry, tag, image, and attached file again with it, and updates every authentication method to unlock the new key.
+Every journal has one random encryption key that encrypts all of its entries. Your password and key files only unlock that key. **Replace Encryption Key** makes a new random key, encrypts every entry, tag, image, attached file, and daily heading again with it, and updates every authentication method to unlock the new key.
 
 Use it when an older copy of the journal file may be in the wrong hands, for example a copy on a lost laptop, an old cloud folder, or a shared drive. After the replacement, the current journal no longer uses the key that such a copy uses.
 

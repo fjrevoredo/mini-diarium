@@ -13,10 +13,10 @@ use x25519_dalek::{PublicKey, StaticSecret};
 
 /// Takes a verified snapshot before `apply_pending` runs, then migrates.
 ///
-/// **This is the one place where a failed snapshot blocks the operation.** Everywhere else
-/// a backup failure is logged and swallowed, because a missing backup is better than a
-/// journal the user cannot open. A migration is the opposite case: it rewrites the journal
-/// in place, so proceeding without a recoverable copy is the unrecoverable outcome. A
+/// **A failed snapshot blocks the migration**, as it blocks a master-key rotation and a
+/// whole-journal restore. Everywhere else a backup failure is logged and swallowed, because a
+/// missing backup is better than a journal the user cannot open. A migration is the opposite
+/// case: it rewrites the journal in place, so proceeding without a recoverable copy is the unrecoverable outcome. A
 /// journal that is already at the current schema version needs no snapshot — nothing is
 /// about to be rewritten — so the common unlock path is untouched.
 pub(crate) fn migrate_with_pre_migration_snapshot(
@@ -376,7 +376,7 @@ mod pre_migration_snapshot_tests {
 
     #[test]
     fn test_failed_pre_migration_snapshot_aborts_migration() {
-        // The one place a backup failure blocks the operation. Migrating without a
+        // A backup failure blocks the migration. Migrating without a
         // recoverable copy is the unrecoverable case, so it must not proceed.
         let (dir, db_path) = seeded_v12_journal("aborts");
 

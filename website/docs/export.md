@@ -88,6 +88,8 @@ If you cancel the save dialog, no file is written. PDF generation happens locall
 
 Note that exported files are not encrypted. Store them securely if they contain sensitive content.
 
+An export contains your entries. It does not contain the list of [daily headings](https://fenmark.app/docs/writing-entries/#daily-headings) from Preferences. Headings that you inserted into an entry are part of that entry, so they are exported. A [backup](https://fenmark.app/docs/backups/) contains the list.
+
 ## Custom Export Formats via Plugins
 
 If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin. See the [Plugins](https://fenmark.app/docs/plugins/) section for details. Custom Rhai export plugins do not receive attachment data.

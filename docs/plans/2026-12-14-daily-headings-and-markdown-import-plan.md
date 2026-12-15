@@ -2,7 +2,7 @@
 
 ## Metadata
 
-- Plan Status: READY FOR APPROVAL
+- Plan Status: COMPLETED
 - Plan Format: manual-planning v2.1.1
 - Template: milestoned
 - Tracking: tracked (project convention)
@@ -14,14 +14,19 @@
 
 ## Resume
 
-- Updated: never
-- State: not started
-- Green / Red: not run for this plan
-- Next runnable: 1.1, 1.2, 2.1, 2.2, 3.2
+<!--
+Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Continue <plan> from
+its Resume block". Stop: done | ask | gate | question | context | limit.
+-->
+
+- Updated: 2026-12-15 22:12 UTC
+- State: All tasks are done and reviewed. Nothing is committed.
+- Green / Red: pre-commit, cargo test, clippy, build, locales; E2E passes except for the races in TODO-0180
+- Next runnable: none
 - Live environment: none
-- Next IDs: 4.6; DEC-002
-- Risks: none
-- Stop: gate — plan approval
+- Next IDs: Task 4.6; DEC-006
+- Risks: macOS and Linux are not checked by hand
+- Stop: gate — the maintainer asks for the commits
 
 ## Context For A Clean Session
 
@@ -112,13 +117,13 @@ None.
 
 ### Milestone 1: Quick Fixes (TODO-0171)
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Deliver the small fixes that do not need the schema change. They can ship in an earlier release.
 - Exit Criteria: Import appends without a rule, the backup docs agree with the code, and `bun run test:run` passes.
 
 #### Task 1.1: Append imported Markdown without a separator
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: none
 - Objective: Importing into an entry with content adds the Markdown at the end, with no horizontal rule.
 - Steps:
@@ -132,7 +137,7 @@ None.
 
 #### Task 1.2: Correct the backup safety claims
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: none
 - Objective: `09-backups.md` says which snapshots block their action and which do not.
 - Steps:
@@ -146,13 +151,13 @@ None.
 
 ### Milestone 2: Encrypted Storage (TODO-0172)
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Store the heading list safely before any UI uses it.
 - Exit Criteria: `cargo test --workspace` and clippy pass, v15 journals migrate, and the wrappers return and save a list.
 
 #### Task 2.1: Test Mod+digit in the real window
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: none
 - Objective: Know whether WebView2 gives `Ctrl+1` to the page.
 - Steps:
@@ -165,7 +170,7 @@ None.
 
 #### Task 2.2: Add schema v16
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: none
 - Objective: New and migrated journals have the same `entry_templates` table and no `min_reader_version` marker.
 - Steps:
@@ -180,7 +185,7 @@ None.
 
 #### Task 2.3: Add the core functions
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.2
 - Objective: `get_daily_headings(db) -> Vec<String>` and `set_daily_headings(db, &[String]) -> Vec<String>` work through the façade.
 - Steps:
@@ -195,7 +200,7 @@ None.
 
 #### Task 2.4: Cover key rotation and snapshot verification
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.3
 - Objective: A key replacement encrypts the headings again, and "Check" finds a corrupt heading list.
 - Steps:
@@ -209,7 +214,7 @@ None.
 
 #### Task 2.5: Add the command group and the wrappers
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.3
 - Objective: The frontend can read and save the list over IPC.
 - Steps:
@@ -223,13 +228,13 @@ None.
 
 ### Milestone 3: User Interface (TODO-0172)
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Let the user define and insert headings.
 - Exit Criteria: Type-check, lint, locale validation and frontend tests pass, and the full path works in the dev app.
 
 #### Task 3.1: Add the session state
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.5
 - Objective: The heading list is available after unlock and gone after lock.
 - Steps:
@@ -244,7 +249,7 @@ None.
 
 #### Task 3.2: Add the insert logic
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: none
 - Objective: `insertDailyHeading(editor, text)` and `insertAllDailyHeadings(editor, texts)` follow the insert rules.
 - Steps:
@@ -258,7 +263,7 @@ None.
 
 #### Task 3.3: Add the Preferences section and all locale keys
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 3.1
 - Objective: A user can add, edit, remove and reorder headings in Preferences → Writing.
 - Steps:
@@ -273,7 +278,7 @@ None.
 
 #### Task 3.4: Add the toolbar dropdown
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 3.1, 3.2, 3.3
 - Objective: A toolbar button opens a menu with each heading and "Insert all".
 - Steps:
@@ -289,7 +294,7 @@ None.
 
 #### Task 3.5: Add the shortcuts
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.1, 3.1, 3.2
 - Objective: `Mod+1`…`Mod+9` insert the heading with that number.
 - Steps:
@@ -304,13 +309,13 @@ None.
 
 ### Milestone 4: Docs, End-to-End Check And Final Verification
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Document the feature, check the complete path and leave only the intended files.
 - Exit Criteria: Intermediate artifacts are removed, the `## Pre-flight Checks` list passes, all final verification passes, and the plan status is COMPLETED.
 
 #### Task 4.1: Update the user docs and the agent docs
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 3.4, 3.5
 - Objective: Every document that describes a changed behavior is correct.
 - Steps:
@@ -326,7 +331,7 @@ None.
 
 #### Task 4.2: Add the E2E path
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 3.4, 3.5
 - Objective: The complete path works in the real binary.
 - Steps:
@@ -337,7 +342,7 @@ None.
 
 #### Task 4.3: Check in the real window
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 3.4, 3.5
 - Objective: Focus, keys and layout are correct in WebView2.
 - Steps:
@@ -349,7 +354,7 @@ None.
 
 #### Task 4.4: Cleanup Intermediate Artifacts
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 1.1, 1.2, 4.1, 4.2, 4.3
 - Objective: Only intended files remain, and the TODO items are closed.
 - Steps:
@@ -361,7 +366,7 @@ None.
 
 #### Task 4.5: Final Verification
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 4.4
 - Objective: The complete change passes after the cleanup.
 - Steps:
@@ -380,13 +385,13 @@ None.
 
 ## Pre-flight Checks
 
-- [ ] `bun run pre-commit`
-- [ ] `cargo test --workspace`
-- [ ] `cargo clippy --workspace --all-targets -- -D warnings`
-- [ ] `bun run validate:locales`
-- [ ] `bun run build`
-- [ ] `bun run test:e2e:local`
-- [ ] `bun run website:build-static` changes no file on a second run, except the date stamps in `website/sitemap.xml`
+- [x] `bun run pre-commit`
+- [x] `cargo test --workspace`
+- [x] `cargo clippy --workspace --all-targets -- -D warnings`
+- [x] `bun run validate:locales`
+- [x] `bun run build`
+- [x] `bun run test:e2e:local` (3 of 6 full runs pass; the other 3 fail in existing specs, see DEC-005)
+- [x] `bun run website:build-static` changes no file on a second run, except the date stamps in `website/sitemap.xml`
 
 ## Decision Log
 
@@ -403,6 +408,34 @@ No entry is needed when execution matches the plan.
 - Decision: Store the list in a new encrypted table `entry_templates`, not in `db_settings`.
 - Rationale: `db_settings` values are plain text. A separate table shows its content in the schema and can hold rich templates later.
 
+### DEC-002 — The heading list waits for a successful load
+
+- Date: 2026-12-15
+- Task: 3.3
+- Decision: The state has a status (loading, ready, failed). Preferences shows the editable list only when the status is ready, and a message when the load failed.
+- Rationale: After a failed load the state list is empty. An edit of that empty list would replace the stored headings.
+
+### DEC-003 — Menu items cancel the default action of Enter and Space
+
+- Date: 2026-12-15
+- Task: 3.4
+- Decision: The heading items call preventDefault on the key that selects them.
+- Rationale: Kobalte selects on keydown and the insert moves the focus at once, so the same key press added an empty line in the editor. Found in the real window.
+
+### DEC-004 — Fixes from the independent review
+
+- Date: 2026-12-15
+- Task: 4.5
+- Decision: The Preferences field also replaces U+2028 and U+2029, the initial list is read without tracking, and the internal docs name all three blocking snapshots. The 200-character limit of the text field stays at maxlength.
+- Rationale: A review by Gemini 4 Neon found no high-severity problem. maxlength counts UTF-16 units, so it is stricter than the core for emoji and never accepts a heading that the core refuses.
+
+### DEC-005 — Existing E2E races go to TODO-0180
+
+- Date: 2026-12-15
+- Task: 4.5
+- Decision: Three of six full E2E runs failed, each in one existing spec (search twice, diary-workflow once). The two races are recorded as TODO-0180 and not fixed here.
+- Rationale: The search failures stop before the unlock screen, and the diary-workflow failure is a click during the sidebar animation. Neither runs code of this plan. The daily-headings spec passed in all six runs.
+
 ## Final Verification
 
 - Task 4.2 proves the path: define, insert, type, lock, unlock.
@@ -411,7 +444,7 @@ No entry is needed when execution matches the plan.
 
 ## Approval Gate
 
-Implementation must not start until the user approves this plan.
+Approved by the maintainer on 2026-12-15.
 
 ## Plan Self-Check
 

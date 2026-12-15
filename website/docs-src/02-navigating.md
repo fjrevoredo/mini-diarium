@@ -3,7 +3,7 @@ title: Navigating Your Journal
 slug: navigating
 description: Navigate your journal using the sidebar calendar, keyboard shortcuts, and day-navigation buttons. Jump to any date, go to today, and browse your entry history.
 order: 3
-updated: 2026-11-02
+updated: 2026-12-15
 tags: navigation, calendar, keyboard shortcuts, dates
 ---
 
@@ -32,6 +32,8 @@ Fenmark supports keyboard shortcuts for all navigation actions. On macOS, use `C
 | Open preferences | `Ctrl+,` |
 
 `Ctrl+[` and `Ctrl+]` skip days without entries. While a [tag filter](/docs/writing-entries/#browsing-entries-by-tag) is active, they only visit days that have an entry with that tag. At the first or last entry they do nothing.
+
+While the cursor is in the entry text, `Ctrl+1` to `Ctrl+9` insert your first nine [daily headings](/docs/writing-entries/#daily-headings).
 
 ## Go to Date
 

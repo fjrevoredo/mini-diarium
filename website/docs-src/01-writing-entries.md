@@ -165,6 +165,20 @@ Fenmark supports right-to-left (RTL) writing in Arabic, Hebrew, Syriac, and othe
 
 The advanced toolbar includes a **clock button** that inserts the current time at the cursor position. Clicking the button opens a popup where you can choose between **12-hour** and **24-hour** format and select hours:minutes or hours:minutes:seconds precision. Both selections are remembered across sessions.
 
+## Daily Headings
+
+If you write about the same topics every day, save them once as daily headings. Examples are "Private", "Health", and "Work". Then insert them into any entry.
+
+**Set up the list**: open **Preferences → Writing → Daily headings** and click **Add heading**. You can have up to 20 headings with up to 200 characters each. Use the arrows to change the order.
+
+**Insert a heading**: click the **H** button in the toolbar and select a heading, or press `Ctrl+1` to `Ctrl+9` for the first nine headings (`Cmd` instead of `Ctrl` on macOS). The shortcuts work while the cursor is in the entry text. **Insert all** adds the complete list and puts the cursor below the first heading.
+
+Fenmark inserts a heading only when you ask for it. A new entry always starts empty. The heading goes below the paragraph, list, or quote that contains the cursor, and it never splits or replaces your text. On an empty line, the heading takes the place of that line. Press `Ctrl+Z` once to undo an insert.
+
+An inserted heading is normal text in your entry. If you change the list later, your existing entries stay as they are.
+
+Each journal has its own list. The list is encrypted inside the journal file, like your entries. It is not part of an [export](/docs/export/).
+
 ## Editor Font: Three-Level System
 
 Fenmark uses a three-level font system so you can control fonts at multiple scopes:
@@ -236,4 +250,4 @@ Tag names are encrypted with the same key as your diary entries. They are never 
 
 ## Importing a Markdown File
 
-The advanced toolbar includes an **Import Markdown** button. This lets you import a `.md` file from disk into the active entry. If the entry is empty, the imported content replaces it. If the entry already has content, the Markdown is appended after a horizontal rule separator. File size is capped at 1 MB.
+The advanced toolbar includes an **Import Markdown** button. This lets you import a `.md` file from disk into the active entry. If the entry is empty, the imported content replaces it. If the entry already has content, the Markdown is added at the end. Fenmark adds no separator line; a horizontal rule in the Markdown file itself is kept. File size is capped at 1 MB.

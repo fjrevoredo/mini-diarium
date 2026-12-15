@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/backups/#article",
       "headline": "Backups",
       "description": "Fenmark snapshots your journal before risky changes, restores the whole journal or specific entries in-app, and keeps tiered history going back a year.",
-      "dateModified": "2026-12-13T00:00:00Z",
+      "dateModified": "2026-12-15T00:00:00Z",
       "keywords": "backups, data safety, backup rotation, storage, snapshots",
       "publisher": {
         "@type": "Organization",
@@ -578,6 +578,14 @@
         <td>Whenever a new version of Fenmark needs to upgrade your journal&#39;s internal format. This is the important one.</td>
         </tr>
         <tr>
+        <td><strong>Before replacing the encryption key</strong></td>
+        <td>Every time you <a href="/docs/preferences/#replace-the-encryption-key">replace the encryption key</a>.</td>
+        </tr>
+        <tr>
+        <td><strong>Before a whole-journal restore</strong></td>
+        <td>A safety snapshot of your current state, taken before the journal is rolled back.</td>
+        </tr>
+        <tr>
         <td><strong>Before a destructive action</strong></td>
         <td>Resetting a journal, importing a file, removing an authentication method, or moving your journal to another folder.</td>
         </tr>
@@ -593,9 +601,13 @@
         <p>Two rules keep this from filling your disk:</p>
         <ul>
         <li><strong>Nothing changed, nothing written.</strong> Fenmark compares the database&#39;s internal change counter against the last snapshot. Opening your journal to read something produces no new snapshot at all.</li>
-        <li><strong>At most one automatic snapshot per hour.</strong> Explicit actions (a migration, a destructive command) ignore this and always snapshot.</li>
+        <li><strong>At most one automatic snapshot per hour.</strong> Explicit actions (a migration, a key replacement, a restore, a destructive action) ignore this and always snapshot.</li>
         </ul>
-        <p>The pre-migration snapshot is the one exception to &quot;backups never get in the way&quot;: if it cannot be written, the migration is <strong>refused</strong> and your journal is left untouched. Proceeding with an upgrade that has no recoverable copy is the one failure you cannot undo.</p>
+        <p>What happens when a snapshot cannot be written depends on the action:</p>
+        <ul>
+        <li><strong>The action is refused</strong> before a schema migration, an encryption-key replacement, and a whole-journal restore. Your journal is left untouched. Each of these rewrites or replaces the whole journal, so Fenmark does not start without a copy to go back to.</li>
+        <li><strong>The action continues</strong> when you reset a journal, import a file, remove an authentication method, or move your journal. Unlocking, locking, and closing the app continue too. Fenmark records the failure and shows it in <strong>Preferences → Backups</strong>. Before you reset a journal, use <strong>Back up now</strong> if you want to be sure that a copy exists.</li>
+        </ul>
         <h2 id="backup-location">Backup Location</h2><p>Snapshots are stored in a <code>backups/{journal name}/</code> subfolder inside the same directory as your <code>diary.db</code>, where <code>{journal name}</code> is your database filename without its extension (<code>diary</code> by default). Each journal gets its own folder. Default journal directories by operating system:</p>
         <ul>
         <li><strong>Windows</strong>: <code>%APPDATA%\com.minidiarium\backups\diary\</code></li>
@@ -623,7 +635,7 @@
         <p>Four things you can do from here:</p>
         <ul>
         <li><strong>Back up now</strong> takes a snapshot immediately. Unlike the automatic ones, it ignores the once-per-hour limit and the &quot;nothing changed&quot; rule, so it always produces a snapshot.</li>
-        <li><strong>Check</strong> re-opens one snapshot and confirms your journal&#39;s key still decrypts every entry&#39;s title, text, tags, and any attached images inside it — not just a sample. Snapshots taken by an older version of Fenmark start as <em>Not checked</em>, which means &quot;not confirmed yet&quot;, not &quot;broken&quot;. A snapshot that fails the check is reported, never deleted: it may still open with the credential it was taken with. Snapshots taken before an encryption-key replacement fail the check for that reason.</li>
+        <li><strong>Check</strong> re-opens one snapshot and confirms your journal&#39;s key still decrypts every entry&#39;s title, text, tags, any attached images, and the daily headings inside it — not just a sample. Snapshots taken by an older version of Fenmark start as <em>Not checked</em>, which means &quot;not confirmed yet&quot;, not &quot;broken&quot;. A snapshot that fails the check is reported, never deleted: it may still open with the credential it was taken with. Snapshots taken before an encryption-key replacement fail the check for that reason.</li>
         <li><strong>Delete</strong> removes one snapshot.</li>
         <li><strong>Open backups folder</strong> opens this journal&#39;s own snapshot folder in your file manager. It never opens the shared <code>backups/</code> folder above it. Before the first snapshot exists, there is nothing to open yet.</li>
         </ul>
@@ -638,6 +650,7 @@
         <h2 id="restoring">Restoring</h2><p>Restoring is now built into the app, in two forms, both reachable from <strong>Preferences → Backups</strong>.</p>
         <p><strong>Whole-journal restore</strong> rolls your entire journal back to the moment a snapshot was taken. Click <strong>Restore</strong> on a backup: Fenmark names the date, warns that entries written since then will be replaced, and takes a safety snapshot of your <em>current</em> state before touching anything — so restoring is reversible even if you picked the wrong one. No password or key file is asked for: a password change only re-wraps your existing key, so whatever unlocked the journal a moment ago also opens every snapshot it produced since the last <a href="/docs/preferences/#replace-the-encryption-key">encryption-key replacement</a>.</p>
         <p>After a whole-journal restore, Fenmark reloads the editor before you can type again. Edits queued against the old journal cannot overwrite restored entries.</p>
+        <p>A whole-journal restore also brings back the <a href="/docs/writing-entries/#daily-headings">daily headings</a> of the snapshot. A per-entry restore does not change the list.</p>
         <p>Fenmark refuses a whole-journal restore of two kinds of snapshot, and says so before it changes anything:</p>
         <ul>
         <li>A snapshot taken <strong>before the last encryption-key replacement</strong>. It uses the old key, so bringing it back would bring the old key back too.</li>

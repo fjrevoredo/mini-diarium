@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/preferences/#article",
       "headline": "Preferences",
       "description": "Configure Fenmark from the Preferences panel: choose a theme, set auto-lock timeout, adjust editor font and size, manage authentication methods, and more.",
-      "dateModified": "2026-11-25T00:00:00Z",
+      "dateModified": "2026-12-15T00:00:00Z",
       "keywords": "preferences, settings, theme, auto-lock, configuration",
       "publisher": {
         "@type": "Organization",
@@ -590,7 +590,11 @@
         </tr>
         <tr>
         <td>Toolbar items</td>
-        <td>Configure which formatting controls appear in the editor toolbar and their order. Each of the 17 controls (Headings, Underline, Strikethrough, Text color, Highlight color, Blockquote, Inline code, Bullet list, Numbered list, Horizontal rule, Insert image, Import Markdown, Insert timestamp, Text direction, Alignment, Font family, Font size) can be enabled/disabled individually and reordered with ↑/↓ buttons. &quot;Select all&quot; and &quot;Select none&quot; toggle all controls at once. Bold and Italic are always present at the start of the toolbar and cannot be removed. Font family and Font size are disabled by default; enable them to get compact dropdown pickers directly in the toolbar. Note: when enabled, these dropdowns apply inline formatting to selected text (not changing this preference). To change the app-wide font default, use the &quot;Editor font&quot; setting below.</td>
+        <td>Configure which formatting controls appear in the editor toolbar and their order. Each of the controls (Headings, Underline, Strikethrough, Text color, Highlight color, Blockquote, Inline code, Link, Bullet list, Numbered list, Horizontal rule, Insert image, Import Markdown, Insert timestamp, Daily headings, Text direction, Alignment, Font family, Font size, Insert existing image) can be enabled/disabled individually and reordered with ↑/↓ buttons. &quot;Select all&quot; and &quot;Select none&quot; toggle all controls at once. Bold and Italic are always present at the start of the toolbar and cannot be removed. Font family and Font size are disabled by default; enable them to get compact dropdown pickers directly in the toolbar. Note: when enabled, these dropdowns apply inline formatting to selected text (not changing this preference). To change the app-wide font default, use the &quot;Editor font&quot; setting below.</td>
+        </tr>
+        <tr>
+        <td>Daily headings</td>
+        <td>The list of headings that you can insert into an entry. Add, edit, remove, and reorder up to 20 headings. Changes are saved as soon as you leave a field. The list belongs to the open journal, not to the app. See <a href="/docs/writing-entries/#daily-headings">Daily Headings</a></td>
         </tr>
         <tr>
         <td>Editor font size</td>
@@ -673,7 +677,7 @@
         <p>Fenmark checks that the key file unlocks this journal before it changes anything. The new password replaces the old one in the same password slot. Your entries are not re-encrypted, and the key file stays registered.</p>
         <p>The option shows only when the journal has a password and a registered key file, and <strong>Require All Authentication Methods</strong> is off. While that setting is on, you must know the current password to change it.</p>
         <p>Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See <a href="/docs/backups/#snapshots-are-encrypted-and-what-that-costs-you">Backups</a>.</p>
-        <h3 id="replace-the-encryption-key">Replace the encryption key</h3><p>Every journal has one random encryption key that encrypts all of its entries. Your password and key files only unlock that key. <strong>Replace Encryption Key</strong> makes a new random key, encrypts every entry, tag, image, and attached file again with it, and updates every authentication method to unlock the new key.</p>
+        <h3 id="replace-the-encryption-key">Replace the encryption key</h3><p>Every journal has one random encryption key that encrypts all of its entries. Your password and key files only unlock that key. <strong>Replace Encryption Key</strong> makes a new random key, encrypts every entry, tag, image, attached file, and daily heading again with it, and updates every authentication method to unlock the new key.</p>
         <p>Use it when an older copy of the journal file may be in the wrong hands, for example a copy on a lost laptop, an old cloud folder, or a shared drive. After the replacement, the current journal no longer uses the key that such a copy uses.</p>
         <ol>
         <li>Open <strong>Preferences → Security → Replace Encryption Key</strong>.</li>
