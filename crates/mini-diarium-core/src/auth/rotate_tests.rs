@@ -86,6 +86,14 @@ fn full_journal() -> (Fixture, DatabaseConnection) {
     }
     crate::db::add_attachment_to_entry(&db, entry_id, "notes.txt", b"attachment one").unwrap();
     crate::db::add_attachment_to_entry(&db, entry_id, "other.txt", b"attachment two").unwrap();
+    crate::db::set_daily_headings(&db, &daily_headings()).unwrap();
+    // No production code writes the template name yet, so fill the column directly.
+    db.conn()
+        .execute(
+            "UPDATE entry_templates SET name_encrypted = ?1",
+            [cipher::encrypt(db.key(), b"template name").unwrap()],
+        )
+        .unwrap();
     crate::db::set_db_setting(&db, "require_all_auth", "false").unwrap();
     crate::db::write_require_all_auth_mac(&db).unwrap();
 
@@ -99,6 +107,10 @@ fn full_journal() -> (Fixture, DatabaseConnection) {
         },
         db,
     )
+}
+
+fn daily_headings() -> Vec<String> {
+    vec!["Private".to_string(), "Health".to_string()]
 }
 
 fn password_material(password: &str) -> RotationMaterial {
@@ -121,6 +133,8 @@ fn all_ciphertexts(conn: &rusqlite::Connection) -> Vec<Vec<u8>> {
         "SELECT thumbnail_data FROM images WHERE thumbnail_data IS NOT NULL",
         "SELECT data FROM attachments",
         "SELECT name_encrypted FROM entry_attachments",
+        "SELECT name_encrypted FROM entry_templates WHERE name_encrypted IS NOT NULL",
+        "SELECT body_encrypted FROM entry_templates",
     ] {
         let mut stmt = conn.prepare(sql).unwrap();
         let values: Vec<Vec<u8>> = stmt
@@ -224,6 +238,10 @@ fn test_rotation_rewrites_every_encrypted_value_and_slot() {
     assert_eq!(
         crate::db::get_all_entries(&db).unwrap().len(),
         entries_before.len()
+    );
+    assert_eq!(
+        crate::db::get_daily_headings(&db).unwrap(),
+        daily_headings()
     );
     assert_eq!(read_master_key_generation_conn(db.conn()).unwrap(), 1);
     drop(db);

@@ -3,6 +3,7 @@ mod v11_to_v12;
 mod v12_to_v13;
 mod v13_to_v14;
 mod v14_to_v15;
+mod v15_to_v16;
 mod v1_to_v2;
 mod v2_to_v3;
 mod v3_to_v4;
@@ -20,7 +21,7 @@ pub(crate) use v2_to_v3::migrate_v2_to_v3;
 use crate::db::schema::DatabaseConnection;
 use rusqlite::Connection;
 
-/// Applies all pending DDL-only migrations (v3→v4 through v14→v15) in order.
+/// Applies all pending DDL-only migrations (v3→v4 through v15→v16) in order.
 ///
 /// **Adding a migration?** Besides registering it here and bumping `SCHEMA_VERSION`, decide
 /// the forward-compatibility marker `db_settings.min_reader_version` in the new step *and*
@@ -37,7 +38,7 @@ type MigrationStep = fn(&DatabaseConnection) -> Result<(), String>;
 
 /// The steps of [`apply_pending`], oldest first. Each step checks the stored version and
 /// does nothing when the journal is already past it. Register a new migration here.
-const PENDING_STEPS: [MigrationStep; 12] = [
+const PENDING_STEPS: [MigrationStep; 13] = [
     v3_to_v4::migrate_v3_to_v4,
     v4_to_v5::migrate_v4_to_v5,
     v5_to_v6::migrate_v5_to_v6,
@@ -50,6 +51,7 @@ const PENDING_STEPS: [MigrationStep; 12] = [
     v12_to_v13::migrate_v12_to_v13,
     v13_to_v14::migrate_v13_to_v14,
     v14_to_v15::migrate_v14_to_v15,
+    v15_to_v16::migrate_v15_to_v16,
 ];
 
 pub(super) fn read_schema_version(db: &DatabaseConnection) -> Result<i32, String> {
@@ -95,7 +97,7 @@ mod tests {
     use rusqlite::Connection;
 
     #[test]
-    fn test_apply_pending_advances_v3_to_v15() {
+    fn test_apply_pending_advances_v3_to_v16() {
         // Minimal v3 schema: schema_version=3, entries (old style), auth_slots
         // entries_fts is absent — migrate_v3_to_v4 uses DROP TABLE IF EXISTS
         let conn = Connection::open_in_memory().unwrap();
@@ -129,21 +131,21 @@ mod tests {
             .conn()
             .query_row("SELECT version FROM schema_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 15, "apply_pending must advance schema to v15");
+        assert_eq!(version, 16, "apply_pending must advance schema to v16");
 
         let table_count: i64 = db
             .conn()
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN \
                  ('db_settings','tags','entry_tags','custom_fonts','images','entry_images', \
-                 'attachments','entry_attachments')",
+                 'attachments','entry_attachments','entry_templates')",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
         assert_eq!(
-            table_count, 8,
-            "db_settings, tags, entry_tags, custom_fonts, images, entry_images, attachments, and entry_attachments must all exist after apply_pending"
+            table_count, 9,
+            "db_settings, tags, entry_tags, custom_fonts, images, entry_images, attachments, entry_attachments, and entry_templates must all exist after apply_pending"
         );
 
         let col_exists: i64 = db

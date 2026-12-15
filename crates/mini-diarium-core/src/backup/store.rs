@@ -560,6 +560,8 @@ pub(crate) fn verify_snapshot(path: &Path, key: &cipher::Key) -> Result<(), Stri
 /// | `images.thumbnail_data`                   | v11       | when column exists and non-NULL |
 /// | `attachments.data`                        | v14       | when `attachments` table exists |
 /// | `entry_attachments.name_encrypted`        | v14       | when `entry_attachments` table exists |
+/// | `entry_templates.body_encrypted`          | v16       | when `entry_templates` table exists |
+/// | `entry_templates.name_encrypted`          | v16       | when `entry_templates` table exists and non-NULL |
 ///
 /// Every encrypted value the current schema can hold is decrypted, not just a single sample —
 /// a snapshot must not be marked `verified` while a later field (a second entry's text, an
@@ -659,20 +661,28 @@ fn verify_key_decrypts(conn: &rusqlite::Connection, key: &cipher::Key) -> Result
         }
     }
 
-    verify_attachment_columns(conn, key)
+    verify_remaining_columns(conn, key)
 }
 
 /// The error of [`verify_key_decrypts`] when a value does not decrypt.
 const ERR_SNAPSHOT_KEY_MISMATCH: &str =
     "Snapshot verification failed: the journal's master key does not decrypt the snapshot's content";
 
-/// The attachment rows of [`verify_key_decrypts`]: file contents and file names.
-fn verify_attachment_columns(conn: &rusqlite::Connection, key: &cipher::Key) -> Result<(), String> {
+/// The attachment and template columns of [`verify_key_decrypts`].
+fn verify_remaining_columns(conn: &rusqlite::Connection, key: &cipher::Key) -> Result<(), String> {
     for (table, sql) in [
         ("attachments", "SELECT data FROM attachments"),
         (
             "entry_attachments",
             "SELECT name_encrypted FROM entry_attachments",
+        ),
+        (
+            "entry_templates",
+            "SELECT body_encrypted FROM entry_templates",
+        ),
+        (
+            "entry_templates",
+            "SELECT name_encrypted FROM entry_templates WHERE name_encrypted IS NOT NULL",
         ),
     ] {
         if !has_table(conn, table)? {
@@ -997,13 +1007,22 @@ mod tests {
         add_tag_to_entry(&db, entry_id, tag.id).unwrap();
         crate::db::add_attachment_to_entry(&db, entry_id, "notes.txt", b"attached").unwrap();
 
+        crate::db::set_daily_headings(&db, &["Health".to_string()]).unwrap();
+        // No production code writes the template name yet, so fill the column directly.
+        db.conn()
+            .execute(
+                "UPDATE entry_templates SET name_encrypted = ?1",
+                [cipher::encrypt(db.key(), b"name").unwrap()],
+            )
+            .unwrap();
+
         let store = FsSnapshotStore::new(dir.path().join("backups"));
         // The write itself already runs full verification — if it fails here, one of the
         // new fields is wrongly rejected on genuinely valid content.
         store.write(&db, "backup-2026-08-04-12h00m00.db").unwrap();
         let path = store.read("backup-2026-08-04-12h00m00.db").unwrap();
 
-        let columns: [(&str, &str, &str); 7] = [
+        let columns: [(&str, &str, &str); 9] = [
             ("entries", "entry_metadata_encrypted", "date = '2024-05-01'"),
             ("entries", "preview_enc", "date = '2024-05-01'"),
             ("tags", "name_encrypted", "1 = 1"),
@@ -1011,6 +1030,8 @@ mod tests {
             ("images", "thumbnail_data", "1 = 1"),
             ("attachments", "data", "1 = 1"),
             ("entry_attachments", "name_encrypted", "1 = 1"),
+            ("entry_templates", "name_encrypted", "1 = 1"),
+            ("entry_templates", "body_encrypted", "1 = 1"),
         ];
 
         for (table, column, predicate) in columns {

@@ -129,7 +129,7 @@ Blanket rules, so individual entries below do not repeat them:
 - **Foreign keys.** Connections are always opened through `db::schema`'s `open_connection`,
   which sets the per-connection `PRAGMA foreign_keys = ON` that all `ON DELETE CASCADE` /
   `RESTRICT` declarations depend on.
-- **Encryption.** Entry title/text/preview/metadata, tag names, and image bytes are
+- **Encryption.** Entry title/text/preview/metadata, tag names, daily headings, and image bytes are
   AES-256-GCM encrypted at the application layer before they reach SQLite, via the
   `format` field codec (see [`format`](#format--at-rest-encrypted-row-field-codec)) —
   which lives in the `rusqlite`-free `mini-diarium-crypto` crate, not core. `db::queries`
@@ -230,6 +230,18 @@ Entry edits and deletions check only the image links they remove. The last refer
 - `create_tag`, `get_all_tags`, `rename_tag`, `delete_tag`
 - `add_tag_to_entry`, `remove_tag_from_entry`, `get_tags_for_entry`
 - `get_entry_dates_by_tag`, `get_tags_names_map`
+
+### Daily headings
+One ordered list of plain-text headings per journal, stored as one encrypted `entry_templates`
+row. JSON and Markdown exports do not contain it.
+- `get_daily_headings(db) -> Result<Vec<String>, String>` — the list in its order; empty when
+  the journal has none. A list that cannot be read (damaged, or a body version of a newer app)
+  is an error, never an empty list.
+- `set_daily_headings(db, &[String]) -> Result<Vec<String>, String>` — replaces the list and
+  returns it as stored (each heading trimmed). An empty list deletes the row. Refuses a blank
+  heading, a control character or line break, and input over the limits; also refuses when the
+  stored list cannot be read. A refused call writes nothing, and no error contains heading text.
+- `MAX_DAILY_HEADINGS` (20), `MAX_DAILY_HEADING_CHARS` (200, characters, not bytes)
 
 ### Images
 - `get_images_for_entry`, `list_image_summaries_filtered`, `get_image_by_id`,

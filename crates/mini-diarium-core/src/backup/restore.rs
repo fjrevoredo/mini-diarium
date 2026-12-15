@@ -419,6 +419,25 @@ mod tests {
     }
 
     #[test]
+    fn test_restore_brings_back_the_daily_headings_of_the_snapshot() {
+        let fixture = Fixture::new("daily-headings");
+        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let before = vec!["Private".to_string(), "Health".to_string()];
+        crate::db::set_daily_headings(&db, &before).unwrap();
+        create_snapshot(&db, &fixture.ctx(), SnapshotTrigger::Manual).unwrap();
+        let target = super::super::list_snapshots(&fixture.backups_dir).unwrap()[0]
+            .file_name
+            .clone();
+        crate::db::set_daily_headings(&db, &["Changed".to_string()]).unwrap();
+
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+
+        assert!(outcome.restored, "restore failed: {:?}", outcome.error);
+        let restored_db = outcome.db.unwrap();
+        assert_eq!(crate::db::get_daily_headings(&restored_db).unwrap(), before);
+    }
+
+    #[test]
     fn test_restore_migrates_a_pre_migration_snapshot_to_the_current_schema() {
         // The most valuable snapshot this plan produces is the pre-migration one — by
         // definition an older schema than the app expects. Restoring it must not leave the

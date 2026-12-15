@@ -264,12 +264,24 @@ fn create_schema(conn: &Connection) -> Result<(), String> {
         );
         CREATE INDEX IF NOT EXISTS idx_entry_attachments_attachment_id
             ON entry_attachments(attachment_id);
+
+        -- Entry templates. Today: at most one row, kind 'heading_list' (the daily headings).
+        -- Heading text can be private, so the body and the name are encrypted.
+        CREATE TABLE IF NOT EXISTS entry_templates (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind           TEXT    NOT NULL,
+            name_encrypted BLOB,
+            body_encrypted BLOB    NOT NULL,
+            position       INTEGER NOT NULL DEFAULT 0,
+            created_at     TEXT    NOT NULL,
+            updated_at     TEXT    NOT NULL
+        );
         "#,
     )
     .map_err(|e| format!("Failed to create schema: {}", e))?;
 
-    // No `min_reader_version` row: v15 is not additive-compatible (see
-    // `migrations::v14_to_v15` and `compat.rs`), and fresh and migrated journals must agree.
+    // No `min_reader_version` row: v16 is not additive-compatible (see
+    // `migrations::v15_to_v16` and `compat.rs`), and fresh and migrated journals must agree.
     conn.execute(
         "INSERT OR REPLACE INTO schema_version (version) VALUES (?1)",
         [SCHEMA_VERSION],

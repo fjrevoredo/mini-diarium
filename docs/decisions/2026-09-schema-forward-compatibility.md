@@ -42,6 +42,8 @@ Rules for every `SCHEMA_VERSION` bump (the authoritative checklist is the module
 
 The v14 attachments migration does **not** qualify: an older app drops inline attachment references when it saves an entry, and it cannot maintain attachment links. The `ON DELETE RESTRICT` on `entry_attachments.entry_id` (TODO-0123) only stops an older app from deleting an attachment-only entry as empty, so files are not lost silently; it does not make v14 safe for older writers.
 
+The v16 migration (encrypted `entry_templates` table) does **not** qualify either. A v15 app ignores the table when it saves entries, but it can replace the encryption key. It would then leave the headings encrypted with the old key, and nobody could read them again.
+
 ## Snapshots
 
 Backup inspection, per-entry restore, and whole-journal restore **refuse** a snapshot with a newer schema, using the same rule and a backup-specific message. A newer snapshot may hold data this app cannot represent. Inspection and per-entry restore would silently drop it, and a whole-journal restore would swap in a journal the app then cannot open.

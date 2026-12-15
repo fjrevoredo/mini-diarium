@@ -119,7 +119,7 @@ impl DatabaseConnection {
 }
 
 /// Current schema version
-pub const SCHEMA_VERSION: i32 = 15;
+pub const SCHEMA_VERSION: i32 = 16;
 
 #[cfg(test)]
 mod tests {
@@ -234,7 +234,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(version, SCHEMA_VERSION);
-        assert_eq!(SCHEMA_VERSION, 15);
+        assert_eq!(SCHEMA_VERSION, 16);
     }
 
     #[test]
@@ -268,7 +268,7 @@ mod tests {
             .conn()
             .query_row("SELECT version FROM schema_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version1, 15);
+        assert_eq!(version1, 16);
         drop(db1);
 
         let backup_count_before = std::fs::read_dir(&backups_dir)
@@ -280,7 +280,7 @@ mod tests {
             .conn()
             .query_row("SELECT version FROM schema_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version2, 15);
+        assert_eq!(version2, 16);
 
         let backup_count_after = std::fs::read_dir(&backups_dir)
             .map(|d| d.count())
@@ -346,7 +346,7 @@ mod tests {
             .conn()
             .query_row("SELECT version FROM schema_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 15);
+        assert_eq!(version, 16);
 
         cleanup_backups_dir(&backups_dir);
     }

@@ -35,6 +35,8 @@ pub use queries::{
     // Tags
     add_tag_to_entry, create_tag, delete_tag, get_all_tags, get_entry_dates_by_tag,
     get_tags_for_entry, get_tags_names_map, remove_tag_from_entry, rename_tag,
+    // Daily headings
+    get_daily_headings, set_daily_headings, MAX_DAILY_HEADINGS, MAX_DAILY_HEADING_CHARS,
     // Images
     get_image_by_id, get_images_for_entry, list_image_summaries_filtered,
     resolve_image_refs_in_entries, strip_image_id_refs,

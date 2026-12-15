@@ -56,7 +56,7 @@ Each diary is protected by a **random 256-bit master key** generated at creation
 
 ### Entry encryption
 
-Every entry title and body is encrypted separately with **AES-256-GCM**. Each encryption call draws a fresh 12-byte nonce from the OS random source (`OsRng`), so nonces are never reused across writes.
+Every entry title and body is encrypted separately with **AES-256-GCM**. Each encryption call draws a fresh 12-byte nonce from the OS random source (`OsRng`), so nonces are never reused across writes. The list of daily headings is encrypted in the same way and is stored only in the journal file.
 
 ### Password authentication
 

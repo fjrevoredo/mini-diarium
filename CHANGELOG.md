@@ -59,6 +59,7 @@ Template:
 ### Changed
 - **The old website address forwards to fenmark.app**: The `mini-diarium.com` homepage now forwards directly to [fenmark.app](https://fenmark.app/), like all its other pages. The website footer keeps a "formerly Mini Diarium" note, and links in the app's notifications point to fenmark.app.
 
+- **Journal schema v16**: Fenmark updates your journal when you first open it and takes a backup before that. Older versions then refuse to open the journal, so update Fenmark on every computer that shares it.
 ### Internal
 - **Dependency updates**: Update Tiptap, Tauri, Solid, frontend tooling, rusqlite, env_logger, and CI actions. Align Node and Linux WebKit bindings with the updated production build toolchain. Preserve live localization of attachment references and use a fixed viewport for both desktop E2E modes. Key the apt cache by Ubuntu release, and install the Linux build packages with apt-get. Keep the UI working when a font, spellcheck, or timeline load fails.
 - **Agent and test tooling**: Stop a local E2E run before workers start if setup fails or tauri-driver exits during startup. Report the original error and include manual download steps when the msedgedriver download fails. The `tauri-agent-dev` skill explains how to verify ownership before closing a stray native dialog, and the `manual-planning` scripts work in linked worktrees and across Windows drives.

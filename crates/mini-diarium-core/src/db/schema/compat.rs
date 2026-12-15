@@ -7,7 +7,7 @@
 //!
 //! # The `min_reader_version` marker contract
 //!
-//! - **Absent** (the default, and the state at `SCHEMA_VERSION` 15): the oldest app that may
+//! - **Absent** (the default, and the state at `SCHEMA_VERSION` 16): the oldest app that may
 //!   open the file is the one whose `SCHEMA_VERSION` equals the stored `schema_version`.
 //! - **Present and `<= SCHEMA_VERSION`** of the reading app: that app opens (and writes) the
 //!   file normally, without migrating it or lowering its version.
@@ -116,10 +116,11 @@ mod tests {
     use crate::db::schema::create::open_connection_in_memory;
 
     /// The `SCHEMA_VERSION` for which the marker decision below was last made.
-    const MARKER_DECIDED_FOR_SCHEMA_VERSION: i32 = 15;
+    const MARKER_DECIDED_FOR_SCHEMA_VERSION: i32 = 16;
     /// The `min_reader_version` value every journal at the current schema must carry
-    /// (`None` = row absent). v15 is not additive-compatible (an older writer would write
-    /// password slots in the original layout), so it has no marker.
+    /// (`None` = row absent). v16 is not additive-compatible (a v15 app can replace the
+    /// encryption key and would leave `entry_templates` encrypted with the old key), so it
+    /// has no marker.
     const EXPECTED_MARKER: Option<&str> = None;
 
     #[test]
@@ -138,19 +139,11 @@ mod tests {
         let fresh = crate::db::create_database(&fresh_path, "pw".to_string()).unwrap();
         let fresh_marker = get_db_setting_conn(fresh.conn(), MIN_READER_VERSION_KEY);
 
-        // An upgraded journal: build the current schema, roll it back to v14 (undo the
-        // v14→v15 migration, which only deleted rows and the marker), then run every pending
-        // migration forward again.
+        // An upgraded journal: build the current schema, roll it back to v14, then run every
+        // pending migration forward again.
         let migrated_path = dir.path().join("migrated.db");
         let migrated = crate::db::create_database(&migrated_path, "pw".to_string()).unwrap();
-        migrated
-            .conn()
-            .execute_batch(
-                "INSERT OR REPLACE INTO db_settings (key, value)
-                     VALUES ('min_reader_version', '14');
-                 UPDATE schema_version SET version = 14;",
-            )
-            .unwrap();
+        roll_back_to_v14(&migrated);
         crate::db::schema::migrations::apply_pending(&migrated).unwrap();
         assert_eq!(
             crate::db::read_schema_version(&migrated).unwrap(),
@@ -166,25 +159,55 @@ mod tests {
     }
 
     #[test]
-    fn test_a_v14_reader_refuses_fresh_and_migrated_v15_journals() {
+    fn test_a_v14_reader_refuses_fresh_and_migrated_journals() {
         let dir = tempfile::tempdir().unwrap();
         let fresh = crate::db::create_database(dir.path().join("f.db"), "pw".to_string()).unwrap();
         assert!(!schema_is_readable_by(fresh.conn(), 14));
 
         let migrated =
             crate::db::create_database(dir.path().join("m.db"), "pw".to_string()).unwrap();
-        migrated
-            .conn()
-            .execute_batch(
-                "INSERT OR REPLACE INTO db_settings (key, value)
-                     VALUES ('min_reader_version', '14');
-                 UPDATE schema_version SET version = 14;",
-            )
-            .unwrap();
+        roll_back_to_v14(&migrated);
         assert!(schema_is_readable_by(migrated.conn(), 14));
         crate::db::schema::migrations::apply_pending(&migrated).unwrap();
         assert!(!schema_is_readable_by(migrated.conn(), 14));
         assert!(schema_is_readable(migrated.conn()));
+    }
+
+    #[test]
+    fn test_a_v15_reader_refuses_v16_journals() {
+        let dir = tempfile::tempdir().unwrap();
+        let fresh = crate::db::create_database(dir.path().join("f.db"), "pw".to_string()).unwrap();
+        assert!(!schema_is_readable_by(fresh.conn(), 15));
+
+        // A marker that a v15 journal carries must not survive the migration.
+        let migrated =
+            crate::db::create_database(dir.path().join("m.db"), "pw".to_string()).unwrap();
+        migrated
+            .conn()
+            .execute_batch(
+                "DROP TABLE entry_templates;
+                 INSERT OR REPLACE INTO db_settings (key, value)
+                     VALUES ('min_reader_version', '15');
+                 UPDATE schema_version SET version = 15;",
+            )
+            .unwrap();
+        assert!(schema_is_readable_by(migrated.conn(), 15));
+        crate::db::schema::migrations::apply_pending(&migrated).unwrap();
+        assert!(!schema_is_readable_by(migrated.conn(), 15));
+        assert!(schema_is_readable(migrated.conn()));
+    }
+
+    /// Undoes the v14→v15 and v15→v16 migrations on a journal of the current schema, and
+    /// writes a marker that the forward migrations must delete.
+    fn roll_back_to_v14(db: &crate::db::DatabaseConnection) {
+        db.conn()
+            .execute_batch(
+                "DROP TABLE entry_templates;
+                 INSERT OR REPLACE INTO db_settings (key, value)
+                     VALUES ('min_reader_version', '14');
+                 UPDATE schema_version SET version = 14;",
+            )
+            .unwrap();
     }
 
     fn db_at(version: i32, marker: Option<&str>) -> Connection {

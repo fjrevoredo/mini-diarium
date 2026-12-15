@@ -6,6 +6,7 @@ pub mod fonts;
 pub mod images;
 pub mod meta;
 pub mod tags;
+pub mod templates;
 mod transaction;
 
 pub(crate) use transaction::with_write_transaction;
@@ -19,6 +20,7 @@ pub use fonts::*;
 pub use images::*;
 pub use meta::*;
 pub use tags::*;
+pub use templates::*;
 
 /// Largest plaintext blob (image or attachment) the journal stores: 20 MB.
 ///

@@ -65,6 +65,7 @@ Q5: Is this a security enforcement setting or integrity-critical?
 | Per-journal, needed before unlock | `config.json` field on `JournalConfig` |
 | Per-journal, security-enforcement, integrity-critical | `db_settings` with HKDF-SHA256 MAC (MAC verification is not yet implemented) |
 | Per-journal, non-security app setting | `db_settings` without MAC |
+| Per-journal, text that the user wrote | A table with an encrypted column |
 
 ## Full inventory of current settings
 
@@ -136,6 +137,16 @@ Key-value store introduced in schema v6. All reads go through `get_db_setting(co
 | `require_all_auth` | `"true"` or `"false"` | Require all auth slots on unlock |
 | `require_all_auth_mac` | hex-encoded 32-byte MAC | HKDF-SHA256 MAC of the flag, written but not yet verified |
 
+### `entry_templates` table in `diary.db`
+
+Added in schema v16. Phase 1 writes at most one row.
+
+| `kind` | Content | Purpose |
+|---|---|---|
+| `heading_list` | `body_encrypted`: AES-256-GCM of `{ "v": 1, "headings": [...] }` | The daily headings of this journal |
+
+The list is not in `db_settings`, because the values there are plain text and a heading can name a private topic. It is not in `config.json` or `localStorage` for the same reason, and because the list belongs to one journal. The `kind`, `name_encrypted`, and `position` columns leave room for other template kinds without a new table.
+
 ### In-memory signals (`src/state/`)
 
 All session state that is reset on lock via `resetSessionState()`. Includes:
@@ -144,6 +155,7 @@ All session state that is reset on lock via `resetSessionState()`. Includes:
 - `journals.ts` — `journals`, `activeJournalId`, `isSwitching`
 - `search.ts` — `searchQuery`, `searchResults`, `isSearching`
 - `tags.ts` — `allTags`
+- `templates.ts` — `dailyHeadings`, `dailyHeadingsStatus`
 - `ui.ts` — `selectedDate`, all overlay open states
 
 ## Why `require_all_auth` moved from `config.json` to `db_settings`
@@ -179,7 +191,7 @@ The migration (`migrate_require_all_auth_to_db` in `auth_core.rs`) runs once at 
 
 The flowchart routes **per-journal, non-security** settings to `db_settings` without a MAC. No such settings exist yet. When the first one arises, two options are valid:
 
-- **Option A — `db_settings`**: The setting travels with the journal, is encrypted at rest with all other DB content, and is trivially per-journal. Cost: inaccessible before unlock; requires a schema migration to add or rename keys.
+- **Option A — `db_settings`**: The setting travels with the journal and is trivially per-journal. Cost: the value is plain text in the database file; inaccessible before unlock; requires a schema migration to add or rename keys.
 - **Option B — `config.json` field on `JournalConfig`**: The setting is readable before unlock (useful for pre-auth UI decisions). Cost: plaintext on disk; not inside the encryption boundary.
 
 The decision should be made at the time of the first real use case based on whether pre-unlock access is needed. **Do not silently put per-journal UI preferences in `localStorage`** — `localStorage` is shared across all journals, so the preference would not change when switching journals.

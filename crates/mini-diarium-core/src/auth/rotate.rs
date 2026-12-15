@@ -6,7 +6,7 @@
 //! the previous key: they stay open for read-only inspection, and a full restore refuses
 //! them (see `backup::restore`).
 //!
-//! Rewritten values (the encrypted inventory of `SCHEMA_VERSION` 15):
+//! Rewritten values (the encrypted inventory of `SCHEMA_VERSION` 16):
 //!
 //! | Table | Columns |
 //! |---|---|
@@ -15,6 +15,7 @@
 //! | `images` | `data`, `thumbnail_data`, keyed `fingerprint` |
 //! | `attachments` | `data`, keyed `fingerprint` |
 //! | `entry_attachments` | `name_encrypted` |
+//! | `entry_templates` | `name_encrypted`, `body_encrypted` |
 //! | `db_settings` | `require_all_auth_mac` (keyed), `master_key_generation` |
 //! | `auth_slots` | `wrapped_key` of every slot |
 //!
@@ -288,6 +289,7 @@ pub fn rotate_master_key(
         reencrypt_images(conn, session.key(), &new_key, &mut rows)?;
         reencrypt_attachments(conn, session.key(), &new_key, &mut rows)?;
         reencrypt_attachment_names(conn, session.key(), &new_key, &mut rows)?;
+        reencrypt_templates(conn, session.key(), &new_key, &mut rows)?;
 
         if get_db_setting_conn(conn, "require_all_auth_mac").is_some() {
             write_require_all_auth_mac_conn(conn, &new_key_bytes)?;
@@ -536,6 +538,31 @@ fn reencrypt_attachment_names(
             "UPDATE entry_attachments SET name_encrypted = ?1 \
              WHERE entry_id = ?2 AND attachment_id = ?3",
             rusqlite::params![rewritten, entry_id, attachment_id],
+        )
+        .map_err(db_err)?;
+        rows.tick()?;
+    }
+    Ok(())
+}
+
+fn reencrypt_templates(
+    conn: &rusqlite::Connection,
+    old: &cipher::Key,
+    new: &cipher::Key,
+    rows: &mut RowBudget,
+) -> Result<(), String> {
+    for id in ids(conn, "SELECT id FROM entry_templates ORDER BY id")? {
+        let (name, body): (Option<Vec<u8>>, Vec<u8>) = conn
+            .query_row(
+                "SELECT name_encrypted, body_encrypted FROM entry_templates WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(db_err)?;
+        let (body, _) = reencrypt(old, new, &body, "template body")?;
+        conn.execute(
+            "UPDATE entry_templates SET name_encrypted = ?1, body_encrypted = ?2 WHERE id = ?3",
+            rusqlite::params![reencrypt_opt(old, new, name, "template name")?, body, id],
         )
         .map_err(db_err)?;
         rows.tick()?;
