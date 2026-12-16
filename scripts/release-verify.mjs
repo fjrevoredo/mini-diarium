@@ -41,10 +41,11 @@ export function releaseBodyMatches(body, taggedNotes, tag) {
   const normalize = (value) => value.replace(/\r\n/g, '\n').trimEnd();
   const notes = normalize(taggedNotes);
   const published = normalize(body);
-  const badge = `[![Download Mini-Diarium](https://a.fsdn.com/con/app/sf-download-button)](https://sourceforge.net/projects/mini-diarium/files/${tag}/)`;
+  // SourceForge takes the alt text from its project name, so only the links are fixed.
+  const badge = `](https://a.fsdn.com/con/app/sf-download-button)](https://sourceforge.net/projects/mini-diarium/files/${tag}/)`;
   if (published === notes) return true;
   if (!published.startsWith(`${notes}\n\n`)) return false;
-  return published.slice(notes.length).trimStart() === badge;
+  return published.slice(notes.length).trimStart().replace(/^\[!\[[^\]\n]*/, '') === badge;
 }
 
 async function main() {

@@ -56,6 +56,10 @@ test('allows only the matching SourceForge badge after the tagged notes', () => 
   const badge = '[![Download Mini-Diarium](https://a.fsdn.com/con/app/sf-download-button)](https://sourceforge.net/projects/mini-diarium/files/v0.9.0/)';
   assert.ok(releaseBodyMatches(notes, `${notes}\n`, 'v0.9.0'));
   assert.ok(releaseBodyMatches(`${notes}\n\n\n${badge}`, notes, 'v0.9.0'));
+  const renamedBadge = badge.replace(/!\[[^\]]*\]/, '![Download Fenmark (formerly Mini Diarium)]');
+  assert.notEqual(renamedBadge, badge);
+  assert.ok(releaseBodyMatches(`${notes}\n\n\n${renamedBadge}`, notes, 'v0.9.0'));
+  assert.ok(!releaseBodyMatches(`${notes}\n\n\n${renamedBadge}\n\nOther changes`, notes, 'v0.9.0'));
   assert.ok(!releaseBodyMatches(`${notes}\n\n${badge}`, notes, 'v0.8.1'));
   assert.ok(!releaseBodyMatches(`${notes}\n\nOther changes`, notes, 'v0.9.0'));
 });
