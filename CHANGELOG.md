@@ -34,7 +34,7 @@ Template:
 
 # Versions
 
-## [Unreleased]
+## [0.10.0] - Unreleased
 
 ### Added
 - **Local development**: Added a read-only environment check, isolated Windows desktop sessions with automatic port selection, synthetic journal fixtures, controlled IPC timing and a dry-run retention report. See the [developer guide](docs/agent-development.md).
