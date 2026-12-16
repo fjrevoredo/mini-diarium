@@ -43,9 +43,17 @@ If `package-lock.json` changed, wait for Nix on that exact SHA. Run `bun run rel
 
 ## P4 — Tag approval
 
-Show the maintainer the version, final SHA, CI and Nix state, full release notes, open P0/P1 issues, philosophy review, unapplied style rewrites, channel blockers, and bootstrap deploy status if applicable. Include: **Confirm: no Partner Center submission is pending (CI deletes it).** Wait for explicit go and that confirmation.
+Check Partner Center yourself; do not ask the maintainer to do it. CI deletes a pending submission, so none may be open. Use the maintainer's signed-in browser (`chrome-devtools` MCP) and only read: never select **Start update** or change a submission.
 
-After approval, recheck that remote master is still the approved SHA and that the tag and release are absent. Create annotated `vX.Y.Z` at that SHA and push only that tag. Record the tag SHA.
+1. Open <https://partner.microsoft.com/en-us/dashboard/products/9PJFTX44ZS43/overview>. A **Start update** button and no open submission mean that nothing is pending.
+2. Open <https://partner.microsoft.com/en-us/dashboard/apps/9PJFTX44ZS43/managepackages> and select **Show packages** to read the live version.
+3. Close the tab that you opened.
+
+A pending submission is a STOP: report it and wait for the maintainer's decision. Ask the maintainer to check only if the sign-in fails or the state is not clear.
+
+Show the maintainer the version, final SHA, CI and Nix state, full release notes, open P0/P1 issues, philosophy review, unapplied style rewrites, channel blockers, and bootstrap deploy status if applicable. Include the Partner Center result and the live Store version. Wait for explicit go.
+
+After approval, recheck that remote master is still the approved SHA, that the tag and release are absent, and that no Partner Center submission is pending. Create annotated `vX.Y.Z` at that SHA and push only that tag. Record the tag SHA.
 
 ## P5 — Release and website
 
