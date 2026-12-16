@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "v0.10.0-release",
+      "type": "release",
+      "version": "0.10.0",
+      "title": "What's new in 0.10.0",
+      "summary": "Fenmark 0.10.0 adds daily headings: save the topics you write about every day, then insert them from the toolbar or with a keyboard shortcut. It also protects unsaved text better when you close the app, switch entries, or lock the journal, and it updates your journal to a format that older versions cannot open.",
+      "body": "Fenmark 0.10.0 adds daily headings: save the topics you write about every day, then insert them from the toolbar or with a keyboard shortcut. It also protects unsaved text better when you close the app, switch entries, or lock the journal, and it updates your journal to a format that older versions cannot open.",
+      "date": "2026-12-16",
+      "linkUrl": "https://github.com/fjrevoredo/mini-diarium/releases/tag/v0.10.0",
+      "linkLabel": "Full release notes"
+    },
+    {
       "id": "announcement-security-0.9.0",
       "type": "announcement",
       "version": "0.9.0",
