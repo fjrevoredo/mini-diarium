@@ -82,6 +82,9 @@ Template:
     - **Benchmarks**: Build the benchmarks with thin LTO and without the Criterion plotting crates. The insert and delete benchmarks no longer derive a password key for each iteration, so their trend has one step down.
     - **Nix build**: Ignore files that do not affect the package, so an edit to them does not start a new build.
 
+### Security
+- **Rust dependency update**: Update `serde_json` to 1.0.157 to address RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659.
+
 ## [0.9.0] - 01-12-2026
 
 ### Added
