@@ -278,7 +278,7 @@ bun run website:submit-indexnow          # Submit all sitemap URLs to both endpo
 bun run website:submit-indexnow:dry-run  # Preview the payload without sending
 ```
 
-**CI/CD workflow:** `.github/workflows/indexnow.yml` is triggered via `workflow_dispatch` (manual). Run it from the Actions tab after deploying the website. The `push` trigger is commented out until Coolify auto-deployment is configured — uncomment it when ready.
+**CI/CD workflow:** `.github/workflows/indexnow.yml` is triggered via `workflow_dispatch` (manual). Run it from the Actions tab after deploying the website. In a release, the agent deploys the website with `scripts/release-deploy-site.mjs` (see the release runbook, P5). The `push` trigger is commented out until Coolify auto-deployment is configured — uncomment it when ready.
 
 **Regenerating the key:** Delete the old `website/indexnow-key-*.txt`, generate a new 32-char hex key (`node -e "console.log(require('crypto').randomBytes(16).toString('hex'))"`), create a new `website/indexnow-key-<NEW_HEX>.txt` with the key followed by a newline, and commit. No other files need updating — the script auto-discovers the key.
 

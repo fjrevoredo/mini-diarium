@@ -22,6 +22,7 @@
     "release:preflight": "node scripts/release-preflight.mjs",
     "release:nix-hash": "node scripts/release-nix-hash.mjs",
     "release:verify": "node scripts/release-verify.mjs",
+    "release:deploy-site": "node scripts/release-deploy-site.mjs",
     "release:channels": "node scripts/release-channels.mjs",
     "coverage:diff": "node scripts/check-diff-coverage.mjs",
     "coverage:check": "node scripts/check-diff-coverage.mjs --generate",

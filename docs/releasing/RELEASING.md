@@ -34,7 +34,7 @@ Before starting the release process:
 
 ### Agent-run release
 
-For a specifically requested version, use `$runbooks release` ([entry](../../.agents/skills/runbooks/skills/release/ENTRY.md)). It stops before pushing the tag and for the Coolify redeploy. Before the tag, the agent checks in Partner Center that no submission is pending. It asks the maintainer only if it cannot read the state.
+For a specifically requested version, use `$runbooks release` ([entry](../../.agents/skills/runbooks/skills/release/ENTRY.md)). It stops before pushing the tag. After publication, the agent also deploys the website (`bun run release:deploy-site`). Before the tag, the agent checks in Partner Center that no submission is pending. It asks the maintainer only if it cannot read the state.
 
 Review and stage only files actually changed; the release runbook stages reviewed changes. The examples list all possible release files.
 

@@ -59,8 +59,22 @@ After approval, recheck that remote master is still the approved SHA, that the t
 
 Wait for the tag's release workflow. Inspect the actual release state, assets, channel dispatches, and cleanup PR even if the workflow fails. If unpublished, stop and report the failed job; do not delete the tag or draft. If published and a downstream dispatch is missing, first verify no run exists for that tag, then dispatch only the missing workflow with `--ref master --field tag=vX.Y.Z`.
 
-Ask the maintainer to redeploy Coolify. Run `bun run release:verify -- --version X.Y.Z`; after the maintainer says done, run it again with `--live-site`. Stop on failure. Once the live site verifies, dispatch `indexnow.yml`.
+Run `bun run release:verify -- --version X.Y.Z` and stop on failure. Then deploy the website yourself; do not ask the maintainer to do it. Never deploy before the release is public, because the page links to its files.
+
+Run this in Git Bash. The 1Password item `fenmark-coolify-deploy` holds a deploy-only Coolify token for the website project. Never print its values.
+
+```bash
+FENMARK_DEPLOY_URL="$(opsa read 'op://cbgyjciur3uz42yf2xg7bvc3ii/dtrzhe6k5aq2js3uevfbuuszo4/deploy-url')" \
+FENMARK_DEPLOY_TOKEN="$(opsa read 'op://cbgyjciur3uz42yf2xg7bvc3ii/dtrzhe6k5aq2js3uevfbuuszo4/credential')" \
+node scripts/release-deploy-site.mjs --version X.Y.Z
+```
+
+The script queues the deployment and waits until the live page shows the version. If the item is missing or the token is refused (it expires), use the maintainer's signed-in browser (`chrome-devtools` MCP): in the Coolify panel open the website application, select **Redeploy** once, wait for **Success** on its **Deployment Logs** page, and close the tab that you opened. Change nothing else in the panel, and report that the token needs attention. Ask the maintainer only if both methods fail.
+
+Run `bun run release:verify -- --version X.Y.Z --live-site`. Stop on failure. Once the live site verifies, dispatch `indexnow.yml`.
 
 ## P6 — Channels and report
+
+Merge the Flathub update PR yourself when its test build (`flathub/build`) is successful, the manifest `commit:` is the commit that the tag points to, and the PR changes only the manifest and the two source lists. Use `gh pr merge <n> -R flathub/io.github.fjrevoredo.mini-diarium --merge --match-head-commit <sha>`. Otherwise stop and report the difference.
 
 Run `bun run release:channels -- --version X.Y.Z`. Runs without an explicit tag marker, including older runs, have unknown association and require manual investigation; do not infer that a dispatch is missing. Report GitHub, website, Homebrew, WinGet, Flathub, and Store as available, submitted / awaiting external review, awaiting maintainer, or failed, with evidence and run IDs. Store workflow status alone is not proof of publication; require Partner Center or public listing confirmation. Include skipped rewrites, failures, cleanup and Flathub PRs, and remaining smoke tests, announcements, Search Console, issues, and milestones.
