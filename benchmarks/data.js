@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797375322828,
+  "lastUpdate": 1797447365656,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41720,6 +41720,54 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 518000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "ed8ba0bb9595aabc303b108efeb75864b2e5d3a5",
+          "message": "docs: name the next release 0.10.0 in the changelog",
+          "timestamp": "2026-12-16T19:45:48+01:00",
+          "tree_id": "41be35078b0359f8b10c000f336305c4f7a3d683",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/ed8ba0bb9595aabc303b108efeb75864b2e5d3a5"
+        },
+        "date": 1797447363865,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "backup_snapshot/create_snapshot/small_176128B",
+            "value": 3891879,
+            "range": "± 5615236",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "backup_snapshot/create_snapshot/large_8376320B",
+            "value": 67379935,
+            "range": "± 15024823",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "backup_snapshot/create_snapshot/image_heavy_40263680B",
+            "value": 310606928,
+            "range": "± 28519062",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ci_pipeline_duration",
+            "value": 599000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
