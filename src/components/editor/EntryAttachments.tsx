@@ -200,6 +200,20 @@ export default function EntryAttachments(props: EntryAttachmentsProps) {
       aria-label={t('attachments.listAria')}
       data-testid="entry-attachments"
     >
+      <Show when={!props.locked}>
+        <button
+          type="button"
+          class="footer-action disabled:opacity-50"
+          title={t('attachments.attachFileTitle')}
+          disabled={isAdding()}
+          onClick={() => void handleAdd()}
+          data-testid="entry-attachment-add-button"
+        >
+          <Paperclip size={16} aria-hidden="true" />
+          {t('attachments.attachFile')}
+        </button>
+      </Show>
+
       <Show when={entryAttachments().length > 0}>
         <div class="footer-chips">
           <For each={entryAttachments()}>
@@ -261,20 +275,6 @@ export default function EntryAttachments(props: EntryAttachmentsProps) {
             }}
           </For>
         </div>
-      </Show>
-
-      <Show when={!props.locked}>
-        <button
-          type="button"
-          class="footer-action disabled:opacity-50"
-          title={t('attachments.attachFileTitle')}
-          disabled={isAdding()}
-          onClick={() => void handleAdd()}
-          data-testid="entry-attachment-add-button"
-        >
-          <Paperclip size={16} aria-hidden="true" />
-          {t('attachments.attachFile')}
-        </button>
       </Show>
 
       <Show when={error()}>

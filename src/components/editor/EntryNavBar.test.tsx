@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderWithI18n } from '../../test/i18n-test-utils';
-import { EntryNavBar } from './EntryNavBar';
+import { createSignal } from 'solid-js';
+import { EntryNavBar, entryExcerpt } from './EntryNavBar';
 
 const noop = () => {};
 
@@ -404,17 +405,28 @@ describe('EntryNavBar — lock button', () => {
 });
 
 describe('same-day sidebar', () => {
+  it('skips embedded media and non-content blocks', () => {
+    expect(
+      entryExcerpt(
+        '<img src="data:image/png;base64,' +
+          'a'.repeat(3000) +
+          '"><style>hidden</style><script>hidden</script><div>One</div><pre>Two</pre><blockquote>Three</blockquote>',
+      ),
+    ).toBe('One Two Three');
+  });
+
   it('switches by title and shows plain text without inserting entry markup', async () => {
     const host = document.createElement('div');
     document.body.append(host);
     const go = vi.fn();
+    const [privateMode, setPrivateMode] = createSignal(false);
     const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
     vi.stubGlobal('matchMedia', () => media);
     const entries = ['First', 'Second'].map((title, id) => ({
       title,
       id,
       text: '<p>Some &amp; <strong>more</strong></p><p>text</p>',
-      locked: false,
+      locked: true,
       date: '2026-01-02',
       date_created: '',
       date_updated: '',
@@ -427,7 +439,9 @@ describe('same-day sidebar', () => {
           entries={entries}
           activeTitle="Edited"
           activeText="<p>Draft</p>"
-          previews
+          previews={!privateMode()}
+          hideTitles={privateMode()}
+          busy={privateMode()}
           total={2}
           index={0}
           onPrev={noop}
@@ -441,6 +455,14 @@ describe('same-day sidebar', () => {
       expect(host.querySelector('.day-entry strong')).toBeNull();
       host.querySelectorAll<HTMLButtonElement>('.day-entry')[1].click();
       expect(go).toHaveBeenCalledWith(1);
+      expect(host.textContent).toContain('Locked entry');
+      setPrivateMode(true);
+      await vi.waitFor(() => expect(host.textContent).not.toContain('Edited'));
+      expect(host.textContent).not.toContain('Some & more');
+      expect(host.querySelector('[inert]')).not.toBeNull();
+      media.matches = false;
+      media.addEventListener.mock.calls[0][1]();
+      await vi.waitFor(() => expect(host.querySelector('.day-entry')).toBeNull());
       unmount();
       expect(host.textContent).toBe('');
     } finally {

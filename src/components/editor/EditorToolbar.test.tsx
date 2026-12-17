@@ -896,3 +896,51 @@ describe('EditorToolbar — locked (read-only) state', () => {
     expect(toolbar.className).not.toContain('pointer-events-none');
   });
 });
+
+it('measures a tall first row, reveals wrapped controls on focus and resets after widening', async () => {
+  let measure = () => {};
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(fn: () => void) {
+        measure = fn;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    const { container, unmount } = renderWithI18n(() => (
+      <EditorToolbar editor={makeEditorMock()} />
+    ));
+    const first = container.querySelector<HTMLButtonElement>('[role=toolbar] button')!;
+    const row = first.parentElement!;
+    let height = 40;
+    const bounds = (top: number, h: number) => ({ top, bottom: top + h, height: h }) as DOMRect;
+    vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => bounds(0, height));
+    vi.spyOn(first, 'getBoundingClientRect').mockReturnValue(bounds(3, 34));
+    const more = () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="toolbar-overflow"]');
+    measure();
+    expect(more()).toBeNull();
+    height = 80;
+    measure();
+    await waitFor(() => expect(more()).not.toBeNull());
+    fireEvent.click(more()!);
+    expect(more()?.getAttribute('aria-expanded')).toBe('true');
+    height = 40;
+    measure();
+    await waitFor(() => expect(more()).toBeNull());
+    height = 80;
+    measure();
+    await waitFor(() => expect(more()?.getAttribute('aria-expanded')).toBe('false'));
+    vi.spyOn(row.parentElement!, 'getBoundingClientRect').mockReturnValue(bounds(0, 40));
+    const second = row.querySelectorAll('button')[1];
+    vi.spyOn(second, 'getBoundingClientRect').mockReturnValue(bounds(44, 34));
+    fireEvent.focusIn(second);
+    await waitFor(() => expect(more()?.getAttribute('aria-expanded')).toBe('true'));
+    unmount();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

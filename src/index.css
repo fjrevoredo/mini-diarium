@@ -91,8 +91,8 @@
   color-scheme: dark;
 
   /* Background Colors */
-  --bg-primary: #1f2937;
-  --bg-secondary: #111827;
+  --bg-primary: #191d24;
+  --bg-secondary: #14181e;
   --bg-tertiary: #374151;
   --bg-hover: #374151;
   --bg-active: #4b5563;
@@ -105,7 +105,7 @@
   --text-inverse: #111827;
 
   /* Border Colors */
-  --border-primary: #374151;
+  --border-primary: #303741;
   --border-secondary: #4b5563;
   --border-focus: #3b82f6;
 

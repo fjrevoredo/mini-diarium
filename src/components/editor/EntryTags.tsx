@@ -178,39 +178,6 @@ export default function EntryTags(props: EntryTagsProps) {
   );
   return (
     <div class="flex flex-wrap items-center gap-1.5 text-xs">
-      <Show when={entryTags().length > 0}>
-        <div class="footer-chips">
-          <For each={entryTags()}>
-            {(tag) => (
-              <span
-                class={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 border transition-colors ${activeTagFilter()?.id === tag.id ? 'bg-tertiary text-accent border-accent' : 'bg-tertiary text-secondary border-primary'}`}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleTagFilterClick(tag)}
-                  class="hover:opacity-75"
-                  title={
-                    activeTagFilter()?.id === tag.id ? t('tags.clearFilter') : t('tags.filterByTag')
-                  }
-                >
-                  {tag.name}
-                </button>
-                <Show when={!props.locked}>
-                  <button
-                    onClick={() => void handleRemoveTag(tag.id)}
-                    class="text-tertiary hover:text-primary leading-none"
-                    aria-label={`Remove tag ${tag.name}`}
-                    type="button"
-                  >
-                    ×
-                  </button>
-                </Show>
-              </span>
-            )}
-          </For>
-        </div>
-      </Show>
-
       <Show when={!props.locked}>
         <div class="relative">
           <button
@@ -280,6 +247,39 @@ export default function EntryTags(props: EntryTagsProps) {
               <div class="border-t border-primary px-3">{manageButton()}</div>
             </div>
           </Show>
+        </div>
+      </Show>
+
+      <Show when={entryTags().length > 0}>
+        <div class="footer-chips">
+          <For each={entryTags()}>
+            {(tag) => (
+              <span
+                class={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 border transition-colors ${activeTagFilter()?.id === tag.id ? 'bg-tertiary text-accent border-accent' : 'bg-tertiary text-secondary border-primary'}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleTagFilterClick(tag)}
+                  class="hover:opacity-75"
+                  title={
+                    activeTagFilter()?.id === tag.id ? t('tags.clearFilter') : t('tags.filterByTag')
+                  }
+                >
+                  {tag.name}
+                </button>
+                <Show when={!props.locked}>
+                  <button
+                    onClick={() => void handleRemoveTag(tag.id)}
+                    class="text-tertiary hover:text-primary leading-none"
+                    aria-label={`Remove tag ${tag.name}`}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                </Show>
+              </span>
+            )}
+          </For>
         </div>
       </Show>
 

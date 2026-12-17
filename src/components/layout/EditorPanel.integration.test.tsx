@@ -1,6 +1,7 @@
 vi.mock('../../state/editorSession', () => ({
   captureEditorSession: () => '91',
   editorSession: () => '91',
+  editorDraining: () => false,
   drainEditor: (run: () => Promise<boolean>) => run(),
 }));
 /* eslint-disable solid/reactivity -- intentional test shim, not a reactive component */

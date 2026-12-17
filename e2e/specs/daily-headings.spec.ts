@@ -128,6 +128,13 @@ describe('Daily headings', () => {
     await $('.ProseMirror').click();
     await typeText(TEXT_BEFORE);
 
+    const overflow = await $('[data-testid="toolbar-overflow"]');
+    if (
+      (await overflow.isDisplayed()) &&
+      (await overflow.getAttribute('aria-expanded')) === 'false'
+    ) {
+      await overflow.click();
+    }
     await $('[data-testid="daily-headings-button"]').waitForClickable({ timeout: 5000 });
     await $('[data-testid="daily-headings-button"]').click();
     const items = () => $$('[data-testid="daily-headings-item"]');

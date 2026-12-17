@@ -1,5 +1,5 @@
 import { saveNotice, serialized } from './editor-panel/saveQueue';
-import { captureEditorSession } from '../../state/editorSession';
+import { captureEditorSession, editorDraining } from '../../state/editorSession';
 import { createSignal, createEffect, onSettled, Show, untrack } from 'solid-js';
 import { Editor } from '@tiptap/core';
 import { createLogger } from '../../lib/logger';
@@ -288,7 +288,7 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
         entries={dayEntries()}
         activeTitle={title()}
         activeText={content()}
-        busy={moves() > 0 || lifecycle.isLoadInFlight()}
+        busy={editorDraining() || moves() > 0 || lifecycle.isLoadInFlight()}
         date={new Date(selectedDate() + 'T00:00:00').toLocaleDateString(preferences().language, {
           weekday: 'short',
           month: 'short',

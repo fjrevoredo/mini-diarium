@@ -33,8 +33,13 @@ interface EntryNavBarProps {
 // Parse into an inert template so embedded media never loads.
 export function entryExcerpt(html: string) {
   const template = document.createElement('template');
-  template.innerHTML = html.slice(0, 2048).replace(/<\/(p|li|h[1-6])>|<br\s*\/?>/gi, ' ');
-  return (template.content.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  template.innerHTML = html;
+  const fragment = template.content;
+  fragment.querySelectorAll('script,style').forEach((node) => node.remove());
+  fragment
+    .querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,br,div,blockquote,pre')
+    .forEach((node) => node.after(' '));
+  return (fragment.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
 }
 
 export function EntryNavBar(props: EntryNavBarProps) {
@@ -51,6 +56,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
   });
   const addButton = () => (
     <button
+      type="button"
       data-testid="entry-add-button"
       onClick={() => props.onAdd()}
       disabled={props.addDisabled}
@@ -63,6 +69,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
   );
   const prevButton = () => (
     <button
+      type="button"
       data-testid="entry-prev-button"
       onClick={() => props.onPrev()}
       disabled={props.index === 0}
@@ -74,6 +81,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
   );
   const nextButton = () => (
     <button
+      type="button"
       data-testid="entry-next-button"
       onClick={() => props.onNext()}
       disabled={props.index === props.total - 1}
@@ -88,13 +96,14 @@ export function EntryNavBar(props: EntryNavBarProps) {
       when={wide() && props.host}
       fallback={
         <>
-          <div class="min-w-0 overflow-x-auto">
+          <div class="mr-auto min-w-0 overflow-x-auto">
             <Show when={props.total >= 2}>
               <div class="flex items-center gap-2">
                 {prevButton()}
                 <For each={[...Array(props.total).keys()]}>
                   {(i) => (
                     <button
+                      type="button"
                       data-testid={`entry-number-button-${i + 1}`}
                       aria-current={i === props.index ? 'true' : undefined}
                       aria-label={t('editor.goToEntry', { number: i + 1 })}
@@ -136,6 +145,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
                 );
                 return (
                   <button
+                    type="button"
                     class="day-entry"
                     data-testid={`entry-number-button-${index() + 1}`}
                     aria-current={active() ? 'true' : undefined}
@@ -146,7 +156,8 @@ export function EntryNavBar(props: EntryNavBarProps) {
                         {title() || excerpt() || t('timeline.untitled') + ' ' + (index() + 1)}
                       </span>
                       <Show when={entry.locked}>
-                        <Lock size={14} />
+                        <Lock size={14} class="shrink-0" aria-hidden="true" />
+                        <span class="sr-only">{t('timeline.lockedIndicator')}</span>
                       </Show>
                     </span>
                     <Show when={title() && excerpt()}>
@@ -163,10 +174,14 @@ export function EntryNavBar(props: EntryNavBarProps) {
   );
   return (
     <div data-testid="entry-nav-bar" class="flex items-center justify-between px-4 pt-2 text-sm">
-      {navigation()}{' '}
-      <div class="flex items-center gap-2 ml-auto">
+      {navigation()}
+      <div
+        class="flex items-center gap-2"
+        style={{ 'margin-inline-start': wide() && props.host ? 'auto' : undefined }}
+      >
         <Show when={props.onToggleLock}>
           <button
+            type="button"
             data-testid="entry-lock-button"
             onClick={() => props.onToggleLock!()}
             disabled={props.lockDisabled}
@@ -182,6 +197,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
         </Show>
         <Show when={props.total > 1 && props.onDelete}>
           <button
+            type="button"
             data-testid="entry-delete-button"
             onClick={() => props.onDelete!()}
             disabled={props.deleteDisabled}

@@ -434,7 +434,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
 
   return (
     <div
-      class={`writing-surface bg-primary transition-colors duration-150 ${isDragOver() ? 'editor-drag-over' : 'border-primary'}`}
+      class={`writing-surface bg-primary transition-colors duration-150 ${isDragOver() ? 'editor-drag-over' : ''}`}
       style={{
         '--editor-font-size': `${props.entryMetadata?.fontSize ?? preferences().editorFontSize}px`,
         '--editor-font-family':

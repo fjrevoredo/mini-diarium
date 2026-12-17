@@ -64,7 +64,17 @@ export default function EditorToolbar(props: EditorToolbarProps) {
   const [tools, setTools] = createSignal<HTMLDivElement>();
   createEffect(tools, (row) => {
     if (!row || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => setOverflow(row.offsetHeight > 36));
+    const observer = new ResizeObserver(() => {
+      // The first button is vertically centered in its flex line, including tall color controls.
+      const bounds = row.getBoundingClientRect();
+      const first = row.firstElementChild?.getBoundingClientRect();
+      if (!first || !bounds.height) return;
+      const height = Math.round(first.top + first.bottom - 2 * bounds.top);
+      row.parentElement?.style.setProperty('--first-row-height', height + 'px');
+      const wraps = bounds.height > height + 1;
+      setOverflow(wraps);
+      if (!wraps) setExpanded(false);
+    });
     observer.observe(row);
     return () => observer.disconnect();
   });
@@ -619,10 +629,10 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             ref={setTools}
             class="flex flex-wrap items-center gap-1"
             onFocusIn={(event) => {
+              const clip = event.currentTarget.parentElement;
               if (
-                event.target.getBoundingClientRect().top -
-                  event.currentTarget.getBoundingClientRect().top >
-                30
+                clip &&
+                event.target.getBoundingClientRect().top >= clip.getBoundingClientRect().bottom
               )
                 setExpanded(true);
             }}
@@ -659,7 +669,9 @@ export default function EditorToolbar(props: EditorToolbarProps) {
             type="button"
             class={btnClass(expanded())}
             aria-expanded={expanded() ? 'true' : 'false'}
-            aria-label={t('layout.header.moreOptions')}
+            data-testid="toolbar-overflow"
+            aria-label={t('editor.toolbar.aria') + ' — ' + t('layout.header.moreOptions')}
+            title={t('layout.header.moreOptions')}
             onClick={() => setExpanded(!expanded())}
           >
             •••

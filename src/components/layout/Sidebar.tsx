@@ -108,7 +108,7 @@ export default function Sidebar(props: SidebarProps) {
               <Wordmark class="h-4" />
             </h2>
             {/* Go to Today button */}
-            <div class="flex justify-start">
+            <div class="ml-auto flex justify-start">
               <button
                 onClick={() => void requestDateChange(getTodayString())}
                 disabled={selectedDate() === getTodayString()}
