@@ -166,7 +166,14 @@ describe('Backup restore round trip', () => {
 
     // Confirming left mainView on Timeline (the navigation the dialog was gating). Toggle
     // back to the editor view now, with nothing left to confirm, so step 5 below has an
-    // editor panel to find the restored entry in.
+    // editor panel to find the restored entry in. The dialog closes before the app finishes the
+    // delete and changes the view, so wait for Timeline: an earlier click asks for Timeline again
+    // and the editor never comes back.
+    await browser.waitUntil(
+      async () =>
+        (await $('[data-testid="timeline-toggle-button"]').getAttribute('aria-pressed')) === 'true',
+      { timeout: 10000, timeoutMsg: 'Timeline did not open after confirming the dialog' },
+    );
     await $('[data-testid="timeline-toggle-button"]').waitForClickable({ timeout: 5000 });
     await $('[data-testid="timeline-toggle-button"]').click();
     await $('[data-testid="title-input"]').waitForDisplayed({ timeout: 5000 });
