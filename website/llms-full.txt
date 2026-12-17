@@ -117,7 +117,7 @@ Fenmark uses a rich text editor with support for a full set of formatting option
 - [Links](#links)
 - Images (drag-drop, paste, or file picker)
 
-The toolbar above the editor provides buttons for each formatting option. Standard keyboard shortcuts also work: `Ctrl+B` for bold, `Ctrl+I` for italic, and so on. On macOS, use `Cmd` instead of `Ctrl`.
+The toolbar above the editor keeps formatting controls on one row. Select **•••** to reveal more tools when space is limited. Standard keyboard shortcuts also work: `Ctrl+B` for bold, `Ctrl+I` for italic, and so on. On macOS, use `Cmd` instead of `Ctrl`.
 
 ![Editor toolbar above a formatted entry with a heading, bold text, and a bullet list](https://fenmark.app/assets/docs/writing-entries-01-toolbar-formatted-v2.webp "Heading, bold, and bullet list applied with the toolbar")
 
@@ -129,11 +129,9 @@ Each entry can have an optional title. If you prefer a cleaner look without titl
 
 Each date can contain multiple separate entries. This is useful for writing at different times of day or keeping different threads of thought separate.
 
-- When a date has more than one entry, an entry navigation bar appears above the editor.
-- Use `←` and `→` to step between entries, or click the **numbered buttons** (`1 2 3`) to jump directly to a specific entry. The active entry is shown in bold.
+- Use `←` and `→` to step between entries. On wide screens, select a title below the calendar. The highlighted entry is open. Untitled entries use an excerpt when previews are enabled. Turn off **Timeline → Show entry preview** in Preferences to hide excerpts in both views. Narrow windows keep numbered buttons above the editor.
 - Use `+` to create a new blank entry on the same date.
 - Use `−` to delete the current entry.
-- If a day has only one entry, the navigation bar stays hidden.
 
 ![Timeline view showing three separate entries stacked under the same date](https://fenmark.app/assets/docs/writing-entries-02-timeline-multientry-v2.webp "Multiple entries on the same date, grouped together in the Timeline")
 
@@ -322,9 +320,9 @@ You can upload your own `.ttf`, `.otf`, `.woff`, or `.woff2` font files from **P
 
 Each entry can have one or more tags. Tags appear as small chips below the editor body.
 
-- Click **+ Add tag** to open a dropdown. Type to filter existing tags or create a new one; press **Enter** or click **Create "…"** to save.
+- Click **Add tag** to open a dropdown. Type to filter existing tags or create a new one; press **Enter** or click **Create "…"** to save.
 - Click **×** on a chip to remove a tag from the current entry.
-- Click **Manage tags** (at the end of the tag row) to open the Tag Manager, where you can rename or delete tags globally across all entries.
+- Choose **Add tag → Manage tags** (or **Manage tags** directly on a locked entry) to open the Tag Manager, where you can rename or delete tags globally across all entries.
 
 ### Browsing entries by tag
 
@@ -712,7 +710,7 @@ Preferences are now **close-only**: there is no Save/Cancel footer. Reversible s
 | Editor font size | Adjust the app-wide default body text size in the editor (12–24 px). When an entry has an entry-specific font default or inline font formatting applied to the selection, those take precedence over this app default. |
 | Editor font | Choose an app-wide default font family for the editor body from bundled options or uploaded custom fonts. When an entry has an entry-specific font default or inline font formatting applied to the selection, those take precedence over this app default. See Writing Entries for the full three-level font system. |
 | Timeline → Date format | Choose how the date is written next to each row in the Timeline view: Full ("Monday, January 15, 2024"), Long ("January 15, 2024"), Medium ("Jan 15, 2024"), Short ("1/15/24"), or ISO ("2024-01-15"). Every style except ISO follows your interface language; ISO is always `YYYY-MM-DD`, which keeps the date column a fixed width. Each option in the dropdown shows a live example using today's date. The default is Full. |
-| Timeline → Show entry preview | Show or hide the first line of each entry underneath its title in the Timeline view. When turned off, each row collapses to just the date and the title, which fits more entries on screen. On by default. |
+| Timeline → Show entry preview | Show or hide entry excerpts in the Timeline and below the calendar. When turned off, each row collapses to just the date and the title, which fits more entries on screen. On by default. |
 | Timeline → Show tags | Show each entry's tags as chips under its row in the Timeline view. Click a chip to show only the entries that have that tag, and click it again to clear the filter. Turn the preview off and the tags on to see tags instead of the first line. Off by default. |
 
 Timestamp format and precision are configured from the editor timestamp popup (clock button), not from Preferences.

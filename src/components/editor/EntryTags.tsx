@@ -1,4 +1,5 @@
 import { createSignal, createMemo, createEffect, For, Show } from 'solid-js';
+import { Tag as TagIcon } from '@lucide/solid';
 import { useI18n } from '../../i18n';
 import {
   type Tag,
@@ -163,47 +164,63 @@ export default function EntryTags(props: EntryTagsProps) {
     return availableTags().filter((t) => t.name.toLowerCase().includes(q));
   };
 
+  const manageButton = () => (
+    <button
+      onClick={() => {
+        setIsDropdownOpen(false);
+        setIsTagManagerOpen(true);
+      }}
+      class="footer-action"
+      type="button"
+    >
+      {t('tags.manageTags')}
+    </button>
+  );
   return (
     <div class="flex flex-wrap items-center gap-1.5 text-xs">
-      <For each={entryTags()}>
-        {(tag) => (
-          <span
-            class={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 border transition-colors ${activeTagFilter()?.id === tag.id ? 'bg-tertiary text-accent border-accent' : 'bg-tertiary text-secondary border-primary'}`}
-          >
-            <button
-              type="button"
-              onClick={() => handleTagFilterClick(tag)}
-              class="hover:opacity-75"
-              title={
-                activeTagFilter()?.id === tag.id ? t('tags.clearFilter') : t('tags.filterByTag')
-              }
-            >
-              {tag.name}
-            </button>
-            <Show when={!props.locked}>
-              <button
-                onClick={() => void handleRemoveTag(tag.id)}
-                class="text-tertiary hover:text-primary leading-none"
-                aria-label={`Remove tag ${tag.name}`}
-                type="button"
+      <Show when={entryTags().length > 0}>
+        <div class="footer-chips">
+          <For each={entryTags()}>
+            {(tag) => (
+              <span
+                class={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 border transition-colors ${activeTagFilter()?.id === tag.id ? 'bg-tertiary text-accent border-accent' : 'bg-tertiary text-secondary border-primary'}`}
               >
-                ×
-              </button>
-            </Show>
-          </span>
-        )}
-      </For>
+                <button
+                  type="button"
+                  onClick={() => handleTagFilterClick(tag)}
+                  class="hover:opacity-75"
+                  title={
+                    activeTagFilter()?.id === tag.id ? t('tags.clearFilter') : t('tags.filterByTag')
+                  }
+                >
+                  {tag.name}
+                </button>
+                <Show when={!props.locked}>
+                  <button
+                    onClick={() => void handleRemoveTag(tag.id)}
+                    class="text-tertiary hover:text-primary leading-none"
+                    aria-label={`Remove tag ${tag.name}`}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                </Show>
+              </span>
+            )}
+          </For>
+        </div>
+      </Show>
 
       <Show when={!props.locked}>
         <div class="relative">
           <button
             data-tag-add-button
             onClick={() => setIsDropdownOpen((o) => !o)}
-            class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 border border-dashed border-primary text-tertiary hover:text-secondary hover:border-secondary transition-colors"
+            class="footer-action"
             title={t('tags.addTag')}
             type="button"
           >
-            + {t('tags.addTag')}
+            <TagIcon size={16} aria-hidden="true" /> {t('tags.addTag')}
           </button>
 
           <Show when={isDropdownOpen()}>
@@ -211,7 +228,7 @@ export default function EntryTags(props: EntryTagsProps) {
               ref={(el) => {
                 dropdownRef = el;
               }}
-              class="absolute left-0 top-full z-50 mt-1 min-w-48 rounded-md border border-primary bg-secondary shadow-lg"
+              class="absolute left-0 bottom-full z-50 mb-1 min-w-48 rounded-md border border-primary bg-secondary shadow-lg"
             >
               <div class="p-2 border-b border-primary">
                 <input
@@ -260,18 +277,13 @@ export default function EntryTags(props: EntryTagsProps) {
                   </Show>
                 </Show>
               </div>
+              <div class="border-t border-primary px-3">{manageButton()}</div>
             </div>
           </Show>
         </div>
       </Show>
 
-      <button
-        onClick={() => setIsTagManagerOpen(true)}
-        class="text-tertiary hover:text-secondary underline"
-        type="button"
-      >
-        {t('tags.manageTags')}
-      </button>
+      <Show when={props.locked}>{manageButton()}</Show>
 
       <Show when={error()}>
         <span class="text-error">{error()}</span>

@@ -203,3 +203,92 @@
   border-color: var(--border-focus);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--border-focus) 25%, transparent);
 }
+
+.writing-panel .toolbar-clipped {
+  max-height: 34px;
+  overflow: clip;
+}
+.writing-panel .writing-surface .ProseMirror.journal-editor-content {
+  min-height: 180px;
+  flex: 1;
+  line-height: 1.72;
+}
+.writing-surface .ProseMirror > p {
+  margin: 0 0 1.25rem;
+  line-height: inherit;
+}
+.writing-panel .writing-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.writing-column .writing-surface,
+.writing-body,
+.writing-body > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.day-entry {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: start;
+  border-radius: 10px;
+  font-weight: 600;
+  margin-block: 4px;
+  font-size: 15px;
+}
+.day-entry:hover {
+  background: var(--bg-hover);
+}
+.day-entry[aria-current] {
+  background: #e2ecfe;
+  color: #245db8;
+}
+.dark .day-entry[aria-current] {
+  background: #243959;
+  color: #95bbff;
+}
+.day-entry .text-secondary {
+  font-weight: 400;
+}
+.dark .writing-panel,
+.dark header:has([data-testid='search-button']) {
+  --bg-primary: #191d24;
+  --border-primary: #303741;
+}
+.dark #sidebar {
+  --bg-secondary: #14181e;
+  --border-primary: #303741;
+}
+.writing-footer {
+  min-height: 55px;
+}
+.footer-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.footer-action:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+.footer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-height: 10vh;
+  overflow-y: auto;
+  max-width: 100%;
+}
+.writing-footer > div {
+  min-width: 0;
+}
+.writing-footer .relative:has([data-tag-add-button]) {
+  order: -1;
+}

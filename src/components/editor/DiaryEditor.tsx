@@ -434,7 +434,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
 
   return (
     <div
-      class={`rounded-lg border bg-primary transition-colors duration-150 ${isDragOver() ? 'editor-drag-over' : 'border-primary'}`}
+      class={`writing-surface bg-primary transition-colors duration-150 ${isDragOver() ? 'editor-drag-over' : 'border-primary'}`}
       style={{
         '--editor-font-size': `${props.entryMetadata?.fontSize ?? preferences().editorFontSize}px`,
         '--editor-font-family':
@@ -487,7 +487,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
         />
       </Show>
       <div
-        class="p-4"
+        class="writing-body py-4"
         onMouseOver={(e) => handleAnchorActivate(e.target)}
         onFocus={(e) => handleAnchorActivate(e.target)}
         onMouseLeave={() => setLinkTooltip(null)}

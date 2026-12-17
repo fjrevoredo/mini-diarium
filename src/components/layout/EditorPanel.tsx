@@ -30,7 +30,7 @@ import { hasFocusedEditorOnUnlock, setHasFocusedEditorOnUnlock } from '../../sta
 
 const log = createLogger('Editor');
 
-export default function EditorPanel() {
+export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) {
   const session = captureEditorSession();
   const t = useI18n();
   const [title, setTitle] = createSignal('');
@@ -279,8 +279,23 @@ export default function EditorPanel() {
   onSettled(() => () => lifecycle.dispose());
 
   return (
-    <div class="flex h-full flex-col" inert={moves() > 0 || lifecycle.isLoadInFlight()}>
+    <div
+      class="writing-panel flex h-full flex-col bg-primary"
+      inert={moves() > 0 || lifecycle.isLoadInFlight()}
+    >
       <EntryNavBar
+        host={props.entryHost}
+        entries={dayEntries()}
+        activeTitle={title()}
+        activeText={content()}
+        busy={moves() > 0 || lifecycle.isLoadInFlight()}
+        date={new Date(selectedDate() + 'T00:00:00').toLocaleDateString(preferences().language, {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        })}
+        previews={preferences().showTimelinePreview}
+        hideTitles={preferences().hideTitles}
         total={dayEntries().length}
         index={currentIndex()}
         onPrev={() => void move(nav.navigateToEntry(currentIndex() - 1))}
@@ -304,8 +319,8 @@ export default function EditorPanel() {
         lockTitle={currentLocked() ? t('editor.unlockEntry') : t('editor.lockEntry')}
       />
       <div class="flex-1 overflow-y-auto px-6 pb-6">
-        <div class="pt-6 mx-auto w-full max-w-3xl xl:max-w-5xl 2xl:max-w-6xl">
-          <div class="space-y-4">
+        <div class="pt-4 mx-auto w-full max-w-3xl flex flex-col min-h-full">
+          <div class="writing-column flex-1 space-y-4">
             <Show when={!preferences().hideTitles}>
               <TitleEditor
                 value={title()}
@@ -364,14 +379,6 @@ export default function EditorPanel() {
               spellCheck={preferences().enableSpellcheck}
               onImportMarkdown={handleImportMarkdown}
             />
-            <Show when={pendingEntryId() !== null}>
-              <EntryTags entryId={pendingEntryId()!} locked={currentLocked()} />
-              <EntryAttachments
-                entryId={pendingEntryId()!}
-                locked={currentLocked()}
-                editor={editorInstance()}
-              />
-            </Show>
           </div>
         </div>
       </div>
@@ -393,9 +400,16 @@ export default function EditorPanel() {
       </Show>
 
       {/* Footer with word count and save status */}
-      <div class="border-t border-primary bg-tertiary px-6 py-2">
-        <div class="flex items-center justify-between">
-          <WordCount count={wordCount()} />
+      <div class="px-6">
+        <div class="writing-footer mx-auto w-full max-w-3xl border-t border-primary flex flex-wrap items-center gap-x-5 gap-y-2 py-2">
+          <Show when={pendingEntryId() !== null}>
+            <EntryTags entryId={pendingEntryId()!} locked={currentLocked()} />
+            <EntryAttachments
+              entryId={pendingEntryId()!}
+              locked={currentLocked()}
+              editor={editorInstance()}
+            />
+          </Show>
           <Show when={saveNotice()}>
             {(notice) => (
               <p role="alert" class="text-sm text-error">
@@ -416,6 +430,9 @@ export default function EditorPanel() {
             </button>
           </Show>
           {isSaving() && <p class="text-sm text-tertiary">{t('editor.saving')}</p>}
+          <div class="ml-auto whitespace-nowrap">
+            <WordCount count={wordCount()} />
+          </div>
         </div>
       </div>
     </div>

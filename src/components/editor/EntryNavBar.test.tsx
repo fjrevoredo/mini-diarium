@@ -402,3 +402,50 @@ describe('EntryNavBar — lock button', () => {
     expect(btn.getAttribute('aria-label')).toBe('Lock entry');
   });
 });
+
+describe('same-day sidebar', () => {
+  it('switches by title and shows plain text without inserting entry markup', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const go = vi.fn();
+    const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    vi.stubGlobal('matchMedia', () => media);
+    const entries = ['First', 'Second'].map((title, id) => ({
+      title,
+      id,
+      text: '<p>Some &amp; <strong>more</strong></p><p>text</p>',
+      locked: false,
+      date: '2026-01-02',
+      date_created: '',
+      date_updated: '',
+      word_count: 4,
+    }));
+    try {
+      const { unmount } = renderWithI18n(() => (
+        <EntryNavBar
+          host={host}
+          entries={entries}
+          activeTitle="Edited"
+          activeText="<p>Draft</p>"
+          previews
+          total={2}
+          index={0}
+          onPrev={noop}
+          onNext={noop}
+          onAdd={noop}
+          onGoTo={go}
+        />
+      ));
+      await vi.waitFor(() => expect(host.textContent).toContain('Edited'));
+      expect(host.textContent).toContain('Some & more text');
+      expect(host.querySelector('.day-entry strong')).toBeNull();
+      host.querySelectorAll<HTMLButtonElement>('.day-entry')[1].click();
+      expect(go).toHaveBeenCalledWith(1);
+      unmount();
+      expect(host.textContent).toBe('');
+    } finally {
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+});

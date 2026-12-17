@@ -52,7 +52,7 @@ export default function TitleEditor(props: TitleEditorProps) {
       placeholder={props.placeholder || t('editor.titlePlaceholder')}
       spellcheck={props.spellCheck === false ? 'false' : 'true'}
       dir="auto"
-      class="w-full border-0 bg-transparent px-0 text-2xl font-semibold text-primary placeholder-tertiary focus:outline-none focus:ring-0"
+      class="w-full border-0 bg-transparent px-0 text-3xl tracking-tight font-semibold text-primary placeholder-tertiary focus:outline-none focus:ring-0"
     />
   );
 }

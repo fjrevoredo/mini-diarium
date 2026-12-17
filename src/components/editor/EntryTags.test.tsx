@@ -9,7 +9,7 @@ import {
   setTagFilter,
   tagFilteredDates,
 } from '../../state/tags';
-import { setIsSidebarCollapsed } from '../../state/ui';
+import { setIsSidebarCollapsed, setIsTagManagerOpen } from '../../state/ui';
 import type { Tag } from '../../lib/tauri';
 
 const mocks = vi.hoisted(() => ({
@@ -99,6 +99,16 @@ describe('EntryTags', () => {
 
   const HOME_TAG: Tag = { id: 2, name: 'Home', created_at: '2026-01-01T00:00:00Z' };
 
+  it('opens the tag manager from the footer and closes the picker', async () => {
+    mocks.getTagsForEntry.mockResolvedValue([]);
+    renderWithI18n(() => <EntryTags entryId={1} />);
+    expect(screen.queryByRole('button', { name: 'Manage tags' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    expect(setIsTagManagerOpen).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole('button', { name: 'Manage tags' })).toBeNull();
+  });
+
   it('adds an existing tag from the dropdown', async () => {
     mocks.getAllTags.mockResolvedValue([WORK_TAG, HOME_TAG]);
     mocks.getTagsForEntry.mockResolvedValue([]);
@@ -109,7 +119,7 @@ describe('EntryTags', () => {
     // Let the on-mount getTagsForEntry load settle before interacting, so its
     // setEntryTagIds([]) cannot race past the add below.
     await new Promise((r) => setTimeout(r, 0));
-    fireEvent.click(screen.getByRole('button', { name: '+ Add tag' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Home' }));
 
@@ -128,7 +138,7 @@ describe('EntryTags', () => {
 
     renderWithI18n(() => <EntryTags entryId={1} />);
     await new Promise((r) => setTimeout(r, 0)); // settle initial load (see add-existing test)
-    fireEvent.click(screen.getByRole('button', { name: '+ Add tag' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
     fireEvent.input(await screen.findByPlaceholderText('New tag…'), {
       target: { value: 'Ideas' },
     });
@@ -150,7 +160,7 @@ describe('EntryTags', () => {
     mocks.getAllTags.mockResolvedValue([created]);
 
     renderWithI18n(() => <EntryTags entryId={1} />);
-    fireEvent.click(screen.getByRole('button', { name: '+ Add tag' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
     const input = await screen.findByPlaceholderText('New tag…');
     fireEvent.input(input, { target: { value: 'Xyz' } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -179,7 +189,7 @@ describe('EntryTags', () => {
     await loadAllTags();
 
     renderWithI18n(() => <EntryTags entryId={1} />);
-    fireEvent.click(screen.getByRole('button', { name: '+ Add tag' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
     const input = await screen.findByPlaceholderText('New tag…');
     fireEvent.input(input, { target: { value: 'abc' } });
     fireEvent.keyDown(input, { key: 'Escape' });
@@ -193,7 +203,7 @@ describe('EntryTags', () => {
     await loadAllTags();
 
     renderWithI18n(() => <EntryTags entryId={1} />);
-    fireEvent.click(screen.getByRole('button', { name: '+ Add tag' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
     const input = await screen.findByPlaceholderText('New tag…');
 
     // Added after render, like MainLayout's onMount handler: Solid's delegated keydown
@@ -221,7 +231,7 @@ describe('EntryTags', () => {
     await loadAllTags();
 
     renderWithI18n(() => <EntryTags entryId={1} />);
-    fireEvent.click(screen.getByRole('button', { name: '+ Add tag' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
     await screen.findByPlaceholderText('New tag…');
 
     fireEvent.mouseDown(document.body);
@@ -275,7 +285,7 @@ describe('EntryTags', () => {
     await new Promise((r) => setTimeout(r, 0)); // settle initial load (see add-existing test)
 
     mocks.getEntryDatesByTag.mockResolvedValue(['2026-03-01']);
-    fireEvent.click(screen.getByRole('button', { name: '+ Add tag' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Home' }));
 
     await waitFor(() => expect(tagFilteredDates()).toEqual(['2026-03-01']));
@@ -306,7 +316,7 @@ describe('EntryTags', () => {
       await screen.findByText('Work');
 
       // The tag chip still renders (read-only), but its mutation controls are gone.
-      expect(screen.queryByRole('button', { name: '+ Add tag' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add tag' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Remove tag Work' })).toBeNull();
     });
 

@@ -1,6 +1,6 @@
 import { refreshEntryMembership } from '../../state/entries';
 import { editorSession, editorDraining } from '../../state/editorSession';
-import { onSettled, Show } from 'solid-js';
+import { createSignal, onSettled, Show } from 'solid-js';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createLogger } from '../../lib/logger';
@@ -44,6 +44,7 @@ import { onboardingMode, minimizeOnboarding } from '../../state/onboarding';
 const log = createLogger('MainLayout');
 
 export default function MainLayout() {
+  const [entryHost, setEntryHost] = createSignal<HTMLDivElement>();
   // Store cleanup functions at component level
   const unlisteners: UnlistenFn[] = [];
   let unregisterShortcuts: (() => void) | undefined;
@@ -113,10 +114,14 @@ export default function MainLayout() {
       <div class="unlock-backdrop" aria-hidden="true" />
 
       {/* Sidebar */}
-      <Sidebar isCollapsed={isSidebarCollapsed()} onClose={() => setIsSidebarCollapsed(true)} />
+      <Sidebar
+        entryRef={setEntryHost}
+        isCollapsed={isSidebarCollapsed()}
+        onClose={() => setIsSidebarCollapsed(true)}
+      />
 
       {/* Main content area */}
-      <div class="flex flex-1 flex-col">
+      <div class="flex min-w-0 flex-1 flex-col">
         {/* Header */}
         <Header showMenu onMenuClick={() => setIsSidebarCollapsed(!isSidebarCollapsed())} />
 
@@ -124,7 +129,10 @@ export default function MainLayout() {
         <main class="flex-1 overflow-hidden" inert={editorDraining()}>
           <Show when={editorSession()} keyed>
             {(_session) => (
-              <Show when={mainView() === 'timeline'} fallback={<EditorPanel />}>
+              <Show
+                when={mainView() === 'timeline'}
+                fallback={<EditorPanel entryHost={entryHost()} />}
+              >
                 <Timeline />
               </Show>
             )}

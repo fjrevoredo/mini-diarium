@@ -8,6 +8,7 @@ import { activeTagFilter, clearTagFilter } from '../../state/tags';
 import Wordmark from '../brand/Wordmark';
 
 interface SidebarProps {
+  entryRef?: (el: HTMLDivElement) => void;
   isCollapsed: boolean;
   onClose?: () => void;
 }
@@ -90,9 +91,10 @@ export default function Sidebar(props: SidebarProps) {
       {/* Sidebar */}
       <aside
         id="sidebar"
+        style={{ width: '292px' }}
         ref={sidebarRef}
         onKeyDown={handleSidebarKeyDown}
-        class={`fixed inset-y-0 left-0 z-30 w-80 transform bg-primary border-r border-primary transition-transform duration-300 lg:relative lg:translate-x-0 ${
+        class={`fixed inset-y-0 left-0 z-30 shrink-0 transform bg-secondary border-r border-primary transition-transform duration-300 lg:relative lg:translate-x-0 ${
           props.isCollapsed ? '-translate-x-full' : 'translate-x-0'
         }`}
         aria-label={t('layout.sidebar.navigation')}
@@ -105,6 +107,19 @@ export default function Sidebar(props: SidebarProps) {
               <img src="/logo-transparent.svg" alt="" class="h-7 w-7" />
               <Wordmark class="h-4" />
             </h2>
+            {/* Go to Today button */}
+            <div class="flex justify-start">
+              <button
+                onClick={() => void requestDateChange(getTodayString())}
+                disabled={selectedDate() === getTodayString()}
+                class="flex items-center gap-1 rounded-md bg-tertiary px-3 py-2 text-sm font-medium text-secondary hover:bg-active disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-label={t('layout.sidebar.goToToday')}
+                title={t('layout.sidebar.goToToday')}
+              >
+                <CalendarIcon size={16} />
+              </button>
+            </div>
+
             <Show when={!props.isCollapsed}>
               <button
                 onClick={() => props.onClose?.()}
@@ -119,19 +134,6 @@ export default function Sidebar(props: SidebarProps) {
           {/* Sidebar Content */}
           <div class="flex-1 overflow-y-auto p-4">
             <div class="space-y-4">
-              {/* Go to Today button */}
-              <div class="flex justify-start">
-                <button
-                  onClick={() => void requestDateChange(getTodayString())}
-                  disabled={selectedDate() === getTodayString()}
-                  class="flex items-center gap-1 rounded-md bg-tertiary px-3 py-2 text-sm font-medium text-secondary hover:bg-active disabled:opacity-50 disabled:cursor-not-allowed"
-                  aria-label={t('layout.sidebar.goToToday')}
-                  title={t('layout.sidebar.goToToday')}
-                >
-                  <CalendarIcon size={16} />
-                </button>
-              </div>
-
               {/* Tag filter banner */}
               <Show when={activeTagFilter()}>
                 {(tag) => (
@@ -153,6 +155,7 @@ export default function Sidebar(props: SidebarProps) {
 
               {/* Calendar */}
               <Calendar />
+              <div ref={(el) => props.entryRef?.(el)} />
             </div>
           </div>
         </div>

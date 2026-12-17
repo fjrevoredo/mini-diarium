@@ -63,7 +63,7 @@ export default function Header(props: HeaderProps) {
 
   return (
     <header class="flex h-16 items-center justify-between border-b border-primary bg-primary px-4">
-      {/* Left: hamburger + search + date */}
+      {/* Left: hamburger + date */}
       <div class="flex items-center gap-3">
         <Show when={props.showMenu}>
           <button
@@ -77,14 +77,6 @@ export default function Header(props: HeaderProps) {
             <Menu size={24} />
           </button>
         </Show>
-        <button
-          onClick={() => setIsSearchOpen(true)}
-          data-testid="search-button"
-          class="rounded p-2 hover:bg-hover text-tertiary transition-colors"
-          aria-label={t('layout.header.search')}
-        >
-          <Search size={20} />
-        </button>
         <button
           onClick={() => goToPreviousDay()}
           data-testid="header-prev-day-button"
@@ -126,6 +118,15 @@ export default function Header(props: HeaderProps) {
 
       {/* Right: Timeline toggle + About + Notifications + Lock */}
       <div class="flex items-center gap-1">
+        <button
+          onClick={() => setIsSearchOpen(true)}
+          data-testid="search-button"
+          class="rounded p-2 hover:bg-hover text-tertiary transition-colors"
+          aria-label={t('layout.header.search')}
+        >
+          <Search size={20} />
+        </button>
+
         <button
           onClick={() =>
             void requestMainViewChange(mainView() === 'timeline' ? 'editor' : 'timeline')

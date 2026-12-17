@@ -59,6 +59,15 @@ interface EditorToolbarProps {
 
 export default function EditorToolbar(props: EditorToolbarProps) {
   const t = useI18n();
+  const [expanded, setExpanded] = createSignal(false);
+  const [overflow, setOverflow] = createSignal(false);
+  const [tools, setTools] = createSignal<HTMLDivElement>();
+  createEffect(tools, (row) => {
+    if (!row || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setOverflow(row.offsetHeight > 36));
+    observer.observe(row);
+    return () => observer.disconnect();
+  });
   const bundledFonts = createAsyncValue(() => true, listBundledFonts);
   const customFonts = createAsyncValue(customFontsVersion, () => listCustomFonts());
   const selectableCustomFonts = createMemo(() =>
@@ -574,7 +583,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
         data-tour-target="toolbar"
         aria-label={t('editor.toolbar.aria')}
         aria-disabled={props.locked ? 'true' : undefined}
-        class={`flex flex-wrap items-center gap-1 border-b border-primary bg-tertiary px-3 py-2 sticky top-0 z-10 rounded-t-lg ${props.locked ? 'pointer-events-none opacity-50' : ''}`}
+        class={`flex items-start gap-1 border-y border-primary bg-primary py-2 sticky top-0 z-10 ${props.locked ? 'pointer-events-none opacity-50' : ''}`}
       >
         {/* Hidden inputs — always rendered so refs are valid for click triggers */}
         <input
@@ -605,32 +614,57 @@ export default function EditorToolbar(props: EditorToolbarProps) {
           aria-hidden="true"
         />
 
-        {/* Fixed: Bold, Italic */}
-        <button
-          onClick={() => props.editor?.chain().focus().toggleBold().run()}
-          class={btnClass(isBoldActive())}
-          title={t('editor.toolbar.boldTitle')}
-          aria-label={t('editor.toolbar.bold')}
-          aria-pressed={isBoldActive() ? 'true' : 'false'}
-        >
-          <Bold size={18} />
-        </button>
-        <button
-          onClick={() => props.editor?.chain().focus().toggleItalic().run()}
-          class={btnClass(isItalicActive())}
-          title={t('editor.toolbar.italicTitle')}
-          aria-label={t('editor.toolbar.italic')}
-          aria-pressed={isItalicActive() ? 'true' : 'false'}
-        >
-          <Italic size={18} />
-        </button>
-        <div aria-hidden="true" class="mx-1 h-6 w-px bg-primary" />
+        <div class={`min-w-0 flex-1 ${expanded() ? '' : 'toolbar-clipped'}`}>
+          <div
+            ref={setTools}
+            class="flex flex-wrap items-center gap-1"
+            onFocusIn={(event) => {
+              if (
+                event.target.getBoundingClientRect().top -
+                  event.currentTarget.getBoundingClientRect().top >
+                30
+              )
+                setExpanded(true);
+            }}
+          >
+            {/* Fixed: Bold, Italic */}
+            <button
+              onClick={() => props.editor?.chain().focus().toggleBold().run()}
+              class={btnClass(isBoldActive())}
+              title={t('editor.toolbar.boldTitle')}
+              aria-label={t('editor.toolbar.bold')}
+              aria-pressed={isBoldActive() ? 'true' : 'false'}
+            >
+              <Bold size={18} />
+            </button>
+            <button
+              onClick={() => props.editor?.chain().focus().toggleItalic().run()}
+              class={btnClass(isItalicActive())}
+              title={t('editor.toolbar.italicTitle')}
+              aria-label={t('editor.toolbar.italic')}
+              aria-pressed={isItalicActive() ? 'true' : 'false'}
+            >
+              <Italic size={18} />
+            </button>
+            <div aria-hidden="true" class="mx-1 h-6 w-px bg-primary" />
 
-        {/* Configurable items in user-defined order */}
-        <For each={preferences().toolbarItems}>
-          {(item) => <Show when={item.enabled}>{renderItem(item.key)}</Show>}
-        </For>
-
+            {/* Configurable items in user-defined order */}
+            <For each={preferences().toolbarItems}>
+              {(item) => <Show when={item.enabled}>{renderItem(item.key)}</Show>}
+            </For>
+          </div>
+        </div>
+        <Show when={overflow()}>
+          <button
+            type="button"
+            class={btnClass(expanded())}
+            aria-expanded={expanded() ? 'true' : 'false'}
+            aria-label={t('layout.header.moreOptions')}
+            onClick={() => setExpanded(!expanded())}
+          >
+            •••
+          </button>
+        </Show>
         <TimestampOverlay
           editor={props.editor}
           isOpen={isTimestampDialogOpen()}

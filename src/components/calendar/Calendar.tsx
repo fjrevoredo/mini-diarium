@@ -302,7 +302,7 @@ export default function Calendar() {
   };
 
   return (
-    <div class="rounded-lg bg-primary p-4 shadow-sm">
+    <div class="py-1">
       {/* Calendar header */}
       <div class="mb-4 flex items-center justify-between">
         {/* Left button: prev-month OR prev-year */}

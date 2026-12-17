@@ -200,75 +200,79 @@ export default function EntryAttachments(props: EntryAttachmentsProps) {
       aria-label={t('attachments.listAria')}
       data-testid="entry-attachments"
     >
-      <For each={entryAttachments()}>
-        {(attachment) => {
-          const Icon = iconFor(attachment.mime_type);
-          return (
-            <span
-              class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 border border-primary bg-tertiary text-secondary"
-              role="group"
-              aria-label={t('attachments.actionsAria', { name: attachment.name })}
-              data-testid="entry-attachment-chip"
-            >
-              <Icon size={12} aria-hidden="true" />
-              <button
-                type="button"
-                class="max-w-48 truncate hover:opacity-75"
-                title={t('attachments.saveCopy')}
-                onClick={() => void handleSaveCopy(attachment)}
-                data-testid="entry-attachment-save-button"
-              >
-                {attachment.name}
-              </button>
-              <span class="text-tertiary">{formatBytes(attachment.byte_size)}</span>
-              <button
-                type="button"
-                class="text-tertiary hover:text-primary"
-                title={t('attachments.saveCopy')}
-                aria-label={`${t('attachments.saveCopy')} ${attachment.name}`}
-                onClick={() => void handleSaveCopy(attachment)}
-              >
-                <Download size={12} aria-hidden="true" />
-              </button>
-              <Show when={!props.locked}>
-                <Show when={props.editor}>
+      <Show when={entryAttachments().length > 0}>
+        <div class="footer-chips">
+          <For each={entryAttachments()}>
+            {(attachment) => {
+              const Icon = iconFor(attachment.mime_type);
+              return (
+                <span
+                  class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 border border-primary bg-tertiary text-secondary"
+                  role="group"
+                  aria-label={t('attachments.actionsAria', { name: attachment.name })}
+                  data-testid="entry-attachment-chip"
+                >
+                  <Icon size={12} aria-hidden="true" />
+                  <button
+                    type="button"
+                    class="max-w-48 truncate hover:opacity-75"
+                    title={t('attachments.saveCopy')}
+                    onClick={() => void handleSaveCopy(attachment)}
+                    data-testid="entry-attachment-save-button"
+                  >
+                    {attachment.name}
+                  </button>
+                  <span class="text-tertiary">{formatBytes(attachment.byte_size)}</span>
                   <button
                     type="button"
                     class="text-tertiary hover:text-primary"
-                    title={t('attachments.insertRef')}
-                    aria-label={`${t('attachments.insertRef')} ${attachment.name}`}
-                    onClick={() => handleInsertRef(attachment)}
-                    data-testid="entry-attachment-insert-ref-button"
+                    title={t('attachments.saveCopy')}
+                    aria-label={`${t('attachments.saveCopy')} ${attachment.name}`}
+                    onClick={() => void handleSaveCopy(attachment)}
                   >
-                    <CornerDownLeft size={12} aria-hidden="true" />
+                    <Download size={12} aria-hidden="true" />
                   </button>
-                </Show>
-                <button
-                  type="button"
-                  class="text-tertiary hover:text-primary"
-                  title={t('attachments.remove')}
-                  aria-label={`${t('attachments.remove')} ${attachment.name}`}
-                  onClick={() => void handleRemove(attachment)}
-                  data-testid="entry-attachment-remove-button"
-                >
-                  <X size={12} aria-hidden="true" />
-                </button>
-              </Show>
-            </span>
-          );
-        }}
-      </For>
+                  <Show when={!props.locked}>
+                    <Show when={props.editor}>
+                      <button
+                        type="button"
+                        class="text-tertiary hover:text-primary"
+                        title={t('attachments.insertRef')}
+                        aria-label={`${t('attachments.insertRef')} ${attachment.name}`}
+                        onClick={() => handleInsertRef(attachment)}
+                        data-testid="entry-attachment-insert-ref-button"
+                      >
+                        <CornerDownLeft size={12} aria-hidden="true" />
+                      </button>
+                    </Show>
+                    <button
+                      type="button"
+                      class="text-tertiary hover:text-primary"
+                      title={t('attachments.remove')}
+                      aria-label={`${t('attachments.remove')} ${attachment.name}`}
+                      onClick={() => void handleRemove(attachment)}
+                      data-testid="entry-attachment-remove-button"
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </Show>
+                </span>
+              );
+            }}
+          </For>
+        </div>
+      </Show>
 
       <Show when={!props.locked}>
         <button
           type="button"
-          class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 border border-dashed border-primary text-tertiary hover:text-secondary hover:border-secondary transition-colors disabled:opacity-50"
+          class="footer-action disabled:opacity-50"
           title={t('attachments.attachFileTitle')}
           disabled={isAdding()}
           onClick={() => void handleAdd()}
           data-testid="entry-attachment-add-button"
         >
-          <Paperclip size={12} aria-hidden="true" />
+          <Paperclip size={16} aria-hidden="true" />
           {t('attachments.attachFile')}
         </button>
       </Show>
