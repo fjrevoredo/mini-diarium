@@ -4,7 +4,7 @@ use log::{debug, error, info};
 use rand_core::OsRng;
 use rand_core::RngCore;
 use rusqlite;
-use std::path::Path;
+
 use zeroize::Zeroize;
 
 /// Migration v2 → v3: Introduce wrapped master key.
@@ -16,7 +16,7 @@ use zeroize::Zeroize;
 /// returns a new v3 `DatabaseConnection` (with the master key).
 pub(crate) fn migrate_v2_to_v3(
     mut db: DatabaseConnection,
-    backups_dir: &Path,
+    backups_dir: &crate::backup::SafetyBackupsDir,
     password: String,
 ) -> Result<DatabaseConnection, String> {
     info!("Migration v2→v3: starting");
@@ -25,8 +25,7 @@ pub(crate) fn migrate_v2_to_v3(
     // write without the master-key verification the modern engine applies.
     let backup_name = crate::backup::create_pre_v3_snapshot(&db, backups_dir)
         .map_err(|e| format!("Failed to create pre-migration backup: {}", e))?;
-    let backup_path = backups_dir.join(&backup_name);
-    info!("Migration v2→v3: backup created at {:?}", backup_path);
+    info!("Migration v2→v3: backup created at {:?}", backup_name);
 
     let mut master_key_bytes = [0u8; 32];
     OsRng.fill_bytes(&mut master_key_bytes);
@@ -55,10 +54,10 @@ pub(crate) fn migrate_v2_to_v3(
             let _ = db.conn.execute_batch("ROLLBACK");
             master_key_bytes.zeroize();
             Err(format!(
-                "Migration v2→v3 failed (backup at {:?}): {}\n\
+                "Migration v2→v3 failed (safety backup {:?}): {}\n\
                  \n\
-                 RECOVERY: Restore from backup at: {:?}",
-                backup_path, e, backup_path
+                 RECOVERY: Restore from safety backup: {:?}",
+                backup_name, e, backup_name
             ))
         }
     }

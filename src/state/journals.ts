@@ -42,9 +42,12 @@ export async function addJournal(
   return journal;
 }
 
-export async function removeJournal(id: string): Promise<void> {
-  await tauri.removeJournal(id);
+export async function removeJournal(id: string, deleteSafetyBackups = false): Promise<boolean> {
+  const warning = await (deleteSafetyBackups
+    ? tauri.removeJournal(id, true)
+    : tauri.removeJournal(id));
   await loadJournals();
+  return warning;
 }
 
 export async function renameJournal(id: string, name: string): Promise<void> {

@@ -60,7 +60,29 @@ export interface BackupHealth {
 }
 
 /** Snapshots plus health in one read, for the pre-auth view. */
+export type StoreKind = 'user' | 'safety';
+export interface BackupRef {
+  journal_key: string;
+  store: StoreKind;
+  file_name: string;
+}
 export interface BackupOverview {
+  journal_key: string;
+  journal_id: string | null;
+  enabled: boolean;
+  user: StoreOverview;
+  safety: StoreOverview;
+}
+export async function setUserBackupsEnabled(journalId: string, enabled: boolean): Promise<void> {
+  await invoke('set_user_backups_enabled', { journalId, enabled });
+}
+export async function deleteUserBackups(
+  journalId: string,
+): Promise<{ deleted: number; failed: number }> {
+  return invoke('delete_user_backups', { journalId });
+}
+export interface StoreOverview {
+  error: boolean;
   snapshots: SnapshotMeta[];
   health: BackupHealth;
 }
@@ -81,6 +103,9 @@ export async function listBackupsUnauthenticated(): Promise<BackupOverview> {
 }
 
 /** Aggregate state of the active journal's backups directory. */
+export async function getBackupOverview(): Promise<BackupOverview> {
+  return listBackupsUnauthenticated();
+}
 export async function getBackupHealth(): Promise<BackupHealth> {
   return await invoke<BackupHealth>('get_backup_health');
 }
@@ -96,13 +121,13 @@ export async function createBackupNow(): Promise<SnapshotMeta> {
  * A snapshot that fails is reported, not deleted: it may still be readable with the
  * credential it was taken with.
  */
-export async function verifyBackup(fileName: string): Promise<SnapshotMeta> {
-  return await invoke<SnapshotMeta>('verify_backup', { fileName });
+export async function verifyBackup(reference: BackupRef): Promise<SnapshotMeta> {
+  return await invoke<SnapshotMeta>('verify_backup', { reference });
 }
 
 /** Deletes one snapshot. Requires an unlocked journal. */
-export async function deleteBackup(fileName: string): Promise<void> {
-  await invoke('delete_backup', { fileName });
+export async function deleteBackup(reference: BackupRef): Promise<void> {
+  await invoke('delete_backup', { reference });
 }
 
 /** What a completed restore attempt looked like. */
@@ -110,6 +135,7 @@ export interface RestoreSummary {
   /** Always `true` when this promise resolves — a failed or rolled-back restore rejects. */
   restored: boolean;
   /** The safety snapshot taken before the restore began. */
+  safety_store?: StoreKind;
   safety_snapshot: string | null;
   /**
    * The safety snapshot's timestamp, alongside its filename. Lets the success message name
@@ -129,8 +155,8 @@ export interface RestoreSummary {
  * discovered after the swap has begun is automatically rolled back to the safety snapshot
  * before this rejects, so the journal is never left mid-restore.
  */
-export async function restoreBackup(fileName: string): Promise<RestoreSummary> {
-  return await invoke<RestoreSummary>('restore_backup', { fileName });
+export async function restoreBackup(reference: BackupRef): Promise<RestoreSummary> {
+  return await invoke<RestoreSummary>('restore_backup', { reference });
 }
 
 /**
@@ -138,8 +164,8 @@ export async function restoreBackup(fileName: string): Promise<RestoreSummary> {
  *
  * The path is resolved in Rust and never crosses the IPC boundary.
  */
-export async function revealBackupsFolder(): Promise<void> {
-  await invoke('reveal_backups_folder');
+export async function revealBackupsFolder(journalKey: string, store: StoreKind): Promise<void> {
+  await invoke('reveal_backups_folder', { journalKey, store });
 }
 
 /**
@@ -173,8 +199,10 @@ export interface OpenBackupInfo {
 }
 
 /** Checks a snapshot's credentials against the live journal's. Needs no key. */
-export async function checkBackupCredentials(fileName: string): Promise<BackupCredentialReport> {
-  return await invoke<BackupCredentialReport>('check_backup_credentials', { fileName });
+export async function checkBackupCredentials(
+  reference: BackupRef,
+): Promise<BackupCredentialReport> {
+  return await invoke<BackupCredentialReport>('check_backup_credentials', { reference });
 }
 
 /**
@@ -190,11 +218,11 @@ export async function checkBackupCredentials(fileName: string): Promise<BackupCr
  * one.
  */
 export async function openBackupReadonly(
-  fileName: string,
+  reference: BackupRef,
   credential?: { password?: string; keyPath?: string },
 ): Promise<OpenBackupInfo> {
   return await invoke<OpenBackupInfo>('open_backup_readonly', {
-    fileName,
+    reference,
     password: credential?.password ?? null,
     keyPath: credential?.keyPath ?? null,
   });

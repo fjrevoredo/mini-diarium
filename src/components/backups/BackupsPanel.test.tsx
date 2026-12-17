@@ -35,9 +35,26 @@ const {
   mockRestoreBackup: vi.fn(),
 }));
 
+const { overviewMock, setAutomatic, clearUser } = vi.hoisted(() => ({
+  overviewMock: vi.fn(),
+  setAutomatic: vi.fn(),
+  clearUser: vi.fn(),
+}));
 vi.mock('../../lib/tauri', () => ({
+  setUserBackupsEnabled: setAutomatic,
+  deleteUserBackups: clearUser,
   listBackups: mockListBackups,
-  listBackupsUnauthenticated: mockListBackupsUnauthenticated,
+  getBackupOverview: async () => {
+    const supplied = overviewMock();
+    if (supplied) return supplied;
+    const [snapshots, health] = await Promise.all([mockListBackups(), mockGetBackupHealth()]);
+    return { journal_key: 'j1', enabled: true, user: { snapshots, health } };
+  },
+  listBackupsUnauthenticated: async () => ({
+    journal_key: 'j1',
+    enabled: true,
+    user: await mockListBackupsUnauthenticated(),
+  }),
   getBackupHealth: mockGetBackupHealth,
   createBackupNow: mockCreateBackupNow,
   verifyBackup: mockVerifyBackup,
@@ -147,6 +164,7 @@ describe('BackupsPanel', () => {
     vi.mocked(invoke).mockResolvedValueOnce('90');
     await bootstrapEditorSession();
     vi.clearAllMocks();
+    overviewMock.mockReset();
     mockJournals.mockReturnValue([{ id: 'j1', auto_protected: false }]);
     mockActiveJournalId.mockReturnValue('j1');
     mockListBackups.mockResolvedValue([]);
@@ -157,6 +175,40 @@ describe('BackupsPanel', () => {
     });
     mockExecuteCleanupCallbacks.mockResolvedValue(undefined);
     mockRefreshAfterRestore.mockResolvedValue(undefined);
+  });
+
+  it('addresses identical names by store and keeps existing files on Escape', async () => {
+    const row = snapshot();
+    let enabled = true;
+    overviewMock.mockImplementation(() => ({
+      journal_id: 'j1',
+      journal_key: 'j1',
+      enabled,
+      user: { snapshots: [row], health: health() },
+      safety: { snapshots: [row], health: health() },
+    }));
+    setAutomatic.mockImplementation((_: string, value: boolean) => {
+      enabled = value;
+    });
+    renderWithI18n(() => <BackupsPanel isVisible={visible} />);
+    const safety = await screen.findByTestId('backups-section-safety');
+    fireEvent.click(within(safety).getByRole('button', { name: /^check$/i }));
+    await waitFor(() =>
+      expect(mockVerifyBackup).toHaveBeenCalledWith({
+        journal_key: 'j1',
+        store: 'safety',
+        file_name: row.file_name,
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId('backups-create-button')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('backups-auto-toggle'));
+    const dialog = await screen.findByRole('dialog');
+    expect(setAutomatic).toHaveBeenCalledWith('j1', false);
+    expect(within(dialog).getByText('Keep')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(clearUser).not.toHaveBeenCalled();
+    expect(screen.getByTestId('backups-auto-toggle')).not.toBeChecked();
   });
 
   it('shows the empty state when the journal has no snapshots yet', async () => {
@@ -220,7 +272,70 @@ describe('BackupsPanel', () => {
     expect(screen.queryByTestId('backups-health-ok')).not.toBeInTheDocument();
   });
 
+  it('reloads surviving rows and reports a partial deletion', async () => {
+    let enabled = true;
+    const rows = [snapshot(), snapshot({ file_name: 'backup-2024-01-01-12h00m00.db' })];
+    overviewMock.mockImplementation(() => ({
+      journal_id: 'j1',
+      journal_key: 'j1',
+      enabled,
+      user: { snapshots: [...rows], health: health() },
+    }));
+    setAutomatic.mockImplementationOnce(() => {
+      enabled = false;
+    });
+    clearUser.mockImplementationOnce(() => {
+      rows.pop();
+      return { deleted: 1, failed: 1 };
+    });
+    renderWithI18n(() => <BackupsPanel isVisible={visible} />);
+    fireEvent.click(await screen.findByTestId('backups-auto-toggle'));
+    fireEvent.click(await screen.findByText('Delete all listed user backups'));
+    await screen.findByText('Some backups could not be deleted.');
+    expect(screen.getAllByTestId('backups-list-item')).toHaveLength(1);
+  });
+
+  it('leaves automatic backups enabled when saving the setting fails', async () => {
+    overviewMock.mockReturnValue({
+      journal_id: 'j1',
+      journal_key: 'j1',
+      enabled: true,
+      user: { snapshots: [], health: health() },
+    });
+    setAutomatic.mockRejectedValueOnce(new Error('Journal selection changed'));
+    renderWithI18n(() => <BackupsPanel isVisible={visible} />);
+    const toggle = await screen.findByTestId('backups-auto-toggle');
+    fireEvent.click(toggle);
+    await screen.findByText(/Try again in the selected journal/);
+    expect(toggle).toBeChecked();
+    expect(clearUser).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late switch error after the active journal changes', async () => {
+    const pending = deferred<void>();
+    overviewMock.mockReturnValue({
+      journal_id: 'j1',
+      journal_key: 'j1',
+      enabled: true,
+      user: { snapshots: [], health: health() },
+    });
+    setAutomatic.mockReturnValueOnce(pending.promise);
+    renderWithI18n(() => <BackupsPanel isVisible={visible} />);
+    fireEvent.click(await screen.findByTestId('backups-auto-toggle'));
+    expect(setAutomatic).toHaveBeenCalled();
+    mockActiveJournalId.mockReturnValue('j2');
+    pending.reject(new Error('Journal selection changed'));
+    await pending.promise.catch(() => undefined);
+    await Promise.resolve();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('reports an unreachable backups folder', async () => {
+    overviewMock.mockReturnValue({
+      journal_key: 'j1',
+      enabled: true,
+      user: { error: true, snapshots: [], health: health({ directory_accessible: false }) },
+    });
     mockListBackups.mockResolvedValue([]);
     mockGetBackupHealth.mockResolvedValue(
       health({ snapshot_count: 0, total_bytes: 0, directory_accessible: false }),
@@ -353,14 +468,20 @@ describe('BackupsPanel', () => {
 
       fireEvent.click(screen.getByTestId('backups-restore-button'));
 
-      await waitFor(() => expect(mockRestoreBackup).toHaveBeenCalledWith(snapshot().file_name));
+      await waitFor(() =>
+        expect(mockRestoreBackup).toHaveBeenCalledWith({
+          journal_key: 'j1',
+          store: 'user',
+          file_name: snapshot().file_name,
+        }),
+      );
       await waitFor(() =>
         expect(screen.getByTestId('backups-restore-success')).toHaveTextContent(
           /restored to the backup from/i,
         ),
       );
       expect(screen.getByTestId('backups-restore-success')).toHaveTextContent(
-        /saved as a new backup/i,
+        /saved under Safety backups/i,
       );
 
       // Pending edits are flushed into the live journal *before* the swap (so they land in
@@ -438,7 +559,7 @@ describe('BackupsPanel', () => {
         ),
       );
       expect(screen.getByTestId('backups-restore-success')).toHaveTextContent(
-        /saved as a new backup/i,
+        /saved under Safety backups/i,
       );
 
       vi.restoreAllMocks();
@@ -542,7 +663,13 @@ describe('BackupsPanel', () => {
       const rows = screen.getAllByTestId('backups-list-item');
 
       fireEvent.click(within(rows[0]).getByTestId('backups-restore-button'));
-      await waitFor(() => expect(mockRestoreBackup).toHaveBeenCalledWith(rowA.file_name));
+      await waitFor(() =>
+        expect(mockRestoreBackup).toHaveBeenCalledWith({
+          journal_key: 'j1',
+          store: 'user',
+          file_name: rowA.file_name,
+        }),
+      );
 
       const deleteOnOtherRow = within(rows[1]).getByRole('button', { name: 'Delete' });
       expect(deleteOnOtherRow).toBeDisabled();
@@ -595,7 +722,13 @@ describe('BackupsPanel', () => {
       const rows = screen.getAllByTestId('backups-list-item');
 
       fireEvent.click(within(rows[0]).getByTestId('backups-restore-button'));
-      await waitFor(() => expect(mockRestoreBackup).toHaveBeenCalledWith(rowA.file_name));
+      await waitFor(() =>
+        expect(mockRestoreBackup).toHaveBeenCalledWith({
+          journal_key: 'j1',
+          store: 'user',
+          file_name: rowA.file_name,
+        }),
+      );
 
       const verifyOnOtherRow = within(rows[1]).getByRole('button', { name: /Check|Verify/ });
       expect(verifyOnOtherRow).toBeDisabled();
@@ -671,7 +804,13 @@ describe('BackupsPanel', () => {
       const rows = screen.getAllByTestId('backups-list-item');
 
       fireEvent.click(within(rows[0]).getByRole('button', { name: 'Delete' }));
-      await waitFor(() => expect(mockDeleteBackup).toHaveBeenCalledWith(rowA.file_name));
+      await waitFor(() =>
+        expect(mockDeleteBackup).toHaveBeenCalledWith({
+          journal_key: 'j1',
+          store: 'user',
+          file_name: rowA.file_name,
+        }),
+      );
 
       const createButton = screen.getByTestId('backups-create-button');
       expect(createButton).toBeDisabled();

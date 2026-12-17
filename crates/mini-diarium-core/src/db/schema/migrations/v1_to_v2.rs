@@ -1,19 +1,20 @@
 use crate::db::schema::DatabaseConnection;
 use log::{debug, error, info, warn};
-use std::path::Path;
 
 /// Migration v1 → v2: Replace external-content FTS with standalone FTS table.
 ///
 /// Does NOT change the encryption key or re-encrypt entries.
-pub(crate) fn migrate_v1_to_v2(db: &DatabaseConnection, backups_dir: &Path) -> Result<(), String> {
+pub(crate) fn migrate_v1_to_v2(
+    db: &DatabaseConnection,
+    backups_dir: &crate::backup::SafetyBackupsDir,
+) -> Result<(), String> {
     info!("Migration v1→v2: starting");
 
     // v1 journals predate the auth-slot model, so this takes the atomic `VACUUM INTO`
     // write without the master-key verification the modern engine applies.
     let backup_name = crate::backup::create_pre_v3_snapshot(db, backups_dir)
         .map_err(|e| format!("Failed to create pre-migration backup: {}", e))?;
-    let backup_path = backups_dir.join(&backup_name);
-    info!("Migration v1→v2: backup created at {:?}", backup_path);
+    info!("Migration v1→v2: backup created at {:?}", backup_name);
 
     let conn = db.conn();
     conn.execute_batch("BEGIN IMMEDIATE TRANSACTION")
@@ -44,7 +45,10 @@ pub(crate) fn migrate_v1_to_v2(db: &DatabaseConnection, backups_dir: &Path) -> R
         Ok(()) => {
             conn.execute_batch("COMMIT")
                 .map_err(|e| format!("Failed to commit migration: {}", e))?;
-            info!("Migration v1→v2: complete (backup at {:?})", backup_path);
+            info!(
+                "Migration v1→v2: complete (safety backup {:?})",
+                backup_name
+            );
             Ok(())
         }
         Err(e) => {
@@ -53,18 +57,18 @@ pub(crate) fn migrate_v1_to_v2(db: &DatabaseConnection, backups_dir: &Path) -> R
                 Ok(_) => {
                     warn!("Migration v1→v2: rollback successful");
                     Err(format!(
-                        "Migration v1→v2 failed (database unchanged, backup at {:?}): {}\n\
+                        "Migration v1→v2 failed (database unchanged, safety backup {:?}): {}\n\
                          \n\
                          RECOVERY: Your database is intact. The migration will retry next time you open the app.\n\
-                         Backup available at: {:?}",
-                        backup_path, e, backup_path
+                         Safety backup: {:?}",
+                        backup_name, e, backup_name
                     ))
                 }
                 Err(rollback_err) => Err(format!(
                     "CRITICAL: Migration v1→v2 failed AND rollback failed.\n\
                      Original error: {}\nRollback error: {}\n\
                      RESTORE from backup: {:?}",
-                    e, rollback_err, backup_path
+                    e, rollback_err, backup_name
                 )),
             }
         }

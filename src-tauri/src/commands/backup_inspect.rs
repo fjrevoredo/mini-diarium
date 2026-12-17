@@ -19,6 +19,7 @@
 use log::{info, warn};
 use tauri::{AppHandle, Manager, State};
 
+use super::backup::BackupRef;
 use crate::backup::{
     self, SnapshotCredential, SnapshotCredentialReport, SnapshotEntry, SnapshotEntryDiff,
 };
@@ -28,6 +29,8 @@ use crate::db::DatabaseConnection;
 
 /// A snapshot currently open for reading, and which one it is.
 pub struct InspectedSnapshot {
+    pub journal_key: String,
+    pub store: backup::StoreKind,
     pub file_name: String,
     pub db: DatabaseConnection,
 }
@@ -57,17 +60,10 @@ fn require_unlocked(state: &DiaryState) -> Result<(), String> {
 }
 
 /// Reads `db_path` and `backups_dir` out of the state. Valid while the journal is locked.
+#[cfg(test)]
 fn journal_paths(state: &DiaryState) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?
-        .clone();
-    let backups_dir = state
-        .backups_dir
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?
-        .clone();
+    let paths = state.paths()?;
+    let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
     Ok((db_path, backups_dir))
 }
 
@@ -76,19 +72,25 @@ fn journal_paths(state: &DiaryState) -> Result<(std::path::PathBuf, std::path::P
 /// Needs no key: auth-slot rows are plaintext inside an otherwise encrypted journal.
 #[tauri::command]
 pub fn check_backup_credentials(
-    file_name: String,
+    reference: BackupRef,
     state: State<DiaryState>,
 ) -> Result<SnapshotCredentialReport, String> {
-    check_backup_credentials_inner(&file_name, &state)
+    check_backup_credentials_inner(reference, &state)
 }
 
 /// The testable core of [`check_backup_credentials`]. See [`open_backup_readonly_inner`].
 pub(crate) fn check_backup_credentials_inner(
-    file_name: &str,
+    reference: impl Into<BackupRef>,
     state: &DiaryState,
 ) -> Result<SnapshotCredentialReport, String> {
-    let (db_path, backups_dir) = journal_paths(state)?;
-    backup::check_snapshot_credentials(&backups_dir, file_name, &db_path)
+    let reference = reference.into();
+    let _ops = state
+        .backup_ops
+        .lock()
+        .map_err(|_| "Journal state lock failed")?;
+    let (db_path, backups_dir) = reference.resolve(state)?;
+    let file_name = reference.file_name.clone();
+    backup::check_snapshot_credentials(&backups_dir, &file_name, &db_path)
 }
 
 /// Opens a snapshot read-only and holds it for [`list_backup_entries`].
@@ -113,12 +115,12 @@ pub(crate) fn check_backup_credentials_inner(
 /// (Task 4.2), not browsing entries from the lock screen.
 #[tauri::command]
 pub fn open_backup_readonly(
-    file_name: String,
+    reference: BackupRef,
     password: Option<String>,
     key_path: Option<String>,
     state: State<DiaryState>,
 ) -> Result<OpenBackupInfo, String> {
-    open_backup_readonly_inner(file_name, password, key_path, &state)
+    open_backup_readonly_inner(reference, password, key_path, &state)
 }
 
 /// The testable core of [`open_backup_readonly`].
@@ -128,17 +130,23 @@ pub fn open_backup_readonly(
 /// close-before-open ordering — reachable only by a human clicking. See "testable command
 /// cores" in `docs/best-practices/TAURI_BEST_PRACTICES.md`.
 pub(crate) fn open_backup_readonly_inner(
-    file_name: String,
+    reference: impl Into<BackupRef>,
     password: Option<String>,
     key_path: Option<String>,
     state: &DiaryState,
 ) -> Result<OpenBackupInfo, String> {
+    let reference = reference.into();
+    let _ops = state
+        .backup_ops
+        .lock()
+        .map_err(|_| "Journal state lock failed")?;
     if password.is_some() && key_path.is_some() {
         return Err("Choose one way to open this backup, not two.".to_string());
     }
 
     require_unlocked(state)?;
-    let (db_path, backups_dir) = journal_paths(state)?;
+    let (db_path, backups_dir) = reference.resolve(state)?;
+    let file_name = reference.file_name.clone();
     let credential = resolve_credential(password, key_path, state)?;
 
     // Close any previous inspection *before* opening the next, so a failed open cannot leave
@@ -154,6 +162,8 @@ pub(crate) fn open_backup_readonly_inner(
         .inspection
         .lock()
         .map_err(|_| "Journal state lock failed".to_string())? = Some(InspectedSnapshot {
+        journal_key: reference.journal_key,
+        store: reference.store,
         file_name: file_name.clone(),
         db,
     });
@@ -188,6 +198,9 @@ pub(crate) fn list_backup_entries_inner(state: &DiaryState) -> Result<Vec<Snapsh
     let open = inspection
         .as_ref()
         .ok_or("No backup is open for inspection")?;
+    if open.journal_key != state.paths()?.journal_key {
+        return Err("Journal selection changed".into());
+    }
     backup::list_snapshot_entries(&open.db)
 }
 
@@ -220,6 +233,9 @@ pub(crate) fn list_backup_entries_with_status_inner(
     let open = inspection
         .as_ref()
         .ok_or("No backup is open for inspection")?;
+    if open.journal_key != state.paths()?.journal_key {
+        return Err("Journal selection changed".into());
+    }
 
     let db_state = state
         .db
@@ -290,6 +306,9 @@ pub(crate) fn restore_entries_from_backup_inner(
     let open = inspection
         .as_ref()
         .ok_or("No backup is open for inspection")?;
+    if open.journal_key != state.paths()?.journal_key {
+        return Err("Journal selection changed".into());
+    }
 
     let db_state = state
         .db
@@ -384,7 +403,9 @@ fn resolve_credential(
 }
 
 fn load_auto_key(state: &DiaryState) -> Result<[u8; 32], String> {
-    let active_id = crate::config::load_active_journal_id(&state.app_data_dir)
+    let active_id = state
+        .paths()?
+        .journal_id
         .ok_or("No active journal configured")?;
     let auto_key_hex = crate::config::load_journals(&state.app_data_dir)
         .iter()
@@ -436,11 +457,7 @@ mod tests {
         insert_entry(&db, &entry("Inspected")).unwrap();
         backup::create_snapshot(
             &db,
-            &backup::BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: Some("0.0.0-test"),
-            },
+            &backup::BackupContext::fixture(&db_path, &backups_dir, Some("0.0.0-test")),
             backup::SnapshotTrigger::Manual,
         )
         .unwrap();
@@ -554,14 +571,14 @@ mod tests {
 
         // The keyless metadata read is the exception, and deliberately so: it is what the
         // pre-auth panel is built on.
-        assert!(check_backup_credentials_inner(&file_name, &state).is_ok());
+        assert!(check_backup_credentials_inner(file_name.clone(), &state).is_ok());
     }
 
     #[test]
     fn test_inspection_is_dropped_when_the_journal_locks() {
         // The invariant that matters: no lock path may leave a decrypted snapshot open.
         let (_dir, state, file_name) = state_with_snapshot("lock_drops");
-        let backups_dir = state.backups_dir.lock().unwrap().clone();
+        let backups_dir = state.paths.lock().unwrap().user_backups.clone();
 
         let db = backup::open_snapshot_file(
             &backups_dir,
@@ -569,7 +586,12 @@ mod tests {
             SnapshotCredential::Password("test_password".to_string()),
         )
         .unwrap();
-        *state.inspection.lock().unwrap() = Some(InspectedSnapshot { file_name, db });
+        *state.inspection.lock().unwrap() = Some(InspectedSnapshot {
+            journal_key: state.paths().unwrap().journal_key,
+            store: backup::StoreKind::User,
+            file_name,
+            db,
+        });
 
         close_inspection(&state);
 
@@ -611,7 +633,7 @@ mod tests {
     fn test_a_snapshot_of_the_current_state_is_not_reported_as_drifted() {
         let (_dir, state, file_name) = state_with_snapshot("no_drift");
 
-        let report = check_backup_credentials_inner(&file_name, &state).unwrap();
+        let report = check_backup_credentials_inner(file_name.clone(), &state).unwrap();
 
         assert!(report.compared);
         assert!(!report.differs_from_live);
@@ -624,7 +646,9 @@ mod tests {
         let (_dir, state, _) = state_with_snapshot("traversal");
         unlock(&state);
 
-        assert!(check_backup_credentials_inner("backup-../../diary.db", &state).is_err());
+        assert!(
+            check_backup_credentials_inner("backup-../../diary.db".to_owned(), &state).is_err()
+        );
         assert!(open_backup_readonly_inner(
             "backup-../../diary.db".to_string(),
             Some("test_password".to_string()),

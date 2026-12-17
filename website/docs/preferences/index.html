@@ -687,7 +687,7 @@
         <p>Fenmark takes a backup first. Then it re-encrypts the journal in one step: if anything fails, or the app closes, the journal stays as it was with the old key. The journal stays unlocked when it is done. A large journal can take some time; do not close the app until the result shows.</p>
         <p>Your password and key files do not change. Backups and copies taken <strong>before</strong> the replacement still use the old key, and the current journal cannot restore them as a whole (see <a href="/docs/backups/#snapshots-are-encrypted-and-what-that-costs-you">Backups</a>). Delete the ones you do not need, including old copies in cloud folders and on other devices.</p>
         <p>Fenmark also locks the journal by itself if an internal task fails unexpectedly, whatever these settings are. The unlock screen then says so. Unlock the journal to continue. Entries that were already saved are not affected.</p>
-        <h2 id="data-settings">Data Settings</h2><p>You can change your journal&#39;s storage location from Preferences. The <code>diary.db</code> file is moved to the new location, and future backups go into <code>{new location}/backups/</code>.</p>
+        <h2 id="data-settings">Data Settings</h2><p>You can change your journal&#39;s storage location from Preferences. The <code>diary.db</code> file is moved to the new location, and future user backups go into <code>{new location}/backups/</code>.</p>
         <h2 id="advanced-settings">Advanced Settings</h2><table>
         <thead>
         <tr>

@@ -34,6 +34,21 @@ Template:
 
 # Versions
 
+## [Unreleased]
+
+### Added
+
+- Turn automatic backups on or off for each journal. Manual backups remain available. The Backups panel shows user backups and safety backups separately.
+
+### Changed
+
+- Fenmark now saves new safety copies in the app data folder, even when automatic backups are off. Removing a journal keeps these copies by default. Safety folders of removed journals become eligible for cleanup when all their snapshots are over 12 months old.
+
+### Fixed
+
+- Journals such as `work` and `work.db` now get separate backup folders. Existing mixed backups stay with the first journal because their owner cannot be identified reliably.
+- Debug dumps now hide paths on Windows network shares, mounted volumes and desktop portals.
+
 ## [0.10.1] - 17-12-2026
 
 ### Fixed

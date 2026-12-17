@@ -28,7 +28,6 @@
 //! restore. Those three rewrite or replace the journal, so the core aborts them instead — a
 //! missing backup is recoverable, a half-rewritten journal is not.
 
-use std::path::Path;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
@@ -52,15 +51,9 @@ pub(crate) const SHUTDOWN_SNAPSHOT_BUDGET: Duration = Duration::from_secs(5);
 /// user-initiated actions that already show progress.
 pub(crate) fn snapshot_blocking(
     db: &DatabaseConnection,
-    db_path: &Path,
-    backups_dir: &Path,
+    ctx: BackupContext,
     trigger: SnapshotTrigger,
 ) {
-    let ctx = BackupContext {
-        db_path,
-        backups_dir,
-        app_version: Some(env!("CARGO_PKG_VERSION")),
-    };
     match crate::backup::create_snapshot(db, &ctx, trigger.clone()) {
         Ok(outcome) => {
             if let Some(meta) = outcome.created() {
@@ -104,11 +97,8 @@ pub(crate) fn snapshot_detached(
         // snapshot attempt (already logged as a warning), never the operation that triggered
         // it — which here has already returned to its caller by the time this thread runs.
         if let Ok(_backup_ops) = backup_ops.lock() {
-            let ctx = BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: Some(env!("CARGO_PKG_VERSION")),
-            };
+            let user = crate::backup::UserBackupsDir(backups_dir);
+            let ctx = BackupContext::user(&db_path, &user, Some(env!("CARGO_PKG_VERSION")), true);
             match crate::backup::create_snapshot(&db, &ctx, trigger.clone()) {
                 Ok(outcome) => {
                     if let Some(meta) = outcome.created() {
@@ -166,22 +156,15 @@ pub(crate) fn take_connection_and_snapshot(
         e.into_inner()
     });
 
-    let db_path = state
-        .db_path
+    let paths = state
+        .paths
         .lock()
         .unwrap_or_else(|e| {
             poisoned = true;
             e.into_inner()
         })
         .clone();
-    let backups_dir = state
-        .backups_dir
-        .lock()
-        .unwrap_or_else(|e| {
-            poisoned = true;
-            e.into_inner()
-        })
-        .clone();
+    let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
 
     let taken = state
         .db
@@ -203,10 +186,14 @@ pub(crate) fn take_connection_and_snapshot(
     // detached snapshot below, so this guard's job is done.
     drop(backup_ops);
 
-    if poisoned {
+    if poisoned
+        || !crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref())
+    {
         // Dropping closes SQLite (any open transaction rolls back) and zeroizes the key.
         drop(db);
-        warn!("A journal state lock was poisoned; locked without a snapshot");
+        if poisoned {
+            warn!("A journal state lock was poisoned; locked without a snapshot");
+        }
         let (tx, rx) = mpsc::channel();
         let _ = tx.send(());
         return Some(rx);
@@ -242,12 +229,26 @@ pub(crate) fn snapshot_after_unlock(state: &DiaryState) {
     };
     let Some(db) = db_state.as_ref() else { return };
 
-    let (Ok(db_path), Ok(backups_dir)) = (state.db_path.lock(), state.backups_dir.lock()) else {
+    let Ok(crate::commands::auth::JournalPaths {
+        db_path,
+        user_backups: backups_dir,
+        journal_id,
+        ..
+    }) = state.paths()
+    else {
         warn!("State lock failed; skipping the post-unlock snapshot");
         return;
     };
 
-    snapshot_blocking(db, &db_path, &backups_dir, SnapshotTrigger::Unlock);
+    if !crate::config::user_backups_enabled(&state.app_data_dir, journal_id.as_deref()) {
+        return;
+    }
+    let user = crate::backup::UserBackupsDir(backups_dir);
+    snapshot_blocking(
+        db,
+        BackupContext::user(&db_path, &user, Some(env!("CARGO_PKG_VERSION")), true),
+        SnapshotTrigger::Unlock,
+    );
 }
 
 /// Snapshots the currently unlocked journal, if any, before a destructive command runs.
@@ -260,21 +261,39 @@ pub(crate) fn snapshot_before_destructive(state: &DiaryState, operation: &'stati
         return;
     };
 
+    let Ok(inspection) = state.inspection.lock() else {
+        return;
+    };
+    let protected: Vec<_> = inspection
+        .iter()
+        .filter(|open| open.store == crate::backup::StoreKind::Safety)
+        .map(|open| open.file_name.as_str())
+        .collect();
     let Ok(db_state) = state.db.lock() else {
         warn!("Journal state lock failed; skipping the pre-{operation} snapshot");
         return;
     };
     let Some(db) = db_state.as_ref() else { return };
 
-    let (Ok(db_path), Ok(backups_dir)) = (state.db_path.lock(), state.backups_dir.lock()) else {
+    let Ok(crate::commands::auth::JournalPaths {
+        db_path,
+        safety_backups: backups_dir,
+        ..
+    }) = state.paths()
+    else {
         warn!("State lock failed; skipping the pre-{operation} snapshot");
         return;
     };
 
+    let safety = crate::backup::SafetyBackupsDir::from_path(backups_dir);
     snapshot_blocking(
         db,
-        &db_path,
-        &backups_dir,
+        BackupContext::safety(
+            &db_path,
+            &safety,
+            Some(env!("CARGO_PKG_VERSION")),
+            &protected,
+        ),
         SnapshotTrigger::destructive(operation),
     );
 }
@@ -380,7 +399,7 @@ mod tests {
 
         done.recv_timeout(Duration::from_secs(30)).unwrap();
 
-        let backups_dir = state.backups_dir.lock().unwrap().clone();
+        let backups_dir = state.paths.lock().unwrap().user_backups.clone();
         let snapshots = crate::backup::list_snapshots(&backups_dir).unwrap();
         assert_eq!(snapshots.len(), 1);
         assert!(snapshots[0].verified);
@@ -448,12 +467,12 @@ mod tests {
 
     #[test]
     fn test_lock_drops_the_connection_without_a_snapshot_when_db_path_is_poisoned() {
-        assert_lock_survives_poison("poison_db_path", |state| poison(&state.db_path));
+        assert_lock_survives_poison("poison_db_path", |state| poison(&state.paths));
     }
 
     #[test]
     fn test_lock_drops_the_connection_without_a_snapshot_when_backups_dir_is_poisoned() {
-        assert_lock_survives_poison("poison_backups_dir", |state| poison(&state.backups_dir));
+        assert_lock_survives_poison("poison_backups_dir", |state| poison(&state.paths));
     }
 
     #[test]
@@ -465,7 +484,11 @@ mod tests {
 
         snapshot_before_destructive(&state, "reset_diary");
 
-        let snapshots = crate::backup::list_snapshots(&backups_dir).unwrap();
+        assert!(crate::backup::list_snapshots(&backups_dir)
+            .unwrap()
+            .is_empty());
+        let snapshots =
+            crate::backup::list_snapshots(&state.paths().unwrap().safety_backups).unwrap();
         assert_eq!(snapshots.len(), 1, "a destructive command took no snapshot");
         assert!(snapshots[0].verified);
         assert_eq!(snapshots[0].entry_count, Some(1));
@@ -548,11 +571,8 @@ mod tests {
         let db = create_database(&db_path, "test".to_string()).unwrap();
         insert_entry(&db, &entry("Seed")).unwrap();
         let file_name = {
-            let ctx = crate::backup::BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: Some("0.0.0-test"),
-            };
+            let ctx =
+                crate::backup::BackupContext::fixture(&db_path, &backups_dir, Some("0.0.0-test"));
             crate::backup::create_snapshot(&db, &ctx, SnapshotTrigger::Manual)
                 .unwrap()
                 .created()

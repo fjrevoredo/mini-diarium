@@ -4,12 +4,43 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State, Wry};
 
+#[derive(Clone, Debug)]
+pub(crate) struct JournalPaths {
+    pub journal_id: Option<String>,
+    pub journal_key: String,
+    pub db_path: PathBuf,
+    pub user_backups: PathBuf,
+    pub safety_backups: PathBuf,
+}
+
+impl JournalPaths {
+    fn build(
+        app: &Path,
+        db_path: PathBuf,
+        user_backups: PathBuf,
+        journal_id: Option<String>,
+    ) -> Result<Self, String> {
+        let journal_key = if db_path == DiaryState::placeholder_paths(app).0 {
+            NO_ACTIVE_JOURNAL.into()
+        } else {
+            crate::backup::journal_key(journal_id.as_deref())?
+        };
+        let safety_backups = app.join("safety").join(&journal_key);
+        Ok(Self {
+            journal_id,
+            journal_key,
+            db_path,
+            user_backups,
+            safety_backups,
+        })
+    }
+}
+
 /// Shared state for the database connection
 pub struct DiaryState {
     pub(crate) searches: super::search::SearchGeneration,
     pub db: Mutex<Option<DatabaseConnection>>,
-    pub db_path: Mutex<PathBuf>,
-    pub backups_dir: Mutex<PathBuf>,
+    pub(crate) paths: Mutex<JournalPaths>,
     /// App data directory — always the fixed system location, used for config.json.
     /// Never changes after startup, so no Mutex needed.
     pub app_data_dir: PathBuf,
@@ -45,12 +76,32 @@ pub struct DiaryState {
 const NO_ACTIVE_JOURNAL: &str = "no-active-journal\0";
 
 impl DiaryState {
+    pub(crate) fn paths(&self) -> Result<JournalPaths, String> {
+        self.paths
+            .lock()
+            .map(|p| p.clone())
+            .map_err(|_| "Journal state lock failed".into())
+    }
+    pub(crate) fn publish(&self, paths: JournalPaths) -> Result<(), String> {
+        *self.paths.lock().map_err(|_| "Journal state lock failed")? = paths;
+        Ok(())
+    }
+    pub(crate) fn select_paths(
+        &self,
+        db: PathBuf,
+        user: PathBuf,
+        id: Option<String>,
+    ) -> Result<(), String> {
+        self.publish(JournalPaths::build(&self.app_data_dir, db, user, id)?)
+    }
     pub fn new(db_path: PathBuf, backups_dir: PathBuf, app_data_dir: PathBuf) -> Self {
         Self {
             searches: Default::default(),
             db: Mutex::new(None),
-            db_path: Mutex::new(db_path),
-            backups_dir: Mutex::new(backups_dir),
+            paths: Mutex::new(
+                JournalPaths::build(&app_data_dir, db_path, backups_dir, None)
+                    .expect("Unregistered key is constant"),
+            ),
             app_data_dir,
             inspection: Mutex::new(None),
             backup_ops: Arc::new(Mutex::new(())),
@@ -281,7 +332,7 @@ mod tests {
         let result = std::thread::scope(|scope| {
             scope
                 .spawn(|| {
-                    let _guard = state.db_path.lock().unwrap();
+                    let _guard = state.paths.lock().unwrap();
                     panic!("deliberately poisoning this mutex for a test");
                 })
                 .join()

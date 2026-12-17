@@ -127,7 +127,7 @@ Fenmark also locks the journal by itself if an internal task fails unexpectedly,
 
 ## Data Settings
 
-You can change your journal's storage location from Preferences. The `diary.db` file is moved to the new location, and future backups go into `{new location}/backups/`.
+You can change your journal's storage location from Preferences. The `diary.db` file is moved to the new location, and future user backups go into `{new location}/backups/`.
 
 ## Advanced Settings
 

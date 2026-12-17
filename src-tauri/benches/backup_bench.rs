@@ -10,7 +10,7 @@
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use mini_diarium_lib::backup::{
-    create_snapshot, BackupContext, FsSnapshotStore, SnapshotStore, SnapshotTrigger,
+    create_snapshot, BackupContext, FsSnapshotStore, SnapshotStore, SnapshotTrigger, UserBackupsDir,
 };
 use mini_diarium_lib::db::{create_database, insert_entry, DatabaseConnection, DiaryEntry};
 
@@ -77,16 +77,13 @@ fn bench_snapshot_creation(c: &mut Criterion) {
         let backups_dir = dir.path().join("backups");
         let size = std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
 
+        let user = UserBackupsDir(backups_dir.clone());
         group.bench_with_input(
             BenchmarkId::new("create_snapshot", format!("{label}_{size}B")),
             &(),
             |b, _| {
                 b.iter(|| {
-                    let ctx = BackupContext {
-                        db_path: &db_path,
-                        backups_dir: &backups_dir,
-                        app_version: Some("bench"),
-                    };
+                    let ctx = BackupContext::user(&db_path, &user, Some("bench"), true);
                     // `Manual` bypasses the dedup and minimum-interval rules, so every
                     // iteration measures a real write rather than a skipped decision.
                     create_snapshot(&db, &ctx, SnapshotTrigger::Manual).unwrap();

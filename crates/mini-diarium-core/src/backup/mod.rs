@@ -61,6 +61,28 @@ pub use store::{
     is_snapshot_file_name, FsSnapshotStore, SnapshotStore, StoredSnapshot, SNAPSHOT_PREFIX,
 };
 
+mod directories;
+mod lifecycle;
+pub use directories::*;
+pub use lifecycle::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StoreKind {
+    User,
+    Safety,
+}
+
+impl SnapshotTrigger {
+    pub fn store(&self) -> Option<StoreKind> {
+        match self {
+            Self::Unlock | Self::Lock | Self::Manual => Some(StoreKind::User),
+            Self::Destructive(_) | Self::Migration | Self::PreRestore => Some(StoreKind::Safety),
+            Self::Adopted => None,
+        }
+    }
+}
+
 /// What the engine needs to know beyond the open journal itself.
 ///
 /// `db_path` is required rather than derived: the SQLite change counter that drives
@@ -68,15 +90,59 @@ pub use store::{
 /// through an open connection.
 #[derive(Debug, Clone, Copy)]
 pub struct BackupContext<'a> {
-    pub db_path: &'a Path,
-    pub backups_dir: &'a Path,
+    db_path: &'a Path,
+    backups_dir: &'a Path,
+    store: Option<StoreKind>,
+    retention: bool,
+    protected: &'a [&'a str],
     /// The **app** version, supplied by the caller. The core crate's own version is
     /// deliberately decoupled from the app's, so `CARGO_PKG_VERSION` here would be wrong.
     ///
     /// `None` where the version is genuinely not in scope — the pre-migration snapshot is
     /// taken from inside `db::schema::open`, which the app calls without passing one. An
     /// absent version is recorded as absent rather than guessed.
-    pub app_version: Option<&'a str>,
+    app_version: Option<&'a str>,
+}
+
+impl<'a> BackupContext<'a> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture(db: &'a Path, dir: &'a Path, version: Option<&'a str>) -> Self {
+        Self::base(db, dir, version)
+    }
+    fn base(db_path: &'a Path, backups_dir: &'a Path, app_version: Option<&'a str>) -> Self {
+        Self {
+            db_path,
+            backups_dir,
+            app_version,
+            store: None,
+            retention: true,
+            protected: &[],
+        }
+    }
+    pub fn user(
+        db: &'a Path,
+        dir: &'a UserBackupsDir,
+        version: Option<&'a str>,
+        retention: bool,
+    ) -> Self {
+        Self {
+            store: Some(StoreKind::User),
+            retention,
+            ..Self::base(db, &dir.0, version)
+        }
+    }
+    pub fn safety(
+        db: &'a Path,
+        dir: &'a SafetyBackupsDir,
+        version: Option<&'a str>,
+        protected: &'a [&'a str],
+    ) -> Self {
+        Self {
+            store: Some(StoreKind::Safety),
+            protected,
+            ..Self::base(db, &dir.0, version)
+        }
+    }
 }
 
 /// What [`create_snapshot`] did.
@@ -111,13 +177,21 @@ pub fn create_snapshot(
     ctx: &BackupContext,
     trigger: SnapshotTrigger,
 ) -> Result<SnapshotOutcome, String> {
+    if ctx.store.is_some() && ctx.store != trigger.store() {
+        return Err("Wrong backup store".into());
+    }
     let store = FsSnapshotStore::new(ctx.backups_dir);
     // Clear `.tmp` files abandoned by a crash or a kill before anything else looks at the
     // directory. They never match the listing filter, but they do consume disk.
     let _ = store.sweep_temp_files();
 
     let mut manifest = manifest::load_reconciled(ctx.backups_dir, &store);
-    let policy = RetentionPolicy::for_journal_size(store::file_size(ctx.db_path).unwrap_or(0));
+    let size = store::file_size(ctx.db_path).unwrap_or(0);
+    let policy = if ctx.store == Some(StoreKind::Safety) {
+        policy::safety_policy(size)
+    } else {
+        RetentionPolicy::for_journal_size(size)
+    };
     let now = Utc::now();
 
     let decision = should_snapshot(
@@ -158,7 +232,9 @@ pub fn create_snapshot(
         },
     };
 
-    apply_retention(&mut manifest, &store, &policy, now);
+    if ctx.retention {
+        apply_retention(&mut manifest, &store, &policy, now, ctx);
+    }
 
     if let Err(e) = manifest::save(ctx.backups_dir, &manifest) {
         // The snapshot itself is on disk and verified; only its metadata failed to persist.
@@ -215,8 +291,18 @@ fn apply_retention(
     store: &FsSnapshotStore,
     policy: &RetentionPolicy,
     now: chrono::DateTime<Utc>,
+    ctx: &BackupContext,
 ) {
-    let decision = plan_retention(&manifest.snapshots, policy, now);
+    let mut decision = if ctx.store == Some(StoreKind::Safety) {
+        policy::plan_safety_retention(
+            &manifest.snapshots,
+            policy.storage_budget_bytes,
+            ctx.protected,
+            now,
+        )
+    } else {
+        plan_retention(&manifest.snapshots, policy, now)
+    };
 
     if decision.budget_exceeded {
         warn!(
@@ -228,6 +314,7 @@ fn apply_retention(
 
     for evicted in &decision.evict {
         if let Err(e) = store.delete(&evicted.file_name) {
+            decision.keep.push(evicted.clone());
             warn!("Failed to evict an old snapshot: {}", e);
         }
     }
@@ -235,6 +322,9 @@ fn apply_retention(
         debug!("Retention evicted {} snapshot(s)", decision.evict.len());
     }
 
+    decision
+        .keep
+        .sort_by_key(|s| std::cmp::Reverse(s.created_at));
     manifest.snapshots = decision.keep;
 }
 
@@ -244,6 +334,7 @@ fn apply_retention(
 /// describes anything the manifest does not already know about.
 pub fn list_snapshots(backups_dir: &Path) -> Result<Vec<SnapshotMeta>, String> {
     let store = FsSnapshotStore::new(backups_dir);
+    store.list()?;
     Ok(manifest::load_reconciled(backups_dir, &store).snapshots)
 }
 
@@ -255,15 +346,29 @@ pub fn list_snapshots(backups_dir: &Path) -> Result<Vec<SnapshotMeta>, String> {
 /// journal is, which scales the storage budget, and whether the journal is still where we
 /// left it, which is what [`backups_dir_is_usable`] needs.
 pub fn backup_health(backups_dir: &Path, db_path: &Path) -> BackupHealth {
+    store_health(backups_dir, db_path, StoreKind::User)
+}
+pub fn store_health(backups_dir: &Path, db_path: &Path, kind: StoreKind) -> BackupHealth {
     let store = FsSnapshotStore::new(backups_dir);
     let manifest = manifest::load_reconciled(backups_dir, &store);
-    let policy = RetentionPolicy::for_journal_size(store::file_size(db_path).unwrap_or(0));
+    let size = store::file_size(db_path).unwrap_or(0);
+    let policy = match kind {
+        StoreKind::User => RetentionPolicy::for_journal_size(size),
+        StoreKind::Safety => policy::safety_policy(size),
+    };
 
     summarize_health(
         &manifest.snapshots,
         &policy,
         manifest.last_failure,
-        backups_dir_is_usable(backups_dir, db_path),
+        backups_dir_is_usable(
+            backups_dir,
+            if kind == StoreKind::Safety {
+                backups_dir.parent().unwrap_or(backups_dir)
+            } else {
+                db_path
+            },
+        ),
     )
 }
 
@@ -390,8 +495,9 @@ pub fn check_snapshot_credentials(
 /// that the result opens — rather than the raw `fs::copy` it replaces.
 pub fn create_pre_v3_snapshot(
     db: &DatabaseConnection,
-    backups_dir: &Path,
+    backups_dir: &SafetyBackupsDir,
 ) -> Result<String, String> {
+    let backups_dir = backups_dir.as_ref();
     let store = FsSnapshotStore::new(backups_dir);
     let _ = store.sweep_temp_files();
     let file_name = store::snapshot_file_name(backups_dir, Local::now());
@@ -445,11 +551,7 @@ mod tests {
         }
 
         fn ctx(&self) -> BackupContext<'_> {
-            BackupContext {
-                db_path: &self.db_path,
-                backups_dir: &self.backups_dir,
-                app_version: Some("0.6.4"),
-            }
+            BackupContext::fixture(&self.db_path, &self.backups_dir, Some("0.6.4"))
         }
 
         fn snapshot(&self, trigger: SnapshotTrigger) -> SnapshotOutcome {
@@ -464,6 +566,15 @@ mod tests {
                 .map(|s| s.file_name)
                 .collect()
         }
+    }
+
+    #[test]
+    fn test_create_snapshot_refuses_wrong_store() {
+        let f = Fixture::new("wrong_store");
+        let dir = UserBackupsDir(f.backups_dir.clone());
+        let ctx = BackupContext::user(&f.db_path, &dir, None, true);
+        assert!(create_snapshot(&f.db, &ctx, SnapshotTrigger::Migration).is_err());
+        assert!(!f.backups_dir.exists());
     }
 
     #[test]
@@ -570,6 +681,25 @@ mod tests {
                 "burst activity evicted the snapshot from {month} month(s) ago"
             );
         }
+    }
+
+    #[test]
+    fn manual_snapshot_while_off_keeps_history_beyond_recent_tier() {
+        let f = Fixture::new("off-retention");
+        f.snapshot(SnapshotTrigger::Manual);
+        let source = f.backups_dir.join(&f.files()[0]);
+        for minute in 0..40 {
+            std::fs::copy(
+                &source,
+                f.backups_dir
+                    .join(format!("backup-2020-01-01-00h{minute:02}m00.db")),
+            )
+            .unwrap();
+        }
+        let dir = UserBackupsDir(f.backups_dir.clone());
+        let ctx = BackupContext::user(&f.db_path, &dir, None, false);
+        create_snapshot(&f.db, &ctx, SnapshotTrigger::Manual).unwrap();
+        assert_eq!(f.files().len(), 42);
     }
 
     #[test]
@@ -815,11 +945,7 @@ mod tests {
 
         // Shape 2 — the nesting the app really uses, with the intermediate level blocked.
         let nested = fixture.backups_dir.join("diary");
-        let ctx = BackupContext {
-            db_path: &fixture.db_path,
-            backups_dir: &nested,
-            app_version: Some("0.6.4"),
-        };
+        let ctx = BackupContext::fixture(&fixture.db_path, &nested, Some("0.6.4"));
 
         assert!(create_snapshot(&fixture.db, &ctx, SnapshotTrigger::Manual).is_err());
         let nested_health = backup_health(&nested, &fixture.db_path);

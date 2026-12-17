@@ -2,7 +2,7 @@
 
 ## Metadata
 
-- Plan Status: READY FOR APPROVAL
+- Plan Status: COMPLETED
 - Plan Format: manual-planning v2.1.1
 - Template: milestoned
 - Tracking: tracked (project convention)
@@ -15,17 +15,18 @@
 ## Resume
 
 <!--
-The session handover. Written only by `plan-status.py <plan> resume`.
+Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Continue <plan> from
+its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: never
-- State: not started
-- Green / Red: not run for this plan
-- Next runnable: 1.1, 1.2 (after approval)
+- Updated: 2026-12-17 19:57 UTC
+- State: All three findings from the second Neon 4 review addressed. Changes uncommitted.
+- Green / Red: 1586 frontend, 1103 Rust, 8 Windows desktop specs plus isolated malformed-ID startup passed. Patch coverage 81.8%.
+- Next runnable: none
 - Live environment: none
-- Next IDs: Task 5.7; DEC-013
-- Risks: none
-- Stop: gate — the maintainer approves the plan
+- Next IDs: Task 5.7; DEC-017
+- Risks: Linux CI complexity comparison pending. No macOS, Linux or MSIX checks. Config writes still non-atomic (TODO-0182).
+- Stop: done — Windows desktop checks and local gate passed.
 
 ## Context For A Clean Session
 
@@ -106,6 +107,14 @@ Today one folder, `<journal folder>/backups/<file stem>/`, holds all snapshots. 
 10. Comments say what and why now, with no history. Every suppression has a reason.
 11. Do not publish a release between Task 2.4 and the end of Milestone 5. In between, safety copies exist that the panel does not show yet.
 
+### Neon 4 review amendments (2026-12-16)
+
+- 1.1–1.2. Require UNC server and share at framing boundaries. Validate generated folder components up to 255 bytes and number repeated case collisions. Repair before selection. Resolve moves before relocation, keep saved names when available and propagate save failures.
+- 2.1–2.6. Reserve unregistered and Windows devices, isolate placeholders. Protect inspected files and restore sources, preserve failed evictions in manifests. Use the safety budget in health. Sanitize disk-full errors before generic matching. Guard even absent safety roots and omit migration paths from logs.
+- 3.1–3.3. Count files when disabling and retain metadata on partial deletion. Serialize removal, check live encoded keys after migration, skip ambiguous, linked or snapshot-less folders.
+- 4.1–4.5. Propagate per-store read errors. Bind inspection to journal and store, close matching handles before deletion. Only user files move. Show off instead of pending, retain read errors, identify pre-restore safety copies and keep removal warnings path-free. Test full IDs separately from diagnostic prefixes.
+- 5.1. Select a registered journal in E2E, restore the switch after testing and exercise whole-journal restore separately from entry recovery.
+
 ## Goal
 
 Fenmark keeps its safety copies in an internal folder that no setting and no journal location can switch off. The user can turn automatic backups off for each journal and gets a folder that Fenmark does not write to by itself. Both kinds stay visible and restorable.
@@ -141,13 +150,13 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 ### Milestone 1: Independent fixes
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Remove the two existing defects before the split builds on the same code.
 - Exit Criteria: Each journal has its own user folder, the scrubber covers all path shapes, and `cargo test --workspace` passes.
 
 #### Task 1.1: Extend the path scrubber
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: none
 - Objective: No absolute path shape that Fenmark can meet reaches the debug dump.
 - Steps:
@@ -161,7 +170,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 1.2: Give each journal its own user backups folder
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: none
 - Objective: Two registered journals never share a user backups folder, and no existing file moves.
 - Steps:
@@ -178,13 +187,13 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 ### Milestone 2: Split the stores in the backend
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Route each snapshot by purpose and make a wrong route an error.
 - Exit Criteria: With the user folder missing or blocked, migration, key replacement and restore still succeed, and each store's retention leaves the other store untouched.
 
 #### Task 2.1: Add store types and the safety path in core
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 1.2
 - Objective: Core knows two kinds of store. A snapshot with the wrong trigger for a store is refused.
 - Steps:
@@ -200,7 +209,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 2.2: Add safety retention and protect legacy safety copies
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.1
 - Objective: Each store has its own pure retention rule.
 - Steps:
@@ -216,7 +225,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 2.3: Publish the journal paths as one value
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.1
 - Objective: A command never sees the database of one journal with the stores of another.
 - Steps:
@@ -232,7 +241,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 2.4: Send migration and restore copies to the safety store
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.2, 2.3
 - Objective: A migration or a restore depends on the safety store only.
 - Steps:
@@ -249,7 +258,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 2.5: Send the other safety copies to the safety store
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.4
 - Objective: All safety triggers use the safety store. The user store gets `Unlock`, `Lock` and `Manual` only.
 - Steps:
@@ -264,7 +273,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 2.6: Protect the safety folder
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.3
 - Objective: No other feature writes into the safety folder or opens a journal from it.
 - Steps:
@@ -279,13 +288,13 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 ### Milestone 3: Switch and folder lifecycle in the backend
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Add the switch and define what happens to files when a journal or the switch changes.
 - Exit Criteria: With the switch off, unlock, lock and exit leave the user folder byte-for-byte unchanged, and all safety copies still appear.
 
 #### Task 3.1: Store the switch and apply it to the triggers
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.5
 - Objective: The switch stops automatic user snapshots and automatic user retention, and nothing else.
 - Steps:
@@ -302,7 +311,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 3.2: Delete the user backups on request
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 3.1
 - Objective: The user can empty the user store without a risk for other files.
 - Steps:
@@ -317,7 +326,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 3.3: Handle the safety folder when a journal is removed
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.5
 - Objective: A removed journal keeps its safety copies by default, and forgotten folders do not stay forever.
 - Steps:
@@ -332,13 +341,13 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 ### Milestone 4: IPC and user interface
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Show both stores and give the user the switch.
 - Exit Criteria: Both lists work in Preferences, in the overlay and on the lock screen, also when one store cannot be read. All 10 locales are complete.
 
 #### Task 4.1: Name a backup by journal, store and file in IPC
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.5, 3.1
 - Objective: Equal file names in two stores, or a journal switch during a request, never hit the wrong file.
 - Steps:
@@ -355,7 +364,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 4.2: Show two lists in the Backups panel
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 4.1
 - Objective: The user sees "Your backups" and "Safety backups" with their own state and actions.
 - Steps:
@@ -374,7 +383,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 4.3: Add the switch and the delete question
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 3.2, 4.2
 - Objective: The user can turn automatic backups off and can choose a clean folder.
 - Steps:
@@ -391,7 +400,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 4.4: Ask about safety backups when a journal is removed
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 3.3, 4.1
 - Objective: "Remove from list" offers to delete the safety backups, and keeps them by default.
 - Steps:
@@ -405,7 +414,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 4.5: Report both stores in the debug dump
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 4.1
 - Objective: A debug dump shows the state of both stores without private data.
 - Steps:
@@ -418,13 +427,13 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 ### Milestone 5: Docs, full checks and cleanup
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Document the change, test it in the real app and make the repository ready to ship.
 - Exit Criteria: Docs match the behaviour, the `## Pre-flight Checks` list passes, TODO-0173 is closed and the plan status is COMPLETED.
 
 #### Task 5.1: Cover the flow in E2E
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 4.2, 4.3, 4.4
 - Objective: The real binary proves the routing and the switch.
 - Steps:
@@ -437,7 +446,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 5.2: Update the user and security docs
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 4.5
 - Objective: Users find both kinds, their folders and their limits.
 - Steps:
@@ -452,7 +461,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 5.3: Update the developer docs
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 4.5
 - Objective: The next developer knows the rule and where it is enforced.
 - Steps:
@@ -466,7 +475,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 5.4: Check the change in the real window
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 5.1
 - Objective: The flows work in the real Windows app with a journal from the last release.
 - Steps:
@@ -477,11 +486,11 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
   5. Check both "Open folder" buttons, the lock-screen view, the delete dialog and the removal dialog with the keyboard.
   6. Write the results in Notes.
 - Validation: Each step gives the described result. A difference is a new task or a fix, not a remark.
-- Notes: macOS, Linux and MSIX are not available here. Report them as not checked.
+- Notes: See DEC-014 and DEC-015 for Windows results. macOS, Linux and MSIX were not checked.
 
 #### Task 5.5: Clean up and close the TODO
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 5.2, 5.3, 5.4
 - Objective: Only intended changes remain, and the records are complete.
 - Steps:
@@ -494,7 +503,7 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 #### Task 5.6: Final verification
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 5.5
 - Objective: The complete change passes after the cleanup.
 - Steps:
@@ -515,15 +524,15 @@ None. The product decisions were accepted on 2026-12-14. The design points that 
 
 ## Pre-flight Checks
 
-- [ ] `bun run pre-commit`
-- [ ] `cargo test --workspace`
-- [ ] `cargo build --workspace`
-- [ ] `cargo clippy --workspace --all-targets -- -D warnings`
-- [ ] `bun run validate:locales`
-- [ ] `bun run build`
-- [ ] `bun run test:e2e:local`
-- [ ] `bun run diagrams:check`
-- [ ] `bun run website:build-static` changes no file on a second run, except the dates in `website/sitemap.xml`
+- [x] `bun run pre-commit`
+- [x] `cargo test --workspace`
+- [x] `cargo build --workspace`
+- [x] `cargo clippy --workspace --all-targets -- -D warnings`
+- [x] `bun run validate:locales`
+- [x] `bun run build`
+- [x] `bun run test:e2e:local`
+- [x] `bun run diagrams:check`
+- [x] `bun run website:build-static` changes no file on a second run, except the dates in `website/sitemap.xml`
 
 ## Decision Log
 
@@ -537,6 +546,24 @@ The design decisions of the planning phase are in
 [the companion decisions file](2026-12-16-safety-backups-and-user-backups-decisions.md) (DEC-001 to DEC-012).
 Entries of the implementation start at DEC-013 and go below.
 
+### DEC-013 — Windows test startup (2026-12-17)
+
+Both the restore and daily headings specs hit the startup race in TODO-0180. WebView2 already starts on the packaged app URL. Let it finish instead of navigating to the custom scheme a second time. Keep the existing navigation on other platforms. Both specs passed on the next run. The switch spec also restores its latest manual backup and checks the safety list.
+
+### DEC-014 — Window checks (2026-12-17)
+
+Use only disposable journals. The Windows sandbox covered both lists when locked, keyboard focus on Keep, Escape, lock and unlock while off, manual creation, restore from both stores, and a safety restore with a file blocking the user folder. For a second Windows check, build a fixture with the tagged v0.10.0 core and run the packaged app on a hidden desktop. The old user snapshot stayed byte-identical, the safety list started empty, and all user-folder hashes stayed unchanged after disabling automatic backups, locking and restarting. Enter kept the files, the removal checkbox started clear and Escape cancelled removal. With a file blocking the user folder, key rotation succeeded, the user section reported an error and one safety copy appeared. Both Open folder buttons accepted Enter without an app error. Explorer selection was not visually inspected.
+
+### DEC-015 — Keep keyboard focus during the switch (2026-12-17)
+
+In the packaged app, disabling the checkbox during the save moved focus to the document body. The parent Preferences dialog then scheduled a focus change and took focus from Keep. Use aria-disabled with an input guard while the operation runs. Make the desktop test assert focus and press Enter before continuing.
+
+### DEC-016 — Implementation review corrections (2026-12-17)
+
+Compare orphan keys without ASCII case distinctions, recheck the active set before deletion and continue after an individual cleanup failure. On Windows, bulk deletion still refuses all reparse points, including some cloud placeholders. This limitation is documented to avoid following links during deletion. Keep caller pins and the safety source through pre-restore retention and subsequent migration. The production database-open API requires a safety directory. Fixture builds retain raw-path conversions.
+
+Journal changes publish only after persistence. Omit IDs from rename logs and paths from migration recovery errors. The review identified full paths in returned errors, not in the direct migration error log. Bulk deletion runs off the command thread, returns counts and refreshes the panel on partial failure. Guard pending replies by journal and panel lifetime.
+
 ## Final Verification
 
 - `grep -rnE "BackupContext::(user|safety)" src-tauri/src crates/mini-diarium-core/src` lists every snapshot call site, and each one matches the store of its trigger.
@@ -544,21 +571,20 @@ Entries of the implementation start at DEC-013 and go below.
 - `grep -rn "rusqlite" src-tauri/src` finds nothing (exit code 1 is a pass).
 - The results of Task 5.4 are recorded.
 
+The Windows suite passed all eight specs after rebuilding with the keyboard fix. The backup specs passed on repeated runs against one persistent journal. The second static website build produced an identical diff. Inspection confirmed creation routes for both stores, no new recursive removal of user directories, and no direct rusqlite imports in the app. No commit or push was requested.
+
 ## Approval Gate
 
-Implementation must not start until the user approves this plan.
+Approved by the maintainer on 2026-12-16, with a Neon 4 review required before implementation.
 
 ## Plan Self-Check
 
 ```
-$ python .claude/skills/manual-planning/scripts/check-plan.py docs/plans/2026-12-16-safety-backups-and-user-backups-plan.md
-W001 warning 0: Tracking says tracked but git does not track this file
-0 error(s), 1 warning(s)
+$ python .agents/skills/manual-planning/scripts/check-plan.py docs/plans/2026-12-16-safety-backups-and-user-backups-plan.md --strict
+0 error(s), 0 warning(s)
 ```
 
-W001 is acceptable: agents do not commit without a request. It goes away when the maintainer commits the plan.
-
-Run: 2026-12-16
+Run: 2026-12-17
 
 ## Execution Notes
 

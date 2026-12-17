@@ -282,11 +282,7 @@ mod tests {
 
         create_snapshot(
             &db,
-            &BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: Some("0.7.0"),
-            },
+            &BackupContext::fixture(&db_path, &backups_dir, Some("0.7.0")),
             SnapshotTrigger::Manual,
         )
         .unwrap();

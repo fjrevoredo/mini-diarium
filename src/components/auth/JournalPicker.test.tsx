@@ -113,6 +113,34 @@ describe('JournalPicker component', () => {
     expect(screen.getByText(/open existing/i)).toBeInTheDocument();
   });
 
+  it.each([false, true])(
+    'removal sends the explicit safety deletion choice %s',
+    async (destroy) => {
+      setJournals([
+        {
+          id: 'j1',
+          name: 'Test',
+          path: '/tmp/test',
+          auto_protected: false,
+          require_all_auth: false,
+          db_filename: 'test.db',
+        },
+      ]);
+      renderWithI18n(() => <JournalPicker />);
+      fireEvent.click(screen.getByText(/^remove/i));
+      const checkbox = await screen.findByRole('checkbox');
+      expect(checkbox).not.toBeChecked();
+      if (destroy) {
+        fireEvent.click(checkbox);
+        flush();
+        expect(checkbox).toBeChecked();
+      }
+      const buttons = screen.getAllByRole('button', { name: /remove/i });
+      fireEvent.click(buttons[buttons.length - 1]);
+      await vi.waitFor(() => expect(mocks.removeJournal).toHaveBeenCalledWith('j1', destroy));
+    },
+  );
+
   it('renders journal list when journals are configured', () => {
     setJournals([
       {

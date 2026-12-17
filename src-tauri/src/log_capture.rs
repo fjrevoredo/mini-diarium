@@ -235,13 +235,45 @@ fn consume_path_run(message: &str, from: usize) -> usize {
 fn path_start_len(message: &str, index: usize, extra_starts: &[&str]) -> Option<usize> {
     let bytes = message.as_bytes();
 
+    if index > 0 {
+        let prev = bytes[index - 1];
+        if (prev != b':' || message[index..].starts_with("//"))
+            && !prev.is_ascii_whitespace()
+            && !b"\"'\x60([{=,;".contains(&prev)
+        {
+            return None;
+        }
+    }
+    let tail = &message[index..];
+    if let Some(unc) = tail.strip_prefix("//").or_else(|| tail.strip_prefix(r"\\")) {
+        let token = unc
+            .trim_start_matches('\\')
+            .split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ')'))
+            .next()?;
+        if token
+            .split_once(['/', '\\'])
+            .is_some_and(|(server, share)| !server.is_empty() && !share.is_empty())
+        {
+            return Some(2);
+        }
+    }
+
     // Longest match wins. An exact home-directory match must beat the generic 3-byte drive
     // rule: for a home containing a space (`C:\Users\John Smith`) logged on its own, the
     // short match would end the run at the space and leave the surname in the dump.
     let mut best = extra_starts
         .iter()
         .copied()
-        .chain(["/home/", "/Users/"])
+        .chain([
+            "/home/",
+            "/Users/",
+            "/Volumes/",
+            "/media/",
+            "/mnt/",
+            "/run/media/",
+            "/run/user/",
+            "/run/flatpak/doc/",
+        ])
         .filter(|prefix| message[index..].starts_with(prefix))
         .map(str::len)
         .max();
@@ -261,11 +293,14 @@ fn path_start_len(message: &str, index: usize, extra_starts: &[&str]) -> Option<
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// The ring buffer is global, so the tests that mutate it must not run concurrently.
-    static BUFFER_TEST_LOCK: Mutex<()> = Mutex::new(());
+    pub(crate) fn push_test_record(record: CapturedRecord) {
+        push(record);
+    }
+    pub(crate) static BUFFER_TEST_LOCK: Mutex<()> = Mutex::new(());
 
     fn lock_buffer() -> std::sync::MutexGuard<'static, ()> {
         let guard = BUFFER_TEST_LOCK
@@ -300,6 +335,41 @@ mod tests {
     // The synthetic user names below must not collide with the test host's real home,
     // or the home-prefix branch would fire first and produce `<home>` instead.
     #[test]
+    fn test_redact_unc_paths() {
+        assert_eq!(redact("error:/home/alice/x"), "error:<path>");
+        assert_eq!(redact(r"path:C:\Users\alice\x"), "path:<path>");
+        assert_eq!(redact(r"\\\\server\\share\\secret"), "<path>");
+        for path in [
+            r"\\server\share\x",
+            "//server/share/x",
+            r"\\?\UNC\server\share\x",
+            r"\\?\C:\private",
+        ] {
+            assert_eq!(redact(path), "<path>");
+        }
+    }
+
+    #[test]
+    fn test_redact_mounted_volume_paths() {
+        for root in ["/Volumes/", "/mnt/", "/media/", "/run/media/"] {
+            assert_eq!(redact(&format!("file={root}private/db")), "file=<path>");
+        }
+    }
+
+    #[test]
+    fn test_redact_portal_paths() {
+        for path in ["/run/user/1000/doc/x", "/run/flatpak/doc/x"] {
+            assert_eq!(redact(path), "<path>");
+        }
+    }
+
+    #[test]
+    fn test_redact_keeps_urls() {
+        let url = "https://example.com/mnt/x";
+        assert_eq!(redact(url), url);
+    }
+
+    #[test]
     fn redact_scrubs_unix_absolute_paths() {
         assert_eq!(redact("opened /home/md_test_u/diary.db"), "opened <path>");
         assert_eq!(redact("opened /Users/md_test_u/diary.db"), "opened <path>");
@@ -312,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn redact_is_idempotent() {
+    fn test_redact_is_idempotent() {
         let once = redact(r"migrated C:\Users\md_test_u\diary.db to v13");
         assert_eq!(redact(&once), once);
     }

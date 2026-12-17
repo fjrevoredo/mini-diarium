@@ -108,7 +108,9 @@ describe('Backup restore round trip', () => {
     });
     // The stateful lane keeps the snapshots of earlier runs, so the list can have more than one
     // row. The newest is first.
-    await $$('[data-testid="backups-list-item"]')[0].waitForDisplayed({ timeout: 5000 });
+    await $$(
+      '[data-testid="backups-section-user"] [data-testid="backups-list-item"]',
+    )[0].waitForDisplayed({ timeout: 5000 });
 
     // Nothing to restore yet — the snapshot was just taken with the entry still present.
     // Close Preferences and delete the entry first.
@@ -200,12 +202,16 @@ describe('Backup restore round trip', () => {
     await $('#pref-tab-backups').waitForClickable({ timeout: 5000 });
     await $('#pref-tab-backups').click();
     await $('[data-testid="backups-panel"]').waitForDisplayed({ timeout: 5000 });
-    await $$('[data-testid="backups-list-item"]')[0].waitForDisplayed({ timeout: 5000 });
+    await $$(
+      '[data-testid="backups-section-user"] [data-testid="backups-list-item"]',
+    )[0].waitForDisplayed({ timeout: 5000 });
 
     // No lock/unlock, migration, or destructive operation happened in between, and
     // clicking Back up now again was not repeated, so no new snapshot was created —
     // the newest row is still the one from step 2.
-    const rowsAfterDelete = await $$('[data-testid="backups-list-item"]');
+    const rowsAfterDelete = await $$(
+      '[data-testid="backups-section-user"] [data-testid="backups-list-item"]',
+    );
     await rowsAfterDelete[0].$('[data-testid="backups-restore-entries-button"]').click();
 
     await $('[data-testid="backup-inspect-dialog"]').waitForDisplayed({ timeout: 5000 });

@@ -191,9 +191,10 @@ describe('mapTauriError', () => {
         'errors.keyReplacedElsewhere',
       ],
       [
-        'The safety backup could not be created, so the encryption key was not replaced. Free up disk space in the backups folder and try again.',
+        'The safety backup could not be created, so the encryption key was not replaced. Check free space in the app data folder and try again.',
         'errors.rotationSnapshotFailed',
       ],
+      ['Automatic backups are enabled', 'prefs.backups.disableBeforeDelete'],
       [
         'This backup uses an older key or password format and cannot replace the journal. You can still open it read-only and restore entries from it.',
         'errors.restoreOlderKeyFormat',

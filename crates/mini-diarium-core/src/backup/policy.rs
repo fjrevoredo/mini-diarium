@@ -317,6 +317,63 @@ pub struct RetentionDecision {
     pub budget_exceeded: bool,
 }
 
+pub fn safety_policy(size: u64) -> RetentionPolicy {
+    RetentionPolicy {
+        recent: 5,
+        daily_days: 30,
+        weekly_weeks: 0,
+        monthly_months: 0,
+        storage_budget_bytes: (1 << 30).max(size.saturating_mul(3)),
+        ..Default::default()
+    }
+}
+
+fn newest_first(s: &SnapshotMeta) -> std::cmp::Reverse<(DateTime<Utc>, &str)> {
+    std::cmp::Reverse((s.created_at, &s.file_name))
+}
+
+pub fn plan_safety_retention(
+    snapshots: &[SnapshotMeta],
+    budget: u64,
+    protected: &[&str],
+    now: DateTime<Utc>,
+) -> RetentionDecision {
+    let mut sorted: Vec<_> = snapshots.iter().collect();
+    sorted.sort_by(|a, b| newest_first(a).cmp(&newest_first(b)));
+    let mut kinds = Vec::new();
+    let mut keep = Vec::new();
+    let mut evict = Vec::new();
+    let mut optional = Vec::new();
+    let mut total = 0u128;
+    for (index, s) in sorted.into_iter().enumerate() {
+        let first = !kinds.contains(&&s.trigger);
+        if first {
+            kinds.push(&s.trigger);
+        }
+        if first || protected.contains(&s.file_name.as_str()) {
+            keep.push(s.clone());
+        } else if index < 5 || now.signed_duration_since(s.created_at) < Duration::days(30) {
+            optional.push(s);
+        } else {
+            evict.push(s.clone());
+            continue;
+        }
+        total += u128::from(s.byte_size);
+    }
+    while total > u128::from(budget) {
+        let Some(old) = optional.pop() else { break };
+        total -= u128::from(old.byte_size);
+        evict.push(old.clone());
+    }
+    keep.extend(optional.into_iter().cloned());
+    keep.sort_by(|a, b| newest_first(a).cmp(&newest_first(b)));
+    RetentionDecision {
+        keep,
+        evict,
+        budget_exceeded: total > u128::from(budget),
+    }
+}
+
 /// Selects which snapshots to keep.
 ///
 /// Tiers are assigned by *calendar bucket*, which is what makes time depth independent of
@@ -329,6 +386,25 @@ pub struct RetentionDecision {
 /// first — shedding fine-grained recent history rather than time depth. The single newest
 /// snapshot is never evicted.
 pub fn plan_retention(
+    snapshots: &[SnapshotMeta],
+    policy: &RetentionPolicy,
+    now: DateTime<Utc>,
+) -> RetentionDecision {
+    let cutoff = now
+        .checked_sub_months(Months::new(12))
+        .unwrap_or(DateTime::<Utc>::MIN_UTC);
+    let (mut legacy, regular): (Vec<_>, Vec<_>) = snapshots.iter().cloned().partition(|s| {
+        s.trigger.store() == Some(super::StoreKind::Safety) && s.created_at > cutoff
+    });
+    let mut result = plan_tiers(&regular, policy, now);
+    result.keep.append(&mut legacy);
+    result
+        .keep
+        .sort_by(|a, b| newest_first(a).cmp(&newest_first(b)));
+    result
+}
+
+fn plan_tiers(
     snapshots: &[SnapshotMeta],
     policy: &RetentionPolicy,
     now: DateTime<Utc>,
@@ -491,6 +567,45 @@ mod tests {
                 snapshot(&format!("backup-{:04}.db", count - i), created, size)
             })
             .collect()
+    }
+
+    #[test]
+    fn safety_retention_respects_age_kind_budget_and_open_files() {
+        let mut files = series(10, Duration::days(5), Duration::zero(), 10);
+        for f in &mut files {
+            f.trigger = SnapshotTrigger::Migration;
+        }
+        files[8].trigger = SnapshotTrigger::destructive("reset");
+        let protected = [files[9].file_name.as_str()];
+        let plan = |budget| plan_safety_retention(&files, budget, &protected, now());
+        assert_eq!(plan(100).keep.len(), 8);
+        assert_eq!(
+            plan(40).keep,
+            vec![
+                files[0].clone(),
+                files[1].clone(),
+                files[8].clone(),
+                files[9].clone()
+            ]
+        );
+        assert!(!plan(30).budget_exceeded);
+        assert!(plan(29).budget_exceeded);
+        assert_eq!(plan(29).keep.len(), 3);
+        assert_eq!(safety_policy(0).storage_budget_bytes, 1 << 30);
+    }
+
+    #[test]
+    fn legacy_safety_grace_does_not_consume_user_budget() {
+        let mut files = series(3, Duration::days(200), Duration::zero(), 10);
+        files[1].trigger = SnapshotTrigger::Migration;
+        files[2].trigger = SnapshotTrigger::PreRestore;
+        let policy = RetentionPolicy {
+            storage_budget_bytes: 10,
+            ..Default::default()
+        };
+        let result = plan_retention(&files, &policy, now());
+        assert_eq!(result.keep, files[..2]);
+        assert_eq!(result.evict, files[2..]);
     }
 
     fn kept_names(decision: &RetentionDecision) -> Vec<String> {

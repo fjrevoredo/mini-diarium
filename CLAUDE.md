@@ -67,7 +67,7 @@ Commands with side effects:
 - Entries are stored encrypted in SQLite. Each entry has a unique integer `id` (PRIMARY KEY AUTOINCREMENT) and can have a unique date. Multiple entries per date are supported (schema v6). Full-text search is implemented as an in-memory scan over decrypted entries — the scan core lives in `crates/mini-diarium-core/src/search/` (`search_entries` in `mod.rs`; the DB-free matching/snippet helpers in `text.rs`), with a thin `commands/search.rs` Tauri wrapper; the old plaintext `entries_fts` table was removed in schema v4.
 - Menu events flow: Rust `app.emit("menu-*")` → frontend `listen()` in `MainLayout.tsx` or overlay components. Since TODO-0065 the native menu holds only Preferences + Quit, so `menu-preferences` is the sole event; all other app shortcuts are JS `keydown` handlers in `src/lib/keyboard-shortcuts.ts`.
 - Preferences use `localStorage` (not Tauri store plugin).
-- Multiple journals are tracked in `{app_data_dir}/config.json` via `JournalConfig` entries. Each journal maps to a specific database file — a `path` (folder) plus a `db_filename` (defaults to `diary.db` when absent) — so several journals can share one folder as long as their filenames differ; only an identical `path` + `db_filename` pair is refused as a duplicate. `DiaryState` holds a single connection; switching journals updates `db_path`/`backups_dir` and auto-locks. Legacy single-diary configs are auto-migrated on first `load_journals()` call.
+- Multiple journals are tracked in `{app_data_dir}/config.json` via `JournalConfig` entries. Each journal maps to a specific database file — a `path` (folder) plus a `db_filename` (defaults to `diary.db` when absent) — so several journals can share one folder as long as their filenames differ; only an identical `path` + `db_filename` pair is refused as a duplicate. `DiaryState` holds a single connection; switching journals auto-locks and publishes one `JournalPaths` value for the database and both stores. Legacy single-diary configs are auto-migrated on first `load_journals()` call.
 
 ## Website (`website/`)
 
@@ -157,6 +157,8 @@ node scripts/check-crap-gate.mjs --self-test # CRAP policy self-test
 See [Backend guide](src-tauri/CLAUDE.md) for the full auth architecture and per-command security requirements.
 
 ### Architecture decision records
+
+- [Safety and user backups](docs/decisions/2026-12-safety-backup-store.md) — store identity, retention and failure boundaries.
 
 - [`docs/decisions/2026-04-passwordless-journal.md`](docs/decisions/2026-04-passwordless-journal.md) — Local-only (passwordless) journals: why Option B-prime (device-bound key in `config.json`) shipped over Option C (OS keychain), threat model, and the migration path if keychain support is ever built.
 - [`docs/decisions/2026-05-settings-storage-taxonomy.md`](docs/decisions/2026-05-settings-storage-taxonomy.md) — Settings storage taxonomy: decision flowchart for where each type of setting belongs (`localStorage` vs. `config.json` vs. `db_settings` vs. in-memory), full inventory of current settings, and why `require_all_auth` was migrated from `config.json` to `db_settings` in schema v6.

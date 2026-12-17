@@ -1,4 +1,5 @@
 import { createSignal, createEffect, Show, For } from 'solid-js';
+import { Dialog } from '../ui/Dialog';
 import * as tauri from '../../lib/tauri';
 import type { BackupHealth, SnapshotMeta, SnapshotTrigger } from '../../lib/tauri';
 import { mapTauriError } from '../../lib/errors';
@@ -95,13 +96,14 @@ export function describeTrigger(trigger: SnapshotTrigger, t: T): string {
 export default function BackupsPanel(props: BackupsPanelProps) {
   const t = useI18n();
 
-  const [snapshots, setSnapshots] = createSignal<SnapshotMeta[]>([]);
-  const [health, setHealth] = createSignal<BackupHealth | null>(null);
+  const [overview, setOverview] = createSignal<tauri.BackupOverview | null>(null);
+  const [deleteOffer, setDeleteOffer] = createSignal<string | null>(null);
+  const [inspectRef, setInspectRef] = createSignal<tauri.BackupRef | null>(null);
   const [isLoading, setIsLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [successMessage, setSuccessMessage] = createSignal<string | null>(null);
   const [busyAction, setBusyAction] = createSignal<'backup' | 'verify' | 'restore' | null>(null);
-  const [busyFile, setBusyFile] = createSignal<string | null>(null);
+  const [busyFile, setBusyFile] = createSignal<tauri.BackupRef | null>(null);
   // Gates every mutating action panel-wide, not just the row a specific action targets — a
   // restore in flight on one snapshot must also block create/verify/delete on every other
   // row, not just re-clicking that same row's own buttons.
@@ -115,23 +117,23 @@ export default function BackupsPanel(props: BackupsPanelProps) {
   // the initial visibility-triggered load racing a post-mutation refresh) — only the call that
   // is still the latest generation when its await settles is allowed to touch state.
   let loadGeneration = 0;
+  let panelGeneration = 0;
+  const capturePanel = () => {
+    const generation = panelGeneration;
+    const id = activeJournalId();
+    return () => generation === panelGeneration && id === activeJournalId() && props.isVisible();
+  };
 
   const load = async () => {
     const myGeneration = ++loadGeneration;
     setIsLoading(true);
     setError(null);
     try {
-      if (props.reduced) {
-        const overview = await tauri.listBackupsUnauthenticated();
-        if (myGeneration !== loadGeneration) return;
-        setSnapshots(overview.snapshots);
-        setHealth(overview.health);
-      } else {
-        const [list, state] = await Promise.all([tauri.listBackups(), tauri.getBackupHealth()]);
-        if (myGeneration !== loadGeneration) return;
-        setSnapshots(list);
-        setHealth(state);
-      }
+      const data = await (props.reduced
+        ? tauri.listBackupsUnauthenticated()
+        : tauri.getBackupOverview());
+      if (myGeneration !== loadGeneration) return;
+      setOverview(data);
     } catch (err) {
       if (myGeneration !== loadGeneration) return;
       setError(mapTauriError(err, t));
@@ -142,63 +144,94 @@ export default function BackupsPanel(props: BackupsPanelProps) {
     }
   };
 
-  createEffect(props.isVisible, (isVisible) => {
-    if (isVisible) void load();
-  });
+  createEffect(
+    () => [props.isVisible(), activeJournalId()] as const,
+    ([isVisible]) => {
+      ++loadGeneration;
+      ++panelGeneration;
+      setInspectRef(null);
+      setSuccessMessage(null);
+      setError(null);
+      setBusyFile(null);
+      setBusyAction(null);
+      setPanelBusy(false);
+      setOverview(null);
+      setDeleteOffer(null);
+      setInspecting(null);
+      if (isVisible) void load();
+    },
+  );
 
   const handleBackUpNow = async () => {
     setBusyAction('backup');
+    const current = capturePanel();
     setPanelBusy(true);
     setError(null);
     setSuccessMessage(null);
     try {
       await tauri.createBackupNow();
+      if (!current()) return;
       await load();
     } catch (err) {
-      setError(mapTauriError(err, t));
+      if (current()) setError(mapTauriError(err, t));
     } finally {
-      setBusyAction(null);
-      setPanelBusy(false);
+      if (current()) {
+        setBusyAction(null);
+        setPanelBusy(false);
+      }
     }
   };
 
-  const handleVerify = async (fileName: string) => {
+  const handleVerify = async (ref: tauri.BackupRef) => {
     setBusyAction('verify');
-    setBusyFile(fileName);
+    setBusyFile(ref);
+    const current = capturePanel();
     setPanelBusy(true);
     setError(null);
     setSuccessMessage(null);
     try {
-      const updated = await tauri.verifyBackup(fileName);
-      setSnapshots((current) => current.map((s) => (s.file_name === fileName ? updated : s)));
-      setHealth(await tauri.getBackupHealth());
+      await tauri.verifyBackup(ref);
+      if (!current()) return;
+      await load();
     } catch (err) {
-      setError(mapTauriError(err, t));
+      if (current()) setError(mapTauriError(err, t));
     } finally {
-      setBusyAction(null);
-      setBusyFile(null);
-      setPanelBusy(false);
+      if (current()) {
+        setBusyAction(null);
+        setBusyFile(null);
+        setPanelBusy(false);
+      }
     }
   };
 
-  const handleDelete = async (fileName: string) => {
+  const handleDelete = async (ref: tauri.BackupRef) => {
     // Deliberately the browser confirm rather than a native dialog: a native one is a
     // separate OS window that steals focus and would trip the focus-loss auto-lock.
-    if (!window.confirm(t('prefs.backups.confirmDelete'))) return;
+    if (
+      !window.confirm(
+        (ref.store === 'safety' ? t('prefs.backups.safetyHint') + ' ' : '') +
+          t('prefs.backups.confirmDelete'),
+      )
+    )
+      return;
+    const current = capturePanel();
     setPanelBusy(true);
     setError(null);
     setSuccessMessage(null);
     try {
-      await tauri.deleteBackup(fileName);
+      await tauri.deleteBackup(ref);
+      if (!current()) return;
       await load();
     } catch (err) {
-      setError(mapTauriError(err, t));
+      if (current()) setError(mapTauriError(err, t));
     } finally {
-      setPanelBusy(false);
+      if (current()) {
+        setPanelBusy(false);
+      }
     }
   };
 
-  const handleRestore = async (snapshot: SnapshotMeta) => {
+  const handleRestore = async (snapshot: SnapshotMeta, ref: tauri.BackupRef) => {
     // UX-2: name the snapshot, warn that entries written since will be replaced, and state
     // that a safety snapshot is taken first — before anything happens, not after.
     if (
@@ -210,7 +243,8 @@ export default function BackupsPanel(props: BackupsPanelProps) {
     }
 
     setBusyAction('restore');
-    setBusyFile(snapshot.file_name);
+    setBusyFile(ref);
+    const current = capturePanel();
     setPanelBusy(true);
     setError(null);
     setSuccessMessage(null);
@@ -220,16 +254,14 @@ export default function BackupsPanel(props: BackupsPanelProps) {
       // would simply vanish — captured by neither the restored content nor the safety copy.
       const result = await drainEditor(async () => {
         await executeCleanupCallbacks();
-        return reconcileRestore(
-          () => tauri.restoreBackup(snapshot.file_name),
-          refreshAfterRestore,
-          sessionLost,
-        );
+        return reconcileRestore(() => tauri.restoreBackup(ref), refreshAfterRestore, sessionLost);
       });
       // `load()` catches and reports its own errors via `error()` — it never throws, so a
       // failed list refresh cannot be conflated with a failed restore below.
+      if (!current()) return;
       await load();
 
+      if (!current() || overview()?.journal_key !== ref.journal_key) return;
       // Named directly from the restore result, not by searching the just-reloaded
       // `snapshots()` list — that reload can fail (or simply not have run yet) even though
       // the restore itself, and the safety snapshot it took, already committed (Task A4).
@@ -246,20 +278,24 @@ export default function BackupsPanel(props: BackupsPanelProps) {
             }),
       );
     } catch (err) {
-      setError(mapTauriError(err, t));
+      if (current()) setError(mapTauriError(err, t));
     } finally {
-      setBusyAction(null);
-      setBusyFile(null);
-      setPanelBusy(false);
+      if (current()) {
+        setBusyAction(null);
+        setBusyFile(null);
+        setPanelBusy(false);
+      }
     }
   };
 
-  const handleReveal = async () => {
+  const handleReveal = async (store: tauri.StoreKind) => {
+    const current = capturePanel();
     setError(null);
     try {
-      await tauri.revealBackupsFolder();
+      const data = overview();
+      if (data) await tauri.revealBackupsFolder(data.journal_key, store);
     } catch (err) {
-      setError(mapTauriError(err, t));
+      if (current()) setError(mapTauriError(err, t));
     }
   };
 
@@ -295,13 +331,14 @@ export default function BackupsPanel(props: BackupsPanelProps) {
    * at all, a failed attempt means no *new* backups, an exceeded budget only means the
    * newest ones get trimmed.
    */
-  const problem = () => {
+  const problem = (health: () => BackupHealth | null, off: boolean) => {
     const state = health();
     if (!state) return null;
     // `directory_accessible` is "exists and can be listed, or does not exist yet and can be
     // created", so a journal that has simply never been backed up reports true. False means
     // the journal's own folder is gone, or something has taken the backups path's place.
     if (!state.directory_accessible) return t('prefs.backups.healthUnreachable');
+    if (off) return null;
     if (state.last_failure)
       return t('prefs.backups.healthFailed', {
         when: formatInstant(state.last_failure.at),
@@ -312,121 +349,410 @@ export default function BackupsPanel(props: BackupsPanelProps) {
 
   const actionsDisabled = () => props.reduced === true;
 
-  return (
-    <div class="space-y-5" data-testid="backups-panel">
-      <div>
-        <p class="text-xs text-tertiary leading-relaxed">{t('prefs.backups.hint')}</p>
-        <Show when={health()}>
-          {(state) => (
-            <p class="text-xs text-tertiary leading-relaxed mt-1">
-              {t('prefs.backups.retentionPolicy', {
-                recent: state().recent,
-                dailyDays: state().daily_days,
-                weeklyWeeks: state().weekly_weeks,
-                monthlyMonths: state().monthly_months,
-              })}
-            </p>
-          )}
+  const changeAutomatic = async (enabled: boolean) => {
+    const data = overview();
+    if (!data?.journal_id) return;
+    const current = capturePanel();
+    setPanelBusy(true);
+    setError(null);
+    setDeleteOffer(null);
+    try {
+      await tauri.setUserBackupsEnabled(data.journal_id, enabled);
+      if (!current()) return;
+      await load();
+      if (
+        current() &&
+        !enabled &&
+        overview()?.journal_id === data.journal_id &&
+        overview()?.user.snapshots.length
+      )
+        setDeleteOffer(data.journal_id);
+    } catch (err) {
+      if (current()) setError(mapTauriError(err, t));
+    } finally {
+      if (current()) {
+        setPanelBusy(false);
+      }
+    }
+  };
+  const clearUser = async () => {
+    const id = deleteOffer();
+    if (!id) return;
+    const current = capturePanel();
+    setPanelBusy(true);
+    setDeleteOffer(null);
+    try {
+      const { failed } = await tauri.deleteUserBackups(id);
+      if (!current()) return;
+      await load();
+      if (current() && failed) setError(t('prefs.backups.deleteFailed'));
+    } catch (err) {
+      if (!current()) return;
+      await load();
+      if (current()) setError(mapTauriError(err, t));
+    } finally {
+      if (current()) setPanelBusy(false);
+    }
+  };
+  const renderStore = (store: tauri.StoreKind) => {
+    const safety = store === 'safety';
+    const off = () => !safety && overview()?.enabled === false;
+    const health = () => overview()?.[store]?.health ?? null;
+    const snapshots = () => overview()?.[store]?.snapshots ?? [];
+    const ref = (snapshot: SnapshotMeta): tauri.BackupRef => ({
+      journal_key: overview()?.journal_key ?? '',
+      store,
+      file_name: snapshot.file_name,
+    });
+    return (
+      <section
+        class="space-y-3"
+        data-testid={safety ? 'backups-section-safety' : 'backups-section-user'}
+      >
+        <h2 class="text-base font-semibold">
+          {safety ? t('prefs.backups.safety') : t('prefs.backups.user')}
+        </h2>
+        <Show when={safety && snapshots().length > 0}>
+          <p class="text-xs text-tertiary">{t('prefs.backups.safetyHint')}</p>
         </Show>
-      </div>
-
-      {/* Local-only journals (UX-7): the backups are real, but they are not portable. */}
-      <Show when={isAutoProtected()}>
-        <div
-          class="rounded-md border border-primary bg-tertiary p-3"
-          data-testid="backups-local-only-notice"
-        >
-          <p class="text-sm font-medium text-primary">{t('prefs.backups.localOnlyTitle')}</p>
-          <p class="text-xs text-secondary mt-1 leading-relaxed">
-            {t('prefs.backups.localOnlyNotice')}
-          </p>
-        </div>
-      </Show>
-
-      {/* Health */}
-      <div>
-        <h3 class="text-sm font-medium text-primary mb-2">{t('prefs.backups.statusTitle')}</h3>
-        <Show
-          when={problem()}
-          fallback={
+        <Show when={!safety && !props.reduced && overview()?.journal_id}>
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              data-testid="backups-auto-toggle"
+              checked={!off()}
+              // Keep focus while saving. Disabling the focused input sends focus to
+              // the body and makes Preferences reclaim it from the Keep dialog.
+              aria-disabled={panelBusy() ? 'true' : undefined}
+              onInput={(e) => {
+                const enabled = e.currentTarget.checked;
+                e.currentTarget.checked = !enabled;
+                if (!panelBusy()) void changeAutomatic(enabled);
+              }}
+            />
+            {t('prefs.backups.automatic')}
+            <span class="text-xs text-secondary">{t('prefs.backups.safetyAlways')}</span>
+          </label>
+          <Show when={deleteOffer() && deleteOffer() === overview()?.journal_id}>
+            <Dialog
+              open={true}
+              onOpenChange={(open) => {
+                if (!open) setDeleteOffer(null);
+              }}
+            >
+              <Dialog.Portal>
+                <Dialog.Overlay
+                  class="fixed inset-0 z-50"
+                  style={{ 'background-color': 'var(--overlay-bg)' }}
+                />
+                <div class="fixed inset-0 z-50 flex items-center justify-center">
+                  <Dialog.Content
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.stopPropagation();
+                        setDeleteOffer(null);
+                      }
+                    }}
+                    class="max-w-md bg-primary text-primary p-6 rounded-lg shadow-lg space-y-4"
+                  >
+                    <Dialog.Title class="font-semibold">{t('prefs.backups.off')}</Dialog.Title>
+                    <Dialog.Description>
+                      {t('prefs.backups.deleteOffer', {
+                        count: snapshots().length,
+                        safety: snapshots().filter(
+                          (s) =>
+                            typeof s.trigger === 'object' ||
+                            s.trigger === 'pre_restore' ||
+                            s.trigger === 'migration',
+                        ).length,
+                      })}
+                      <Show when={snapshots().some((s) => s.trigger === 'adopted')}>
+                        {' '}
+                        {t('prefs.backups.triggerAdopted')} (
+                        {snapshots().filter((s) => s.trigger === 'adopted').length})
+                      </Show>
+                    </Dialog.Description>
+                    <button
+                      type="button"
+                      class="interactive-primary rounded-md px-3 py-1"
+                      data-testid="backups-keep"
+                      onClick={() => setDeleteOffer(null)}
+                    >
+                      {t('prefs.backups.keep')}
+                    </button>
+                    <button type="button" class="text-error px-3 py-1" onClick={clearUser}>
+                      {t('prefs.backups.deleteAll')}
+                    </button>
+                  </Dialog.Content>
+                </div>
+              </Dialog.Portal>
+            </Dialog>
+          </Show>
+        </Show>
+        <Show when={!safety && !off()}>
+          <div>
+            <p class="text-xs text-tertiary leading-relaxed">{t('prefs.backups.hint')}</p>
             <Show when={health()}>
               {(state) => (
-                <Show
-                  when={state().newest_created_at}
-                  fallback={
-                    <p class="text-sm text-secondary" data-testid="backups-health-pending">
-                      {t('prefs.backups.pendingFirstBackup')}
-                    </p>
-                  }
-                >
-                  <p class="text-sm text-success" data-testid="backups-health-ok">
-                    {t('prefs.backups.healthOk')}
-                  </p>
-                </Show>
+                <p class="text-xs text-tertiary leading-relaxed mt-1">
+                  {t('prefs.backups.retentionPolicy', {
+                    recent: state().recent,
+                    dailyDays: state().daily_days,
+                    weeklyWeeks: state().weekly_weeks,
+                    monthlyMonths: state().monthly_months,
+                  })}
+                </p>
               )}
             </Show>
-          }
-        >
-          {(message) => (
-            <p class="text-sm text-error" role="status" data-testid="backups-health-problem">
-              {message()}
+          </div>
+        </Show>
+        {/* Local-only journals (UX-7): the backups are real, but they are not portable. */}
+        <Show when={!safety && isAutoProtected()}>
+          <div
+            class="rounded-md border border-primary bg-tertiary p-3"
+            data-testid="backups-local-only-notice"
+          >
+            <p class="text-sm font-medium text-primary">{t('prefs.backups.localOnlyTitle')}</p>
+            <p class="text-xs text-secondary mt-1 leading-relaxed">
+              {t('prefs.backups.localOnlyNotice')}
             </p>
-          )}
+          </div>
         </Show>
-        <Show when={health()}>
-          {(state) => (
-            <div class="text-xs text-tertiary mt-1 space-y-0.5">
-              <p>
-                {state().newest_created_at
-                  ? t('prefs.backups.lastBackup', {
-                      when: formatInstant(state().newest_created_at as string),
-                    })
-                  : t('prefs.backups.lastBackupNever')}
+
+        {/* Health */}
+        <div>
+          <h3 class="text-sm font-medium text-primary mb-2">{t('prefs.backups.statusTitle')}</h3>
+          <Show
+            when={
+              overview()?.[store]?.error && health()?.directory_accessible !== false
+                ? t('prefs.backups.loadError')
+                : problem(health, off())
+            }
+            fallback={
+              <Show when={health()}>
+                {(state) => (
+                  <Show
+                    when={!off() && state().newest_created_at}
+                    fallback={
+                      <p class="text-sm text-secondary" data-testid="backups-health-pending">
+                        {off()
+                          ? t('prefs.backups.off')
+                          : safety
+                            ? t('prefs.backups.safetyHint')
+                            : t('prefs.backups.pendingFirstBackup')}
+                      </p>
+                    }
+                  >
+                    <p class="text-sm text-success" data-testid="backups-health-ok">
+                      {t('prefs.backups.healthOk')}
+                    </p>
+                  </Show>
+                )}
+              </Show>
+            }
+          >
+            {(message) => (
+              <p class="text-sm text-error" role="status" data-testid="backups-health-problem">
+                {message()}
               </p>
-              <p>
-                {t(
-                  state().snapshot_count === 1
-                    ? 'prefs.backups.countSummary_one'
-                    : 'prefs.backups.countSummary_other',
-                  { count: state().snapshot_count },
-                )}{' '}
-                {t('prefs.backups.totalSize', {
-                  used: formatBytes(state().total_bytes),
-                  budget: formatBytes(state().budget_bytes),
-                })}
-              </p>
-            </div>
-          )}
+            )}
+          </Show>
+          <Show when={health()}>
+            {(state) => (
+              <div class="text-xs text-tertiary mt-1 space-y-0.5">
+                <p>
+                  {state().newest_created_at
+                    ? t('prefs.backups.lastBackup', {
+                        when: formatInstant(state().newest_created_at as string),
+                      })
+                    : t('prefs.backups.lastBackupNever')}
+                </p>
+                <p>
+                  {t(
+                    state().snapshot_count === 1
+                      ? 'prefs.backups.countSummary_one'
+                      : 'prefs.backups.countSummary_other',
+                    { count: state().snapshot_count },
+                  )}{' '}
+                  {t('prefs.backups.totalSize', {
+                    used: formatBytes(state().total_bytes),
+                    budget: formatBytes(state().budget_bytes),
+                  })}
+                </p>
+              </div>
+            )}
+          </Show>
+        </div>
+
+        {/* Actions */}
+        <div class="flex flex-wrap gap-2">
+          <Show when={!safety}>
+            <button
+              type="button"
+              onClick={handleBackUpNow}
+              disabled={actionsDisabled() || panelBusy()}
+              data-testid="backups-create-button"
+              class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {busyAction() === 'backup'
+                ? t('prefs.backups.backingUp')
+                : t('prefs.backups.backUpNow')}
+            </button>
+          </Show>
+          <button
+            type="button"
+            onClick={() => handleReveal(store)}
+            data-testid="backups-reveal-button"
+            class="px-4 py-2 text-sm font-medium text-secondary bg-primary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+          >
+            {t('prefs.backups.revealFolder')}
+          </button>
+        </div>
+
+        <Show when={actionsDisabled()}>
+          <p class="text-xs text-tertiary" data-testid="backups-locked-hint">
+            {t('prefs.backups.actionsNeedUnlock')}
+          </p>
         </Show>
-      </div>
 
-      {/* Actions */}
-      <div class="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={handleBackUpNow}
-          disabled={actionsDisabled() || panelBusy()}
-          data-testid="backups-create-button"
-          class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+        {/* List */}
+        <Show
+          when={!isLoading()}
+          fallback={<p class="text-sm text-secondary">{t('prefs.backups.loading')}</p>}
         >
-          {busyAction() === 'backup' ? t('prefs.backups.backingUp') : t('prefs.backups.backUpNow')}
-        </button>
-        <button
-          type="button"
-          onClick={handleReveal}
-          data-testid="backups-reveal-button"
-          class="px-4 py-2 text-sm font-medium text-secondary bg-primary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-        >
-          {t('prefs.backups.revealFolder')}
-        </button>
-      </div>
-
-      <Show when={actionsDisabled()}>
-        <p class="text-xs text-tertiary" data-testid="backups-locked-hint">
-          {t('prefs.backups.actionsNeedUnlock')}
-        </p>
-      </Show>
-
+          <Show
+            when={snapshots().length > 0}
+            fallback={
+              <p class="text-sm text-secondary" data-testid="backups-empty">
+                {props.reduced || off() || safety
+                  ? t('prefs.backups.emptyLocked')
+                  : t('prefs.backups.empty')}
+              </p>
+            }
+          >
+            <ul class="space-y-2" aria-label={t('prefs.backups.listAria')}>
+              <For each={snapshots()}>
+                {(snapshot) => (
+                  <li class="rounded-md border border-primary p-3" data-testid="backups-list-item">
+                    <div class="flex flex-wrap items-baseline justify-between gap-2">
+                      <span class="text-sm font-medium text-primary">
+                        {formatInstant(snapshot.created_at)}
+                      </span>
+                      <span class="text-xs text-tertiary">{formatAge(snapshot.created_at)}</span>
+                    </div>
+                    <p class="text-xs text-secondary mt-1">
+                      {describeTrigger(snapshot.trigger, t)}
+                      <Show when={!props.reduced}>
+                        {' · '}
+                        {snapshot.entry_count === null
+                          ? '—'
+                          : t(
+                              snapshot.entry_count === 1
+                                ? 'prefs.backups.entryCount_one'
+                                : 'prefs.backups.entryCount_other',
+                              { count: snapshot.entry_count },
+                            )}
+                      </Show>
+                      {' · '}
+                      {formatBytes(snapshot.byte_size)}
+                    </p>
+                    <Show when={!props.reduced && snapshot.entry_date_range}>
+                      {(range) => (
+                        <p class="text-xs text-tertiary mt-0.5">
+                          {t('prefs.backups.dateRange', { from: range()[0], to: range()[1] })}
+                        </p>
+                      )}
+                    </Show>
+                    <Show
+                      when={
+                        !props.reduced && describeRequiredCredential(snapshot.auth_slot_types, t)
+                      }
+                    >
+                      {(hint) => (
+                        <p
+                          class="text-xs text-tertiary mt-0.5"
+                          data-testid="backups-required-credential"
+                        >
+                          {hint()}
+                        </p>
+                      )}
+                    </Show>
+                    <div class="flex flex-wrap items-center gap-2 mt-2">
+                      <span
+                        class={snapshot.verified ? 'text-xs text-success' : 'text-xs text-tertiary'}
+                        title={snapshot.verified ? undefined : t('prefs.backups.unverifiedHint')}
+                        data-testid={
+                          snapshot.verified ? 'backups-item-verified' : 'backups-item-unverified'
+                        }
+                      >
+                        {snapshot.verified
+                          ? t('prefs.backups.verified')
+                          : t('prefs.backups.unverified')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleVerify(ref(snapshot))}
+                        disabled={actionsDisabled() || panelBusy()}
+                        class="px-2 py-1 text-xs font-medium text-secondary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {busyAction() === 'verify' &&
+                        busyFile()?.store === store &&
+                        busyFile()?.file_name === snapshot.file_name
+                          ? t('prefs.backups.verifying')
+                          : t('prefs.backups.verify')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRestore(snapshot, ref(snapshot))}
+                        disabled={actionsDisabled() || panelBusy()}
+                        data-testid="backups-restore-button"
+                        class="px-2 py-1 text-xs font-medium text-secondary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {busyAction() === 'restore' &&
+                        busyFile()?.store === store &&
+                        busyFile()?.file_name === snapshot.file_name
+                          ? t('prefs.backups.restoring')
+                          : t('prefs.backups.restore')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(ref(snapshot))}
+                        disabled={actionsDisabled() || panelBusy()}
+                        class="px-2 py-1 text-xs font-medium text-destructive border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {t('prefs.backups.delete')}
+                      </button>
+                      {/* Per-entry restore needs a decrypted read of the snapshot, so it is
+                        reachable only from the authenticated panel — never reduced/pre-auth
+                        mode (Task 4.1 deviation 5: inspection requires an unlocked journal). */}
+                      <Show when={!props.reduced}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!panelBusy()) {
+                              setInspectRef(ref(snapshot));
+                              setInspecting(snapshot);
+                            }
+                          }}
+                          disabled={panelBusy()}
+                          data-testid="backups-restore-entries-button"
+                          class="px-2 py-1 text-xs font-medium text-secondary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {t('prefs.backups.restoreEntriesButton')}
+                        </button>
+                      </Show>
+                    </div>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
+        </Show>
+      </section>
+    );
+  };
+  return (
+    <div class="space-y-5" data-testid="backups-panel">
       <Show when={error()}>
         <p class="text-sm text-error" role="alert">
           {error()}
@@ -439,133 +765,13 @@ export default function BackupsPanel(props: BackupsPanelProps) {
         </p>
       </Show>
 
-      {/* List */}
-      <Show
-        when={!isLoading()}
-        fallback={<p class="text-sm text-secondary">{t('prefs.backups.loading')}</p>}
-      >
-        <Show
-          when={snapshots().length > 0}
-          fallback={
-            <p class="text-sm text-secondary" data-testid="backups-empty">
-              {props.reduced ? t('prefs.backups.emptyLocked') : t('prefs.backups.empty')}
-            </p>
-          }
-        >
-          <ul class="space-y-2" aria-label={t('prefs.backups.listAria')}>
-            <For each={snapshots()}>
-              {(snapshot) => (
-                <li class="rounded-md border border-primary p-3" data-testid="backups-list-item">
-                  <div class="flex flex-wrap items-baseline justify-between gap-2">
-                    <span class="text-sm font-medium text-primary">
-                      {formatInstant(snapshot.created_at)}
-                    </span>
-                    <span class="text-xs text-tertiary">{formatAge(snapshot.created_at)}</span>
-                  </div>
-                  <p class="text-xs text-secondary mt-1">
-                    {describeTrigger(snapshot.trigger, t)}
-                    <Show when={!props.reduced}>
-                      {' · '}
-                      {snapshot.entry_count === null
-                        ? '—'
-                        : t(
-                            snapshot.entry_count === 1
-                              ? 'prefs.backups.entryCount_one'
-                              : 'prefs.backups.entryCount_other',
-                            { count: snapshot.entry_count },
-                          )}
-                    </Show>
-                    {' · '}
-                    {formatBytes(snapshot.byte_size)}
-                  </p>
-                  <Show when={!props.reduced && snapshot.entry_date_range}>
-                    {(range) => (
-                      <p class="text-xs text-tertiary mt-0.5">
-                        {t('prefs.backups.dateRange', { from: range()[0], to: range()[1] })}
-                      </p>
-                    )}
-                  </Show>
-                  <Show
-                    when={!props.reduced && describeRequiredCredential(snapshot.auth_slot_types, t)}
-                  >
-                    {(hint) => (
-                      <p
-                        class="text-xs text-tertiary mt-0.5"
-                        data-testid="backups-required-credential"
-                      >
-                        {hint()}
-                      </p>
-                    )}
-                  </Show>
-                  <div class="flex flex-wrap items-center gap-2 mt-2">
-                    <span
-                      class={snapshot.verified ? 'text-xs text-success' : 'text-xs text-tertiary'}
-                      title={snapshot.verified ? undefined : t('prefs.backups.unverifiedHint')}
-                      data-testid={
-                        snapshot.verified ? 'backups-item-verified' : 'backups-item-unverified'
-                      }
-                    >
-                      {snapshot.verified
-                        ? t('prefs.backups.verified')
-                        : t('prefs.backups.unverified')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleVerify(snapshot.file_name)}
-                      disabled={actionsDisabled() || panelBusy()}
-                      class="px-2 py-1 text-xs font-medium text-secondary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {busyAction() === 'verify' && busyFile() === snapshot.file_name
-                        ? t('prefs.backups.verifying')
-                        : t('prefs.backups.verify')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRestore(snapshot)}
-                      disabled={actionsDisabled() || panelBusy()}
-                      data-testid="backups-restore-button"
-                      class="px-2 py-1 text-xs font-medium text-secondary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {busyAction() === 'restore' && busyFile() === snapshot.file_name
-                        ? t('prefs.backups.restoring')
-                        : t('prefs.backups.restore')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(snapshot.file_name)}
-                      disabled={actionsDisabled() || panelBusy()}
-                      class="px-2 py-1 text-xs font-medium text-destructive border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {t('prefs.backups.delete')}
-                    </button>
-                    {/* Per-entry restore needs a decrypted read of the snapshot, so it is
-                        reachable only from the authenticated panel — never reduced/pre-auth
-                        mode (Task 4.1 deviation 5: inspection requires an unlocked journal). */}
-                    <Show when={!props.reduced}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!panelBusy()) setInspecting(snapshot);
-                        }}
-                        disabled={panelBusy()}
-                        data-testid="backups-restore-entries-button"
-                        class="px-2 py-1 text-xs font-medium text-secondary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {t('prefs.backups.restoreEntriesButton')}
-                      </button>
-                    </Show>
-                  </div>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
-      </Show>
-
+      {renderStore('user')}
+      <Show when={overview()?.safety}>{renderStore('safety')}</Show>
       <Show when={inspecting()}>
         {(snapshot) => (
           <BackupInspectDialog
             isOpen={inspecting() !== null}
+            reference={inspectRef()!}
             snapshot={snapshot()}
             autoProtected={isAutoProtected()}
             onClose={() => setInspecting(null)}

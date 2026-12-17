@@ -1,5 +1,6 @@
 import { createSignal, onSettled, For, Show } from 'solid-js';
-import { confirm, open, save } from '../../lib/dialog';
+import { Dialog } from '../ui/Dialog';
+import { open, save } from '../../lib/dialog';
 import {
   journals,
   activeJournalId,
@@ -51,17 +52,21 @@ export default function JournalPicker() {
     }
   };
 
-  const handleRemove = async (id: string) => {
-    const ok = await confirm(t('auth.picker.confirmRemoveMessage'), {
-      title: t('auth.picker.confirmRemoveTitle'),
-      kind: 'warning',
-    });
-    if (!ok) return;
+  const [removing, setRemoving] = createSignal<string | null>(null);
+  const [deleteSafety, setDeleteSafety] = createSignal(false);
+  const handleRemove = async () => {
+    const id = removing();
+    if (!id) return;
+    const destroy = deleteSafety();
+    setRemoving(null);
     setLocalError(null);
+    setIsWorking(true);
     try {
-      await removeJournal(id);
+      if (await removeJournal(id, destroy)) setLocalError(t('prefs.backups.deleteFailed'));
     } catch (err) {
       setLocalError(mapTauriError(err, t));
+    } finally {
+      setIsWorking(false);
     }
   };
 
@@ -243,6 +248,43 @@ export default function JournalPicker() {
     >
       <div class="my-auto w-full max-w-md">
         <div class="rounded-lg bg-primary px-8 py-8 shadow-lg">
+          <Dialog
+            open={removing() !== null}
+            onOpenChange={(open) => {
+              if (!open) setRemoving(null);
+            }}
+          >
+            <Dialog.Portal>
+              <Dialog.Overlay
+                class="fixed inset-0 z-50"
+                style={{ 'background-color': 'var(--overlay-bg)' }}
+              />
+              <div class="fixed inset-0 z-50 flex items-center justify-center">
+                <Dialog.Content class="max-w-md bg-primary text-primary p-6 rounded-lg shadow-lg space-y-4">
+                  <Dialog.Title class="font-semibold">
+                    {t('auth.picker.confirmRemoveTitle')}
+                  </Dialog.Title>
+                  <Dialog.Description>{t('auth.picker.confirmRemoveMessage')}</Dialog.Description>
+                  <label class="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={deleteSafety()}
+                      onInput={(e) => setDeleteSafety(e.currentTarget.checked)}
+                    />
+                    {t('prefs.backups.deleteSafety')}
+                  </label>
+                  <div class="flex justify-end gap-3">
+                    <button type="button" class="px-3 py-2" onClick={() => setRemoving(null)}>
+                      {t('common.cancel')}
+                    </button>
+                    <button type="button" class="text-error px-3 py-2" onClick={handleRemove}>
+                      {t('auth.picker.removeButton')}
+                    </button>
+                  </div>
+                </Dialog.Content>
+              </div>
+            </Dialog.Portal>
+          </Dialog>
           {/* Header */}
           <div class="mb-3 flex justify-center">
             <img src="/logo-transparent.svg" alt="" class="h-16 w-16 rounded-xl" />
@@ -323,7 +365,10 @@ export default function JournalPicker() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleRemove(journal.id)}
+                          onClick={() => {
+                            setDeleteSafety(false);
+                            setRemoving(journal.id);
+                          }}
                           disabled={isWorking()}
                           class="rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-destructive hover:bg-hover focus:outline-none focus:ring-2 focus:ring-red-400 disabled:opacity-50 disabled:cursor-not-allowed"
                         >

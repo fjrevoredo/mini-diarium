@@ -112,6 +112,11 @@ struct DebugDumpContent {
     last_entry_date: Option<String>,
     content_counts: ContentCounts,
     auth_methods: Vec<AuthMethodSummary>,
+    safety_backups: BackupStats,
+    safety_retention_policy: &'static str,
+    user_backup_health: Option<crate::backup::BackupHealth>,
+    safety_backup_health: Option<crate::backup::BackupHealth>,
+    automatic_backups: bool,
     backup_count: usize,
     backup_verified_count: usize,
     backup_retention_policy: String,
@@ -152,20 +157,12 @@ pub fn generate_debug_dump(
         .as_ref()
         .ok_or("Journal must be unlocked to generate a debug dump")?;
 
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .clone();
-    let backups_dir = state
-        .backups_dir
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .clone();
+    let paths = state.paths()?;
+    let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
 
     let client: ClientState = serde_json::from_str(&client_state_json).unwrap_or_default();
 
-    let content = build_debug_dump(
+    let mut content = build_debug_dump(
         db,
         &db_path,
         &backups_dir,
@@ -173,6 +170,14 @@ pub fn generate_debug_dump(
         &registry,
         client,
     )?;
+    content.safety_backups = read_backup_stats(&paths.safety_backups);
+    content.safety_backup_health = Some(crate::backup::store_health(
+        &paths.safety_backups,
+        &db_path,
+        crate::backup::StoreKind::Safety,
+    ));
+    content.automatic_backups =
+        crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref());
     let json = serde_json::to_string_pretty(&content)
         .map_err(|e| format!("Failed to serialize dump: {}", e))?;
 
@@ -342,6 +347,12 @@ fn build_debug_dump(
         last_entry_date,
         content_counts: db::read_content_counts(db)?,
         auth_methods,
+        safety_backups: BackupStats::default(),
+        safety_retention_policy:
+            "Newest per operation, five newest, 30 days, max(1 GiB, 3 x journal size)",
+        user_backup_health: Some(crate::backup::backup_health(backups_dir, db_path)),
+        safety_backup_health: None,
+        automatic_backups: true,
         backup_count: backups.count,
         backup_verified_count: backups.verified_count,
         backup_retention_policy: retention_policy_summary(),
@@ -360,7 +371,7 @@ fn build_debug_dump(
     })
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize)]
 struct BackupStats {
     count: usize,
     verified_count: usize,
@@ -559,6 +570,13 @@ mod tests {
     /// fail, the field is wrong — not the test.
     #[test]
     fn test_build_debug_dump_leaks_nothing_sensitive() {
+        let _guard = log_capture::tests::BUFFER_TEST_LOCK.lock().unwrap();
+        log_capture::tests::push_test_record(CapturedRecord {
+            ts: String::new(),
+            level: "WARN".into(),
+            target: "test".into(),
+            message: r"opened \\private-server\share\diary.db".into(),
+        });
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
         let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
         let app_dir = temp_dir("debug_leaks");
@@ -568,6 +586,8 @@ mod tests {
         // must refuse to carry.
         let journal_dir = temp_dir("debug_leaks_journal");
         let journals = vec![crate::config::JournalConfig {
+            backups_folder: Some("private-name.backups".into()),
+            user_backups_enabled: None,
             id: "abcdef0123456789".to_string(),
             name: "Franciscos Secret Diary".to_string(),
             path: journal_dir.canonicalize().unwrap().display().to_string(),
@@ -583,6 +603,12 @@ mod tests {
         let content = dump(&db, tmp.path(), &backups, &app_dir);
         let json = serde_json::to_string_pretty(&content).unwrap();
 
+        assert!(!json.contains("private-server"));
+        assert!(!json.contains("private-name.backups"));
+        assert!(content
+            .recent_logs
+            .iter()
+            .any(|r| r.message == "opened <path>"));
         // Key material.
         for needle in [
             "encryption_key",
@@ -657,6 +683,8 @@ mod tests {
 
         let journals = vec![
             crate::config::JournalConfig {
+                backups_folder: None,
+                user_backups_enabled: None,
                 id: "1111111111111111".to_string(),
                 name: "Default".to_string(),
                 path: app_dir.display().to_string(),
@@ -665,6 +693,8 @@ mod tests {
                 require_all_auth: None,
             },
             crate::config::JournalConfig {
+                backups_folder: None,
+                user_backups_enabled: None,
                 id: "2222222222222222".to_string(),
                 name: "Renamed".to_string(),
                 path: app_dir.display().to_string(),

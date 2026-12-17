@@ -76,7 +76,14 @@ const diffs: BackupEntryDiff[] = [
 ];
 
 async function openSnapshotEntries() {
-  renderWithI18n(() => <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />);
+  renderWithI18n(() => (
+    <BackupInspectDialog
+      reference={{ journal_key: 'j1', store: 'user', file_name: snapshot.file_name }}
+      isOpen={true}
+      snapshot={snapshot}
+      onClose={vi.fn()}
+    />
+  ));
 
   fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
     target: { value: 'pw' },
@@ -105,7 +112,12 @@ describe('BackupInspectDialog', () => {
 
   it('opens the snapshot with the typed password and lists entries with status', async () => {
     renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
+      <BackupInspectDialog
+        reference={{ journal_key: 'j1', store: 'user', file_name: snapshot.file_name }}
+        isOpen={true}
+        snapshot={snapshot}
+        onClose={vi.fn()}
+      />
     ));
 
     fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
@@ -114,9 +126,12 @@ describe('BackupInspectDialog', () => {
     fireEvent.click(screen.getByText('View entries'));
 
     await waitFor(() => {
-      expect(mockOpenBackupReadonly).toHaveBeenCalledWith(snapshot.file_name, {
-        password: 'old-password',
-      });
+      expect(mockOpenBackupReadonly).toHaveBeenCalledWith(
+        expect.objectContaining({ file_name: snapshot.file_name }),
+        {
+          password: 'old-password',
+        },
+      );
     });
 
     await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
@@ -136,7 +151,12 @@ describe('BackupInspectDialog', () => {
     });
 
     renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
+      <BackupInspectDialog
+        reference={{ journal_key: 'j1', store: 'user', file_name: snapshot.file_name }}
+        isOpen={true}
+        snapshot={snapshot}
+        onClose={vi.fn()}
+      />
     ));
 
     await waitFor(() =>
@@ -292,7 +312,12 @@ describe('BackupInspectDialog', () => {
   it('closes the inspection connection on close', async () => {
     const onClose = vi.fn();
     renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={onClose} />
+      <BackupInspectDialog
+        reference={{ journal_key: 'j1', store: 'user', file_name: snapshot.file_name }}
+        isOpen={true}
+        snapshot={snapshot}
+        onClose={onClose}
+      />
     ));
 
     fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
@@ -313,7 +338,12 @@ describe('BackupInspectDialog', () => {
     mockOpenBackupReadonly.mockRejectedValue('That password does not open this backup.');
 
     renderWithI18n(() => (
-      <BackupInspectDialog isOpen={true} snapshot={snapshot} onClose={vi.fn()} />
+      <BackupInspectDialog
+        reference={{ journal_key: 'j1', store: 'user', file_name: snapshot.file_name }}
+        isOpen={true}
+        snapshot={snapshot}
+        onClose={vi.fn()}
+      />
     ));
 
     fireEvent.input(screen.getByPlaceholderText('Enter your password'), {
@@ -331,6 +361,7 @@ describe('BackupInspectDialog', () => {
     it('shows the pluralized entry count for a populated snapshot', async () => {
       renderWithI18n(() => (
         <BackupInspectDialog
+          reference={{ journal_key: 'j1', store: 'user', file_name: snapshot.file_name }}
           isOpen={true}
           snapshot={{ ...snapshot, entry_count: 5 }}
           onClose={vi.fn()}
@@ -350,6 +381,7 @@ describe('BackupInspectDialog', () => {
     it('takes the plural branch for a zero entry count', async () => {
       renderWithI18n(() => (
         <BackupInspectDialog
+          reference={{ journal_key: 'j1', store: 'user', file_name: snapshot.file_name }}
           isOpen={true}
           snapshot={{ ...snapshot, entry_count: 0 }}
           onClose={vi.fn()}
@@ -369,6 +401,7 @@ describe('BackupInspectDialog', () => {
     it('shows the unknown-state fallback when entry_count is null', async () => {
       renderWithI18n(() => (
         <BackupInspectDialog
+          reference={{ journal_key: 'j1', store: 'user', file_name: snapshot.file_name }}
           isOpen={true}
           snapshot={{ ...snapshot, entry_count: null }}
           onClose={vi.fn()}
@@ -389,6 +422,7 @@ describe('BackupInspectDialog', () => {
   it('opens a local-only journal with no credential form at all', async () => {
     renderWithI18n(() => (
       <BackupInspectDialog
+        reference={{ journal_key: 'j1', store: 'user', file_name: snapshot.file_name }}
         isOpen={true}
         snapshot={snapshot}
         autoProtected={true}
@@ -403,7 +437,10 @@ describe('BackupInspectDialog', () => {
 
     await waitFor(() => {
       // The only way to reach `SnapshotCredential::AutoKey` on the backend: neither argument.
-      expect(mockOpenBackupReadonly).toHaveBeenCalledWith(snapshot.file_name, undefined);
+      expect(mockOpenBackupReadonly).toHaveBeenCalledWith(
+        expect.objectContaining({ file_name: snapshot.file_name }),
+        undefined,
+      );
     });
     await waitFor(() => expect(screen.getByText('Gone')).toBeInTheDocument());
   });

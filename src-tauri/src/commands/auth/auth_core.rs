@@ -202,16 +202,11 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
         }
     }
 
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?
-        .clone();
-    let backups_dir = state
-        .backups_dir
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?
-        .clone();
+    let paths = state.paths()?;
+    let (db_path, backups_dir) = (
+        paths.db_path,
+        crate::backup::SafetyBackupsDir::from_path(paths.safety_backups),
+    );
 
     state.ensure_journal_selected(&db_path)?;
     if !db_path.exists() {
@@ -312,11 +307,7 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
 /// Creates a new encrypted diary database
 #[tauri::command]
 pub fn create_diary(password: String, state: State<DiaryState>) -> Result<(), String> {
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .clone();
+    let db_path = state.paths()?.db_path;
 
     state.ensure_journal_selected(&db_path)?;
     if db_path.exists() {
@@ -378,10 +369,7 @@ pub fn check_diary_path(path: String) -> Result<bool, String> {
 /// Checks if a diary file exists
 #[tauri::command]
 pub fn diary_exists(state: State<DiaryState>) -> Result<bool, String> {
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
+    let db_path = state.paths()?.db_path;
     Ok(db_path.exists())
 }
 
@@ -398,10 +386,7 @@ pub fn is_diary_unlocked(state: State<DiaryState>) -> Result<bool, String> {
 /// Gets the current diary file path
 #[tauri::command]
 pub fn get_diary_path(state: State<DiaryState>) -> Result<String, String> {
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
+    let db_path = state.paths()?.db_path;
     db_path
         .to_str()
         .map(|s| s.to_string())
@@ -474,11 +459,7 @@ pub fn reset_diary(state: State<DiaryState>, app: AppHandle<Wry>) -> Result<(), 
         super::emit_diary_locked(&app, "manual");
     }
 
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .clone();
+    let db_path = state.paths()?.db_path;
 
     if !db_path.exists() {
         return Err("No journal found to reset".to_string());
@@ -500,11 +481,7 @@ pub fn create_diary_auto(state: State<DiaryState>) -> Result<(), String> {
 }
 
 fn create_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .clone();
+    let db_path = state.paths()?.db_path;
 
     state.ensure_journal_selected(&db_path)?;
     if db_path.exists() {
@@ -559,16 +536,11 @@ fn create_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
 /// `docs/decisions/2026-04-passwordless-journal.md` for the full rationale.
 #[tauri::command]
 pub fn unlock_diary_auto(state: State<DiaryState>) -> Result<(), String> {
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .clone();
-    let backups_dir = state
-        .backups_dir
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .clone();
+    let paths = state.paths()?;
+    let (db_path, backups_dir) = (
+        paths.db_path,
+        crate::backup::SafetyBackupsDir::from_path(paths.safety_backups),
+    );
 
     state.ensure_journal_selected(&db_path)?;
     if !db_path.exists() {
@@ -643,8 +615,10 @@ mod tests {
 
     fn configure_auto_journal(state: &super::DiaryState) {
         std::fs::create_dir_all(&state.app_data_dir).unwrap();
-        let db_path = state.db_path.lock().unwrap().clone();
+        let db_path = state.paths.lock().unwrap().db_path.clone();
         let journal = crate::config::JournalConfig {
+            backups_folder: None,
+            user_backups_enabled: None,
             id: "auto-test".to_string(),
             name: "Auto test".to_string(),
             path: db_path.parent().unwrap().to_str().unwrap().to_string(),
@@ -679,7 +653,7 @@ mod tests {
         let blocker = fixture.path().join("not-a-directory");
         std::fs::write(&blocker, b"block database creation").unwrap();
         let blocked_path = blocker.join("diary.db");
-        *state.db_path.lock().unwrap() = blocked_path.clone();
+        state.paths.lock().unwrap().db_path = blocked_path.clone();
         configure_auto_journal(&state);
         let expected_error = crate::db::create_database_auto(&blocked_path, &[0; 32])
             .err()

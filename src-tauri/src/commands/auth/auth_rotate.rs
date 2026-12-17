@@ -20,7 +20,7 @@ pub(crate) const ERR_ROTATION_JOURNAL_CHANGED: &str =
 
 /// Refusal when the safety snapshot before a rotation cannot be created. A contract string:
 /// the frontend's `mapTauriError` matches its start (`errors.rotationSnapshotFailed`).
-pub(crate) const ERR_ROTATION_SNAPSHOT_FAILED: &str = "The safety backup could not be created, so the encryption key was not replaced. Free up disk space in the backups folder and try again.";
+pub(crate) const ERR_ROTATION_SNAPSHOT_FAILED: &str = "The safety backup could not be created, so the encryption key was not replaced. Check free space in the app data folder and try again.";
 
 fn capture_session_id(state: &DiaryState) -> Result<u64, String> {
     with_unlocked_db(state, |db| Ok(db.session_id()))
@@ -31,10 +31,7 @@ fn capture_session_id(state: &DiaryState) -> Result<u64, String> {
 /// Call it only while the `db` guard is held (see `auth_replace`): under that guard
 /// `state.db_path` is the open session's path.
 fn session_auto_key(state: &DiaryState) -> Result<Option<Zeroizing<[u8; 32]>>, String> {
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?;
+    let db_path = state.paths()?.db_path;
     crate::config::load_auto_key_for_db_path(&state.app_data_dir, &db_path)
 }
 
@@ -44,19 +41,26 @@ fn session_auto_key(state: &DiaryState) -> Result<Option<Zeroizing<[u8; 32]>>, S
 /// the rotation: the rotation rewrites every encrypted value in place, and an older snapshot
 /// is the only copy that keeps the previous key. The caller holds the `backup_ops` and `db`
 /// guards, so the snapshot and the rotation act on one session.
-fn take_rotation_snapshot(state: &DiaryState, db: &DatabaseConnection) -> Result<(), String> {
-    let lock_failed = || "Journal state lock failed".to_string();
-    let db_path = state.db_path.lock().map_err(|_| lock_failed())?.clone();
-    let backups_dir = state.backups_dir.lock().map_err(|_| lock_failed())?.clone();
-    let ctx = BackupContext {
-        db_path: &db_path,
-        backups_dir: &backups_dir,
-        app_version: Some(env!("CARGO_PKG_VERSION")),
-    };
+fn take_rotation_snapshot(
+    state: &DiaryState,
+    db: &DatabaseConnection,
+    protected: &[&str],
+) -> Result<(), String> {
+    let paths = state.paths()?;
+    let safety = crate::backup::SafetyBackupsDir::from_path(paths.safety_backups);
+    let ctx = BackupContext::safety(
+        &paths.db_path,
+        &safety,
+        Some(env!("CARGO_PKG_VERSION")),
+        protected,
+    );
     crate::backup::create_snapshot(db, &ctx, SnapshotTrigger::destructive("rotate_master_key"))
         .map(|_| ())
         .map_err(|e| {
             warn!("The snapshot before the master-key rotation failed: {}", e);
+            if e.contains("Backup disk full") {
+                return "Backup disk full".into();
+            }
             ERR_ROTATION_SNAPSHOT_FAILED.to_string()
         })
 }
@@ -96,8 +100,16 @@ pub(crate) fn rotate_master_key_inner(
         .backup_ops
         .lock()
         .map_err(|_| "Journal state lock failed".to_string())?;
+    let inspected = state
+        .inspection
+        .lock()
+        .map_err(|_| "Journal state lock failed")?
+        .as_ref()
+        .filter(|open| open.store == crate::backup::StoreKind::Safety)
+        .map(|open| open.file_name.clone());
+    let protected: Vec<_> = inspected.as_deref().into_iter().collect();
     let report = with_same_session_mut(state, session_id, ERR_ROTATION_JOURNAL_CHANGED, |db| {
-        take_rotation_snapshot(state, db)?;
+        take_rotation_snapshot(state, db, &protected)?;
         // The device key is read only for a journal that has an `auto` slot.
         let has_auto_slot = crate::db::list_auth_slots(db)?
             .iter()
@@ -155,6 +167,8 @@ mod tests {
     fn write_config(state: &DiaryState, db_path: &std::path::Path, auto_key: Option<&[u8; 32]>) {
         std::fs::create_dir_all(&state.app_data_dir).unwrap();
         let journal = crate::config::JournalConfig {
+            backups_folder: None,
+            user_backups_enabled: None,
             id: "j1".to_string(),
             name: "Journal".to_string(),
             path: db_path.parent().unwrap().to_str().unwrap().to_string(),
@@ -202,12 +216,12 @@ mod tests {
         let db = create_database(&db_path, "pw".to_string()).unwrap();
         crate::db::insert_entry(&db, &entry()).unwrap();
         let session = install(&state, db);
-        let snapshots_before = snapshot_count(&backups_dir);
+        let snapshots_before = snapshot_count(&state.paths().unwrap().safety_backups);
 
         let report = rotate_master_key_inner(session, pw("pw"), None, &state).unwrap();
         assert_eq!(report.generation, 1);
         assert_eq!(
-            snapshot_count(&backups_dir),
+            snapshot_count(&state.paths().unwrap().safety_backups),
             snapshots_before + 1,
             "a safety snapshot precedes the rotation"
         );
@@ -301,7 +315,7 @@ mod tests {
         let first = install(&state, create_database(&db_path, "pw".to_string()).unwrap());
         // Lock and unlock again: a new session on the same file.
         *state.db.lock().unwrap() = None;
-        let backups = state.backups_dir.lock().unwrap().clone();
+        let backups = state.paths.lock().unwrap().user_backups.clone();
         let second = install(
             &state,
             open_database(&db_path, "pw".to_string(), &backups).unwrap(),
@@ -322,7 +336,7 @@ mod tests {
 
     #[test]
     fn test_a_failed_snapshot_refuses_the_rotation_and_writes_nothing() {
-        let (fixture, state, db_path, backups_dir) = make_state("rotate_snapshot_fail");
+        let (fixture, state, db_path, _backups_dir) = make_state("rotate_snapshot_fail");
         write_config(&state, &db_path, None);
         let db = create_database(&db_path, "pw".to_string()).unwrap();
         crate::db::insert_entry(&db, &entry()).unwrap();
@@ -331,7 +345,8 @@ mod tests {
         // The backups location is a file, so no snapshot can be written there.
         let blocked = fixture.path().join("not-a-folder");
         std::fs::write(&blocked, b"x").unwrap();
-        *state.backups_dir.lock().unwrap() = blocked;
+        let original = state.paths().unwrap().safety_backups;
+        state.paths.lock().unwrap().safety_backups = blocked;
 
         assert_eq!(
             rotate_master_key_inner(session, pw("pw"), None, &state).unwrap_err(),
@@ -349,7 +364,7 @@ mod tests {
         .unwrap();
 
         // With a usable backups folder the same session rotates.
-        *state.backups_dir.lock().unwrap() = backups_dir;
+        state.paths.lock().unwrap().safety_backups = original;
         assert_eq!(
             rotate_master_key_inner(session, pw("pw"), None, &state)
                 .unwrap()

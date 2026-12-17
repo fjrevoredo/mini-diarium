@@ -100,9 +100,15 @@ impl RestoreOutcome {
 pub fn restore_from_snapshot(
     db: DatabaseConnection,
     ctx: &BackupContext,
+    source: &Path,
     file_name: &str,
 ) -> RestoreOutcome {
-    let store = FsSnapshotStore::new(ctx.backups_dir);
+    let store = FsSnapshotStore::new(source);
+    let protected = protected_for_restore(ctx.protected, source, ctx.backups_dir, file_name);
+    let ctx = &BackupContext {
+        protected: &protected,
+        ..*ctx
+    };
 
     let snapshot_path = match store.read(file_name) {
         Ok(path) => path,
@@ -151,7 +157,13 @@ pub fn restore_from_snapshot(
     drop(db);
 
     if let Err(swap_err) = store::finalize_restore(ctx.db_path, &staged) {
-        return match reopen_current(ctx.db_path, ctx.backups_dir, &key_bytes, generation) {
+        return match reopen_current(
+            ctx.db_path,
+            ctx.backups_dir,
+            &key_bytes,
+            generation,
+            ctx.protected,
+        ) {
             Ok(db) => RestoreOutcome {
                 db: Some(db),
                 safety_snapshot: Some(safety_snapshot),
@@ -162,7 +174,13 @@ pub fn restore_from_snapshot(
         };
     }
 
-    match reopen_current(ctx.db_path, ctx.backups_dir, &key_bytes, generation) {
+    match reopen_current(
+        ctx.db_path,
+        ctx.backups_dir,
+        &key_bytes,
+        generation,
+        ctx.protected,
+    ) {
         Ok(db) => RestoreOutcome {
             db: Some(db),
             safety_snapshot: Some(safety_snapshot),
@@ -170,7 +188,7 @@ pub fn restore_from_snapshot(
             error: None,
         },
         Err(reopen_err) => roll_back(
-            &store,
+            &FsSnapshotStore::new(ctx.backups_dir),
             ctx.db_path,
             ctx.backups_dir,
             &key_bytes,
@@ -213,7 +231,7 @@ fn roll_back(
         return RestoreOutcome::unrecoverable(safety_snapshot, reason, e);
     }
 
-    match reopen_current(db_path, backups_dir, key_bytes, generation) {
+    match reopen_current(db_path, backups_dir, key_bytes, generation, &[]) {
         Ok(db) => RestoreOutcome {
             db: Some(db),
             safety_snapshot: Some(safety_snapshot),
@@ -315,6 +333,22 @@ fn precheck_key_generation_and_slots(
     Ok(())
 }
 
+fn protected_for_restore<'a>(
+    existing: &[&'a str],
+    source: &Path,
+    safety: &Path,
+    file_name: &'a str,
+) -> Vec<&'a str> {
+    let mut protected = existing.to_vec();
+    // If identity cannot be established, conservatively pin the matching name.
+    if source == safety
+        || !matches!((source.canonicalize(),safety.canonicalize()), (Ok(a),Ok(b)) if a != b)
+    {
+        protected.push(file_name);
+    }
+    protected
+}
+
 /// Reopens `db_path` with `key_bytes` and the `generation` that belongs to it, running any
 /// pending schema migration.
 ///
@@ -331,11 +365,17 @@ fn reopen_current(
     backups_dir: &Path,
     key_bytes: &[u8; 32],
     generation: u64,
+    protected: &[&str],
 ) -> Result<DatabaseConnection, String> {
     let conn = open_connection(db_path)?;
     let encryption_key = cipher::Key::from_slice(key_bytes).ok_or("Invalid master key size")?;
     let db = DatabaseConnection::new_with_generation(conn, encryption_key, generation);
-    migrate_with_pre_migration_snapshot(&db, db_path, backups_dir)?;
+    migrate_with_pre_migration_snapshot(
+        &db,
+        db_path,
+        &super::SafetyBackupsDir(backups_dir.to_owned()),
+        protected,
+    )?;
     Ok(db)
 }
 
@@ -378,12 +418,23 @@ mod tests {
         }
 
         fn ctx(&self) -> BackupContext<'_> {
-            BackupContext {
-                db_path: &self.db_path,
-                backups_dir: &self.backups_dir,
-                app_version: Some("0.0.0-test"),
-            }
+            BackupContext::fixture(&self.db_path, &self.backups_dir, Some("0.0.0-test"))
         }
+    }
+
+    #[test]
+    fn restore_keeps_existing_pins_and_adds_only_safety_sources() {
+        let safety = tempfile::tempdir().unwrap();
+        let user = tempfile::tempdir().unwrap();
+        let pins = ["inspected"];
+        assert_eq!(
+            super::protected_for_restore(&pins, &safety.path().join("."), safety.path(), "source"),
+            ["inspected", "source"]
+        );
+        assert_eq!(
+            super::protected_for_restore(&pins, user.path(), safety.path(), "source"),
+            pins
+        );
     }
 
     #[test]
@@ -398,7 +449,7 @@ mod tests {
 
         insert_entry(&db, &entry("2024-02-01", "After the snapshot")).unwrap();
 
-        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), fixture.ctx().backups_dir, &target);
 
         assert!(
             outcome.restored,
@@ -430,7 +481,7 @@ mod tests {
             .clone();
         crate::db::set_daily_headings(&db, &["Changed".to_string()]).unwrap();
 
-        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), fixture.ctx().backups_dir, &target);
 
         assert!(outcome.restored, "restore failed: {:?}", outcome.error);
         let restored_db = outcome.db.unwrap();
@@ -477,7 +528,7 @@ mod tests {
         );
         insert_entry(&db, &entry("2024-06-01", "Written after the migration")).unwrap();
 
-        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), fixture.ctx().backups_dir, &target);
 
         assert!(
             outcome.restored,
@@ -528,7 +579,7 @@ mod tests {
 
         insert_entry(&db, &entry("2024-02-01", "Second entry")).unwrap();
 
-        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), fixture.ctx().backups_dir, &target);
 
         let safety = outcome
             .safety_snapshot
@@ -570,7 +621,7 @@ mod tests {
 
         insert_entry(&db, &entry("2024-03-01", "After the password change")).unwrap();
 
-        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), fixture.ctx().backups_dir, &target);
 
         assert!(
             outcome.restored,
@@ -599,7 +650,8 @@ mod tests {
             wrong_key,
         );
 
-        let outcome = restore_from_snapshot(impostor, &fixture.ctx(), &target);
+        let outcome =
+            restore_from_snapshot(impostor, &fixture.ctx(), fixture.ctx().backups_dir, &target);
 
         assert!(!outcome.restored);
         assert!(
@@ -650,7 +702,8 @@ mod tests {
             // The live journal is one generation ahead of the snapshot.
             set_generation(db.conn(), 1);
 
-            let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+            let outcome =
+                restore_from_snapshot(db, &fixture.ctx(), fixture.ctx().backups_dir, &target);
             assert!(!outcome.restored, "entries = {entries}");
             assert_eq!(
                 outcome.error.as_deref(),
@@ -676,7 +729,7 @@ mod tests {
                 .unwrap();
         }
 
-        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), fixture.ctx().backups_dir, &target);
         assert!(!outcome.restored);
         assert_eq!(outcome.error.as_deref(), Some(ERR_RESTORE_OLDER_KEY_FORMAT));
         assert!(outcome.safety_snapshot.is_none());
@@ -691,7 +744,7 @@ mod tests {
             let path = fixture.backups_dir.join(&target);
             set_generation(&crate::db::schema::open_connection(&path).unwrap(), 2);
         }
-        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), fixture.ctx().backups_dir, &target);
         assert!(outcome.restored, "error: {:?}", outcome.error);
     }
 
@@ -714,7 +767,7 @@ mod tests {
                 .unwrap();
         }
 
-        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), fixture.ctx().backups_dir, &target);
 
         assert!(!outcome.restored);
         assert!(outcome.safety_snapshot.is_none());
@@ -744,7 +797,7 @@ mod tests {
             .unwrap()
             .len();
 
-        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), fixture.ctx().backups_dir, &target);
 
         assert!(!outcome.restored);
         assert_eq!(
@@ -787,7 +840,12 @@ mod tests {
         let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
         insert_entry(&db, &entry("2024-01-15", "Seed")).unwrap();
 
-        let outcome = restore_from_snapshot(db, &fixture.ctx(), "backup-../../diary.db");
+        let outcome = restore_from_snapshot(
+            db,
+            &fixture.ctx(),
+            fixture.ctx().backups_dir,
+            "backup-../../diary.db",
+        );
 
         assert!(!outcome.restored);
         assert!(outcome.safety_snapshot.is_none());
@@ -889,7 +947,7 @@ mod tests {
             .unwrap();
         insert_entry(&db, &entry("2024-06-01", "Live content before restore")).unwrap();
 
-        let outcome = restore_from_snapshot(db, &fixture.ctx(), &target);
+        let outcome = restore_from_snapshot(db, &fixture.ctx(), fixture.ctx().backups_dir, &target);
 
         assert!(
             !outcome.restored,

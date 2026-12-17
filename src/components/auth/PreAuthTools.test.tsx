@@ -25,7 +25,11 @@ const {
 
 vi.mock('../../lib/tauri', () => ({
   listBackups: mockListBackups,
-  listBackupsUnauthenticated: mockListBackupsUnauthenticated,
+  listBackupsUnauthenticated: async () => ({
+    journal_key: 'j1',
+    enabled: true,
+    user: await mockListBackupsUnauthenticated(),
+  }),
   getBackupHealth: mockGetBackupHealth,
   createBackupNow: mockCreateBackupNow,
   verifyBackup: mockVerifyBackup,

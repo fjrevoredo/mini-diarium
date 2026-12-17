@@ -61,7 +61,8 @@ export async function waitForRemoved(selector: string, timeoutMsg: string): Prom
  * The WebDriver session connects before the window finishes loading its URL.
  */
 export async function connectToApp(): Promise<void> {
-  await browser.url('tauri://localhost');
+  // WebView2 opens http://tauri.localhost/ itself. Navigating away can interrupt startup.
+  if (process.platform !== 'win32') await browser.url('tauri://localhost');
   await waitForAppReady();
 }
 

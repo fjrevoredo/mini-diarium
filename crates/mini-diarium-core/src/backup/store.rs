@@ -231,7 +231,7 @@ impl FsSnapshotStore {
         }
 
         fs::create_dir_all(&self.dir)
-            .map_err(|e| format!("Failed to create backups directory: {e}"))?;
+            .map_err(|e| snapshot_io_error("create backups directory", e))?;
 
         let final_path = self.dir.join(file_name);
         let temp_path = self
@@ -248,7 +248,7 @@ impl FsSnapshotStore {
             fsync_dir(&self.dir);
 
             fs::rename(&temp_path, &final_path)
-                .map_err(|e| format!("Failed to finalize snapshot: {e}"))?;
+                .map_err(|e| snapshot_io_error("finalize snapshot", e))?;
             fsync_dir(&self.dir);
 
             verify(&final_path)?;
@@ -290,8 +290,7 @@ pub(crate) fn stage_restore_copy(db_path: &Path, source: &Path) -> Result<PathBu
 
     // A leftover from a previous interrupted restore would otherwise make this copy fail.
     let _ = fs::remove_file(&temp_path);
-    fs::copy(source, &temp_path)
-        .map_err(|e| format!("Failed to stage the restored journal: {e}"))?;
+    fs::copy(source, &temp_path).map_err(|e| snapshot_io_error("stage the restored journal", e))?;
     Ok(temp_path)
 }
 
@@ -305,7 +304,7 @@ pub(crate) fn stage_restore_copy(db_path: &Path, source: &Path) -> Result<PathBu
 pub(crate) fn finalize_restore(db_path: &Path, staged: &Path) -> Result<(), String> {
     let result = (|| -> Result<(), String> {
         fsync_file(staged)?;
-        fs::rename(staged, db_path).map_err(|e| format!("Failed to finalize the restore: {e}"))?;
+        fs::rename(staged, db_path).map_err(|e| snapshot_io_error("finalize the restore", e))?;
         if let Some(parent) = db_path.parent() {
             fsync_dir(parent);
         }
@@ -463,6 +462,18 @@ pub(crate) fn read_change_counter(db_path: &Path) -> Option<u32> {
 
 // ── Write primitive ───────────────────────────────────────────────────────────────────
 
+fn snapshot_io_error(action: &str, e: std::io::Error) -> String {
+    #[cfg(windows)]
+    let full = matches!(e.raw_os_error(), Some(112 | 39));
+    #[cfg(not(windows))]
+    let full = e.raw_os_error() == Some(28);
+    if full {
+        "Backup disk full".into()
+    } else {
+        format!("Failed to {action}: {e}")
+    }
+}
+
 fn vacuum_into(db: &DatabaseConnection, target: &Path) -> Result<(), String> {
     let target_str = target
         .to_str()
@@ -470,7 +481,13 @@ fn vacuum_into(db: &DatabaseConnection, target: &Path) -> Result<(), String> {
 
     db.conn()
         .execute("VACUUM INTO ?1", [target_str])
-        .map_err(|e| format!("Failed to write snapshot: {e}"))?;
+        .map_err(|e| {
+            if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) {
+                "Backup disk full".to_string()
+            } else {
+                format!("Failed to write snapshot: {e}")
+            }
+        })?;
     Ok(())
 }
 
@@ -486,7 +503,7 @@ pub(crate) fn fsync_file(path: &Path) -> Result<(), String> {
         .open(path)
         .map_err(|e| format!("Failed to reopen snapshot for sync: {e}"))?;
     file.sync_all()
-        .map_err(|e| format!("Failed to sync snapshot to disk: {e}"))
+        .map_err(|e| snapshot_io_error("sync snapshot to disk", e))
 }
 
 /// Flushes the directory entry so the rename itself survives a power loss.
@@ -1355,11 +1372,7 @@ mod tests {
 
         create_snapshot(
             &db,
-            &BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: Some("0.6.4"),
-            },
+            &BackupContext::fixture(&db_path, &backups_dir, Some("0.6.4")),
             SnapshotTrigger::Manual,
         )
         .unwrap();
@@ -1383,11 +1396,7 @@ mod tests {
         .unwrap();
         create_snapshot(
             &db,
-            &BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: Some("0.6.4"),
-            },
+            &BackupContext::fixture(&db_path, &backups_dir, Some("0.6.4")),
             SnapshotTrigger::Manual,
         )
         .unwrap();

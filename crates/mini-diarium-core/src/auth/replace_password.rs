@@ -217,11 +217,7 @@ mod tests {
     }
 
     fn snapshot(db: &DatabaseConnection, f: &Fixture) -> String {
-        let ctx = crate::backup::BackupContext {
-            db_path: &f.db_path,
-            backups_dir: &f.backups,
-            app_version: None,
-        };
+        let ctx = crate::backup::BackupContext::fixture(&f.db_path, &f.backups, None);
         crate::backup::create_snapshot(db, &ctx, crate::backup::SnapshotTrigger::Manual)
             .unwrap()
             .created()

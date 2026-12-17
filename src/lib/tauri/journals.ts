@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 // Journal commands
 export interface JournalConfig {
+  user_backups_enabled?: boolean;
   id: string;
   name: string;
   path: string;
@@ -35,8 +36,11 @@ export async function getDefaultJournalDir(): Promise<string> {
   return await invoke('get_default_journal_dir');
 }
 
-export async function removeJournal(id: string): Promise<void> {
-  await invoke('remove_journal', { id });
+export async function removeJournal(id: string, deleteSafetyBackups = false): Promise<boolean> {
+  return invoke<boolean>(
+    'remove_journal',
+    deleteSafetyBackups ? { id, deleteSafetyBackups } : { id },
+  );
 }
 
 export async function renameJournal(id: string, name: string): Promise<void> {

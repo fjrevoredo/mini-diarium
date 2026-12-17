@@ -22,7 +22,8 @@ use x25519_dalek::{PublicKey, StaticSecret};
 pub(crate) fn migrate_with_pre_migration_snapshot(
     db: &DatabaseConnection,
     db_path: &Path,
-    backups_dir: &Path,
+    backups_dir: &backup::SafetyBackupsDir,
+    protected: &[&str],
 ) -> Result<(), String> {
     // Defense in depth: every open path already calls the guard before its first write, but
     // this is the single choke point every writer passes through, so a future open path that
@@ -39,15 +40,11 @@ pub(crate) fn migrate_with_pre_migration_snapshot(
             "Schema migration pending (v{} -> v{}); taking a pre-migration snapshot",
             stored_version, SCHEMA_VERSION
         );
-        let ctx = BackupContext {
-            db_path,
-            backups_dir,
-            app_version: None,
-        };
+        let ctx = BackupContext::safety(db_path, backups_dir, None, protected);
         backup::create_snapshot(db, &ctx, SnapshotTrigger::Migration).map_err(|e| {
             format!(
                 "Migration aborted: the pre-migration backup could not be created ({}). \
-                 Your journal has not been modified. Free up disk space in the backups \
+                 Your journal has not been modified. Free up disk space in the app data \
                  folder and reopen the app to retry.",
                 e
             )
@@ -65,11 +62,12 @@ pub(crate) fn migrate_with_pre_migration_snapshot(
 /// - v3 → v4: Drop plaintext FTS table (security fix)
 /// - v4 → v5: Add AUTOINCREMENT id to entries table (multiple entries per day)
 /// - v5: Read master key from auth_slots password slot
-pub fn open_database<P1: AsRef<Path>, P2: AsRef<Path>>(
+pub fn open_database<P1: AsRef<Path>, P2: Into<backup::SafetyBackupsDir>>(
     db_path: P1,
     password: String,
     backups_dir: P2,
 ) -> Result<DatabaseConnection, String> {
+    let backups_dir = backups_dir.into();
     let db_path_ref = db_path.as_ref();
 
     let conn = open_connection(db_path_ref)?;
@@ -83,7 +81,7 @@ pub fn open_database<P1: AsRef<Path>, P2: AsRef<Path>>(
 
     if current_version >= 3 {
         let db = open_v3_with_password(conn, password, backups_dir.as_ref())?;
-        migrate_with_pre_migration_snapshot(&db, db_path_ref, backups_dir.as_ref())?;
+        migrate_with_pre_migration_snapshot(&db, db_path_ref, &backups_dir, &[])?;
         return Ok(db);
     }
 
@@ -96,11 +94,11 @@ pub fn open_database<P1: AsRef<Path>, P2: AsRef<Path>>(
     let mut db_conn = DatabaseConnection::new(conn, old_key);
 
     if current_version < 2 {
-        migrate_v1_to_v2(&db_conn, backups_dir.as_ref())?;
+        migrate_v1_to_v2(&db_conn, &backups_dir)?;
     }
 
-    db_conn = migrate_v2_to_v3(db_conn, backups_dir.as_ref(), password)?;
-    migrate_with_pre_migration_snapshot(&db_conn, db_path_ref, backups_dir.as_ref())?;
+    db_conn = migrate_v2_to_v3(db_conn, &backups_dir, password)?;
+    migrate_with_pre_migration_snapshot(&db_conn, db_path_ref, &backups_dir, &[])?;
 
     Ok(db_conn)
 }
@@ -143,11 +141,12 @@ fn run_after_generation_read_hook() {
 ///
 /// Only works with v3+ databases. The private key is loaded from `key_path`,
 /// used to unwrap the master key, then zeroized.
-pub fn open_database_with_keypair<P1: AsRef<Path>, P2: AsRef<Path>>(
+pub fn open_database_with_keypair<P1: AsRef<Path>, P2: Into<backup::SafetyBackupsDir>>(
     db_path: P1,
     private_key_bytes: [u8; 32],
     backups_dir: P2,
 ) -> Result<DatabaseConnection, String> {
+    let backups_dir = backups_dir.into();
     let db_path_ref = db_path.as_ref();
 
     let conn = open_connection(db_path_ref)?;
@@ -198,7 +197,7 @@ pub fn open_database_with_keypair<P1: AsRef<Path>, P2: AsRef<Path>>(
 
     let db = DatabaseConnection::new_with_generation(conn, encryption_key, generation);
     queries::update_slot_last_used(&db, slot_id)?;
-    migrate_with_pre_migration_snapshot(&db, db_path_ref, backups_dir.as_ref())?;
+    migrate_with_pre_migration_snapshot(&db, db_path_ref, &backups_dir, &[])?;
     Ok(db)
 }
 
@@ -206,11 +205,12 @@ pub fn open_database_with_keypair<P1: AsRef<Path>, P2: AsRef<Path>>(
 ///
 /// Looks for an `auth_slots` row with `type = 'auto'` and unwraps the master key
 /// using `auto_key_bytes` (loaded from config.json by the caller).
-pub fn open_database_auto<P1: AsRef<Path>, P2: AsRef<Path>>(
+pub fn open_database_auto<P1: AsRef<Path>, P2: Into<backup::SafetyBackupsDir>>(
     db_path: P1,
     auto_key_bytes: &[u8; 32],
     backups_dir: P2,
 ) -> Result<DatabaseConnection, String> {
+    let backups_dir = backups_dir.into();
     let conn = open_connection(db_path.as_ref())?;
     ensure_journal_readable(&conn)?;
 
@@ -249,7 +249,7 @@ pub fn open_database_auto<P1: AsRef<Path>, P2: AsRef<Path>>(
 
     let db = DatabaseConnection::new_with_generation(conn, encryption_key, generation);
     queries::update_slot_last_used(&db, slot_id)?;
-    migrate_with_pre_migration_snapshot(&db, db_path.as_ref(), backups_dir.as_ref())?;
+    migrate_with_pre_migration_snapshot(&db, db_path.as_ref(), &backups_dir, &[])?;
 
     Ok(db)
 }
@@ -575,7 +575,13 @@ mod too_new_tests {
             open_connection(&db_path).unwrap(),
             cipher::Key::from_slice(&[1u8; 32]).unwrap(),
         );
-        let err = migrate_with_pre_migration_snapshot(&db, &db_path, &backups_dir).unwrap_err();
+        let err = migrate_with_pre_migration_snapshot(
+            &db,
+            &db_path,
+            &crate::backup::SafetyBackupsDir(backups_dir.clone()),
+            &[],
+        )
+        .unwrap_err();
         assert_eq!(err, JOURNAL_TOO_NEW);
     }
 

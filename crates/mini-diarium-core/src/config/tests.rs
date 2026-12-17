@@ -118,6 +118,8 @@ fn test_save_and_load_journals_roundtrip() {
     let dir = temp_dir("journals_roundtrip");
     let journals = vec![
         JournalConfig {
+            backups_folder: None,
+            user_backups_enabled: None,
             id: "aabbccdd11223344".to_string(),
             name: "Personal".to_string(),
             path: std::env::temp_dir()
@@ -130,6 +132,8 @@ fn test_save_and_load_journals_roundtrip() {
             require_all_auth: None,
         },
         JournalConfig {
+            backups_folder: None,
+            user_backups_enabled: None,
             id: "eeff00112233aabb".to_string(),
             name: "Work".to_string(),
             path: std::env::temp_dir()
@@ -164,6 +168,8 @@ fn test_save_active_journal_id_syncs_diary_dir() {
     let dir = temp_dir("journals_active_sync");
     let journals = vec![
         JournalConfig {
+            backups_folder: None,
+            user_backups_enabled: None,
             id: "aaaa".to_string(),
             name: "A".to_string(),
             path: std::env::temp_dir()
@@ -176,6 +182,8 @@ fn test_save_active_journal_id_syncs_diary_dir() {
             require_all_auth: None,
         },
         JournalConfig {
+            backups_folder: None,
+            user_backups_enabled: None,
             id: "bbbb".to_string(),
             name: "B".to_string(),
             path: std::env::temp_dir()
@@ -209,6 +217,8 @@ fn test_generate_journal_id_format() {
 fn test_save_journal_auto_key_roundtrip() {
     let dir = temp_dir("auto_key_roundtrip");
     let journals = vec![JournalConfig {
+        backups_folder: None,
+        user_backups_enabled: None,
         id: "testid1234567890".to_string(),
         name: "Auto Journal".to_string(),
         path: std::env::temp_dir()
@@ -233,6 +243,8 @@ fn test_save_journal_auto_key_roundtrip() {
 fn test_set_journal_require_all_auth_roundtrip() {
     let dir = temp_dir("require_all_auth_rt");
     let journals = vec![JournalConfig {
+        backups_folder: None,
+        user_backups_enabled: None,
         id: "testid1234567890".to_string(),
         name: "Test Journal".to_string(),
         path: std::env::temp_dir()
@@ -263,6 +275,8 @@ fn test_set_journal_require_all_auth_roundtrip() {
 fn test_save_journal_auto_key_clear() {
     let dir = temp_dir("auto_key_clear");
     let journals = vec![JournalConfig {
+        backups_folder: None,
+        user_backups_enabled: None,
         id: "testid1234567890".to_string(),
         name: "Auto Journal".to_string(),
         path: std::env::temp_dir()
@@ -631,6 +645,8 @@ fn test_load_legacy_require_all_auth_for_db_path_fails_closed() {
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join("diary.db");
     let journal = |id: &str, filename: Option<&str>, flag: Option<bool>| JournalConfig {
+        backups_folder: None,
+        user_backups_enabled: None,
         id: id.to_string(),
         name: "Journal".to_string(),
         path: dir.path().to_str().unwrap().to_string(),
@@ -704,4 +720,86 @@ fn test_load_legacy_require_all_auth_for_db_path_fails_closed() {
     )
     .unwrap();
     assert!(read().is_err());
+}
+
+fn backup_journal(dir: &Path, file: &str) -> JournalConfig {
+    JournalConfig {
+        id: file.into(),
+        name: file.into(),
+        path: dir.to_string_lossy().into_owned(),
+        auto_key: None,
+        db_filename: Some(file.into()),
+        backups_folder: None,
+        user_backups_enabled: None,
+        require_all_auth: None,
+    }
+}
+
+#[test]
+fn test_existing_collision_is_repaired_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let journals = ["work", "work.db", "WORK.DB"].map(|file| backup_journal(dir.path(), file));
+    save_journals(dir.path(), &journals, "work.db").unwrap();
+    repair_backup_folders(dir.path()).unwrap();
+    let first = std::fs::read(dir.path().join(CONFIG_FILE)).unwrap();
+    let saved = strict_journals(dir.path()).unwrap();
+    assert_eq!(saved[0].backups_folder, None);
+    assert_eq!(saved[1].backups_folder.as_deref(), Some("work.db.backups"));
+    assert_eq!(
+        saved[2].backups_folder.as_deref(),
+        Some("WORK.DB-2.backups")
+    );
+    repair_backup_folders(dir.path()).unwrap();
+    assert_eq!(std::fs::read(dir.path().join(CONFIG_FILE)).unwrap(), first);
+}
+
+#[test]
+fn test_readded_journal_finds_its_backups_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut j = backup_journal(dir.path(), "work.db");
+    std::fs::create_dir_all(dir.path().join("backups/work.db.backups")).unwrap();
+    assign_backup_folder(&mut j, &[], true).unwrap();
+    assert_eq!(j.backups_folder.as_deref(), Some("work.db.backups"));
+}
+
+#[test]
+fn test_invalid_saved_backups_folder_is_refused() {
+    let mut j = backup_journal(Path::new("."), "work.db");
+    for name in ["..", "../escape", "a/b", ""] {
+        j.backups_folder = Some(name.into());
+        assert!(registered_paths(&j).is_err());
+    }
+    for n in [200, 233] {
+        let file = "a".repeat(n);
+        j.db_filename = Some(file.clone());
+        j.backups_folder = Some(format!("{file}.backups"));
+        assert!(registered_paths(&j).is_ok());
+    }
+}
+
+#[test]
+fn test_move_into_folder_with_same_stem_gets_own_backups_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut moving = backup_journal(dir.path(), "work.db");
+    assign_backup_folder(&mut moving, &[backup_journal(dir.path(), "work")], false).unwrap();
+    assert_eq!(
+        registered_paths(&moving).unwrap().1,
+        dir.path().join("backups/work.db.backups")
+    );
+}
+
+#[test]
+fn switch_defaults_on_and_refuses_unknown_or_malformed_config() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let j = backup_journal(dir, "work");
+    save_journals(dir, &[j], "work").unwrap();
+    assert!(user_backups_enabled(dir, Some("work")));
+    assert!(set_user_backups_enabled(dir, "unknown", false).is_err());
+    set_user_backups_enabled(dir, "work", false).unwrap();
+    assert!(!user_backups_enabled(dir, Some("work")));
+    std::fs::write(dir.join(CONFIG_FILE), "{").unwrap();
+    assert!(user_backups_enabled(dir, Some("work")));
+    assert!(set_user_backups_enabled(dir, "work", false).is_err());
+    assert_eq!(std::fs::read_to_string(dir.join(CONFIG_FILE)).unwrap(), "{");
 }

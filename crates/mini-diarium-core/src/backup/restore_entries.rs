@@ -457,11 +457,7 @@ mod tests {
         }
 
         fn ctx(&self) -> BackupContext<'_> {
-            BackupContext {
-                db_path: &self.db_path,
-                backups_dir: &self.backups_dir,
-                app_version: Some("0.0.0-test"),
-            }
+            BackupContext::fixture(&self.db_path, &self.backups_dir, Some("0.0.0-test"))
         }
 
         /// Snapshots the live db's *current* content and opens the result read-only.

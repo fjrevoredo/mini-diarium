@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/backups/#article",
       "headline": "Backups",
       "description": "Fenmark snapshots your journal before risky changes, restores the whole journal or specific entries in-app, and keeps tiered history going back a year.",
-      "dateModified": "2026-12-15T00:00:00Z",
+      "dateModified": "2026-12-17T00:00:00Z",
       "keywords": "backups, data safety, backup rotation, storage, snapshots",
       "publisher": {
         "@type": "Organization",
@@ -566,7 +566,12 @@
         </div>
         <p>A backup is a <strong>snapshot</strong>: a complete, ordinary Fenmark database file, encrypted exactly like your live journal with exactly the same key. There is no separate backup format. If you can open your journal, you can open its snapshots.</p>
         <p>Snapshots are written with SQLite&#39;s <code>VACUUM INTO</code>, which rebuilds a clean copy rather than copying the file byte by byte. The copy is flushed to disk, moved into place atomically, and then reopened and checked before Fenmark reports it as created. A snapshot that exists is a snapshot that works.</p>
-        <h2 id="when-snapshots-are-created">When Snapshots Are Created</h2><table>
+        <h2 id="automatic-backups-for-this-journal">Automatic backups for this journal</h2><p>Open <strong>Preferences → Backups</strong>. Under <strong>Your backups</strong>, turn off <strong>Automatic backups on unlock, lock and exit</strong> to stop automatic snapshots and cleanup for this journal. The switch starts on. It stays as you set it when you restore a backup.</p>
+        <p>If you have existing files, choose <strong>Keep</strong> or press Escape to leave them alone. The prompt counts any older safety copies in this folder. Deleting the listed backups also removes those older copies. <strong>Back up now</strong> still works with automatic backups off and leaves existing history alone.</p>
+        <p>On Windows, bulk deletion refuses links, junctions and other reparse points, including some cloud placeholders. If bulk deletion fails, check the remaining files in the backup folder before removing anything manually.</p>
+        <p><strong>Safety backups</strong> always stay on. They protect the journal before risky operations. Both lists let you check, restore or delete individual snapshots after unlocking. A safety copy on this device cannot protect you against losing the device. Keep an independent backup as well.</p>
+        <h2 id="when-snapshots-are-created">When Snapshots Are Created</h2><p>The first four rows below produce safety copies. The last two produce user backups when enabled.</p>
+        <table>
         <thead>
         <tr>
         <th>Trigger</th>
@@ -608,17 +613,27 @@
         <li><strong>The action is refused</strong> before a schema migration, an encryption-key replacement, and a whole-journal restore. Your journal is left untouched. Each of these rewrites or replaces the whole journal, so Fenmark does not start without a copy to go back to.</li>
         <li><strong>The action continues</strong> when you reset a journal, import a file, remove an authentication method, or move your journal. Unlocking, locking, and closing the app continue too. Fenmark records the failure and shows it in <strong>Preferences → Backups</strong>. Before you reset a journal, use <strong>Back up now</strong> if you want to be sure that a copy exists.</li>
         </ul>
-        <h2 id="backup-location">Backup Location</h2><p>Snapshots are stored in a <code>backups/{journal name}/</code> subfolder inside the same directory as your <code>diary.db</code>, where <code>{journal name}</code> is your database filename without its extension (<code>diary</code> by default). Each journal gets its own folder. Default journal directories by operating system:</p>
+        <h2 id="backup-location">Backup Location</h2><p>User backups are stored in a <code>backups/{journal name}/</code> subfolder inside the same directory as your <code>diary.db</code>, where <code>{journal name}</code> is your database filename without its extension (<code>diary</code> by default). Each journal gets its own folder. Default journal directories by operating system:</p>
         <ul>
         <li><strong>Windows</strong>: <code>%APPDATA%\com.minidiarium\backups\diary\</code></li>
         <li><strong>macOS</strong>: <code>~/Library/Application Support/com.minidiarium/backups/diary/</code></li>
         <li><strong>Linux</strong>: <code>~/.local/share/com.minidiarium/backups/diary/</code></li>
         </ul>
-        <p>If you have changed your journal location in Preferences, snapshots are created in <code>{your chosen directory}/backups/{journal name}/</code> instead.</p>
+        <p>If you have changed your journal location in Preferences, user backups are created in <code>{your chosen directory}/backups/{journal name}/</code> instead.</p>
         <p>If several journals share one folder, each still gets its own <code>backups/{journal name}/</code> folder, but anyone who browses that folder can see every journal&#39;s database filename and backups folder name. Entry content stays encrypted. If those names are sensitive, give each journal its own folder.</p>
+        <p>When two database names share a stem, such as <code>work</code> and <code>work.db</code>, the first registered journal keeps the original folder. The other gets a separate folder such as <code>work.db.backups</code>. Existing mixed files stay in the original folder and appear under the first journal.</p>
+        <p>Safety backups stay in the application data directory even when you move the journal. Each registration has its own ID.</p>
+        <ul>
+        <li>Windows — <code>%APPDATA%\com.minidiarium\safety\&lt;id&gt;\</code></li>
+        <li>macOS — <code>~/Library/Application Support/com.minidiarium/safety/&lt;id&gt;/</code></li>
+        <li>Linux — <code>$XDG_DATA_HOME/com.minidiarium/safety/&lt;id&gt;/</code>, normally under <code>~/.local/share</code></li>
+        </ul>
+        <p><strong>Remove</strong> in the journal picker leaves the database and user backups alone. Select the deletion checkbox only if you also want to remove the safety copies. Otherwise Fenmark keeps them separately and can clean them up after the newest copy is more than 12 months old. Adding the journal again starts a new safety list.</p>
         <h2 id="backup-filenames">Backup Filenames</h2><p>Each snapshot is named <code>backup-YYYY-MM-DD-HHhMMmSS.db</code>, for example <code>backup-2026-08-04-14h30m07.db</code>. The timestamp reflects local time at the moment the snapshot was taken.</p>
-        <p>Alongside them sits a <code>manifest.json</code> file recording when each snapshot was taken, why, how large it is, how many entries it holds, and which kinds of credential it accepts. It holds no entry text, no titles, no tag names, and no journal names. Deleting it is harmless: Fenmark rebuilds it by scanning the folder.</p>
-        <h2 id="how-long-snapshots-are-kept">How Long Snapshots Are Kept</h2><p>Retention is <strong>tiered</strong>, so how much history you have does not depend on how often you open the app:</p>
+        <p>Alongside them sits a <code>manifest.json</code> file recording when each snapshot was taken, why, how large it is, how many entries it holds, and which kinds of credential it accepts. It holds no entry text, no titles, no tag names, and no journal names. Keep the manifest. Fenmark can rediscover files without it, but their original reasons and check results may be lost.</p>
+        <h2 id="how-long-snapshots-are-kept">How Long Snapshots Are Kept</h2><p>For <strong>Safety backups</strong>, Fenmark keeps the newest copy of each operation, the five newest overall and all copies younger than 30 days. Above 1 GiB or three times the journal size, whichever is larger, it removes the oldest eligible copies first, even within 30 days. It preserves the newest of each kind and copies in use, and warns if they exceed the budget.</p>
+        <p>Safety copies from older versions stay in <strong>Your backups</strong>. Automatic cleanup protects identified safety copies for 12 months from creation. A missing manifest can leave the reason unknown.</p>
+        <p>For <strong>Your backups</strong>, retention is <strong>tiered</strong>, so how much history you have does not depend on how often you open the app:</p>
         <ul>
         <li>the <strong>10 most recent</strong> snapshots, whatever their age</li>
         <li><strong>one per day</strong> for the last 14 days</li>
@@ -661,7 +676,7 @@
         <figure class="prose-figure"><img src="/assets/docs/backups-02-inspect-dialog.webp" alt="Restore individual entries dialog listing ten entries from a snapshot, each marked &quot;Already in your journal&quot;" loading="lazy" width="620" height="730" /><figcaption>Browsing a snapshot&#39;s entries before restoring</figcaption></figure>
         <p>Nothing decrypted is ever written to disk during either kind of restore.</p>
         <p><strong>Do not point Fenmark at a snapshot where it sits.</strong> A snapshot is a working database, so <strong>+ Open Existing</strong> would happily open one — and opening it as a journal writes to it, destroying the untouched restore point. The app refuses <code>backup-*.db</code> files and anything inside a <code>backups</code> folder for exactly that reason. Both restore paths above read snapshots safely; you never need to do this by hand.</p>
-        <h2 id="custom-journal-locations">Custom Journal Locations</h2><p>When you move your journal to a different folder via Preferences, <code>diary.db</code> is physically moved to the new location and all future snapshots go into <code>{new location}/backups/{journal name}/</code>. If you have existing snapshots, Fenmark asks whether to move them along with the journal.</p>
+        <h2 id="custom-journal-locations">Custom Journal Locations</h2><p>When you move your journal to a different folder via Preferences, <code>diary.db</code> is physically moved to the new location and future user backups go into <code>{new location}/backups/{journal name}/</code>. If you have existing user backups, Fenmark asks whether to move them too. Safety copies stay in app data.</p>
         <p><strong>If you decline, existing snapshots stay in the old folder.</strong> Fenmark tells you where before the move finishes. If you want to keep that history later, copy the old <code>backups/</code> folder to the new journal directory by hand.</p>
         <h2 id="cloud-synced-locations">Cloud-Synced Locations</h2><p>If you place your journal directory inside a cloud-synced folder (Dropbox, OneDrive, iCloud Drive, and so on), both <code>diary.db</code> and the <code>backups/</code> subfolder are included in the sync, giving you off-site backup on top of local snapshots.</p>
         <p>Keep in mind that Fenmark does not coordinate concurrent access. <strong>Do not open the same journal from two devices at the same time.</strong> The encrypted database file is not designed for simultaneous multi-device write access.</p>
@@ -686,6 +701,7 @@
         <p class="docs-toc-label">On this page</p>
         <ul>
           <li class="docs-toc-h2"><a href="#what-a-backup-is">What a Backup Is</a></li>
+          <li class="docs-toc-h2"><a href="#automatic-backups-for-this-journal">Automatic backups for this journal</a></li>
           <li class="docs-toc-h2"><a href="#when-snapshots-are-created">When Snapshots Are Created</a></li>
           <li class="docs-toc-h2"><a href="#backup-location">Backup Location</a></li>
           <li class="docs-toc-h2"><a href="#backup-filenames">Backup Filenames</a></li>

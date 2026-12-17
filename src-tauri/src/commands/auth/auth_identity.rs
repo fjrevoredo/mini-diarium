@@ -42,11 +42,7 @@ pub fn list_auth_methods(
 
 /// Pure inner of `peek_auth_slot_types` — takes `&DiaryState` so it can be tested without Tauri.
 pub(crate) fn peek_auth_slot_types_inner(state: &DiaryState) -> Result<JournalPeek, String> {
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .clone();
+    let db_path = state.paths()?.db_path;
 
     crate::db::peek_auth_slot_types(db_path)
 }

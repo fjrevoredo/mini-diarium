@@ -124,6 +124,8 @@ Each `JournalConfig` entry:
 | `id` | `String` | 16-hex-char random ID |
 | `name` | `String` | Display name |
 | `path` | `String` | Directory containing `diary.db` |
+| `user_backups_enabled` | `Option<bool>` | Defaults to on. Needed before unlock and must survive restore. |
+| `backups_folder` | `Option<String>` | Stable folder component for colliding stems, resolved before unlock. |
 | `auto_key` | `Option<String>` | Hex-encoded 32-byte device-bound key; `None` for password journals |
 | `db_filename` | `Option<String>` | DB filename override; defaults to `"diary.db"` |
 | `require_all_auth` | `Option<bool>` | **Deprecated** — migrated to `db_settings` in v6; kept for the migration window |

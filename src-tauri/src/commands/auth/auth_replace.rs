@@ -35,10 +35,7 @@ pub(crate) struct KeyFileReplacement {
 /// locks the journal first. The journal is matched by that path, not by
 /// `active_journal_id`. `Err` means the flag could not be established; callers refuse.
 fn session_legacy_config_requires_all(state: &DiaryState) -> Result<bool, String> {
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?;
+    let db_path = state.paths()?.db_path;
     crate::config::load_legacy_require_all_auth_for_db_path(&state.app_data_dir, &db_path)
 }
 
@@ -190,6 +187,8 @@ mod tests {
     fn write_config(state: &DiaryState, db_path: &std::path::Path, legacy: Option<bool>) {
         std::fs::create_dir_all(&state.app_data_dir).unwrap();
         let journal = crate::config::JournalConfig {
+            backups_folder: None,
+            user_backups_enabled: None,
             id: "j1".to_string(),
             name: "Journal".to_string(),
             path: db_path.parent().unwrap().to_str().unwrap().to_string(),
@@ -403,6 +402,8 @@ mod tests {
         let s = setup("replace_other_journal");
         let session_dir = s.db_path.parent().unwrap().to_str().unwrap().to_string();
         let journal = |id: &str, file: &str, flag: bool| crate::config::JournalConfig {
+            backups_folder: None,
+            user_backups_enabled: None,
             id: id.to_string(),
             name: id.to_string(),
             path: session_dir.clone(),

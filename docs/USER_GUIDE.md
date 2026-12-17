@@ -334,13 +334,15 @@ A backup is a **snapshot**: a complete Fenmark database, encrypted with the same
 
 ### Backup location
 
-Snapshots are stored in a `backups/{journal name}/` subfolder **inside the same directory as your `diary.db`**, where `{journal name}` is the database filename without its extension (`diary` by default). Each journal gets its own folder. The default journal directory by OS:
+In **Preferences → Backups**, the per-journal switch controls automatic user backups and cleanup. You can still back up manually. Safety copies always continue before migrations, encryption key replacement, whole-journal restore and destructive actions. They remain under `safety/<journal id>/` in app data, with their own history and restore actions.
+
+User backups are stored in a `backups/{journal name}/` subfolder **inside the same directory as your `diary.db`**, where `{journal name}` is the database filename without its extension (`diary` by default). Each journal gets its own folder. The default journal directory by OS:
 
 - **Windows**: `%APPDATA%\com.minidiarium\` (legacy: `%APPDATA%\com.minidiarium.app\`)
 - **macOS**: `~/Library/Application Support/com.minidiarium/` (legacy: `~/Library/Application Support/com.minidiarium.app/`)
 - **Linux**: `~/.local/share/com.minidiarium/` (legacy: `~/.local/share/com.minidiarium.app/`)
 
-If you have changed your journal location (see *Preferences → Storage Location*), snapshots are created in `{your chosen directory}/backups/{journal name}/` instead.
+If you have changed your journal location (see *Preferences → Storage Location*), user backups are created in `{your chosen directory}/backups/{journal name}/` instead.
 
 ### Backup filenames
 

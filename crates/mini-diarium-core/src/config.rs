@@ -11,6 +11,10 @@ pub struct JournalConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_key: Option<String>, // hex-encoded 32-byte random key; None for password journals
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_backups_enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backups_folder: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub db_filename: Option<String>, // e.g. "diary.db"; defaults to "diary.db" when absent
     // TODO: deprecated — migrated to db_settings (v6). Keep for the migration window in unlock_diary.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -20,6 +24,7 @@ pub struct JournalConfig {
 /// Frontend-facing DTO — safe to send over IPC (raw key never included)
 #[derive(Debug, Clone, Serialize)]
 pub struct JournalInfo {
+    pub user_backups_enabled: bool,
     pub id: String,
     pub name: String,
     pub path: String,
@@ -31,6 +36,7 @@ pub struct JournalInfo {
 impl From<&JournalConfig> for JournalInfo {
     fn from(j: &JournalConfig) -> Self {
         JournalInfo {
+            user_backups_enabled: j.user_backups_enabled.unwrap_or(true),
             id: j.id.clone(),
             name: j.name.clone(),
             path: j.path.clone(),
@@ -114,6 +120,8 @@ pub fn load_journals(app_data_dir: &Path) -> Vec<JournalConfig> {
         if path.is_absolute() {
             let id = generate_journal_id();
             let journal = JournalConfig {
+                backups_folder: None,
+                user_backups_enabled: None,
                 id: id.clone(),
                 name: "My Journal".to_string(),
                 path: dir.clone(),
@@ -254,6 +262,7 @@ enum FilenameCheck {
     Register,
     /// A name already saved in `config.json`: [`MAX_DB_FILENAME_BYTES_IN_USE`].
     Use,
+    Folder,
 }
 
 fn check_db_filename(name: &str, check: FilenameCheck) -> Result<(), String> {
@@ -271,6 +280,7 @@ fn is_valid_db_filename(name: &str, windows_rules: bool, check: FilenameCheck) -
         return false;
     }
     let max_bytes = match check {
+        FilenameCheck::Folder => 255,
         FilenameCheck::Register => MAX_DB_FILENAME_BYTES,
         FilenameCheck::Use => MAX_DB_FILENAME_BYTES_IN_USE,
     };
@@ -321,10 +331,136 @@ pub fn journal_db_paths(
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("diary");
+    check_db_filename(stem, FilenameCheck::Folder)?;
     Ok((dir.join(db_filename), dir.join("backups").join(stem)))
 }
 
-/// Returns the active journal ID from config, if any.
+/// Resolve the saved folder after validating it as a single component.
+pub fn registered_paths(j: &JournalConfig) -> Result<(PathBuf, PathBuf), String> {
+    let (db, mut backups) = journal_db_paths(Path::new(&j.path), j.db_filename.as_deref())?;
+    if let Some(name) = &j.backups_folder {
+        check_db_filename(name, FilenameCheck::Folder)?;
+        backups = Path::new(&j.path).join("backups").join(name);
+    }
+    Ok((db, backups))
+}
+
+/// Reserve a unique component even on case-insensitive volumes.
+pub fn assign_backup_folder(
+    j: &mut JournalConfig,
+    others: &[JournalConfig],
+    recover: bool,
+) -> Result<(), String> {
+    let (db, folder) = registered_paths(j)?;
+    let parent = folder.parent().ok_or(ERR_INVALID_DB_FILENAME)?;
+    let dir = Path::new(&j.path);
+    let canonical = dir.canonicalize().ok();
+    let mut used = std::collections::HashSet::new();
+    for other in others {
+        if other.path == j.path
+            || canonical
+                .as_ref()
+                .is_some_and(|p| Path::new(&other.path).canonicalize().as_ref().ok() == Some(p))
+        {
+            if let Ok((_, path)) = registered_paths(other) {
+                used.insert(
+                    path.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_lowercase(),
+                );
+            }
+        }
+    }
+    let file = db
+        .file_name()
+        .ok_or(ERR_INVALID_DB_FILENAME)?
+        .to_string_lossy();
+    let candidate = format!("{file}.backups");
+    let taken = |s: &str| used.contains(&s.to_lowercase());
+    let preferred = folder
+        .file_name()
+        .ok_or(ERR_INVALID_DB_FILENAME)?
+        .to_string_lossy();
+    let readded = recover
+        && j.backups_folder.is_none()
+        && !taken(&candidate)
+        && parent.join(&candidate).is_dir();
+    if !taken(&preferred) && !readded {
+        return Ok(());
+    }
+    let mut name = candidate;
+    for n in 2.. {
+        if !taken(&name) {
+            break;
+        }
+        name = format!("{file}-{n}.backups");
+    }
+    check_db_filename(&name, FilenameCheck::Folder)?;
+    j.backups_folder = Some(name);
+    Ok(())
+}
+
+pub fn user_backups_enabled(dir: &Path, id: Option<&str>) -> bool {
+    let Some(id) = id else { return true };
+    read_strict_config(dir)
+        .ok()
+        .and_then(|cfg| {
+            cfg.journals()
+                .iter()
+                .find(|j| j.id == id)
+                .and_then(|j| j.user_backups_enabled)
+        })
+        .unwrap_or(true)
+}
+
+pub fn set_user_backups_enabled(dir: &Path, id: &str, enabled: bool) -> Result<(), String> {
+    let mut cfg = read_strict_config(dir)?;
+    let j = cfg
+        .0
+        .journals
+        .iter_mut()
+        .flatten()
+        .find(|j| j.id == id)
+        .ok_or("Journal not found")?;
+    j.user_backups_enabled = Some(enabled);
+    save_config(dir, &cfg.0)
+}
+
+pub fn strict_journals(dir: &Path) -> Result<Vec<JournalConfig>, String> {
+    if !dir
+        .join(CONFIG_FILE)
+        .try_exists()
+        .map_err(|_| "Could not read the journal configuration")?
+    {
+        return Ok(vec![]);
+    }
+    Ok(read_strict_config(dir)?.journals().to_vec())
+}
+
+pub fn repair_backup_folders(dir: &Path) -> Result<(), String> {
+    let mut journals = strict_journals(dir)?;
+    let mut changed = false;
+    for i in 0..journals.len() {
+        let (before, tail) = journals.split_at_mut(i);
+        let j = &mut tail[0];
+        if registered_paths(j).is_err() {
+            continue;
+        }
+        let old = j.backups_folder.clone();
+        assign_backup_folder(j, before, false)?;
+        changed |= old != j.backups_folder;
+    }
+    if changed {
+        save_journals(
+            dir,
+            &journals,
+            &load_active_journal_id(dir).unwrap_or_default(),
+        )?;
+    }
+    Ok(())
+}
+
 pub fn load_active_journal_id(app_data_dir: &Path) -> Option<String> {
     load_config(app_data_dir).active_journal_id
 }

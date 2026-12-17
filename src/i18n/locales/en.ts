@@ -642,9 +642,9 @@ const en = {
       confirmRestore:
         'Restore the journal to the backup from {{ when }}? Entries written since then will be replaced. A safety snapshot of the current state will be taken first, so this can be undone.',
       restoreSuccess:
-        'Journal restored to the backup from {{ when }}. Your previous state was saved as a new backup from {{ safetyWhen }} in case you need to undo this.',
+        'Journal restored to the backup from {{ when }}. Your previous state was saved under Safety backups at {{ safetyWhen }} in case you need to undo this.',
       restoreSuccessGeneric:
-        'Journal restored to the backup from {{ when }}. Your previous state was saved as a new backup in case you need to undo this.',
+        'Journal restored to the backup from {{ when }}. Your previous state was saved under Safety backups in case you need to undo this.',
       actionsNeedUnlock: 'Unlock this journal to create, check, restore, or delete backups.',
 
       statusTitle: 'Status',
@@ -654,13 +654,28 @@ const en = {
       countSummary_one: '{{ count }} backup',
       countSummary_other: '{{ count }} backups',
       healthOk: 'Backups are working.',
+      user: 'Your backups',
+      safety: 'Safety backups',
+      automatic: 'Automatic backups on unlock, lock and exit',
+      off: 'Automatic backups are off.',
+      safetyHint:
+        'Fenmark keeps encrypted copies before risky changes even when automatic backups are off.',
+      deleteOffer:
+        'Existing backups ({{ count }}) include safety copies ({{ safety }}). Automatic history will stop. Keep these files?',
+      keep: 'Keep',
+      deleteAll: 'Delete all listed user backups',
+      deleteSafety: 'Also delete this journal’s safety backups',
+      disableBeforeDelete: 'Turn off automatic backups before deleting all user backups.',
+      safetyAlways: 'Safety backups stay on.',
+      selectionChanged: 'The journal changed. Try again in the selected journal.',
+      deleteFailed: 'Some backups could not be deleted.',
+      diskFull: 'Free up disk space for the backup and try again.',
       pendingFirstBackup: 'Backups will start automatically after your first change.',
       healthFailed:
         'The last backup attempt failed ({{ when }}). Open the backups folder to check it is reachable and has free space.',
       healthUnreachable:
         'The backups folder cannot be used. If the journal is on a removable or synced drive, reconnect it; otherwise check that the folder still exists and nothing has taken its place.',
-      healthBudget:
-        'Backups are over their storage limit. The most recent ones will be trimmed first; older ones are kept.',
+      healthBudget: 'Backups are over their storage limit.',
 
       entryCount_one: '{{ count }} entry',
       entryCount_other: '{{ count }} entries',
@@ -1023,7 +1038,7 @@ const en = {
     keyReplacedElsewhere:
       'The encryption key of this journal was replaced in another window. Lock the journal and unlock it again.',
     rotationSnapshotFailed:
-      'The safety backup could not be created, so the encryption key was not replaced. Free up disk space in the backups folder and try again.',
+      'The safety backup could not be created, so the encryption key was not replaced. Check free space in the app data folder and try again.',
     restoreOlderKeyFormat:
       'This backup uses an older key or password format and cannot replace the journal. You can still open it and restore entries from it.',
     passwordReplaceJournalChanged:

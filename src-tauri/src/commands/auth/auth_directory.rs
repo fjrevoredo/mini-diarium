@@ -21,11 +21,6 @@ fn change_diary_directory_inner(
     }
 
     let new_db_path = new_dir_path.join(db_filename);
-    let stem = std::path::Path::new(db_filename)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("diary");
-
     // Same-directory no-op check using canonicalize when possible
     let cur_dir = current_db_path
         .parent()
@@ -37,7 +32,20 @@ fn change_diary_directory_inner(
         return Ok(());
     }
 
-    let new_backups_dir = new_dir_path.join("backups").join(stem);
+    let mut journals = crate::config::strict_journals(app_data_dir)?;
+    let moving = journals.iter().position(|j| {
+        crate::config::registered_paths(j).is_ok_and(|(db, _)| db == current_db_path)
+    });
+    let new_backups_dir = if let Some(i) = moving {
+        let mut entry = journals.remove(i);
+        entry.path = new_dir_path.to_string_lossy().into_owned();
+        crate::config::assign_backup_folder(&mut entry, &journals, false)?;
+        let (_, folder) = crate::config::registered_paths(&entry)?;
+        journals.insert(i, entry);
+        folder
+    } else {
+        crate::config::journal_db_paths(&new_dir_path, Some(db_filename))?.1
+    };
 
     // Refuse a destination collision *before* anything with a side effect runs — including
     // backup relocation. `relocate_backups` permanently deletes the old backups directory on
@@ -114,7 +122,11 @@ fn change_diary_directory_inner(
     }
 
     // Persist choice and update in-memory state
-    crate::config::save_diary_dir(app_data_dir, &new_dir_path)?;
+    if let Some(i) = moving {
+        crate::config::save_journals(app_data_dir, &journals, &journals[i].id)?;
+    } else {
+        crate::config::save_diary_dir(app_data_dir, &new_dir_path)?;
+    }
     *db_path_slot
         .lock()
         .map_err(|_| "State lock poisoned".to_string())? = new_db_path;
@@ -143,19 +155,19 @@ pub(crate) fn change_diary_directory_with_auto_lock_inner(
     // opened from one — retention prunes files there.
     {
         let db_filename = state
+            .paths()?
             .db_path
-            .lock()
-            .map_err(|_| "State lock poisoned".to_string())?
             .file_name()
             .and_then(|s| s.to_str())
             .map(str::to_string);
         super::check_journal_location(new_dir, db_filename.as_deref())?;
+        let target = PathBuf::from(new_dir).join(db_filename.as_deref().unwrap_or("diary.db"));
+        if crate::backup::is_safety_location(&state.app_data_dir, &target) {
+            return Err("Path is a backup snapshot".into());
+        }
     }
 
-    // Snapshot before the move, while the connection is still open and still points at the
-    // old location. This snapshot lands in the *old* backups directory, same as every earlier
-    // one — `move_backups` (Task 5.1) is what makes the whole history, including this one,
-    // follow the journal to its new location a few steps below.
+    // The pre-move snapshot stays in app data even when the user history moves.
     crate::commands::backup_triggers::snapshot_before_destructive(state, "change_diary_directory");
 
     // Auto-lock: close the DB connection before moving the file.
@@ -166,41 +178,36 @@ pub(crate) fn change_diary_directory_with_auto_lock_inner(
         info!("Journal auto-locked for directory change");
     }
 
-    let current_db_path = state
-        .db_path
+    let _ops = state
+        .backup_ops
         .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .clone();
+        .map_err(|_| "Journal state lock failed")?;
+    let current_db_path = state.paths()?.db_path;
     let db_filename = current_db_path
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("diary.db")
         .to_string();
+    let mut paths = state.paths()?;
+    let db_slot = Mutex::new(paths.db_path);
+    let user_slot = Mutex::new(paths.user_backups);
     change_diary_directory_inner(
         PathBuf::from(new_dir),
         current_db_path,
         &db_filename,
-        &state.db_path,
-        &state.backups_dir,
+        &db_slot,
+        &user_slot,
         &state.app_data_dir,
         move_backups,
     )?;
 
-    // Sync journal config: update the active journal's path to match
-    let journals = crate::config::load_journals(&state.app_data_dir);
-    if let Some(active_id) = crate::config::load_active_journal_id(&state.app_data_dir) {
-        let updated: Vec<_> = journals
-            .into_iter()
-            .map(|mut j| {
-                if j.id == active_id {
-                    j.path = new_dir.to_string();
-                }
-                j
-            })
-            .collect();
-        let _ = crate::config::save_journals(&state.app_data_dir, &updated, &active_id);
-    }
-
+    paths.db_path = db_slot
+        .into_inner()
+        .map_err(|_| "Journal state lock failed")?;
+    paths.user_backups = user_slot
+        .into_inner()
+        .map_err(|_| "Journal state lock failed")?;
+    state.publish(paths)?;
     info!("Journal directory changed to: {}", new_dir);
     Ok(())
 }
@@ -293,7 +300,7 @@ mod tests {
             "the journal must not be moved when the destination is refused"
         );
         assert_eq!(
-            *state.db_path.lock().unwrap(),
+            state.paths.lock().unwrap().db_path,
             db_path,
             "state must still point at the original location"
         );
@@ -428,11 +435,7 @@ mod tests {
 
         create_snapshot(
             &db,
-            &BackupContext {
-                db_path: &src_db,
-                backups_dir: &src_backups,
-                app_version: Some("0.7.0"),
-            },
+            &BackupContext::fixture(&src_db, &src_backups, Some("0.7.0")),
             SnapshotTrigger::Manual,
         )
         .unwrap();
@@ -458,14 +461,13 @@ mod tests {
         );
 
         let new_backups_dir = dst.path().join("backups").join("diary");
-        assert_eq!(*state.backups_dir.lock().unwrap(), new_backups_dir);
+        assert_eq!(state.paths.lock().unwrap().user_backups, new_backups_dir);
 
         let after = list_snapshots(&new_backups_dir).unwrap();
-        assert_eq!(
-            after.len(),
-            2,
-            "both the seeded snapshot and the pre-move Destructive snapshot must be relocated"
-        );
+        assert_eq!(after.len(), 1);
+        let safety = list_snapshots(&state.paths().unwrap().safety_backups).unwrap();
+        assert_eq!(safety.len(), 1);
+        assert!(matches!(safety[0].trigger, SnapshotTrigger::Destructive(_)));
         let seeded = after
             .iter()
             .find(|s| s.file_name == seeded_file_name)
@@ -496,11 +498,7 @@ mod tests {
 
         create_snapshot(
             &db,
-            &BackupContext {
-                db_path: &src_db,
-                backups_dir: &src_backups,
-                app_version: Some("0.7.0"),
-            },
+            &BackupContext::fixture(&src_db, &src_backups, Some("0.7.0")),
             SnapshotTrigger::Manual,
         )
         .unwrap();
@@ -529,7 +527,7 @@ mod tests {
         );
 
         let new_backups_dir = dst.path().join("backups").join("diary");
-        assert_eq!(*state.backups_dir.lock().unwrap(), new_backups_dir);
+        assert_eq!(state.paths.lock().unwrap().user_backups, new_backups_dir);
         assert!(
             list_snapshots(&new_backups_dir).unwrap().is_empty(),
             "the new location must start with no backups when the user declined the move"
@@ -554,11 +552,7 @@ mod tests {
         let db = create_database(src_db.to_str().unwrap(), "test".to_string()).unwrap();
         create_snapshot(
             &db,
-            &BackupContext {
-                db_path: &src_db,
-                backups_dir: &src_backups,
-                app_version: Some("0.7.0"),
-            },
+            &BackupContext::fixture(&src_db, &src_backups, Some("0.7.0")),
             SnapshotTrigger::Manual,
         )
         .unwrap();
@@ -612,11 +606,7 @@ mod tests {
         let db = create_database(src_db.to_str().unwrap(), "test".to_string()).unwrap();
         create_snapshot(
             &db,
-            &BackupContext {
-                db_path: &src_db,
-                backups_dir: &src_backups,
-                app_version: Some("0.7.0"),
-            },
+            &BackupContext::fixture(&src_db, &src_backups, Some("0.7.0")),
             SnapshotTrigger::Manual,
         )
         .unwrap();
@@ -680,11 +670,7 @@ mod tests {
         let db = create_database(src_db.to_str().unwrap(), "test".to_string()).unwrap();
         create_snapshot(
             &db,
-            &BackupContext {
-                db_path: &src_db,
-                backups_dir: &src_backups,
-                app_version: Some("0.7.0"),
-            },
+            &BackupContext::fixture(&src_db, &src_backups, Some("0.7.0")),
             SnapshotTrigger::Manual,
         )
         .unwrap();

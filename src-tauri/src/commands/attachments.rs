@@ -86,7 +86,7 @@ fn normalized(path: &Path) -> Option<String> {
 /// journal folder would silently replace the journal.
 fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result<(), String> {
     const ERR: &str = "This location is used by the journal and cannot be overwritten";
-    if is_sqlite_file(dest) {
+    if crate::backup::is_safety_location(&state.app_data_dir, dest) || is_sqlite_file(dest) {
         return Err(ERR.to_string());
     }
     let Some(dest_norm) = normalized(dest) else {
@@ -94,16 +94,8 @@ fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result<(), String
         return Ok(());
     };
 
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .clone();
-    let backups_dir = state
-        .backups_dir
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .clone();
+    let paths = state.paths()?;
+    let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
 
     if let Some(db_norm) = normalized(&db_path) {
         for suffix in ["", "-wal", "-shm", "-journal"] {
@@ -614,6 +606,17 @@ mod tests {
     /// "Save a copy" must never overwrite journal data, even if the user confirms "replace?"
     /// in the save dialog: an attachment named `diary.db` saved into the journal folder
     /// would otherwise silently replace the journal.
+    #[test]
+    fn test_attachment_save_refuses_safety_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = DiaryState::new(
+            dir.path().join("db"),
+            dir.path().join("user"),
+            dir.path().to_owned(),
+        );
+        assert!(ensure_safe_destination(&dir.path().join("safety"), &state).is_err());
+    }
+
     #[test]
     fn test_save_copy_refuses_journal_files_and_backups() {
         let mut f = fixture("protected_dest");

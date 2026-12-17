@@ -29,6 +29,7 @@ import { defaultT, type T } from '../i18n';
 export function mapTauriError(err: unknown, t: T = defaultT): string {
   const raw = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
 
+  if (/backup disk full/i.test(raw)) return t('prefs.backups.diskFull');
   // Forward-compatibility guard (TODO-0122): a journal or backup written by a newer app.
   // Must stay ahead of the generic internal-error bucket below.
   if (/journal requires a newer version/i.test(raw)) {
@@ -81,6 +82,15 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
   if (/^this location is used by the journal/i.test(raw)) {
     return t('errors.attachmentProtectedDestination');
   }
+  if (/^journal selection changed$/i.test(raw)) return t('prefs.backups.selectionChanged');
+  if (
+    /^(some backups could not be deleted|invalid backup directory|cannot remove backup manifest)$/i.test(
+      raw,
+    )
+  )
+    return t('prefs.backups.deleteFailed');
+  if (/^automatic backups are enabled$/i.test(raw)) return t('prefs.backups.disableBeforeDelete');
+  if (/^wrong backup store$/i.test(raw)) return t('prefs.backups.loadError');
   if (/^the journal changed during the export$/i.test(raw)) {
     return t('errors.exportJournalChanged');
   }

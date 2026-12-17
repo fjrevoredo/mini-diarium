@@ -23,6 +23,7 @@ const log = createLogger('BackupInspectDialog');
 type CredentialMode = 'password' | 'keyfile';
 
 interface BackupInspectDialogProps {
+  reference: tauri.BackupRef;
   isOpen: boolean;
   snapshot: SnapshotMeta;
   onClose: () => void;
@@ -68,13 +69,18 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
   let opened = false;
 
   createEffect(
-    () => ({ isOpen: props.isOpen, fileName: props.isOpen ? props.snapshot.file_name : null }),
+    () => ({
+      isOpen: props.isOpen,
+      store: props.reference?.store,
+      journal: props.reference?.journal_key,
+      fileName: props.isOpen ? props.snapshot.file_name : null,
+    }),
     ({ isOpen, fileName }) => {
       if (!isOpen || fileName === null) return;
       // Best-effort: this is a hint (scenario UX-3), not a gate. A failure here must not block
       // opening the credential form.
       tauri
-        .checkBackupCredentials(fileName)
+        .checkBackupCredentials(props.reference)
         .then((report) => setCredentialDiffers(report.compared && report.differs_from_live))
         .catch(() => setCredentialDiffers(false));
     },
@@ -147,7 +153,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
     setIsOpeningSnapshot(true);
     setOpenError(null);
     try {
-      await tauri.openBackupReadonly(props.snapshot.file_name, credential);
+      await tauri.openBackupReadonly(props.reference, credential);
       opened = true;
       setPhase('entries');
       await loadEntries();

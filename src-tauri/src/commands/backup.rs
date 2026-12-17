@@ -31,6 +31,57 @@ use crate::commands::auth::DiaryState;
 /// no reason to make two calls for two halves of the same directory read.
 #[derive(Debug, serde::Serialize)]
 pub struct BackupOverview {
+    journal_id: Option<String>,
+    journal_key: String,
+    enabled: bool,
+    user: StoreOverview,
+    safety: StoreOverview,
+}
+#[derive(Debug, serde::Deserialize)]
+pub struct BackupRef {
+    pub journal_key: String,
+    pub store: backup::StoreKind,
+    pub file_name: String,
+}
+#[cfg(test)]
+impl From<String> for BackupRef {
+    fn from(file_name: String) -> Self {
+        Self {
+            journal_key: "unregistered".into(),
+            store: backup::StoreKind::User,
+            file_name,
+        }
+    }
+}
+impl BackupRef {
+    pub(crate) fn resolve(&self, state: &DiaryState) -> Result<(PathBuf, PathBuf), String> {
+        self.resolve_paths(state, state.paths()?)
+    }
+    fn resolve_paths(
+        &self,
+        state: &DiaryState,
+        paths: crate::commands::auth::JournalPaths,
+    ) -> Result<(PathBuf, PathBuf), String> {
+        if self.journal_key != paths.journal_key {
+            return Err("Journal selection changed".into());
+        }
+        state.ensure_journal_selected(&paths.db_path)?;
+        if !backup::is_snapshot_file_name(&self.file_name) {
+            return Err("Invalid backup file name".into());
+        }
+        Ok((
+            paths.db_path,
+            match self.store {
+                backup::StoreKind::User => paths.user_backups,
+                backup::StoreKind::Safety => paths.safety_backups,
+            },
+        ))
+    }
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct StoreOverview {
+    error: bool,
     pub snapshots: Vec<SnapshotMeta>,
     pub health: BackupHealth,
 }
@@ -40,16 +91,8 @@ pub struct BackupOverview {
 /// Both are set at startup and kept current across journal switches, so they are valid while
 /// the journal is locked — which is exactly when the pre-auth view runs.
 fn journal_paths(state: &DiaryState) -> Result<(PathBuf, PathBuf), String> {
-    let db_path = state
-        .db_path
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?
-        .clone();
-    let backups_dir = state
-        .backups_dir
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?
-        .clone();
+    let paths = state.paths()?;
+    let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
     Ok((db_path, backups_dir))
 }
 
@@ -75,11 +118,99 @@ pub fn get_backup_health(state: State<DiaryState>) -> Result<BackupHealth, Strin
 /// ever `stat`ed here, never opened.
 #[tauri::command]
 pub fn list_backups_unauthenticated(state: State<DiaryState>) -> Result<BackupOverview, String> {
-    let (db_path, backups_dir) = journal_paths(&state)?;
+    let _ops = state
+        .backup_ops
+        .lock()
+        .map_err(|_| "Journal state lock failed")?;
+    let paths = state.paths()?;
+    state.ensure_journal_selected(&paths.db_path)?;
+    let read = |dir: &Path, kind| {
+        let health = backup::store_health(dir, &paths.db_path, kind);
+        let snapshots = backup::list_snapshots(dir);
+        StoreOverview {
+            error: snapshots.is_err() || !health.directory_accessible,
+            snapshots: snapshots.unwrap_or_default(),
+            health,
+        }
+    };
     Ok(BackupOverview {
-        snapshots: backup::list_snapshots(&backups_dir)?,
-        health: backup::backup_health(&backups_dir, &db_path),
+        enabled: crate::config::user_backups_enabled(
+            &state.app_data_dir,
+            paths.journal_id.as_deref(),
+        ),
+        journal_id: paths.journal_id,
+        journal_key: paths.journal_key,
+        user: read(&paths.user_backups, backup::StoreKind::User),
+        safety: read(&paths.safety_backups, backup::StoreKind::Safety),
     })
+}
+
+fn require_journal(state: &DiaryState, id: &str) -> Result<PathBuf, String> {
+    let paths = state.paths()?;
+    if paths.journal_id.as_deref() != Some(id)
+        || state
+            .db
+            .lock()
+            .map_err(|_| "Journal state lock failed")?
+            .is_none()
+    {
+        return Err("Journal must be unlocked".into());
+    }
+    Ok(paths.user_backups)
+}
+
+#[tauri::command]
+pub fn set_user_backups_enabled(
+    journal_id: String,
+    enabled: bool,
+    state: State<DiaryState>,
+) -> Result<(), String> {
+    let _ops = state
+        .backup_ops
+        .lock()
+        .map_err(|_| "Journal state lock failed")?;
+    require_journal(&state, &journal_id)?;
+    crate::config::set_user_backups_enabled(&state.app_data_dir, &journal_id, enabled)
+}
+
+#[tauri::command]
+pub async fn delete_user_backups(
+    journal_id: String,
+    app: AppHandle,
+) -> Result<backup::DeleteSummary, String> {
+    use tauri::Manager;
+    super::run_blocking(app, move |app| {
+        let state = app.state::<DiaryState>();
+        let _ops = state
+            .backup_ops
+            .lock()
+            .map_err(|_| "Journal state lock failed")?;
+        let dir = require_journal(&state, &journal_id)?;
+        if crate::config::user_backups_enabled(&state.app_data_dir, Some(&journal_id)) {
+            return Err("Automatic backups are enabled".into());
+        }
+        close_matching(&state, backup::StoreKind::User, None)?;
+        backup::clear_snapshots(&dir)
+    })
+    .await
+}
+
+fn close_matching(
+    state: &DiaryState,
+    store: backup::StoreKind,
+    name: Option<&str>,
+) -> Result<(), String> {
+    let mut guard = state
+        .inspection
+        .lock()
+        .map_err(|_| "Inspection lock failed")?;
+    if guard
+        .as_ref()
+        .is_some_and(|s| s.store == store && name.is_none_or(|n| n == s.file_name))
+    {
+        guard.take();
+    }
+    Ok(())
 }
 
 /// Takes a snapshot the user explicitly asked for.
@@ -99,7 +230,8 @@ pub(crate) fn create_backup_now_inner(state: &DiaryState) -> Result<SnapshotMeta
         .lock()
         .map_err(|_| "Journal state lock failed".to_string())?;
 
-    let (db_path, backups_dir) = journal_paths(state)?;
+    let paths = state.paths()?;
+    let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
 
     let db_state = state
         .db
@@ -107,11 +239,11 @@ pub(crate) fn create_backup_now_inner(state: &DiaryState) -> Result<SnapshotMeta
         .map_err(|_| "Journal state lock failed".to_string())?;
     let db = db_state.as_ref().ok_or("Journal must be unlocked")?;
 
-    let ctx = backup::BackupContext {
-        db_path: &db_path,
-        backups_dir: &backups_dir,
-        app_version: Some(env!("CARGO_PKG_VERSION")),
-    };
+    let user = crate::backup::UserBackupsDir(backups_dir);
+    let enabled =
+        crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref());
+    let ctx =
+        backup::BackupContext::user(&db_path, &user, Some(env!("CARGO_PKG_VERSION")), enabled);
 
     let outcome = backup::create_snapshot(db, &ctx, SnapshotTrigger::Manual)?;
     outcome
@@ -125,22 +257,27 @@ pub(crate) fn create_backup_now_inner(state: &DiaryState) -> Result<SnapshotMeta
 /// Returns the updated record rather than a bare boolean so the UI refreshes the row it just
 /// acted on without re-listing the whole directory.
 #[tauri::command]
-pub fn verify_backup(file_name: String, state: State<DiaryState>) -> Result<SnapshotMeta, String> {
-    verify_backup_inner(file_name, &state)
+pub fn verify_backup(
+    reference: BackupRef,
+    state: State<DiaryState>,
+) -> Result<SnapshotMeta, String> {
+    verify_backup_inner(reference, &state)
 }
 
 /// The testable core of [`verify_backup`]. See `restore_backup_inner`'s doc comment for why
 /// these commands split a `State`-free inner function out.
 pub(crate) fn verify_backup_inner(
-    file_name: String,
+    reference: impl Into<BackupRef>,
     state: &DiaryState,
 ) -> Result<SnapshotMeta, String> {
+    let reference = reference.into();
     let _backup_ops = state
         .backup_ops
         .lock()
         .map_err(|_| "Journal state lock failed".to_string())?;
 
-    let (_, backups_dir) = journal_paths(state)?;
+    let (_, backups_dir) = reference.resolve(state)?;
+    let file_name = reference.file_name.clone();
 
     let db_state = state
         .db
@@ -156,19 +293,24 @@ pub(crate) fn verify_backup_inner(
 /// Requires an unlocked journal — not because deletion needs a key, but because destroying a
 /// backup should not be reachable from the screen shown to whoever finds the machine locked.
 #[tauri::command]
-pub fn delete_backup(file_name: String, state: State<DiaryState>) -> Result<(), String> {
-    delete_backup_inner(file_name, &state)
+pub fn delete_backup(reference: BackupRef, state: State<DiaryState>) -> Result<(), String> {
+    delete_backup_inner(reference, &state)
 }
 
 /// The testable core of [`delete_backup`]. See `restore_backup_inner`'s doc comment for why
 /// these commands split a `State`-free inner function out.
-pub(crate) fn delete_backup_inner(file_name: String, state: &DiaryState) -> Result<(), String> {
+pub(crate) fn delete_backup_inner(
+    reference: impl Into<BackupRef>,
+    state: &DiaryState,
+) -> Result<(), String> {
+    let reference = reference.into();
     let _backup_ops = state
         .backup_ops
         .lock()
         .map_err(|_| "Journal state lock failed".to_string())?;
 
-    let (_, backups_dir) = journal_paths(state)?;
+    let (_, backups_dir) = reference.resolve(state)?;
+    let file_name = reference.file_name.clone();
 
     {
         let db_state = state
@@ -178,6 +320,7 @@ pub(crate) fn delete_backup_inner(file_name: String, state: &DiaryState) -> Resu
         db_state.as_ref().ok_or("Journal must be unlocked")?;
     }
 
+    close_matching(state, reference.store, Some(&file_name))?;
     backup::delete_snapshot(&backups_dir, &file_name)?;
     info!("Snapshot deleted by the user");
     Ok(())
@@ -192,8 +335,19 @@ pub(crate) fn delete_backup_inner(file_name: String, state: &DiaryState) -> Resu
 /// `opener:default` already grants `allow-reveal-item-in-dir`, so this needs no capability
 /// change.
 #[tauri::command]
-pub fn reveal_backups_folder(state: State<DiaryState>) -> Result<(), String> {
-    let (_, backups_dir) = journal_paths(&state)?;
+pub fn reveal_backups_folder(
+    store: backup::StoreKind,
+    journal_key: String,
+    state: State<DiaryState>,
+) -> Result<(), String> {
+    let paths = state.paths()?;
+    if paths.journal_key != journal_key {
+        return Err("Journal selection changed".into());
+    }
+    let backups_dir = match store {
+        backup::StoreKind::User => paths.user_backups,
+        backup::StoreKind::Safety => paths.safety_backups,
+    };
     let target = reveal_target(&backups_dir)?;
     tauri_plugin_opener::reveal_item_in_dir(&target)
         .map_err(|e| format!("Failed to open the backups folder: {e}"))
@@ -236,6 +390,7 @@ pub struct RestoreSummary {
     pub restored: bool,
     /// The safety snapshot taken before the restore began — present unless the attempt was
     /// aborted before that point (an unreadable, too-old, or undecryptable target).
+    pub safety_store: backup::StoreKind,
     pub safety_snapshot: Option<String>,
     /// The safety snapshot's `created_at` timestamp, alongside its filename.
     ///
@@ -260,11 +415,11 @@ pub struct RestoreSummary {
 /// rolled back to the safety snapshot and the error says so.
 #[tauri::command]
 pub fn restore_backup(
-    file_name: String,
+    reference: BackupRef,
     app: AppHandle<Wry>,
     state: State<DiaryState>,
 ) -> Result<RestoreSummary, String> {
-    let result = restore_backup_inner(file_name, &state);
+    let result = restore_backup_inner(reference, &state);
 
     // The one case restore cannot paper over: neither the restored file nor the safety
     // snapshot could be reopened, and `state.db` is `None` now. The frontend must be told —
@@ -294,16 +449,19 @@ pub fn restore_backup(
 /// backups-directory-mutating commands (`create_backup_now_inner`, `verify_backup_inner`,
 /// `delete_backup_inner`) use, so none of the four can run concurrently against each other.
 pub(crate) fn restore_backup_inner(
-    file_name: String,
+    reference: impl Into<BackupRef>,
     state: &DiaryState,
 ) -> Result<RestoreSummary, String> {
+    let reference = reference.into();
     let _backup_ops = state
         .backup_ops
         .lock()
         .map_err(|_| "Journal state lock failed".to_string())?;
 
-    let (db_path, backups_dir) = journal_paths(state)?;
-
+    let paths = state.paths()?;
+    let safety = backup::SafetyBackupsDir::from_path(paths.safety_backups.clone());
+    let (db_path, backups_dir) = reference.resolve_paths(state, paths)?;
+    let file_name = reference.file_name.clone();
     // A restore is about to replace the very file a decrypted inspection connection might be
     // reading from. Tear it down first, exactly as every lock path already does.
     crate::commands::backup_inspect::close_inspection(state);
@@ -319,13 +477,9 @@ pub(crate) fn restore_backup_inner(
         .map_err(|_| "Journal state lock failed".to_string())?;
     let db = db_guard.take().ok_or("Journal must be unlocked")?;
 
-    let ctx = backup::BackupContext {
-        db_path: &db_path,
-        backups_dir: &backups_dir,
-        app_version: Some(env!("CARGO_PKG_VERSION")),
-    };
-
-    let outcome = backup::restore_from_snapshot(db, &ctx, &file_name);
+    let ctx =
+        backup::BackupContext::safety(&db_path, &safety, Some(env!("CARGO_PKG_VERSION")), &[]);
+    let outcome = backup::restore_from_snapshot(db, &ctx, &backups_dir, &file_name);
     *db_guard = outcome.db;
     drop(db_guard);
 
@@ -342,6 +496,7 @@ pub(crate) fn restore_backup_inner(
             });
             Ok(RestoreSummary {
                 restored: outcome.restored,
+                safety_store: backup::StoreKind::Safety,
                 safety_snapshot: outcome.safety_snapshot.map(|s| s.file_name),
                 safety_snapshot_created_at,
             })
@@ -363,6 +518,75 @@ mod tests {
     use super::*;
     use crate::commands::auth::test_helpers::make_state;
     use crate::db::{create_database, insert_entry, DiaryEntry};
+
+    #[test]
+    fn references_bind_both_store_and_journal() {
+        let (_fixture, state, db, user) = make_state("references");
+        let mut reference = BackupRef::from("backup-2026-01-01-00h00m00.db".to_owned());
+        assert_eq!(
+            reference.resolve(&state).unwrap(),
+            (db.clone(), user.clone())
+        );
+        reference.store = backup::StoreKind::Safety;
+        assert_eq!(
+            reference.resolve(&state).unwrap(),
+            (db.clone(), state.paths().unwrap().safety_backups)
+        );
+        reference.file_name = "backup-../../file.db".into();
+        assert!(reference.resolve(&state).is_err());
+        state.select_paths(db, user, Some("next".into())).unwrap();
+        assert_eq!(
+            reference.resolve(&state).unwrap_err(),
+            "Journal selection changed"
+        );
+    }
+
+    #[test]
+    fn disabled_automatic_backups_leave_manual_and_safety_copies_available() {
+        use crate::commands::backup_triggers::{
+            snapshot_after_unlock, snapshot_before_destructive, take_connection_and_snapshot,
+        };
+        let (_fixture, state, db, user) = make_state("disabled");
+        state
+            .select_paths(db.clone(), user.clone(), Some("test".into()))
+            .unwrap();
+        let journal = crate::config::JournalConfig {
+            id: "test".into(),
+            path: db.parent().unwrap().display().to_string(),
+            name: "Test".into(),
+            db_filename: None,
+            backups_folder: None,
+            user_backups_enabled: Some(false),
+            auto_key: None,
+            require_all_auth: None,
+        };
+        std::fs::create_dir_all(&state.app_data_dir).unwrap();
+        crate::config::save_journals(&state.app_data_dir, &[journal], "test").unwrap();
+        *state.db.lock().unwrap() = Some(create_database(&db, "pw".into()).unwrap());
+        snapshot_after_unlock(&state);
+        assert!(backup::list_snapshots(&user).unwrap().is_empty());
+        assert!(require_journal(&state, "other").is_err());
+        assert_eq!(require_journal(&state, "test").unwrap(), user);
+        let manual = create_backup_now_inner(&state).unwrap();
+        let manifest = user.join(backup::MANIFEST_FILE);
+        let original = std::fs::read(&manifest).unwrap();
+        snapshot_before_destructive(&state, "reset");
+        let safety = state.paths().unwrap().safety_backups;
+        assert_eq!(backup::list_snapshots(&safety).unwrap().len(), 1);
+        let source = BackupRef {
+            journal_key: "test".into(),
+            store: backup::StoreKind::User,
+            file_name: manual.file_name,
+        };
+        restore_backup_inner(source, &state).unwrap();
+        assert_eq!(backup::list_snapshots(&safety).unwrap().len(), 2);
+        take_connection_and_snapshot(&state, SnapshotTrigger::Lock)
+            .unwrap()
+            .recv()
+            .unwrap();
+        assert!(state.db.lock().unwrap().is_none());
+        assert_eq!(std::fs::read(manifest).unwrap(), original);
+    }
 
     fn entry(title: &str) -> DiaryEntry {
         DiaryEntry {
@@ -412,11 +636,7 @@ mod tests {
 
         {
             let db_state = state.db.lock().unwrap();
-            let ctx = backup::BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: Some("0.6.6"),
-            };
+            let ctx = backup::BackupContext::fixture(&db_path, &backups_dir, Some("0.6.6"));
             backup::create_snapshot(db_state.as_ref().unwrap(), &ctx, SnapshotTrigger::Manual)
                 .unwrap();
         }
@@ -445,15 +665,12 @@ mod tests {
             let db = db_state.as_ref().unwrap();
             insert_entry(db, &entry("A very memorable entry title")).unwrap();
             crate::db::create_tag(db, "confidential-tag-name").unwrap();
-            let ctx = backup::BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: Some("0.6.6"),
-            };
+            let ctx = backup::BackupContext::fixture(&db_path, &backups_dir, Some("0.6.6"));
             backup::create_snapshot(db, &ctx, SnapshotTrigger::Manual).unwrap();
         }
 
-        let overview = BackupOverview {
+        let overview = StoreOverview {
+            error: false,
             snapshots: backup::list_snapshots(&backups_dir).unwrap(),
             health: backup::backup_health(&backups_dir, &db_path),
         };
@@ -493,11 +710,7 @@ mod tests {
         let target = {
             let db_state = state.db.lock().unwrap();
             let db = db_state.as_ref().unwrap();
-            let ctx = backup::BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: Some("0.6.6"),
-            };
+            let ctx = backup::BackupContext::fixture(&db_path, &backups_dir, Some("0.6.6"));
             backup::create_snapshot(db, &ctx, SnapshotTrigger::Manual)
                 .unwrap()
                 .created()
@@ -538,11 +751,7 @@ mod tests {
         let target = {
             let db_state = state.db.lock().unwrap();
             let db = db_state.as_ref().unwrap();
-            let ctx = backup::BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: Some("0.6.6"),
-            };
+            let ctx = backup::BackupContext::fixture(&db_path, &backups_dir, Some("0.6.6"));
             backup::create_snapshot(db, &ctx, SnapshotTrigger::Manual)
                 .unwrap()
                 .created()
@@ -562,7 +771,7 @@ mod tests {
             .clone()
             .expect("the safety snapshot's timestamp must be returned alongside its name");
 
-        let listed = backup::list_snapshots(&backups_dir).unwrap();
+        let listed = backup::list_snapshots(&state.paths().unwrap().safety_backups).unwrap();
         let actual = listed
             .iter()
             .find(|s| s.file_name == safety_file_name)
@@ -656,11 +865,7 @@ mod tests {
         let target = {
             let db_state = state.db.lock().unwrap();
             let db = db_state.as_ref().unwrap();
-            let ctx = backup::BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: Some("0.6.6"),
-            };
+            let ctx = backup::BackupContext::fixture(&db_path, &backups_dir, Some("0.6.6"));
             backup::create_snapshot(db, &ctx, SnapshotTrigger::Manual)
                 .unwrap()
                 .created()
@@ -677,6 +882,8 @@ mod tests {
         .unwrap();
         *state.inspection.lock().unwrap() =
             Some(crate::commands::backup_inspect::InspectedSnapshot {
+                journal_key: state.paths().unwrap().journal_key,
+                store: backup::StoreKind::User,
                 file_name: target.clone(),
                 db: inspected,
             });
@@ -705,11 +912,7 @@ mod tests {
     fn take_snapshot(db_path: &Path, backups_dir: &Path) -> String {
         let db = create_database(db_path, "test".to_string()).unwrap();
         insert_entry(&db, &entry("Seed")).unwrap();
-        let ctx = backup::BackupContext {
-            db_path,
-            backups_dir,
-            app_version: Some("0.6.6"),
-        };
+        let ctx = backup::BackupContext::fixture(db_path, backups_dir, Some("0.6.6"));
         backup::create_snapshot(&db, &ctx, SnapshotTrigger::Manual)
             .unwrap()
             .created()

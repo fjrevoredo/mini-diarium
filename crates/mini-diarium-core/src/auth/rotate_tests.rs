@@ -14,11 +14,7 @@ struct Fixture {
 
 impl Fixture {
     fn ctx(&self) -> BackupContext<'_> {
-        BackupContext {
-            db_path: &self.db_path,
-            backups_dir: &self.backups,
-            app_version: Some("0.0.0-test"),
-        }
+        BackupContext::fixture(&self.db_path, &self.backups, Some("0.0.0-test"))
     }
 }
 
@@ -428,7 +424,7 @@ fn test_a_snapshot_from_before_the_rotation_cannot_replace_the_journal() {
 
     rotate_master_key(&mut db, password_material("pw")).unwrap();
 
-    let outcome = crate::backup::restore_from_snapshot(db, &f.ctx(), &target);
+    let outcome = crate::backup::restore_from_snapshot(db, &f.ctx(), &f.backups, &target);
     assert!(!outcome.restored);
     assert!(outcome.safety_snapshot.is_none());
     // The snapshot still opens read-only with the password it was taken with.

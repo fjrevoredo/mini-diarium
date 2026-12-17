@@ -150,15 +150,40 @@ pub fn run() {
             }
 
             // E2E test isolation (MINI_DIARIUM_DATA_DIR) bypasses journal config entirely.
-            let (diary_dir, db_path, backups_dir) = commands::auth::startup_journal_paths(
-                &app_dir,
-                std::env::var("MINI_DIARIUM_DATA_DIR")
-                    .ok()
-                    .map(PathBuf::from),
-            );
+            let override_dir = std::env::var("MINI_DIARIUM_DATA_DIR")
+                .ok()
+                .map(PathBuf::from);
+            let (diary_dir, db_path, backups_dir) =
+                commands::auth::startup_journal_paths(&app_dir, override_dir.clone());
 
             // Set up state
-            app.manage(DiaryState::new(db_path, backups_dir, app_dir.clone()));
+            let state = DiaryState::new(db_path.clone(), backups_dir.clone(), app_dir.clone());
+            // The test runner can seed a registration for its isolated database.
+            {
+                let id = config::strict_journals(&app_dir)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .find(|j| {
+                        config::registered_paths(j)
+                            .is_ok_and(|(path, user)| path == db_path && user == backups_dir)
+                    })
+                    .map(|j| j.id);
+                if state.select_paths(db_path, backups_dir, id).is_err() {
+                    log::warn!("Invalid journal selection, opening journal picker");
+                    let (db, user) = commands::auth::DiaryState::placeholder_paths(&app_dir);
+                    state.select_paths(db, user, None)?;
+                }
+            }
+            let ops = state.backup_ops.clone();
+            let cleanup_dir = app_dir.clone();
+            std::thread::spawn(move || {
+                if let Ok(_guard) = ops.lock() {
+                    if backup::clean_orphans(&cleanup_dir, chrono::Utc::now()).is_err() {
+                        warn!("Safety backup cleanup skipped");
+                    }
+                }
+            });
+            app.manage(state);
 
             // Initialize plugin registry
             let plugins_dir = app_dir.join("plugins");
@@ -349,6 +374,8 @@ pub fn run() {
             commands::backup::list_backups,
             commands::backup::list_backups_unauthenticated,
             commands::backup::get_backup_health,
+            commands::backup::delete_user_backups,
+            commands::backup::set_user_backups_enabled,
             commands::backup::create_backup_now,
             commands::backup::verify_backup,
             commands::backup::delete_backup,

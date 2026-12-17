@@ -403,11 +403,7 @@ mod tests {
         insert_entry(&db, &entry("2024-01-15", "First", "<p>hello world</p>")).unwrap();
         insert_entry(&db, &entry("2024-03-20", "Second", "<p>later</p>")).unwrap();
 
-        let ctx = BackupContext {
-            db_path: &db_path,
-            backups_dir: &backups_dir,
-            app_version: Some("0.0.0-test"),
-        };
+        let ctx = BackupContext::fixture(&db_path, &backups_dir, Some("0.0.0-test"));
         create_snapshot(&db, &ctx, SnapshotTrigger::Manual).unwrap();
         drop(db);
 
@@ -647,11 +643,7 @@ mod tests {
         insert_entry(&db, &entry("2024-05-01", "Local only", "<p>body</p>")).unwrap();
         create_snapshot(
             &db,
-            &BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: None,
-            },
+            &BackupContext::fixture(&db_path, &backups_dir, None),
             SnapshotTrigger::Manual,
         )
         .unwrap();
@@ -698,11 +690,7 @@ mod tests {
             .unwrap();
         create_snapshot(
             &db,
-            &BackupContext {
-                db_path: &db_path,
-                backups_dir: &backups_dir,
-                app_version: None,
-            },
+            &BackupContext::fixture(&db_path, &backups_dir, None),
             SnapshotTrigger::Migration,
         )
         .unwrap();

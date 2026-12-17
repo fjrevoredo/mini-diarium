@@ -444,6 +444,8 @@ the directory and deciding what to do when it cannot.
   Windows only: `< > : " | ? *`, trailing dots and spaces, and the device names (`CON`, `NUL`,
   `COM1`…). The error is exactly `"Invalid journal filename"`, which the frontend's
   `mapTauriError` matches.
+- Production database opens require a `SafetyBackupsDir` for pre-migration snapshots. Raw paths are accepted only in test builds with fixture support.
+- `registered_paths(journal)` respects the saved folder component. Use `assign_backup_folder` before registration and relocation. `set_user_backups_enabled` uses strict config reads.
 - `journal_db_paths(dir, db_filename: Option<&str>) -> Result<(PathBuf, PathBuf), String>` —
   the database path and backups folder (`dir/backups/<stem>`) of a saved journal, with `None`
   meaning `diary.db`. Runs the `validate_db_filename` rules with this host's rule set first,
@@ -539,7 +541,7 @@ state first, then an atomic file swap (the same write-then-rename primitive `sto
 *taking* a snapshot, aimed the other direction), then a reopen that migrates the result if the
 restored snapshot predates the current schema.
 
-- `restore_from_snapshot(db: DatabaseConnection, &BackupContext, file_name) -> RestoreOutcome`
+- `restore_from_snapshot(db: DatabaseConnection, &BackupContext, source: &Path, file_name) -> RestoreOutcome`
   — takes the live connection **by value**: owning it proves nothing else can reach the
   journal while the file underneath it is being replaced. No credential is asked for —
   `change_password` re-wraps the master key rather than re-encrypting entries, so the key the
@@ -590,7 +592,7 @@ and into the live journal, in-process — no plaintext ever touches disk.
 - `RestoreFailure { entry_id, error }` — the snapshot id of the entry that stopped the restore
 
 ### Types
-- `BackupContext { db_path, backups_dir, app_version: Option<&str> }` — `db_path` is required
+- `BackupContext::user(db_path, dir, app_version, retention)` or `BackupContext::safety(db_path, dir, app_version, protected)` — `db_path` is required
   because the SQLite change counter lives in the live file's header and cannot be read
   through an open connection.
 - `SnapshotOutcome::{Created(Box<SnapshotMeta>), Skipped(SkipReason)}`, `SkipReason::{Unchanged, TooSoon}`

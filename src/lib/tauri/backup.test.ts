@@ -57,6 +57,7 @@ const health: BackupHealth = {
   monthly_months: 12,
 };
 
+const reference = { journal_key: 'j1', store: 'user' as const, file_name: snapshot.file_name };
 describe('backup command wrappers (IPC contract)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -91,17 +92,17 @@ describe('backup command wrappers (IPC contract)', () => {
 
   it('verifyBackup → verify_backup { fileName } (camelCase)', async () => {
     mockInvoke.mockResolvedValue(snapshot);
-    await expect(verifyBackup(snapshot.file_name)).resolves.toEqual(snapshot);
+    await expect(verifyBackup(reference)).resolves.toEqual(snapshot);
     expect(mockInvoke).toHaveBeenCalledWith('verify_backup', {
-      fileName: snapshot.file_name,
+      reference,
     });
   });
 
   it('deleteBackup → delete_backup { fileName } (camelCase)', async () => {
     mockInvoke.mockResolvedValue(undefined);
-    await expect(deleteBackup(snapshot.file_name)).resolves.toBeUndefined();
+    await expect(deleteBackup(reference)).resolves.toBeUndefined();
     expect(mockInvoke).toHaveBeenCalledWith('delete_backup', {
-      fileName: snapshot.file_name,
+      reference,
     });
   });
 
@@ -109,8 +110,11 @@ describe('backup command wrappers (IPC contract)', () => {
     // The backups path stays in Rust; sending it to the WebView just to send it back would
     // put a filesystem path on the IPC boundary for nothing.
     mockInvoke.mockResolvedValue(undefined);
-    await expect(revealBackupsFolder()).resolves.toBeUndefined();
-    expect(mockInvoke).toHaveBeenCalledWith('reveal_backups_folder');
+    await expect(revealBackupsFolder('j1', 'user')).resolves.toBeUndefined();
+    expect(mockInvoke).toHaveBeenCalledWith('reveal_backups_folder', {
+      journalKey: 'j1',
+      store: 'user',
+    });
   });
 
   it('propagates backend errors instead of swallowing them', async () => {
@@ -125,15 +129,15 @@ describe('backup command wrappers (IPC contract)', () => {
       safety_snapshot_created_at: '2026-08-11T14:30:00Z',
     };
     mockInvoke.mockResolvedValue(summary);
-    await expect(restoreBackup(snapshot.file_name)).resolves.toEqual(summary);
+    await expect(restoreBackup(reference)).resolves.toEqual(summary);
     expect(mockInvoke).toHaveBeenCalledWith('restore_backup', {
-      fileName: snapshot.file_name,
+      reference,
     });
   });
 
   it('restoreBackup rejects rather than resolving when the restore is aborted or rolled back', async () => {
     mockInvoke.mockRejectedValue('This backup could not be restored: wrong key.');
-    await expect(restoreBackup(snapshot.file_name)).rejects.toBe(
+    await expect(restoreBackup(reference)).rejects.toBe(
       'This backup could not be restored: wrong key.',
     );
   });
@@ -160,17 +164,17 @@ describe('backup inspection wrappers (IPC contract)', () => {
 
   it('checkBackupCredentials → check_backup_credentials { fileName }', async () => {
     mockInvoke.mockResolvedValue(report);
-    await expect(checkBackupCredentials(snapshot.file_name)).resolves.toEqual(report);
+    await expect(checkBackupCredentials(reference)).resolves.toEqual(report);
     expect(mockInvoke).toHaveBeenCalledWith('check_backup_credentials', {
-      fileName: snapshot.file_name,
+      reference,
     });
   });
 
   it('openBackupReadonly sends a password and a null key path', async () => {
     mockInvoke.mockResolvedValue({ file_name: snapshot.file_name, credential_differs: false });
-    await openBackupReadonly(snapshot.file_name, { password: 'old-password' });
+    await openBackupReadonly(reference, { password: 'old-password' });
     expect(mockInvoke).toHaveBeenCalledWith('open_backup_readonly', {
-      fileName: snapshot.file_name,
+      reference,
       password: 'old-password',
       keyPath: null,
     });
@@ -181,9 +185,9 @@ describe('backup inspection wrappers (IPC contract)', () => {
     // would drop the argument entirely and the Rust `Option` would still be `None`, but an
     // explicit null keeps the wire shape identical across the three cases.
     mockInvoke.mockResolvedValue({ file_name: snapshot.file_name, credential_differs: false });
-    await openBackupReadonly(snapshot.file_name);
+    await openBackupReadonly(reference);
     expect(mockInvoke).toHaveBeenCalledWith('open_backup_readonly', {
-      fileName: snapshot.file_name,
+      reference,
       password: null,
       keyPath: null,
     });
@@ -242,7 +246,7 @@ describe('backup inspection wrappers (IPC contract)', () => {
 
   it('surfaces a wrong-credential failure rather than resolving empty', async () => {
     mockInvoke.mockRejectedValue('That password does not open this backup.');
-    await expect(openBackupReadonly(snapshot.file_name, { password: 'wrong' })).rejects.toBe(
+    await expect(openBackupReadonly(reference, { password: 'wrong' })).rejects.toBe(
       'That password does not open this backup.',
     );
   });
