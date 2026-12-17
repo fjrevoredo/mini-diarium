@@ -50,7 +50,8 @@ async function main() {
   const target = deployTarget(process.env);
   // The page links to this release's files, which are public only after publication.
   if (json('gh', ['release', 'view', `v${version}`, '--json', 'isDraft']).isDraft) throw new Error(`v${version} is still a draft`);
-  console.log(`Deployment queued: ${await triggerDeploy(target, fetch)}`);
+  await triggerDeploy(target, fetch);
+  console.log('Deployment queued');
   if (!(await waitForVersion(version, fetch))) throw new Error(`${SITE} does not show ${version}; read the deployment log in Coolify`);
   console.log(`PASS ${SITE} shows ${version}`);
 }
