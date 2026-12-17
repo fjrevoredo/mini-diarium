@@ -34,7 +34,7 @@ Template:
 
 # Versions
 
-## [0.10.1] - Unreleased
+## [0.10.1] - 17-12-2026
 
 ### Fixed
 - **Linux AppImage**: The 0.10.0 AppImage download contained a build tool in place of Fenmark, so nothing happened when you opened it. The AppImage now contains the app. Delete the 0.10.0 AppImage and download this version. The other 0.10.0 downloads are not affected.
