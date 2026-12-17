@@ -34,6 +34,14 @@ Template:
 
 # Versions
 
+## [0.10.1] - Unreleased
+
+### Fixed
+- **Linux AppImage**: The 0.10.0 AppImage download contained a build tool in place of Fenmark, so nothing happened when you opened it. The AppImage now contains the app. Delete the 0.10.0 AppImage and download this version. The other 0.10.0 downloads are not affected.
+
+### Internal
+- **Release workflow**: The Linux job copies only the installer that Tauri built and stops unless it finds exactly one. It also stops if the AppImage or the `.deb` does not contain the app. Tauri CLI 2.13 keeps its own AppImage tools in the bundle folder, and the old search copied one of them over the installer.
+
 ## [0.10.0] - 16-12-2026
 
 ### Added

@@ -250,7 +250,8 @@ strategy:
 2. **Create release as `draft: true` first** — gate publishing behind an asset verification job
 3. **Verify all expected assets exist before publishing** — explicit checklist per platform
 4. **Generate SHA256 checksums** per artifact and upload them alongside the artifacts
-5. **Automate post-publish cleanup** (changelog stubs, version files) via automated PR — never direct-commit to `master`
+5. **Select one build output, then check its contents** — fail unless the search finds exactly one file, and confirm that the package contains the app. A checksum only proves that the file did not change
+6. **Automate post-publish cleanup** (changelog stubs, version files) via automated PR — never direct-commit to `master`
 
 Release job order:
 ```

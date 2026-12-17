@@ -502,7 +502,7 @@ jobs:
         with:
           name: mini-diarium-ubuntu-latest
           path: |
-            target/release/bundle/**/*.AppImage
+            target/release/bundle/appimage/*.AppImage
             target/release/bundle/**/*.deb
           if-no-files-found: ignore
 

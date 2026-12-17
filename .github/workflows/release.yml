@@ -168,8 +168,35 @@ jobs:
           VERSION="${{ needs.create-release.outputs.version }}"
           VERSION="${VERSION:-dev-${GITHUB_SHA::7}}"
 
-          find target/release/bundle -name "*.AppImage" -exec cp {} release-artifacts/Mini-Diarium-${VERSION}-linux.AppImage \;
-          find target/release/bundle -name "*.deb" -exec cp {} release-artifacts/Mini-Diarium-${VERSION}-linux.deb \;
+          # Tauri keeps its own build tools, which are also AppImages, in bundle/appimage/tools.
+          # Look only at the top level, and stop unless there is exactly one installer.
+          copy_single() {
+            local matches
+            mapfile -t matches < <(find "$1" -maxdepth 1 -type f -name "$2")
+            if [ "${#matches[@]}" -ne 1 ]; then
+              echo "::error::Expected one $2 in $1, found ${#matches[@]}: ${matches[*]}"
+              return 1
+            fi
+            cp "${matches[0]}" "$3"
+          }
+          appimage="release-artifacts/Mini-Diarium-${VERSION}-linux.AppImage"
+          deb="release-artifacts/Mini-Diarium-${VERSION}-linux.deb"
+          copy_single target/release/bundle/appimage "*.AppImage" "$appimage"
+          copy_single target/release/bundle/deb "*.deb" "$deb"
+
+          # A correct name and checksum do not prove that the package contains the app.
+          appimage_path="$(realpath "$appimage")"
+          extract_dir="$(mktemp -d)"
+          (cd "$extract_dir" && "$appimage_path" --appimage-extract usr/bin/mini-diarium > /dev/null)
+          if [ ! -x "$extract_dir/squashfs-root/usr/bin/mini-diarium" ]; then
+            echo "::error::$appimage does not contain usr/bin/mini-diarium"
+            exit 1
+          fi
+          dpkg-deb --extract "$deb" "$extract_dir/deb"
+          if [ ! -x "$extract_dir/deb/usr/bin/mini-diarium" ]; then
+            echo "::error::$deb does not contain usr/bin/mini-diarium"
+            exit 1
+          fi
 
           cd release-artifacts
           sha256sum * > checksums-linux.txt
