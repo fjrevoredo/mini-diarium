@@ -42,6 +42,7 @@ Template:
 
 ### Changed
 
+- Simplified backup handling and journal moves so operations consistently validate the selected journal and backup folder.
 - Show same-day entries below the calendar on wide screens, group search with journal actions, and give the writing area a compact expandable toolbar. Tag and attachment actions now share the editor footer with the word count.
 - Fenmark now saves new safety copies in the app data folder, even when automatic backups are off. Removing a journal keeps these copies by default. Safety folders of removed journals become eligible for cleanup when all their snapshots are over 12 months old.
 

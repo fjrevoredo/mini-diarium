@@ -123,7 +123,6 @@ pub(crate) fn save(dir: &Path, manifest: &Manifest) -> Result<(), String> {
 /// "the master key has not been confirmed against this snapshot", *not* "the contents are
 /// unknown" — the descriptive fields are read from the snapshot without a key.
 pub(crate) fn load_reconciled(dir: &Path, store: &impl SnapshotStore) -> Manifest {
-    let existing = load(dir).unwrap_or_else(Manifest::empty);
     // Degrading to "nothing on disk" is deliberate: a metadata read must never make the
     // backups themselves unusable. It must not be *silent*, though — a store that cannot be
     // listed is exactly the state `backup_health` reports separately, and this log is what
@@ -133,6 +132,15 @@ pub(crate) fn load_reconciled(dir: &Path, store: &impl SnapshotStore) -> Manifes
         Vec::new()
     });
 
+    reconcile(dir, store, files)
+}
+
+pub(super) fn reconcile(
+    dir: &Path,
+    store: &impl SnapshotStore,
+    files: Vec<super::store::StoredSnapshot>,
+) -> Manifest {
+    let existing = load(dir).unwrap_or_else(Manifest::empty);
     let mut snapshots = Vec::with_capacity(files.len());
     for file in &files {
         match existing

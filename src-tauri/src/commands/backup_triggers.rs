@@ -31,7 +31,7 @@
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
-use log::{info, warn};
+use log::warn;
 
 use crate::backup::{BackupContext, SnapshotTrigger};
 use crate::commands::auth::DiaryState;
@@ -54,18 +54,8 @@ pub(crate) fn snapshot_blocking(
     ctx: BackupContext,
     trigger: SnapshotTrigger,
 ) {
-    match crate::backup::create_snapshot(db, &ctx, trigger.clone()) {
-        Ok(outcome) => {
-            if let Some(meta) = outcome.created() {
-                info!(
-                    "Snapshot taken before {:?} ({} bytes)",
-                    trigger, meta.byte_size
-                );
-            }
-        }
-        // Never blocks the operation: the user asked for it, and refusing to proceed
-        // because a backup could not be written would strand them.
-        Err(e) => warn!("Failed to take a snapshot before {:?}: {}", trigger, e),
+    if let Err(e) = crate::backup::create_snapshot(db, &ctx, trigger.clone()) {
+        warn!("Snapshot failed on {trigger:?}: {e}");
     }
 }
 
@@ -99,14 +89,7 @@ pub(crate) fn snapshot_detached(
         if let Ok(_backup_ops) = backup_ops.lock() {
             let user = crate::backup::UserBackupsDir(backups_dir);
             let ctx = BackupContext::user(&db_path, &user, Some(env!("CARGO_PKG_VERSION")), true);
-            match crate::backup::create_snapshot(&db, &ctx, trigger.clone()) {
-                Ok(outcome) => {
-                    if let Some(meta) = outcome.created() {
-                        info!("Snapshot taken on {:?} ({} bytes)", trigger, meta.byte_size);
-                    }
-                }
-                Err(e) => warn!("Failed to take a snapshot on {:?}: {}", trigger, e),
-            }
+            snapshot_blocking(&db, ctx, trigger);
         } else {
             warn!("backup_ops lock poisoned; skipping the detached snapshot on {trigger:?}");
         }
@@ -164,7 +147,6 @@ pub(crate) fn take_connection_and_snapshot(
             e.into_inner()
         })
         .clone();
-    let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
 
     let taken = state
         .db
@@ -186,18 +168,13 @@ pub(crate) fn take_connection_and_snapshot(
     // detached snapshot below, so this guard's job is done.
     drop(backup_ops);
 
-    if poisoned
-        || !crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref())
-    {
-        // Dropping closes SQLite (any open transaction rolls back) and zeroizes the key.
+    let Some((db_path, backups_dir)) = automatic_paths(state, paths, poisoned) else {
+        // Close SQLite and zeroize the key before signalling completion.
         drop(db);
-        if poisoned {
-            warn!("A journal state lock was poisoned; locked without a snapshot");
-        }
         let (tx, rx) = mpsc::channel();
         let _ = tx.send(());
         return Some(rx);
-    }
+    };
 
     Some(snapshot_detached(
         db,
@@ -206,6 +183,19 @@ pub(crate) fn take_connection_and_snapshot(
         trigger,
         Arc::clone(&state.backup_ops),
     ))
+}
+
+fn automatic_paths(
+    state: &DiaryState,
+    paths: super::auth::JournalPaths,
+    poisoned: bool,
+) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    if poisoned {
+        warn!("A journal state lock was poisoned; locked without a snapshot");
+        return None;
+    }
+    crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref())
+        .then_some((paths.db_path, paths.user_backups))
 }
 
 /// Snapshots the journal just unlocked, on the calling thread.
@@ -229,20 +219,13 @@ pub(crate) fn snapshot_after_unlock(state: &DiaryState) {
     };
     let Some(db) = db_state.as_ref() else { return };
 
-    let Ok(crate::commands::auth::JournalPaths {
-        db_path,
-        user_backups: backups_dir,
-        journal_id,
-        ..
-    }) = state.paths()
-    else {
+    let Ok(paths) = state.paths() else {
         warn!("State lock failed; skipping the post-unlock snapshot");
         return;
     };
-
-    if !crate::config::user_backups_enabled(&state.app_data_dir, journal_id.as_deref()) {
+    let Some((db_path, backups_dir)) = automatic_paths(state, paths, false) else {
         return;
-    }
+    };
     let user = crate::backup::UserBackupsDir(backups_dir);
     snapshot_blocking(
         db,
@@ -434,6 +417,8 @@ mod tests {
         *state.db.lock().unwrap() = Some(db);
 
         poisoned(&state);
+        // Unlock and lock must both skip snapshots when the state cannot be trusted.
+        snapshot_after_unlock(&state);
 
         let done = take_connection_and_snapshot(&state, SnapshotTrigger::Lock)
             .expect("an unlocked journal yields a receiver, even with a poisoned mutex");

@@ -231,31 +231,36 @@ fn consume_path_run(message: &str, from: usize) -> usize {
     }
 }
 
+fn at_path_boundary(message: &str, index: usize) -> bool {
+    match message.as_bytes()[..index].last() {
+        None => true,
+        Some(b':') => !message[index..].starts_with("//"),
+        Some(prev) => prev.is_ascii_whitespace() || b"\"'\x60([{=,;".contains(prev),
+    }
+}
+
+fn is_unc(tail: &str) -> bool {
+    let Some(unc) = tail.strip_prefix("//").or_else(|| tail.strip_prefix(r"\\")) else {
+        return false;
+    };
+    let token = unc
+        .trim_start_matches('\\')
+        .split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ')'))
+        .next()
+        .unwrap_or_default();
+    token
+        .split_once(['/', '\\'])
+        .is_some_and(|(server, share)| !server.is_empty() && !share.is_empty())
+}
+
 /// Length of the path prefix starting at `index`, if one starts there.
 fn path_start_len(message: &str, index: usize, extra_starts: &[&str]) -> Option<usize> {
-    let bytes = message.as_bytes();
-
-    if index > 0 {
-        let prev = bytes[index - 1];
-        if (prev != b':' || message[index..].starts_with("//"))
-            && !prev.is_ascii_whitespace()
-            && !b"\"'\x60([{=,;".contains(&prev)
-        {
-            return None;
-        }
-    }
     let tail = &message[index..];
-    if let Some(unc) = tail.strip_prefix("//").or_else(|| tail.strip_prefix(r"\\")) {
-        let token = unc
-            .trim_start_matches('\\')
-            .split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ')'))
-            .next()?;
-        if token
-            .split_once(['/', '\\'])
-            .is_some_and(|(server, share)| !server.is_empty() && !share.is_empty())
-        {
-            return Some(2);
-        }
+    if !at_path_boundary(message, index) {
+        return None;
+    }
+    if is_unc(tail) {
+        return Some(2);
     }
 
     // Longest match wins. An exact home-directory match must beat the generic 3-byte drive
@@ -280,13 +285,8 @@ fn path_start_len(message: &str, index: usize, extra_starts: &[&str]) -> Option<
 
     // Windows drive letter: `C:\` or `C:/`, and only at a token boundary so that a
     // substring of a longer word is not mistaken for a drive.
-    if index + 2 < bytes.len()
-        && bytes[index].is_ascii_alphabetic()
-        && bytes[index + 1] == b':'
-        && matches!(bytes[index + 2], b'\\' | b'/')
-        && (index == 0 || !bytes[index - 1].is_ascii_alphanumeric())
-    {
-        best = Some(best.map_or(3, |len| len.max(3)));
+    if let [b'a'..=b'z' | b'A'..=b'Z', b':', b'\\' | b'/', ..] = tail.as_bytes() {
+        best = Some(best.unwrap_or(0).max(3));
     }
 
     best

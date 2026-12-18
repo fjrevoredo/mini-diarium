@@ -481,14 +481,14 @@ fn vacuum_into(db: &DatabaseConnection, target: &Path) -> Result<(), String> {
 
     db.conn()
         .execute("VACUUM INTO ?1", [target_str])
+        .map(|_| ())
         .map_err(|e| {
             if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) {
                 "Backup disk full".to_string()
             } else {
                 format!("Failed to write snapshot: {e}")
             }
-        })?;
-    Ok(())
+        })
 }
 
 /// Flushes the snapshot's own bytes to stable storage.

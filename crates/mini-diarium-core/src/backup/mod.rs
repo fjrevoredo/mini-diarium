@@ -36,7 +36,7 @@ pub mod store;
 use std::path::Path;
 
 use chrono::{Local, Utc};
-use log::{debug, info, warn};
+use log::{info, warn};
 
 use crate::db::DatabaseConnection;
 
@@ -177,7 +177,7 @@ pub fn create_snapshot(
     ctx: &BackupContext,
     trigger: SnapshotTrigger,
 ) -> Result<SnapshotOutcome, String> {
-    if ctx.store.is_some() && ctx.store != trigger.store() {
+    if ctx.store.is_some_and(|kind| Some(kind) != trigger.store()) {
         return Err("Wrong backup store".into());
     }
     let store = FsSnapshotStore::new(ctx.backups_dir);
@@ -186,12 +186,7 @@ pub fn create_snapshot(
     let _ = store.sweep_temp_files();
 
     let mut manifest = manifest::load_reconciled(ctx.backups_dir, &store);
-    let size = store::file_size(ctx.db_path).unwrap_or(0);
-    let policy = if ctx.store == Some(StoreKind::Safety) {
-        policy::safety_policy(size)
-    } else {
-        RetentionPolicy::for_journal_size(size)
-    };
+    let policy = policy_for(ctx.db_path, ctx.store.unwrap_or(StoreKind::User));
     let now = Utc::now();
 
     let decision = should_snapshot(
@@ -202,50 +197,51 @@ pub fn create_snapshot(
         now,
     );
 
-    let outcome = match decision {
+    let result = match decision {
         SnapshotDecision::Skip(reason) => {
-            debug!("Snapshot skipped ({:?}, trigger {:?})", reason, trigger);
-            SnapshotOutcome::Skipped(reason)
+            log::debug!("Snapshot skipped: {reason:?}");
+            Ok(SnapshotOutcome::Skipped(reason))
         }
-        SnapshotDecision::Take => match write_snapshot(db, ctx, &store, trigger.clone()) {
-            Ok(meta) => {
-                // A success clears the record: the health indicator reports the *current*
-                // state, not a museum of everything that ever went wrong.
-                manifest.last_failure = None;
-                manifest.snapshots.push(meta.clone());
-                SnapshotOutcome::Created(Box::new(meta))
-            }
-            Err(e) => {
-                // Persist the failure before propagating. Lock and shutdown snapshots run on
-                // a background thread with no UI attached, so without this record a journal
-                // whose backups have silently stopped working looks identical to one whose
-                // backups are simply up to date.
-                manifest.last_failure = Some(BackupFailure {
-                    at: now,
-                    trigger: trigger.clone(),
-                });
-                if let Err(save_err) = manifest::save(ctx.backups_dir, &manifest) {
-                    warn!("Failed to record a backup failure: {}", save_err);
-                }
-                return Err(e);
-            }
-        },
+        SnapshotDecision::Take => manifest.record_write(
+            write_snapshot(db, ctx, &store, trigger.clone()),
+            now,
+            trigger,
+        ),
     };
-
-    if ctx.retention {
+    if result.is_ok() && ctx.retention {
         apply_retention(&mut manifest, &store, &policy, now, ctx);
     }
-
-    if let Err(e) = manifest::save(ctx.backups_dir, &manifest) {
-        // The snapshot itself is on disk and verified; only its metadata failed to persist.
-        // Losing the manifest costs deduplication until the next reconcile, not data.
-        warn!("Failed to persist the backup manifest: {}", e);
-    }
-
-    Ok(outcome)
+    manifest.save_best_effort(ctx.backups_dir);
+    result
 }
 
-/// Writes and describes one snapshot.
+impl Manifest {
+    fn save_best_effort(&self, dir: &Path) {
+        if let Err(e) = manifest::save(dir, self) {
+            warn!("Failed to persist the backup manifest: {}", e);
+        }
+    }
+
+    fn record_write(
+        &mut self,
+        result: Result<SnapshotMeta, String>,
+        at: chrono::DateTime<Utc>,
+        trigger: SnapshotTrigger,
+    ) -> Result<SnapshotOutcome, String> {
+        match result {
+            Ok(meta) => {
+                self.last_failure = None;
+                self.snapshots.push(meta.clone());
+                Ok(SnapshotOutcome::Created(Box::new(meta)))
+            }
+            Err(error) => {
+                self.last_failure = Some(BackupFailure { at, trigger });
+                Err(error)
+            }
+        }
+    }
+}
+
 fn write_snapshot(
     db: &DatabaseConnection,
     ctx: &BackupContext,
@@ -285,6 +281,34 @@ fn write_snapshot(
     })
 }
 
+fn policy_for(db: &Path, kind: StoreKind) -> RetentionPolicy {
+    let size = store::file_size(db).unwrap_or(0);
+    match kind {
+        StoreKind::User => RetentionPolicy::for_journal_size(size),
+        StoreKind::Safety => policy::safety_policy(size),
+    }
+}
+
+impl BackupContext<'_> {
+    fn retention_plan(
+        &self,
+        snapshots: &[SnapshotMeta],
+        policy: &RetentionPolicy,
+        now: chrono::DateTime<Utc>,
+    ) -> RetentionDecision {
+        if self.store == Some(StoreKind::Safety) {
+            policy::plan_safety_retention(
+                snapshots,
+                policy.storage_budget_bytes,
+                self.protected,
+                now,
+            )
+        } else {
+            plan_retention(snapshots, policy, now)
+        }
+    }
+}
+
 /// Deletes everything retention decided against, and prunes the manifest to match.
 fn apply_retention(
     manifest: &mut Manifest,
@@ -293,16 +317,7 @@ fn apply_retention(
     now: chrono::DateTime<Utc>,
     ctx: &BackupContext,
 ) {
-    let mut decision = if ctx.store == Some(StoreKind::Safety) {
-        policy::plan_safety_retention(
-            &manifest.snapshots,
-            policy.storage_budget_bytes,
-            ctx.protected,
-            now,
-        )
-    } else {
-        plan_retention(&manifest.snapshots, policy, now)
-    };
+    let mut decision = ctx.retention_plan(&manifest.snapshots, policy, now);
 
     if decision.budget_exceeded {
         warn!(
@@ -316,10 +331,9 @@ fn apply_retention(
         if let Err(e) = store.delete(&evicted.file_name) {
             decision.keep.push(evicted.clone());
             warn!("Failed to evict an old snapshot: {}", e);
+        } else {
+            log::debug!("Retention evicted an old snapshot");
         }
-    }
-    if !decision.evict.is_empty() {
-        debug!("Retention evicted {} snapshot(s)", decision.evict.len());
     }
 
     decision
@@ -334,8 +348,9 @@ fn apply_retention(
 /// describes anything the manifest does not already know about.
 pub fn list_snapshots(backups_dir: &Path) -> Result<Vec<SnapshotMeta>, String> {
     let store = FsSnapshotStore::new(backups_dir);
-    store.list()?;
-    Ok(manifest::load_reconciled(backups_dir, &store).snapshots)
+    store
+        .list()
+        .map(|files| manifest::reconcile(backups_dir, &store, files).snapshots)
 }
 
 /// Summarises the state of `backups_dir` for the UI's health indicator.
@@ -351,11 +366,7 @@ pub fn backup_health(backups_dir: &Path, db_path: &Path) -> BackupHealth {
 pub fn store_health(backups_dir: &Path, db_path: &Path, kind: StoreKind) -> BackupHealth {
     let store = FsSnapshotStore::new(backups_dir);
     let manifest = manifest::load_reconciled(backups_dir, &store);
-    let size = store::file_size(db_path).unwrap_or(0);
-    let policy = match kind {
-        StoreKind::User => RetentionPolicy::for_journal_size(size),
-        StoreKind::Safety => policy::safety_policy(size),
-    };
+    let policy = policy_for(db_path, kind);
 
     summarize_health(
         &manifest.snapshots,
@@ -435,9 +446,7 @@ pub fn verify_snapshot_file(
     record.verified = verified;
     let updated = record.clone();
 
-    if let Err(e) = manifest::save(backups_dir, &manifest) {
-        warn!("Failed to persist the backup manifest: {}", e);
-    }
+    manifest.save_best_effort(backups_dir);
 
     Ok(updated)
 }
@@ -610,10 +619,9 @@ mod tests {
             .created()
             .is_some());
         for _ in 0..10 {
-            assert_eq!(
-                fixture.snapshot(SnapshotTrigger::Unlock),
-                SnapshotOutcome::Skipped(SkipReason::Unchanged)
-            );
+            let outcome = fixture.snapshot(SnapshotTrigger::Unlock);
+            assert_eq!(outcome, SnapshotOutcome::Skipped(SkipReason::Unchanged));
+            assert!(outcome.created().is_none());
         }
 
         assert_eq!(fixture.files().len(), 1);

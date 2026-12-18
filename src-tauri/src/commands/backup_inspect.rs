@@ -50,7 +50,7 @@ pub struct OpenBackupInfo {
 }
 
 /// Fails unless the live journal is unlocked, without holding the lock afterwards.
-fn require_unlocked(state: &DiaryState) -> Result<(), String> {
+pub(super) fn require_unlocked(state: &DiaryState) -> Result<(), String> {
     let db_state = state
         .db
         .lock()
@@ -84,13 +84,9 @@ pub(crate) fn check_backup_credentials_inner(
     state: &DiaryState,
 ) -> Result<SnapshotCredentialReport, String> {
     let reference = reference.into();
-    let _ops = state
-        .backup_ops
-        .lock()
-        .map_err(|_| "Journal state lock failed")?;
-    let (db_path, backups_dir) = reference.resolve(state)?;
-    let file_name = reference.file_name.clone();
-    backup::check_snapshot_credentials(&backups_dir, &file_name, &db_path)
+    let store = reference.resolve(state)?;
+    let file_name = reference.file_name;
+    backup::check_snapshot_credentials(store.dir(), &file_name, &store.paths.db_path)
 }
 
 /// Opens a snapshot read-only and holds it for [`list_backup_entries`].
@@ -136,27 +132,23 @@ pub(crate) fn open_backup_readonly_inner(
     state: &DiaryState,
 ) -> Result<OpenBackupInfo, String> {
     let reference = reference.into();
-    let _ops = state
-        .backup_ops
-        .lock()
-        .map_err(|_| "Journal state lock failed")?;
     if password.is_some() && key_path.is_some() {
         return Err("Choose one way to open this backup, not two.".to_string());
     }
 
-    require_unlocked(state)?;
-    let (db_path, backups_dir) = reference.resolve(state)?;
-    let file_name = reference.file_name.clone();
+    let store = reference.resolve_unlocked(state)?;
+    let file_name = reference.file_name;
     let credential = resolve_credential(password, key_path, state)?;
 
     // Close any previous inspection *before* opening the next, so a failed open cannot leave
     // two snapshots' keys in memory at once.
     close_inspection(state);
 
-    let db = backup::open_snapshot_file(&backups_dir, &file_name, credential)?;
-    let credential_differs = backup::check_snapshot_credentials(&backups_dir, &file_name, &db_path)
-        .map(|report| report.differs_from_live)
-        .unwrap_or(false);
+    let db = backup::open_snapshot_file(store.dir(), &file_name, credential)?;
+    let credential_differs =
+        backup::check_snapshot_credentials(store.dir(), &file_name, &store.paths.db_path)
+            .map(|report| report.differs_from_live)
+            .unwrap_or(false);
 
     *state
         .inspection
@@ -177,6 +169,17 @@ pub(crate) fn open_backup_readonly_inner(
     })
 }
 
+fn current_inspection<'a>(
+    state: &DiaryState,
+    inspection: Option<&'a InspectedSnapshot>,
+) -> Result<&'a InspectedSnapshot, String> {
+    let open = inspection.ok_or("No backup is open for inspection")?;
+    if open.journal_key != state.paths()?.journal_key {
+        return Err("Journal selection changed".into());
+    }
+    Ok(open)
+}
+
 /// Lists the open snapshot's entries — id, date, title, and a short preview only.
 ///
 /// Requires an unlocked journal for the same reason [`open_backup_readonly`] does. The lock
@@ -195,12 +198,7 @@ pub(crate) fn list_backup_entries_inner(state: &DiaryState) -> Result<Vec<Snapsh
         .inspection
         .lock()
         .map_err(|_| "Journal state lock failed".to_string())?;
-    let open = inspection
-        .as_ref()
-        .ok_or("No backup is open for inspection")?;
-    if open.journal_key != state.paths()?.journal_key {
-        return Err("Journal selection changed".into());
-    }
+    let open = current_inspection(state, inspection.as_ref())?;
     backup::list_snapshot_entries(&open.db)
 }
 
@@ -223,6 +221,13 @@ pub fn list_backup_entries_with_status(
 pub(crate) fn list_backup_entries_with_status_inner(
     state: &DiaryState,
 ) -> Result<Vec<SnapshotEntryDiff>, String> {
+    with_inspected_databases(state, backup::list_snapshot_entries_with_status)
+}
+
+fn with_inspected_databases<T>(
+    state: &DiaryState,
+    action: impl FnOnce(&DatabaseConnection, &DatabaseConnection) -> Result<T, String>,
+) -> Result<T, String> {
     // Inspection locked before `db`, matching the ordering `restore_backup_inner` uses
     // (`close_inspection` runs before it locks `db`) — both this command and that one hold
     // both locks in the same order, so neither can deadlock against the other.
@@ -230,12 +235,7 @@ pub(crate) fn list_backup_entries_with_status_inner(
         .inspection
         .lock()
         .map_err(|_| "Journal state lock failed".to_string())?;
-    let open = inspection
-        .as_ref()
-        .ok_or("No backup is open for inspection")?;
-    if open.journal_key != state.paths()?.journal_key {
-        return Err("Journal selection changed".into());
-    }
+    let open = current_inspection(state, inspection.as_ref())?;
 
     let db_state = state
         .db
@@ -243,7 +243,7 @@ pub(crate) fn list_backup_entries_with_status_inner(
         .map_err(|_| "Journal state lock failed".to_string())?;
     let live_db = db_state.as_ref().ok_or("Journal must be unlocked")?;
 
-    backup::list_snapshot_entries_with_status(&open.db, live_db)
+    action(&open.db, live_db)
 }
 
 /// What one call to [`restore_entries_from_backup`] did.
@@ -299,41 +299,21 @@ pub(crate) fn restore_entries_from_backup_inner(
         return Err("Select at least one entry to restore.".to_string());
     }
 
-    let inspection = state
-        .inspection
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?;
-    let open = inspection
-        .as_ref()
-        .ok_or("No backup is open for inspection")?;
-    if open.journal_key != state.paths()?.journal_key {
-        return Err("Journal selection changed".into());
-    }
-
-    let db_state = state
-        .db
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?;
-    let live_db = db_state.as_ref().ok_or("Journal must be unlocked")?;
-
-    let outcome = backup::restore_entries_from_snapshot(live_db, &open.db, &entry_ids)?;
+    let outcome = with_inspected_databases(state, |snapshot, live| {
+        backup::restore_entries_from_snapshot(live, snapshot, &entry_ids)
+    })?;
 
     let added_count = outcome.restored_ids.len();
-    info!(
-        "Restored {} entr{} from a backup",
-        added_count,
-        if added_count == 1 { "y" } else { "ies" }
-    );
-    if let Some(failed) = &outcome.failed {
-        // The id only: the error and the entry's title can carry user content.
-        warn!(
-            "Restore from a backup stopped at snapshot entry {}",
-            failed.entry_id
-        );
-    }
-
+    info!("Entries restored from a backup: {added_count}");
     let (failed_entry_id, error) = match outcome.failed {
-        Some(failed) => (Some(failed.entry_id), Some(failed.error)),
+        Some(failed) => {
+            // The id only. The error and the entry's title can carry user content.
+            warn!(
+                "Restore from a backup stopped at snapshot entry {}",
+                failed.entry_id
+            );
+            (Some(failed.entry_id), Some(failed.error))
+        }
         None => (None, None),
     };
     Ok(RestoreEntriesSummary {
@@ -407,19 +387,16 @@ fn load_auto_key(state: &DiaryState) -> Result<[u8; 32], String> {
         .paths()?
         .journal_id
         .ok_or("No active journal configured")?;
-    let auto_key_hex = crate::config::load_journals(&state.app_data_dir)
+    let journals = crate::config::load_journals(&state.app_data_dir);
+    let auto_key_hex = journals
         .iter()
         .find(|journal| journal.id == active_id)
-        .and_then(|journal| journal.auto_key.clone())
+        .and_then(|journal| journal.auto_key.as_deref())
         .ok_or("Enter the password this backup was taken with.")?;
 
-    let decoded = hex::decode(&auto_key_hex)
-        .map_err(|_| "This device's key could not be read.".to_string())?;
-    if decoded.len() != 32 {
-        return Err("This device's key could not be read.".to_string());
-    }
     let mut auto_key = [0u8; 32];
-    auto_key.copy_from_slice(&decoded);
+    hex::decode_to_slice(auto_key_hex, &mut auto_key)
+        .map_err(|_| "This device's key could not be read.".to_string())?;
     Ok(auto_key)
 }
 
@@ -441,6 +418,12 @@ mod tests {
             metadata: None,
             locked: false,
         }
+    }
+
+    #[test]
+    fn inspection_requires_an_active_journal_for_device_credentials() {
+        let (_fixture, state, _, _) = make_state("no_auto_key");
+        assert!(matches!(load_auto_key(&state), Err(e) if e == "No active journal configured"));
     }
 
     /// A state with a real journal, one entry, and one snapshot taken from it.
@@ -788,5 +771,24 @@ mod tests {
             restore_entries_from_backup_inner(vec![1], &state).unwrap_err(),
             "Journal must be unlocked"
         );
+    }
+
+    #[test]
+    fn device_credentials_require_a_valid_32_byte_key_for_the_selected_journal() {
+        let (_fixture, state, db, user) = make_state("device_credentials");
+        let app = &state.app_data_dir;
+        std::fs::create_dir_all(app).unwrap();
+        crate::config::save_diary_dir(app, db.parent().unwrap()).unwrap();
+        let id = crate::config::load_journals(app)[0].id.clone();
+        state.select_paths(db, user, Some(id.clone())).unwrap();
+        assert!(load_auto_key(&state).is_err());
+        for malformed in ["ff", &"11".repeat(33), &"zz".repeat(32)] {
+            crate::config::save_journal_auto_key(app, &id, Some(malformed)).unwrap();
+            assert!(
+                matches!(load_auto_key(&state), Err(e) if e == "This device's key could not be read.")
+            );
+        }
+        crate::config::save_journal_auto_key(app, &id, Some(&"11".repeat(32))).unwrap();
+        assert!(matches!(load_auto_key(&state), Ok(key) if key == [0x11; 32]));
     }
 }

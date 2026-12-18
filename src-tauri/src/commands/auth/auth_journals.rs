@@ -41,46 +41,42 @@ pub fn startup_journal_paths(
     app_dir: &Path,
     e2e_dir: Option<PathBuf>,
 ) -> (PathBuf, PathBuf, PathBuf) {
-    let mut saved_folder = None;
-    let (diary_dir, db_filename) = if let Some(dir) = e2e_dir {
-        (dir, None)
-    } else {
-        if config::repair_backup_folders(app_dir).is_err() {
-            let (db, bk) = DiaryState::placeholder_paths(app_dir);
-            return (app_dir.to_path_buf(), db, bk);
-        }
-        let journals = config::load_journals(app_dir);
-        if !journals.is_empty() {
-            let active_id = config::load_active_journal_id(app_dir);
-            let active = active_id.and_then(|id| journals.iter().find(|j| j.id == id).cloned());
-            let journal = active.or_else(|| journals.first().cloned());
-            saved_folder = journal.clone();
-            let db_filename = journal.as_ref().and_then(|j| j.db_filename.clone());
-            let dir = journal
-                .map(|j| PathBuf::from(&j.path))
-                .filter(|p| p.is_dir())
-                .unwrap_or_else(|| app_dir.to_path_buf());
-            (dir, db_filename)
-        } else {
-            // Fresh install or legacy without migration trigger
-            let dir = config::load_diary_dir(app_dir)
-                .filter(|p| p.is_dir())
-                .unwrap_or_else(|| app_dir.to_path_buf());
-            (dir, None)
-        }
+    let selection = match e2e_dir {
+        Some(dir) => config::journal_db_paths(&dir, None).map(|paths| (dir, paths)),
+        None => startup_selection(app_dir),
     };
-
-    let (db_path, backups_dir) = if let Some(mut entry) = saved_folder {
-        entry.path = diary_dir.to_string_lossy().into_owned();
-        config::registered_paths(&entry)
-    } else {
-        config::journal_db_paths(&diary_dir, db_filename.as_deref())
-    }
-    .unwrap_or_else(|_| {
-        warn!("Active journal has a filename that is not valid on this system");
-        DiaryState::placeholder_paths(app_dir)
+    let (dir, (db, backups)) = selection.unwrap_or_else(|_| {
+        warn!("No usable journal selection at startup");
+        (
+            app_dir.to_path_buf(),
+            DiaryState::placeholder_paths(app_dir),
+        )
     });
-    (diary_dir, db_path, backups_dir)
+    (dir, db, backups)
+}
+
+fn startup_selection(app_dir: &Path) -> Result<(PathBuf, (PathBuf, PathBuf)), String> {
+    config::repair_backup_folders(app_dir)?;
+    let journals = config::load_journals(app_dir);
+    let active = config::load_active_journal_id(app_dir);
+    let selected = journals
+        .iter()
+        .find(|j| Some(&j.id) == active.as_ref())
+        .or_else(|| journals.first());
+    let dir = selected
+        .map(|j| PathBuf::from(&j.path))
+        .or_else(|| config::load_diary_dir(app_dir))
+        .filter(|p| p.is_dir())
+        .unwrap_or_else(|| app_dir.to_owned());
+    let paths = match selected {
+        Some(journal) => {
+            let mut entry = journal.clone();
+            entry.path = dir.to_string_lossy().into_owned();
+            config::registered_paths(&entry)?
+        }
+        None => config::journal_db_paths(&dir, None)?,
+    };
+    Ok((dir, paths))
 }
 
 fn list_journals_inner(app_data_dir: &std::path::Path) -> Result<Vec<JournalInfo>, String> {
@@ -93,9 +89,9 @@ pub fn list_journals(state: State<DiaryState>) -> Result<Vec<JournalInfo>, Strin
     list_journals_inner(&state.app_data_dir)
 }
 
-fn selectable_paths(app: &Path, journal: &JournalConfig) -> Option<super::JournalPaths> {
-    let (db, user) = config::registered_paths(journal).ok()?;
-    super::JournalPaths::build(app, db, user, Some(journal.id.clone())).ok()
+fn selectable_paths(app: &Path, journal: &JournalConfig) -> Result<super::JournalPaths, String> {
+    let (db, user) = config::registered_paths(journal)?;
+    super::JournalPaths::build(app, db, user, Some(journal.id.clone()))
 }
 
 /// The active journal's id, or `None` unless its filename and journal key are valid
@@ -109,12 +105,16 @@ fn get_active_journal_id_inner(app_data_dir: &std::path::Path) -> Result<Option<
     let usable = config::load_journals(app_data_dir)
         .iter()
         .find(|j| j.id == active_id)
-        .is_some_and(|j| selectable_paths(app_data_dir, j).is_some());
+        .is_some_and(|j| selectable_paths(app_data_dir, j).is_ok());
     Ok(usable.then_some(active_id))
 }
 
 #[tauri::command]
 pub fn get_active_journal_id(state: State<DiaryState>) -> Result<Option<String>, String> {
+    active_selection(&state)
+}
+
+fn active_selection(state: &DiaryState) -> Result<Option<String>, String> {
     // A failed startup repair can leave a readable config but no usable selection.
     if state.paths()?.db_path == DiaryState::placeholder_paths(&state.app_data_dir).0 {
         return Ok(None);
@@ -184,36 +184,41 @@ fn same_db_filename(a: &str, b: &str) -> bool {
     }
 }
 
+pub(super) fn validate_destination(
+    app: &Path,
+    path: &str,
+    filename: Option<&str>,
+) -> Result<(), String> {
+    check_journal_location(path, filename)?;
+    let target = Path::new(path).join(effective_db_filename(filename));
+    if crate::backup::is_safety_location(app, &target) {
+        return Err("Path is a backup snapshot".into());
+    }
+    Ok(())
+}
+
+fn validate_registration(app: &Path, dir: &Path, filename: Option<&str>) -> Result<(), String> {
+    if !dir.is_absolute() {
+        return Err("Path must be absolute".into());
+    }
+    if let Some(name) = filename {
+        config::validate_db_filename(name)?;
+    }
+    validate_destination(app, &dir.to_string_lossy(), filename)?;
+    if !dir.is_dir() {
+        return Err("Directory does not exist".into());
+    }
+    Ok(())
+}
+
 fn add_journal_inner(
     name: String,
     path: String,
     db_filename: Option<String>,
     app_data_dir: &std::path::Path,
 ) -> Result<JournalInfo, String> {
-    let dir = PathBuf::from(&path);
-    if !dir.is_absolute() {
-        return Err("Path must be absolute".to_string());
-    }
-    // Validate only, never rewrite: the picker checked this exact filename on disk, so a
-    // changed name would register a different file than the one the user picked.
-    if let Some(filename) = db_filename.as_deref() {
-        config::validate_db_filename(filename)?;
-    }
-    // Before `is_dir`, deliberately: an *expired* portal handle no longer exists on disk, so
-    // probing the filesystem first would report "Directory does not exist" and never reach the
-    // message that explains what actually went wrong — the exact case this guard is for.
-    check_journal_location(&path, db_filename.as_deref())?;
-    if crate::backup::is_safety_location(app_data_dir, &dir)
-        || crate::backup::is_safety_location(
-            app_data_dir,
-            &dir.join(effective_db_filename(db_filename.as_deref())),
-        )
-    {
-        return Err("Path is a backup snapshot".into());
-    }
-    if !dir.is_dir() {
-        return Err("Directory does not exist".to_string());
-    }
+    let dir = Path::new(&path);
+    validate_registration(app_data_dir, dir, db_filename.as_deref())?;
 
     let mut journals = config::strict_journals(app_data_dir)?;
 
@@ -223,7 +228,7 @@ fn add_journal_inner(
     // filesystem-permissions failure.
     let new_db = effective_db_filename(db_filename.as_deref());
     if journals.iter().any(|j| {
-        same_directory(Path::new(&j.path), &dir)
+        same_directory(Path::new(&j.path), dir)
             && same_db_filename(effective_db_filename(j.db_filename.as_deref()), new_db)
     }) {
         return Err("Journal is already in your list".to_string());
@@ -347,35 +352,28 @@ fn remove_journal_inner(id: String, state: &DiaryState) -> Result<(), String> {
         .position(|j| j.id == id)
         .ok_or("Journal not found")?;
 
-    let active_id = config::load_active_journal_id(&state.app_data_dir);
-    let removing_active =
-        state.paths()?.journal_id.as_ref() == Some(&id) || active_id.as_deref() == Some(&id);
-
     journals.remove(idx);
-
-    if removing_active {
-        // Switch to the next available journal, unless its saved filename is not valid on
-        // this host — then leave no journal active, and the frontend shows the picker.
-        let next = journals.first().and_then(|other| {
-            selectable_paths(&state.app_data_dir, other).map(|paths| (&other.id, paths))
-        });
-        if let Some((other_id, next)) = next {
-            config::save_journals(&state.app_data_dir, &journals, other_id)?;
-            state.publish(next)?;
-        } else {
-            let (db, user) = DiaryState::placeholder_paths(&state.app_data_dir);
-            let next = super::JournalPaths::build(&state.app_data_dir, db, user, None)?;
-            // No usable journal left — save with empty active id; frontend will show the picker
-            config::save_journals(&state.app_data_dir, &journals, "")?;
-            state.publish(next)?;
-        }
-    } else {
-        let current_active = active_id.unwrap_or_default();
-        config::save_journals(&state.app_data_dir, &journals, &current_active)?;
+    let app = &state.app_data_dir;
+    let active_id = config::load_active_journal_id(app);
+    if !is_selected(state, &id, active_id.as_deref())? {
+        return config::save_journals(app, &journals, active_id.as_deref().unwrap_or_default());
     }
 
-    info!("Journal removed");
-    Ok(())
+    // An invalid replacement must return the user to the picker, even if
+    // other journals remain registered.
+    let next = match journals.first().and_then(|j| selectable_paths(app, j).ok()) {
+        Some(paths) => paths,
+        None => {
+            let (db, user) = DiaryState::placeholder_paths(app);
+            super::JournalPaths::build(app, db, user, None)?
+        }
+    };
+    config::save_journals(
+        app,
+        &journals,
+        next.journal_id.as_deref().unwrap_or_default(),
+    )?;
+    state.publish(next)
 }
 
 #[tauri::command]
@@ -385,18 +383,38 @@ pub fn remove_journal(
     state: State<DiaryState>,
     app: AppHandle<Wry>,
 ) -> Result<bool, String> {
-    if state.paths()?.journal_id.as_ref() == Some(&id)
-        || config::load_active_journal_id(&state.app_data_dir).as_ref() == Some(&id)
-    {
-        super::auto_lock_diary_if_unlocked(state.clone(), app, "journal removal")?;
+    remove_registration(
+        &id,
+        delete_safety_backups.unwrap_or_default(),
+        &state,
+        || super::auto_lock_diary_if_unlocked(state.clone(), app, "journal removal").map(|_| ()),
+    )
+}
+
+fn remove_registration(
+    id: &str,
+    delete_safety: bool,
+    state: &DiaryState,
+    lock: impl FnOnce() -> Result<(), String>,
+) -> Result<bool, String> {
+    if is_selected(
+        state,
+        id,
+        config::load_active_journal_id(&state.app_data_dir).as_deref(),
+    )? {
+        lock()?;
     }
     let _ops = state
         .backup_ops
         .lock()
         .map_err(|_| "Journal state lock failed")?;
-    remove_journal_inner(id.clone(), &state)?;
-    Ok(delete_safety_backups == Some(true)
-        && crate::backup::remove_safety_copies(&state.app_data_dir, &id).is_err())
+    remove_journal_inner(id.to_owned(), state)?;
+    info!("Journal removed");
+    Ok(delete_safety && crate::backup::remove_safety_copies(&state.app_data_dir, id).is_err())
+}
+
+fn is_selected(state: &DiaryState, id: &str, saved: Option<&str>) -> Result<bool, String> {
+    Ok(state.paths()?.journal_id.as_deref() == Some(id) || saved == Some(id))
 }
 
 fn rename_journal_inner(
@@ -433,16 +451,10 @@ fn switch_journal_inner(id: String, state: &DiaryState) -> Result<(), String> {
         .iter()
         .find(|j| j.id == id)
         .ok_or("Journal not found")?;
-    // Refuses a saved filename that is not valid on this host before any state changes.
-    let (db_path, backups_dir) = config::registered_paths(journal)?;
-
-    let next =
-        super::JournalPaths::build(&state.app_data_dir, db_path, backups_dir, Some(id.clone()))?;
+    let next = selectable_paths(&state.app_data_dir, journal)?;
     // Persist active journal id
     config::save_active_journal_id(&state.app_data_dir, &id)?;
     state.publish(next)?;
-
-    // Id only — the name is user-chosen and these records are captured into the debug dump.
     info!("Switched to journal");
     Ok(())
 }
@@ -1129,6 +1141,67 @@ mod tests {
     }
 
     #[test]
+    fn poisoned_selection_blocks_removal_before_lock_or_config_write() {
+        let env = make_test_env("poisoned_selection");
+        let dir = make_journal_dir(&env, "journal");
+        let entry = add_journal_inner(
+            "Active".into(),
+            dir.to_string_lossy().into_owned(),
+            None,
+            &env.app_dir,
+        )
+        .unwrap();
+        switch_journal_inner(entry.id.clone(), &env.state).unwrap();
+        let config = env.app_dir.join("config.json");
+        let before = fs::read(&config).unwrap();
+        let paths = &env.state.paths;
+        std::thread::scope(|scope| {
+            assert!(scope
+                .spawn(|| {
+                    let _guard = paths.lock().unwrap();
+                    panic!("poison the selection lock");
+                })
+                .join()
+                .is_err());
+        });
+        let result = remove_registration(&entry.id, false, &env.state, || {
+            panic!("must not auto-lock")
+        });
+        assert_eq!(result.unwrap_err(), "Journal state lock failed");
+        assert_eq!(
+            remove_journal_inner(entry.id, &env.state).unwrap_err(),
+            "Journal state lock failed"
+        );
+        assert!(fs::read(config).unwrap() == before);
+    }
+
+    #[test]
+    fn removal_locks_the_active_journal_and_clears_the_selection() {
+        let env = make_test_env("remove_active");
+        let dir = make_journal_dir(&env, "journal");
+        let entry = add_journal_inner(
+            "Active".into(),
+            dir.to_string_lossy().into_owned(),
+            None,
+            &env.app_dir,
+        )
+        .unwrap();
+        switch_journal_inner(entry.id.clone(), &env.state).unwrap();
+        assert_eq!(
+            active_selection(&env.state).unwrap().as_ref(),
+            Some(&entry.id)
+        );
+        let mut locked = false;
+        assert!(!remove_registration(&entry.id, true, &env.state, || {
+            locked = true;
+            Ok(())
+        })
+        .unwrap());
+        assert!(locked);
+        assert!(active_selection(&env.state).unwrap().is_none());
+    }
+
+    #[test]
     fn oversized_id_cannot_become_active_at_startup_or_after_removal() {
         let env = make_test_env("oversized_id");
         let dir = make_journal_dir(&env, "journal");
@@ -1272,6 +1345,31 @@ mod tests {
     }
 
     #[test]
+    fn removal_preserves_an_unrelated_selection_then_switches_to_the_remaining_journal() {
+        let env = make_test_env("remove_multiple");
+        let add = |name: &str| {
+            let path = make_journal_dir(&env, name);
+            add_journal_inner(
+                name.into(),
+                path.to_string_lossy().into_owned(),
+                None,
+                &env.app_dir,
+            )
+            .unwrap()
+            .id
+        };
+        let first = add("first");
+        let second = add("second");
+        let third = add("third");
+        switch_journal_inner(first.clone(), &env.state).unwrap();
+        remove_journal_inner(third, &env.state).unwrap();
+        assert_eq!(active_selection(&env.state).unwrap(), Some(first.clone()));
+        remove_journal_inner(first, &env.state).unwrap();
+        assert_eq!(active_selection(&env.state).unwrap(), Some(second.clone()));
+        assert_eq!(env.state.paths().unwrap().journal_id, Some(second));
+    }
+
+    #[test]
     fn test_remove_only_journal_succeeds_leaving_empty_list() {
         let env = make_test_env("remove_only");
         let dir = make_journal_dir(&env, "journal");
@@ -1293,5 +1391,15 @@ mod tests {
             remaining.is_empty(),
             "Journal list should be empty after removing last"
         );
+    }
+
+    #[test]
+    fn startup_override_uses_only_the_test_directory() {
+        let env = make_test_env("startup_override");
+        let dir = make_journal_dir(&env, "isolated");
+        std::fs::write(env.app_dir.join("config.json"), b"invalid").unwrap();
+        let (selected, db, backups) = startup_journal_paths(&env.app_dir, Some(dir.clone()));
+        assert_eq!(selected, dir);
+        assert_eq!((db, backups), config::journal_db_paths(&dir, None).unwrap());
     }
 }

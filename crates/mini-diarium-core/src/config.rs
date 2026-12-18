@@ -276,7 +276,7 @@ fn check_db_filename(name: &str, check: FilenameCheck) -> Result<(), String> {
 /// The rules behind [`validate_db_filename`] and [`journal_db_paths`], with the Windows set as
 /// a parameter so tests cover both rule sets on every platform.
 fn is_valid_db_filename(name: &str, windows_rules: bool, check: FilenameCheck) -> bool {
-    if name.is_empty() || name == "." || name == ".." {
+    if matches!(name, "" | "." | "..") {
         return false;
     }
     let max_bytes = match check {
@@ -303,7 +303,7 @@ fn is_valid_db_filename(name: &str, windows_rules: bool, check: FilenameCheck) -
     {
         return false;
     }
-    if name.ends_with('.') || name.ends_with(' ') {
+    if name.ends_with(['.', ' ']) {
         return false;
     }
     let stem = name.split('.').next().unwrap_or(name);
@@ -331,16 +331,19 @@ pub fn journal_db_paths(
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("diary");
-    check_db_filename(stem, FilenameCheck::Folder)?;
-    Ok((dir.join(db_filename), dir.join("backups").join(stem)))
+    backup_folder(dir, stem).map(|folder| (dir.join(db_filename), folder))
+}
+
+fn backup_folder(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    check_db_filename(name, FilenameCheck::Folder)?;
+    Ok(dir.join("backups").join(name))
 }
 
 /// Resolve the saved folder after validating it as a single component.
 pub fn registered_paths(j: &JournalConfig) -> Result<(PathBuf, PathBuf), String> {
     let (db, mut backups) = journal_db_paths(Path::new(&j.path), j.db_filename.as_deref())?;
     if let Some(name) = &j.backups_folder {
-        check_db_filename(name, FilenameCheck::Folder)?;
-        backups = Path::new(&j.path).join("backups").join(name);
+        backups = backup_folder(Path::new(&j.path), name)?;
     }
     Ok((db, backups))
 }
