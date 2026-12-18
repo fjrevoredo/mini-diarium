@@ -48,6 +48,8 @@ Template:
 
 ### Fixed
 
+- **Atomic configuration writes** (TODO-0182): Saving `config.json` now writes and syncs a private temporary file in the same directory before replacing the destination atomically while preserving restrictive permissions. Failed writes leave existing journal configuration and local-only device keys intact and remove temporary files.
+- **Pending edits saved before OS session lock** (TODO-0170): When the operating system locks the screen, logs off, or suspends, Fenmark now freezes editor input and waits up to 1 second for the active edit to finish saving before closing the journal. If the frontend does not confirm the save in time, the journal still locks unconditionally and notifies the user on the unlock screen.
 - Journals such as `work` and `work.db` now get separate backup folders. Existing mixed backups stay with the first journal because their owner cannot be identified reliably.
 - Debug dumps now hide paths on Windows network shares, mounted volumes and desktop portals.
 

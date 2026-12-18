@@ -61,12 +61,14 @@ PowerShell notes:
     return { count: rows.length };
   })()
   '@
-  agent-browser eval $js
+  $js | agent-browser eval --stdin
   ```
 
-  The `@'…'@` form is literal — no `$`, backtick, or quote interpretation — so the JS reaches the
-  browser byte-for-byte. The closing `'@` **must** be at column 0 on its own line. As a bonus,
-  `startsWith`/`includes` filtering in JS avoids CSS attribute-selector quoting entirely.
+  The `@'…'@` form is literal — no `$`, backtick, or quote interpretation — and piping to `--stdin`
+  avoids both PowerShell quote stripping and Windows `mise` batch-shim failures (`mise ERROR batch
+  file arguments are invalid` on multi-line argv). The closing `'@` **must** be at column 0 on its
+  own line. As a bonus, `startsWith`/`includes` filtering in JS avoids CSS attribute-selector
+  quoting entirely.
 
 **Stale ref warning**: `@eNNN` refs are assigned at snapshot time. Any DOM mutation (tab switch,
 scroll, dialog open/close) can reassign refs so an old ref silently targets a different element.
@@ -109,7 +111,7 @@ Preferences has no `data-testid`s, but it does have stable `id` attributes — u
 text (text matching breaks under a non-English `language` preference):
 
 - Tabs: `#pref-tab-general`, `#pref-tab-writing`, `#pref-tab-security`, `#pref-tab-data`,
-  `#pref-tab-advanced`. Note `writing` and `security` render **only while unlocked**
+  `#pref-tab-backups`, `#pref-tab-advanced`. Note `writing` and `security` render **only while unlocked**
   (`PreferencesOverlay.tsx`), so unlock before reaching for them.
 - Controls: e.g. `#pref-first-day`, `#pref-timeline-date-format`, `#show-timeline-preview`,
   `#hide-titles`, `#allow-future`, `#enable-spellcheck`, `#editor-font-size`.
@@ -389,7 +391,7 @@ If `agent:dev:stop` fails during sandbox deletion with a transient WebView file 
 ## Sandbox Semantics
 
 - Default mode is sandboxed.
-- Sandbox paths live under `.agent-dev/sandbox/`.
+- Sandbox paths live under `.agent-dev/sandbox/`: app config at `.agent-dev/sandbox/app/config.json`, journal databases at `.agent-dev/sandbox/data/`, and WebView2 profile at `.agent-dev/sandbox/webview/`.
 - Start seeds `config.json` with a single sandbox journal on first run, so the app does not fall back to the journal picker.
 - The launcher isolates the app directory and WebView profile and clears the inherited data directory override. Normal active-journal selection and custom filenames apply.
 - WebView storage is isolated under the sandbox too, so preferences and other `localStorage` state start clean on a fresh sandbox.
@@ -402,7 +404,9 @@ If `agent:dev:stop` fails during sandbox deletion with a transient WebView file 
 - Cold builds can take minutes. Use status to see the last phase.
 - A missing state record is not proof of readiness. Inspect status and the launcher exit code.
 - **Clicks report `✓ Done` but nothing happens, then the next selector is `Element not found`**: on a fresh sandbox this is the onboarding tour overlay intercepting the click, not a broken control. Check for `[data-testid=onboarding-next-btn]` and dismiss it — see "Dismiss The Onboarding Tour".
-- **`eval` fails with `'…' is not a valid selector` on JS you know is correct**: PowerShell stripped the escaped inner quotes. Re-send the script as a `@'…'@` here-string — see the PowerShell notes under "Drive The UI".
+- **`probe` immediately reports `phase: "stale"` right after `agent:dev:start` exited 0**: some tool harnesses wrap each command in a Windows Job Object and terminate the child process tree when the command returns. Run `node scripts/agent-dev/lifecycle.mjs start`, your verification steps, and `node scripts/agent-dev/lifecycle.mjs stop` (in a `finally` block) within one script invocation.
+- **`agent-browser` fails with `Invalid response: EOF` on WebView2 CDP or `mise ERROR batch file arguments are invalid`**: pipe multi-line JS via `$js | agent-browser eval --stdin`; if the `agent-browser` daemon still drops the WebView2 CDP connection, connect directly with Playwright's `chromium.connectOverCDP("http://127.0.0.1:" + port)` (already installed and used by `scripts/agent-dev/fixtures.mjs` and `scripts/agent-dev/ipc.mjs`).
+- **`eval` fails with `'…' is not a valid selector` on JS you know is correct**: PowerShell stripped the escaped inner quotes. Re-send the script as a `@'…'@` here-string piped to `agent-browser eval --stdin` — see the PowerShell notes under "Drive The UI".
 - **A wrapper around `__TAURI_INTERNALS__.invoke` "installs" but sees no calls**: `invoke` is non-writable, so the assignment failed silently. Wrap `window.fetch` instead — see "Fake Native Dialogs And Slow Backend Calls".
 - **A click hangs the flow and the user reports an open OS file dialog**: a native dialog opened without a fake. Close it yourself (see "Close A Stray Native Dialog"), then install the IPC interceptor before you click again.
 - Default ports are selected automatically. An explicitly occupied port fails. Use the returned port.
