@@ -103,7 +103,7 @@ name = "word_count_bench"
 harness = false
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_System_RemoteDesktop",
   "Win32_UI_Shell",
