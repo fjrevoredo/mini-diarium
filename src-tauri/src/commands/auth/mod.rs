@@ -1,8 +1,23 @@
 use crate::db::DatabaseConnection;
 use log::{info, warn};
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{atomic::AtomicBool, Arc, Mutex};
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+use std::sync::{atomic::Ordering, mpsc, PoisonError};
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+use std::time::Duration;
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, State, Wry};
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+use tauri::{Listener, Manager};
+
+/// Upper bound the backend waits for the frontend to flush pending edits before an OS
+/// session lock, logoff, or suspend event closes the journal (TODO-0170).
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+const OS_LOCK_FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct JournalPaths {
@@ -128,9 +143,27 @@ impl DiaryState {
     }
 }
 
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[derive(Clone, serde::Serialize)]
+struct JournalLockingEventPayload {
+    reason: String,
+    id: String,
+    session: String,
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[derive(Clone, serde::Serialize)]
+struct JournalLockingCancelledPayload {
+    id: String,
+}
+
 #[derive(Clone, serde::Serialize)]
 struct JournalLockedEventPayload {
     reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    save_unconfirmed: Option<bool>,
 }
 
 /// How long a caller is willing to stay in `lock_diary_inner_with`.
@@ -157,19 +190,39 @@ pub(crate) enum LockCompletion {
 /// This covers all three auto-lock paths (idle timer, OS session lock, focus loss) because
 /// every one of them funnels through here.
 fn lock_diary_inner_with(state: &DiaryState, completion: LockCompletion) -> Result<bool, String> {
-    state.searches.cancel();
-    // First, and unconditionally: a snapshot opened for inspection holds a decrypted database
-    // and a master key of its own, and locking the journal while that stays open would leave
-    // the app's content readable behind a locked screen. This runs before the early return
-    // below, so it covers the already-locked case a journal switch produces.
-    crate::commands::backup_inspect::close_inspection(state);
+    lock_diary_inner_for_session(state, None, completion, None)
+}
 
-    let Some(done) = crate::commands::backup_triggers::take_connection_and_snapshot(
+/// Session-aware variant of [`lock_diary_inner_with`]. When `expected_session` is `Some(id)`,
+/// closes the journal and any open inspection only if the currently open connection matches
+/// `id`, so a delayed OS lock can never close a newer session.
+fn lock_diary_inner_for_session(
+    state: &DiaryState,
+    expected_session: Option<u64>,
+    completion: LockCompletion,
+    connection_taken: Option<&AtomicBool>,
+) -> Result<bool, String> {
+    if expected_session.is_none() {
+        state.searches.cancel();
+        // First, and unconditionally: a snapshot opened for inspection holds a decrypted database
+        // and a master key of its own, and locking the journal while that stays open would leave
+        // the app's content readable behind a locked screen. This runs before the early return
+        // below, so it covers the already-locked case a journal switch produces.
+        crate::commands::backup_inspect::close_inspection(state);
+    }
+
+    let Some(done) = crate::commands::backup_triggers::take_connection_and_snapshot_if_session(
         state,
         crate::backup::SnapshotTrigger::Lock,
+        expected_session,
+        connection_taken,
     ) else {
         return Ok(false);
     };
+
+    if expected_session.is_some() {
+        crate::commands::backup_inspect::close_inspection(state);
+    }
 
     if let LockCompletion::AwaitFileRelease = completion {
         // `recv` always returns: the worker sends on completion, and a panicking worker
@@ -196,13 +249,356 @@ fn emit_diary_locking(app: &AppHandle<Wry>, reason: &str) {
 }
 
 fn emit_diary_locked(app: &AppHandle<Wry>, reason: &str) {
+    emit_diary_locked_with(app, reason, None, None);
+}
+
+fn emit_diary_locked_with(
+    app: &AppHandle<Wry>,
+    reason: &str,
+    session: Option<u64>,
+    save_unconfirmed: Option<bool>,
+) {
     if let Err(error) = app.emit(
         "journal-locked",
         JournalLockedEventPayload {
             reason: reason.to_string(),
+            session: session.map(|id| id.to_string()),
+            save_unconfirmed,
         },
     ) {
         warn!("Failed to emit journal-locked event: {}", error);
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn emit_diary_locking_cancelled(app: &AppHandle<Wry>, id: u64) {
+    if let Err(error) = app.emit(
+        "journal-locking-cancelled",
+        JournalLockingCancelledPayload { id: id.to_string() },
+    ) {
+        warn!("Failed to emit journal-locking-cancelled event: {}", error);
+    }
+}
+
+/// Outcome of one OS-triggered flush-then-lock attempt.
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OsLockOutcome {
+    /// No journal was open when the attempt started; no `journal-locking` event was emitted.
+    AlreadyLocked,
+    /// The observed session was locked by this attempt.
+    Locked { session: u64, flush_confirmed: bool },
+    /// The observed session was already locked or replaced before this attempt took it.
+    SessionChanged,
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+struct UnlistenGuard<L, U: FnOnce(L)> {
+    listener: Option<L>,
+    unlisten: Option<U>,
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+impl<L, U: FnOnce(L)> Drop for UnlistenGuard<L, U> {
+    fn drop(&mut self) {
+        if let (Some(listener), Some(unlisten)) = (self.listener.take(), self.unlisten.take()) {
+            unlisten(listener);
+        }
+    }
+}
+
+/// Registers a one-shot acknowledgement listener before emitting the flush request, waits up
+/// to `deadline` on a real `mpsc::channel`, and always unregisters the listener on exit
+/// (including on panic).
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+fn wait_for_flush_ack<L, R, E, U>(
+    deadline: Instant,
+    register_listener: R,
+    emit_request: E,
+    unlisten: U,
+) -> bool
+where
+    R: FnOnce(Box<dyn FnOnce(bool) + Send>) -> L,
+    E: FnOnce() -> bool,
+    U: FnOnce(L),
+{
+    let (tx, rx) = mpsc::channel::<bool>();
+    let listener = register_listener(Box::new(move |confirmed| {
+        let _ = tx.send(confirmed);
+    }));
+    let _unlisten_guard = UnlistenGuard {
+        listener: Some(listener),
+        unlisten: Some(unlisten),
+    };
+    if emit_request() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            false
+        } else {
+            rx.recv_timeout(remaining) == Ok(true)
+        }
+    } else {
+        false
+    }
+}
+
+/// Keeps an OS-lock attempt fail-closed through both the flush wait and the lock handoff:
+/// if either panics or returns an error before `finish` is called, `Drop` still locks
+/// `target_session` (or honors `connection_taken` if the DB was already removed before a
+/// panic), closes inspection, and delivers the terminal notification so the frontend freeze
+/// cannot strand.
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+struct FailClosedLockGuard<'a, N>
+where
+    N: FnOnce(OsLockOutcome),
+{
+    state: &'a DiaryState,
+    target_session: u64,
+    connection_taken: &'a AtomicBool,
+    on_terminal: Option<N>,
+    armed: bool,
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+impl<'a, N> FailClosedLockGuard<'a, N>
+where
+    N: FnOnce(OsLockOutcome),
+{
+    fn new(
+        state: &'a DiaryState,
+        target_session: u64,
+        connection_taken: &'a AtomicBool,
+        on_terminal: N,
+    ) -> Self {
+        Self {
+            state,
+            target_session,
+            connection_taken,
+            on_terminal: Some(on_terminal),
+            armed: true,
+        }
+    }
+
+    fn finish(mut self, outcome: OsLockOutcome) -> OsLockOutcome {
+        self.armed = false;
+        if let Some(notify) = self.on_terminal.take() {
+            notify(outcome);
+        }
+        outcome
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+impl<N> Drop for FailClosedLockGuard<'_, N>
+where
+    N: FnOnce(OsLockOutcome),
+{
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let already_taken = self.connection_taken.load(Ordering::Acquire);
+        let did_lock = if already_taken {
+            crate::commands::backup_inspect::close_inspection(self.state);
+            true
+        } else {
+            lock_diary_inner_for_session(
+                self.state,
+                Some(self.target_session),
+                LockCompletion::Detached,
+                None,
+            )
+            .unwrap_or(false)
+        };
+        let outcome = if did_lock {
+            OsLockOutcome::Locked {
+                session: self.target_session,
+                flush_confirmed: false,
+            }
+        } else {
+            OsLockOutcome::SessionChanged
+        };
+        if let Some(notify) = self.on_terminal.take() {
+            notify(outcome);
+        }
+    }
+}
+
+/// Testable core of the OS-event flush-before-lock handshake (TODO-0170).
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+fn auto_lock_after_flush_core<F, L, N>(
+    state: &DiaryState,
+    deadline: Instant,
+    request_flush: F,
+    lock_session: L,
+    on_terminal: N,
+) -> Result<OsLockOutcome, String>
+where
+    F: FnOnce(u64, Instant) -> bool,
+    L: FnOnce(&DiaryState, u64, &AtomicBool) -> Result<bool, String>,
+    N: FnOnce(OsLockOutcome),
+{
+    let target_session = state
+        .db
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|db| db.session_id());
+
+    let Some(target_session) = target_session else {
+        // Close any pre-auth inspected snapshot without touching `state.db`, so a concurrent
+        // unlock cannot be disturbed while returning `AlreadyLocked`.
+        crate::commands::backup_inspect::close_inspection(state);
+        return Ok(OsLockOutcome::AlreadyLocked);
+    };
+
+    state.searches.cancel();
+    let connection_taken = AtomicBool::new(false);
+    let guard = FailClosedLockGuard::new(state, target_session, &connection_taken, on_terminal);
+    let flush_confirmed = request_flush(target_session, deadline);
+    let did_lock = lock_session(state, target_session, &connection_taken)?;
+    let outcome = if did_lock {
+        OsLockOutcome::Locked {
+            session: target_session,
+            flush_confirmed,
+        }
+    } else {
+        OsLockOutcome::SessionChanged
+    };
+    Ok(guard.finish(outcome))
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+fn dispatch_os_lock_outcome<L, C>(
+    outcome: OsLockOutcome,
+    reason: &'static str,
+    id: u64,
+    emit_locked: L,
+    emit_cancelled: C,
+) where
+    L: FnOnce(&'static str, u64, Option<bool>),
+    C: FnOnce(u64),
+{
+    match outcome {
+        OsLockOutcome::AlreadyLocked => {}
+        OsLockOutcome::Locked {
+            session,
+            flush_confirmed,
+        } => {
+            if flush_confirmed {
+                info!("Journal auto-locked due to {}", reason);
+            } else {
+                warn!(
+                    "Journal auto-locked due to {} without frontend save confirmation",
+                    reason
+                );
+            }
+            emit_locked(reason, session, (!flush_confirmed).then_some(true));
+        }
+        OsLockOutcome::SessionChanged => {
+            emit_cancelled(id);
+        }
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+fn run_os_lock_worker_loop<F>(rx: mpsc::Receiver<(&'static str, Instant)>, mut handle: F)
+where
+    F: FnMut(u64, &'static str, Instant),
+{
+    for (id, (reason, deadline)) in (1_u64..).zip(rx) {
+        if std::panic::catch_unwind(AssertUnwindSafe(|| {
+            handle(id, reason, deadline);
+        }))
+        .is_err()
+        {
+            warn!("OS auto-lock worker recovered from an unexpected panic");
+        }
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn run_os_auto_lock_once(app: &AppHandle<Wry>, id: u64, reason: &'static str, deadline: Instant) {
+    let state = app.state::<DiaryState>();
+    let ack_event = format!("journal-locking-ack-{id}");
+    let result = auto_lock_after_flush_core(
+        &state,
+        deadline,
+        |session, deadline| {
+            wait_for_flush_ack(
+                deadline,
+                |notify| {
+                    app.once(&ack_event, move |event| {
+                        notify(event.payload() == "true");
+                    })
+                },
+                || {
+                    let payload = JournalLockingEventPayload {
+                        reason: reason.to_string(),
+                        id: id.to_string(),
+                        session: session.to_string(),
+                    };
+                    app.emit("journal-locking", payload)
+                        .map_err(|error| warn!("Failed to emit journal-locking event: {}", error))
+                        .is_ok()
+                },
+                |listener| app.unlisten(listener),
+            )
+        },
+        |state, session, taken| {
+            lock_diary_inner_for_session(
+                state,
+                Some(session),
+                LockCompletion::Detached,
+                Some(taken),
+            )
+        },
+        |outcome| {
+            dispatch_os_lock_outcome(
+                outcome,
+                reason,
+                id,
+                |r, s, u| emit_diary_locked_with(app, r, Some(s), u),
+                |req_id| emit_diary_locking_cancelled(app, req_id),
+            );
+        },
+    );
+
+    if let Err(error) = result {
+        warn!("Failed to auto-lock journal ({}): {}", reason, error);
+    }
+}
+
+/// Pre-started background worker for OS session lock/logoff/suspend events (TODO-0170).
+///
+/// Starting the thread during `screen_lock::init` keeps the Win32 `WndProc` and macOS
+/// `mainQueue` callbacks completely non-blocking: triggering an OS lock only computes the
+/// absolute deadline and sends `(reason, deadline)` on an `mpsc` channel.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+pub(crate) struct OsAutoLockWorker {
+    tx: mpsc::Sender<(&'static str, Instant)>,
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+impl OsAutoLockWorker {
+    pub(crate) fn start(app: AppHandle<Wry>) -> Result<Self, String> {
+        let (tx, rx) = mpsc::channel::<(&'static str, Instant)>();
+        std::thread::Builder::new()
+            .name("os-auto-lock".to_string())
+            .spawn(move || {
+                run_os_lock_worker_loop(rx, |id, reason, deadline| {
+                    run_os_auto_lock_once(&app, id, reason, deadline);
+                });
+            })
+            .map_err(|e| format!("Failed to start OS auto-lock worker: {e}"))?;
+        Ok(Self { tx })
+    }
+
+    pub(crate) fn trigger(&self, reason: &'static str) {
+        let deadline = Instant::now() + OS_LOCK_FLUSH_TIMEOUT;
+        if self.tx.send((reason, deadline)).is_err() {
+            warn!("OS auto-lock worker channel closed before handling {reason}");
+        }
     }
 }
 
@@ -306,6 +702,8 @@ pub use auth_slots::*;
 mod tests {
     use super::*;
     use crate::db::create_database;
+    use std::time::Duration;
+    use test_helpers::make_state;
 
     #[test]
     fn test_with_unlocked_db_locked_returns_error() {
@@ -343,6 +741,588 @@ mod tests {
         assert!(
             state.db.lock().unwrap().is_none(),
             "a poisoned path mutex must not leave the journal unlocked"
+        );
+    }
+
+    // ─── OS-lock flush handshake tests (TODO-0170) ───────────────────────────
+
+    #[test]
+    fn test_wait_for_flush_ack_succeeds_and_unlistens() {
+        let mut unlistened = None;
+        let confirmed = wait_for_flush_ack(
+            Instant::now() + Duration::from_secs(1),
+            |notify| {
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(10));
+                    notify(true);
+                });
+                42u64
+            },
+            || true,
+            |id| unlistened = Some(id),
+        );
+        assert!(confirmed);
+        assert_eq!(unlistened, Some(42));
+    }
+
+    #[test]
+    fn test_wait_for_flush_ack_negative_ack_returns_immediately() {
+        let start = Instant::now();
+        let mut unlistened = false;
+        let confirmed = wait_for_flush_ack(
+            start + Duration::from_secs(5),
+            |notify| {
+                std::thread::spawn(move || notify(false));
+            },
+            || true,
+            |()| unlistened = true,
+        );
+        assert!(!confirmed);
+        assert!(unlistened);
+        assert!(
+            start.elapsed() < Duration::from_secs(1),
+            "negative ack must wake immediately without waiting for the full deadline"
+        );
+    }
+
+    #[test]
+    fn test_wait_for_flush_ack_times_out_and_unlistens() {
+        let start = Instant::now();
+        let mut unlistened = false;
+        let _held_notify = std::sync::Arc::new(Mutex::new(None));
+        let holder = Arc::clone(&_held_notify);
+
+        let confirmed = wait_for_flush_ack(
+            start + Duration::from_millis(45),
+            move |notify| {
+                *holder.lock().unwrap() = Some(notify);
+            },
+            || true,
+            |()| unlistened = true,
+        );
+        let elapsed = start.elapsed();
+        assert!(!confirmed);
+        assert!(unlistened);
+        assert!(
+            elapsed >= Duration::from_millis(35),
+            "expected timeout wait, elapsed={elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn test_wait_for_flush_ack_skips_wait_on_emit_failure() {
+        let start = Instant::now();
+        let mut unlistened = false;
+        let _held = Arc::new(Mutex::new(None));
+        let holder = Arc::clone(&_held);
+
+        let confirmed = wait_for_flush_ack(
+            start + Duration::from_secs(5),
+            move |notify| {
+                *holder.lock().unwrap() = Some(notify);
+            },
+            || false,
+            |()| unlistened = true,
+        );
+        assert!(!confirmed);
+        assert!(unlistened);
+        assert!(start.elapsed() < Duration::from_millis(250));
+    }
+
+    #[test]
+    fn test_wait_for_flush_ack_handles_disconnected_channel() {
+        let start = Instant::now();
+        let mut unlistened = false;
+        let confirmed = wait_for_flush_ack(
+            start + Duration::from_secs(5),
+            |notify| {
+                // Dropping `notify` disconnects the channel immediately.
+                drop(notify);
+            },
+            || true,
+            |()| unlistened = true,
+        );
+        assert!(!confirmed);
+        assert!(unlistened);
+        assert!(start.elapsed() < Duration::from_millis(250));
+    }
+
+    #[test]
+    fn test_wait_for_flush_ack_ignores_late_ack_and_allows_next_attempt() {
+        type AckCallback = Box<dyn FnOnce(bool) + Send>;
+        let late_slot: Arc<Mutex<Option<AckCallback>>> = Arc::new(Mutex::new(None));
+        let slot_clone = Arc::clone(&late_slot);
+
+        let first = wait_for_flush_ack(
+            Instant::now() + Duration::from_millis(25),
+            move |notify| {
+                *slot_clone.lock().unwrap() = Some(notify);
+            },
+            || true,
+            |()| {},
+        );
+        assert!(!first);
+
+        // Fire the late ack from attempt 1 after it timed out; it must not panic or affect attempt 2.
+        if let Some(late_notify) = late_slot.lock().unwrap().take() {
+            late_notify(true);
+        }
+
+        let second = wait_for_flush_ack(
+            Instant::now() + Duration::from_secs(1),
+            |notify| {
+                notify(true);
+            },
+            || true,
+            |()| {},
+        );
+        assert!(second);
+    }
+
+    #[test]
+    fn test_os_lock_waits_for_flush_and_preserves_saved_edit() {
+        use crate::commands::entries::{save_entry_inner, EditorSession};
+        use crate::db::{get_entry_by_id, insert_entry, open_database, DiaryEntry};
+
+        let (_fixture, state, db_path, backups_dir) = make_state("os_lock_saves_edit");
+        let db = create_database(&db_path, "secret".to_string()).unwrap();
+        let session_id = db.session_id();
+        let entry_id = insert_entry(
+            &db,
+            &DiaryEntry {
+                id: 0,
+                date: "2026-12-18".to_string(),
+                title: "Before lock".to_string(),
+                text: "<p>Original text</p>".to_string(),
+                word_count: 2,
+                date_created: "2026-12-18T00:00:00Z".to_string(),
+                date_updated: "2026-12-18T00:00:00Z".to_string(),
+                metadata: None,
+                locked: false,
+            },
+        )
+        .unwrap();
+        *state.db.lock().unwrap() = Some(db);
+
+        let mut terminal = None;
+        let outcome = auto_lock_after_flush_core(
+            &state,
+            Instant::now() + Duration::from_secs(1),
+            |observed_session, _deadline| {
+                assert_eq!(observed_session, session_id);
+                let editor_session = EditorSession::try_from(observed_session.to_string()).unwrap();
+                let save_outcome = save_entry_inner(
+                    entry_id,
+                    "Saved before OS lock",
+                    "<p>Continuous typing preserved</p>",
+                    None,
+                    editor_session,
+                    &state,
+                )
+                .expect("journal must still be open during OS-lock flush");
+                assert_eq!(save_outcome, crate::db::SaveOutcome::Saved);
+                true
+            },
+            |state, session, taken| {
+                lock_diary_inner_for_session(
+                    state,
+                    Some(session),
+                    LockCompletion::AwaitFileRelease,
+                    Some(taken),
+                )
+            },
+            |outcome| terminal = Some(outcome),
+        )
+        .unwrap();
+
+        assert_eq!(
+            outcome,
+            OsLockOutcome::Locked {
+                session: session_id,
+                flush_confirmed: true
+            }
+        );
+        assert_eq!(terminal, Some(outcome));
+        assert!(state.db.lock().unwrap().is_none());
+
+        // Reopen the encrypted database from disk to verify the edit survived.
+        let reopened = open_database(&db_path, "secret".to_string(), &backups_dir).unwrap();
+        let persisted = get_entry_by_id(&reopened, entry_id).unwrap().unwrap();
+        assert_eq!(persisted.title, "Saved before OS lock");
+        assert_eq!(persisted.text, "<p>Continuous typing preserved</p>");
+    }
+
+    #[test]
+    fn test_os_lock_locks_after_timeout_when_frontend_never_responds() {
+        let (_fixture, state, db_path, _) = make_state("os_lock_timeout");
+        let db = create_database(&db_path, "secret".to_string()).unwrap();
+        let session_id = db.session_id();
+        *state.db.lock().unwrap() = Some(db);
+
+        let _held = Arc::new(Mutex::new(None));
+        let holder = Arc::clone(&_held);
+        let mut terminal = None;
+        let outcome = auto_lock_after_flush_core(
+            &state,
+            Instant::now() + Duration::from_millis(40),
+            |_session, deadline| {
+                wait_for_flush_ack(
+                    deadline,
+                    move |notify| {
+                        *holder.lock().unwrap() = Some(notify);
+                    },
+                    || true,
+                    |()| {},
+                )
+            },
+            |state, session, taken| {
+                lock_diary_inner_for_session(
+                    state,
+                    Some(session),
+                    LockCompletion::Detached,
+                    Some(taken),
+                )
+            },
+            |outcome| terminal = Some(outcome),
+        )
+        .unwrap();
+
+        assert_eq!(
+            outcome,
+            OsLockOutcome::Locked {
+                session: session_id,
+                flush_confirmed: false
+            }
+        );
+        assert_eq!(terminal, Some(outcome));
+        assert!(
+            state.db.lock().unwrap().is_none(),
+            "journal must still lock when frontend never responds"
+        );
+    }
+
+    #[test]
+    fn test_os_lock_does_not_close_newer_session_unlocked_during_wait() {
+        let (_fixture, state, db_path, backups_dir) = make_state("os_lock_session_changed");
+        let db1 = create_database(&db_path, "secret".to_string()).unwrap();
+        let session1 = db1.session_id();
+        *state.db.lock().unwrap() = Some(db1);
+
+        let mut terminal = None;
+        let outcome = auto_lock_after_flush_core(
+            &state,
+            Instant::now() + Duration::from_secs(1),
+            |observed, _deadline| {
+                assert_eq!(observed, session1);
+                // Simulate manual lock + unlock of a newer session while OS lock waits.
+                *state.db.lock().unwrap() = None;
+                let db2 =
+                    crate::db::open_database(&db_path, "secret".to_string(), &backups_dir).unwrap();
+                assert_ne!(db2.session_id(), session1);
+                *state.db.lock().unwrap() = Some(db2);
+                false
+            },
+            |state, session, taken| {
+                lock_diary_inner_for_session(
+                    state,
+                    Some(session),
+                    LockCompletion::Detached,
+                    Some(taken),
+                )
+            },
+            |outcome| terminal = Some(outcome),
+        )
+        .unwrap();
+
+        assert_eq!(outcome, OsLockOutcome::SessionChanged);
+        assert_eq!(terminal, Some(OsLockOutcome::SessionChanged));
+        assert!(
+            state.db.lock().unwrap().is_some(),
+            "a delayed OS lock for session 1 must never close session 2"
+        );
+    }
+
+    #[test]
+    fn test_os_lock_already_locked_closes_inspection_without_disturbing_db() {
+        let (_fixture, state, _, _) = make_state("os_lock_already_locked");
+        let mut flush_called = false;
+        let mut terminal_called = false;
+
+        let outcome = auto_lock_after_flush_core(
+            &state,
+            Instant::now() + Duration::from_secs(1),
+            |_, _| {
+                flush_called = true;
+                true
+            },
+            |_, _, _| unreachable!("lock_session must not run when already locked"),
+            |_| terminal_called = true,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, OsLockOutcome::AlreadyLocked);
+        assert!(!flush_called);
+        assert!(!terminal_called);
+    }
+
+    #[test]
+    fn test_os_lock_recovers_poisoned_db_mutex() {
+        let (_fixture, state, db_path, _) = make_state("os_lock_poisoned_db");
+        let db = create_database(&db_path, "secret".to_string()).unwrap();
+        let session_id = db.session_id();
+        *state.db.lock().unwrap() = Some(db);
+
+        let panicked = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let _guard = state.db.lock().unwrap();
+                    panic!("deliberately poisoning db mutex");
+                })
+                .join()
+        });
+        assert!(panicked.is_err());
+
+        let outcome = auto_lock_after_flush_core(
+            &state,
+            Instant::now() + Duration::from_millis(10),
+            |_, _| false,
+            |state, session, taken| {
+                lock_diary_inner_for_session(
+                    state,
+                    Some(session),
+                    LockCompletion::Detached,
+                    Some(taken),
+                )
+            },
+            |_| {},
+        )
+        .unwrap();
+
+        assert_eq!(
+            outcome,
+            OsLockOutcome::Locked {
+                session: session_id,
+                flush_confirmed: false
+            }
+        );
+        assert!(state.db.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn test_os_lock_fail_closed_guard_locks_and_notifies_on_flush_or_lock_panic_and_error() {
+        // 1. Panic during flush wait: guard locks target_session and delivers terminal notification.
+        {
+            let (_fixture, state, db_path, _) = make_state("os_lock_flush_panic");
+            let db = create_database(&db_path, "secret".to_string()).unwrap();
+            let session_id = db.session_id();
+            *state.db.lock().unwrap() = Some(db);
+
+            let terminal = Arc::new(Mutex::new(None));
+            let terminal_clone = Arc::clone(&terminal);
+            let panicked = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                let _ = auto_lock_after_flush_core(
+                    &state,
+                    Instant::now() + Duration::from_secs(1),
+                    |_, _| panic!("simulated flush panic"),
+                    |state, session, taken| {
+                        lock_diary_inner_for_session(
+                            state,
+                            Some(session),
+                            LockCompletion::Detached,
+                            Some(taken),
+                        )
+                    },
+                    move |outcome| *terminal_clone.lock().unwrap() = Some(outcome),
+                );
+            }));
+            assert!(panicked.is_err());
+            assert!(state.db.lock().unwrap().is_none());
+            assert_eq!(
+                *terminal.lock().unwrap(),
+                Some(OsLockOutcome::Locked {
+                    session: session_id,
+                    flush_confirmed: false
+                })
+            );
+        }
+
+        // 2. Error returned by lock_session: guard still locks and delivers terminal notification.
+        {
+            let (_fixture, state, db_path, _) = make_state("os_lock_lock_error");
+            let db = create_database(&db_path, "secret".to_string()).unwrap();
+            let session_id = db.session_id();
+            *state.db.lock().unwrap() = Some(db);
+
+            let terminal = Arc::new(Mutex::new(None));
+            let terminal_clone = Arc::clone(&terminal);
+            let err = auto_lock_after_flush_core(
+                &state,
+                Instant::now() + Duration::from_secs(1),
+                |_, _| true,
+                |_state, _session, _taken| Err("simulated lock error".to_string()),
+                move |outcome| *terminal_clone.lock().unwrap() = Some(outcome),
+            )
+            .unwrap_err();
+            assert_eq!(err, "simulated lock error");
+            assert!(state.db.lock().unwrap().is_none());
+            assert_eq!(
+                *terminal.lock().unwrap(),
+                Some(OsLockOutcome::Locked {
+                    session: session_id,
+                    flush_confirmed: false
+                })
+            );
+        }
+
+        // 3. Panic AFTER taking the database connection through the production handoff path:
+        //    `take_connection_and_snapshot_if_session` sets `taken` immediately on `db_guard.take()`,
+        //    so a subsequent panic still reports `Locked` (never `SessionChanged`).
+        {
+            let (_fixture, state, db_path, _) = make_state("os_lock_panic_after_take");
+            let db = create_database(&db_path, "secret".to_string()).unwrap();
+            let session_id = db.session_id();
+            *state.db.lock().unwrap() = Some(db);
+
+            let terminal = Arc::new(Mutex::new(None));
+            let terminal_clone = Arc::clone(&terminal);
+            let panicked = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                let _ = auto_lock_after_flush_core(
+                    &state,
+                    Instant::now() + Duration::from_secs(1),
+                    |_, _| true,
+                    |state, session, taken| {
+                        let _ = crate::commands::backup_triggers::take_connection_and_snapshot_if_session(
+                            state,
+                            crate::backup::SnapshotTrigger::Lock,
+                            Some(session),
+                            Some(taken),
+                        );
+                        panic!("simulated panic after production db_guard.take()");
+                    },
+                    move |outcome| *terminal_clone.lock().unwrap() = Some(outcome),
+                );
+            }));
+            assert!(panicked.is_err());
+            assert!(state.db.lock().unwrap().is_none());
+            assert_eq!(
+                *terminal.lock().unwrap(),
+                Some(OsLockOutcome::Locked {
+                    session: session_id,
+                    flush_confirmed: false
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn test_wait_for_flush_ack_unlistens_on_emit_panic() {
+        let unlistened = Arc::new(AtomicBool::new(false));
+        let unlistened_clone = Arc::clone(&unlistened);
+        let panicked = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            let _ = wait_for_flush_ack(
+                Instant::now() + Duration::from_secs(1),
+                |_notify| 7u64,
+                || panic!("simulated emit panic"),
+                move |id| {
+                    assert_eq!(id, 7);
+                    unlistened_clone.store(true, Ordering::Release);
+                },
+            );
+        }));
+        assert!(panicked.is_err());
+        assert!(unlistened.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn test_os_lock_queued_event_preserves_original_deadline() {
+        // An event whose arrival deadline has already passed when dequeued must not get a
+        // fresh timeout budget.
+        let expired_deadline = Instant::now() - Duration::from_millis(1);
+        let start = Instant::now();
+        let mut unlistened = false;
+        let confirmed = wait_for_flush_ack(
+            expired_deadline,
+            |_notify| (),
+            || true,
+            |()| unlistened = true,
+        );
+        assert!(!confirmed);
+        assert!(unlistened);
+        assert!(start.elapsed() < Duration::from_millis(50));
+    }
+
+    #[test]
+    fn test_dispatch_os_lock_outcome_emits_expected_terminal_events() {
+        let mut locked = Vec::new();
+        let mut cancelled = Vec::new();
+
+        dispatch_os_lock_outcome(
+            OsLockOutcome::AlreadyLocked,
+            "session lock",
+            1,
+            |r, s, u| locked.push((r, s, u)),
+            |id| cancelled.push(id),
+        );
+        assert!(locked.is_empty() && cancelled.is_empty());
+
+        dispatch_os_lock_outcome(
+            OsLockOutcome::Locked {
+                session: 10,
+                flush_confirmed: true,
+            },
+            "session lock",
+            2,
+            |r, s, u| locked.push((r, s, u)),
+            |id| cancelled.push(id),
+        );
+        dispatch_os_lock_outcome(
+            OsLockOutcome::Locked {
+                session: 11,
+                flush_confirmed: false,
+            },
+            "system suspend",
+            3,
+            |r, s, u| locked.push((r, s, u)),
+            |id| cancelled.push(id),
+        );
+        dispatch_os_lock_outcome(
+            OsLockOutcome::SessionChanged,
+            "session lock",
+            4,
+            |r, s, u| locked.push((r, s, u)),
+            |id| cancelled.push(id),
+        );
+
+        assert_eq!(
+            locked,
+            vec![
+                ("session lock", 10, None),
+                ("system suspend", 11, Some(true))
+            ]
+        );
+        assert_eq!(cancelled, vec![4]);
+    }
+
+    #[test]
+    fn test_os_lock_worker_loop_recovers_from_panic_and_preserves_deadlines() {
+        let (tx, rx) = mpsc::channel();
+        let d1 = Instant::now() + Duration::from_millis(100);
+        let d2 = Instant::now() + Duration::from_millis(200);
+        tx.send(("session lock", d1)).unwrap();
+        tx.send(("system suspend", d2)).unwrap();
+        drop(tx);
+
+        let mut seen = Vec::new();
+        run_os_lock_worker_loop(rx, |id, reason, deadline| {
+            seen.push((id, reason, deadline));
+            if id == 1 {
+                panic!("simulated panic in first OS lock event");
+            }
+        });
+
+        assert_eq!(
+            seen,
+            vec![(1, "session lock", d1), (2, "system suspend", d2)]
         );
     }
 }

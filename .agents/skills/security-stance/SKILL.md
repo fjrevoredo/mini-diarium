@@ -148,9 +148,9 @@ Auto-lock is a triple-path mechanism. **A change to one path is implicitly a cha
 
 ### Path B — Backend OS events (`src-tauri/src/screen_lock.rs`)
 
-- Windows: `WM_WTSSESSION_CHANGE` (lock/logoff) + `WM_POWERBROADCAST` (suspend) via Win32 subclass (`screen_lock.rs:1-100`).
-- macOS: screen-sleep + `com.apple.screenIsLocked` notifications.
-- Both call `commands::auth::auto_lock_diary_if_unlocked(...)` (`screen_lock.rs:79`, `:208`) and emit `'journal-locked'`.
+- Windows: `WM_WTSSESSION_CHANGE` (lock/logoff) + `WM_POWERBROADCAST` (suspend) via Win32 subclass (`screen_lock.rs:1-125`).
+- macOS: screen-sleep + system-sleep + `com.apple.screenIsLocked` notifications.
+- Both signal a pre-started `OsAutoLockWorker` (`commands/auth/mod.rs`) non-blockingly with a 1-second absolute deadline (`OS_LOCK_FLUSH_TIMEOUT`). The worker emits `'journal-locking'` (with request ID and session ID), waits up to the remaining deadline for `'journal-locking-ack-{id}'` while the frontend freezes input (`src/lib/input-freeze.ts`) and flushes pending edits, and then locks the observed session unconditionally (fail-closed on timeout, negative ack, emit failure, or panic) and emits `'journal-locked'` (or `'journal-locking-cancelled'` if the session already changed).
 - **Fires even when the app is in the background.**
 
 ### Path C — Frontend focus-loss lock (`src/lib/focus-lock.ts` + `src-tauri/src/window_focus.rs`, wired in `App.tsx`)

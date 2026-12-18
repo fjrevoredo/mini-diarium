@@ -1,7 +1,8 @@
 // ─── Windows ─────────────────────────────────────────────────────────────────
 #[cfg(target_os = "windows")]
 mod imp {
-    use log::{info, warn};
+    use crate::commands::auth::OsAutoLockWorker;
+    use log::info;
     use std::sync::OnceLock;
     use tauri::{AppHandle, Manager, Wry};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -16,16 +17,19 @@ mod imp {
 
     const SCREEN_LOCK_SUBCLASS_ID: usize = 0x4D444C4B; // "MDLK"
 
-    /// Stores the `AppHandle` for use inside the Win32 subclass callback.
+    /// Pre-started background worker that runs the bounded flush-before-lock handshake
+    /// without blocking the Win32 message-pump thread.
     ///
-    /// `OnceLock` guarantees single-init: `init()` calls `set()` once at startup
-    /// and subsequent calls are no-ops.  `AppHandle<Wry>` is `Send + Sync`, so
-    /// accessing it from the message-pump thread (which calls the subclass proc)
-    /// is safe.
-    static APP_HANDLE: OnceLock<AppHandle<Wry>> = OnceLock::new();
+    /// `OnceLock` guarantees single-init: `init()` sets it once at startup before installing
+    /// the subclass proc. `OsAutoLockWorker` is `Send + Sync`, so calling `trigger()` from
+    /// the Win32 message-pump thread is non-blocking and safe.
+    static OS_LOCK_WORKER: OnceLock<OsAutoLockWorker> = OnceLock::new();
 
     pub fn init(app: &AppHandle<Wry>) -> Result<(), String> {
-        let _ = APP_HANDLE.set(app.clone());
+        if OS_LOCK_WORKER.get().is_none() {
+            let worker = OsAutoLockWorker::start(app.clone())?;
+            let _ = OS_LOCK_WORKER.set(worker);
+        }
 
         let window = app
             .get_webview_window("main")
@@ -73,22 +77,18 @@ mod imp {
         Ok(())
     }
 
-    fn trigger_auto_lock(reason: &str) {
-        if let Some(app) = APP_HANDLE.get() {
-            let state = app.state::<crate::commands::auth::DiaryState>();
-            match crate::commands::auth::auto_lock_diary_if_unlocked(state, app.clone(), reason) {
-                Ok(true) => info!("Journal auto-locked due to {}", reason),
-                Ok(false) => {}
-                Err(error) => warn!("Failed to auto-lock journal ({}): {}", reason, error),
-            }
+    fn trigger_auto_lock(reason: &'static str) {
+        if let Some(worker) = OS_LOCK_WORKER.get() {
+            worker.trigger(reason);
         }
     }
 
     // SAFETY: This function is registered as a `SUBCLASSPROC` callback via
     // `SetWindowSubclass`.  Windows invokes it on the message-pump thread that
     // owns the window, so there is no data race on `hwnd`.
-    // `APP_HANDLE` is a `OnceLock<AppHandle<Wry>>`; `AppHandle` is `Send + Sync`,
-    // so reading it here is safe even though the callback runs on a Win32 thread.
+    // `OS_LOCK_WORKER` is a `OnceLock<OsAutoLockWorker>` (`Send + Sync`), and
+    // `trigger()` only performs a non-blocking channel send so the Win32 message
+    // pump is never blocked while waiting for WebView2 IPC.
     // On `WM_NCDESTROY` we call `WTSUnRegisterSessionNotification` and
     // `RemoveWindowSubclass` before the window is destroyed, preventing dangling
     // references.  `DefSubclassProc` is always called last to maintain the
@@ -127,25 +127,30 @@ mod imp {
 // ─── macOS ───────────────────────────────────────────────────────────────────
 #[cfg(target_os = "macos")]
 mod imp {
+    use crate::commands::auth::OsAutoLockWorker;
     use block2::RcBlock;
-    use log::{info, warn};
+    use log::info;
     use objc2_app_kit::NSWorkspace;
     use objc2_foundation::{
         NSDistributedNotificationCenter, NSNotification, NSOperationQueue, NSString,
     };
     use std::ptr::NonNull;
     use std::sync::OnceLock;
-    use tauri::{AppHandle, Manager, Wry};
+    use tauri::{AppHandle, Wry};
 
-    static APP_HANDLE: OnceLock<AppHandle<Wry>> = OnceLock::new();
+    static OS_LOCK_WORKER: OnceLock<OsAutoLockWorker> = OnceLock::new();
 
     pub fn init(app: &AppHandle<Wry>) -> Result<(), String> {
-        let _ = APP_HANDLE.set(app.clone());
+        if OS_LOCK_WORKER.get().is_none() {
+            let worker = OsAutoLockWorker::start(app.clone())?;
+            let _ = OS_LOCK_WORKER.set(worker);
+        }
 
         // SAFETY: Tauri's setup closure runs on the main thread on macOS.
         // NSWorkspace and NSNotificationCenter require main-thread access.
         // The RcBlock closures capture only `reason` (&'static str) and read
-        // APP_HANDLE (OnceLock<AppHandle<Wry>>, Send + Sync); no mutable state.
+        // OS_LOCK_WORKER (OnceLock<OsAutoLockWorker>, Send + Sync); no mutable state,
+        // and `trigger()` is a non-blocking channel send so the main queue never blocks.
         // std::mem::forget is called on the same thread that creates the token,
         // so no Send bound is required on Retained<NSObject>.
         // NSNotificationCenter holds a weak reference to the observer; forgetting
@@ -200,14 +205,9 @@ mod imp {
         Ok(())
     }
 
-    fn trigger_auto_lock(reason: &str) {
-        if let Some(app) = APP_HANDLE.get() {
-            let state = app.state::<crate::commands::auth::DiaryState>();
-            match crate::commands::auth::auto_lock_diary_if_unlocked(state, app.clone(), reason) {
-                Ok(true) => info!("Journal auto-locked due to {}", reason),
-                Ok(false) => {}
-                Err(error) => warn!("Failed to auto-lock journal ({}): {}", reason, error),
-            }
+    fn trigger_auto_lock(reason: &'static str) {
+        if let Some(worker) = OS_LOCK_WORKER.get() {
+            worker.trigger(reason);
         }
     }
 }

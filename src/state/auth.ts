@@ -1,13 +1,15 @@
 import {
   abortEditorDrain,
   editorDraining,
+  editorSession,
   bootstrapEditorSession,
   invalidateEditorSession,
   drainEditor,
 } from './editorSession';
 import { createSignal } from 'solid-js';
 import { createImmediateValue } from '../lib/createImmediateValue';
-import { listen, UnlistenFn } from '@tauri-apps/api/event';
+import { acquireInputFreeze } from '../lib/input-freeze';
+import { emit, listen, UnlistenFn } from '@tauri-apps/api/event';
 import * as tauri from '../lib/tauri';
 import { loadEntryDates, executeCleanupCallbacks, refreshLockedDates } from './entries';
 import { createLogger } from '../lib/logger';
@@ -31,8 +33,22 @@ const [authMethods, setAuthMethods] = createImmediateValue<tauri.AuthMethodInfo[
 export type LockNotice = 'background-task-failed' | 'save-unconfirmed';
 const [lockNotice, setLockNotice] = createSignal<LockNotice | null>(null);
 
+type JournalLockingEventPayload =
+  | string
+  | {
+      reason?: string;
+      id?: string;
+      session?: string;
+    };
+
+interface JournalLockingCancelledPayload {
+  id?: string;
+}
+
 interface JournalLockedEventPayload {
   reason?: string;
+  session?: string;
+  save_unconfirmed?: boolean;
 }
 
 export function resetAuthTransientState(): void {
@@ -41,6 +57,7 @@ export function resetAuthTransientState(): void {
 }
 
 export function resetForLockedSession(): void {
+  releaseOsInputFreeze();
   invalidateEditorSession();
   resetSessionState();
   resetAuthTransientState();
@@ -58,6 +75,7 @@ export function sessionLost(locked: boolean): void {
 }
 
 async function prepareUnlockedSession(): Promise<void> {
+  releaseOsInputFreeze();
   await bootstrapEditorSession(sessionLost);
   resetSessionState();
   resetAuthTransientState();
@@ -345,29 +363,93 @@ async function performLock(attempt: LockAttempt): Promise<void> {
 }
 
 let osFlushPending: symbol | undefined;
-function confirmLock() {
-  const missed = activeLock?.missed || osFlushPending;
+let osFreeze: { id?: string; release: () => void } | undefined;
+
+function releaseOsInputFreeze() {
+  const active = osFreeze;
+  osFreeze = undefined;
+  active?.release();
+}
+
+function confirmLock(saveUnconfirmed = false) {
+  const missed = saveUnconfirmed || activeLock?.missed || osFlushPending;
   osFlushPending = undefined;
+  releaseOsInputFreeze();
   if (activeLock) releaseAttempt(activeLock);
   abortEditorDrain();
   resetForLockedSession();
   if (missed) setLockNotice('save-unconfirmed');
 }
 
+function parseLockingPayload(payload: JournalLockingEventPayload | undefined): {
+  reason: string;
+  id?: string;
+  session?: string;
+} {
+  if (typeof payload === 'object' && payload !== null) {
+    return {
+      reason: payload.reason ?? 'unknown',
+      id: payload.id,
+      session: payload.session,
+    };
+  }
+  return { reason: payload ?? 'unknown' };
+}
+
+async function handleJournalLocking(
+  payload: JournalLockingEventPayload | undefined,
+): Promise<void> {
+  const { reason, id, session } = parseLockingPayload(payload);
+  log.info(`Journal locking by backend (${reason})`);
+
+  if (session !== undefined && editorSession() !== session) {
+    if (id !== undefined) {
+      await emit(`journal-locking-ack-${id}`, false).catch(() => undefined);
+    }
+    return;
+  }
+
+  if (id !== undefined) {
+    // Synchronously freeze editor input before capturing any snapshot so continuous typing
+    // cannot slip past flushCurrent. Only acquired for request-scoped OS locks, which
+    // always emit a terminal `journal-locked` or `journal-locking-cancelled` event.
+    releaseOsInputFreeze();
+    osFreeze = { id, release: acquireInputFreeze() };
+    if (activeLock) requireLock(activeLock);
+  }
+
+  const token = Symbol();
+  osFlushPending = token;
+  let ok = false;
+  try {
+    await executeCleanupCallbacks();
+    if (osFlushPending === token && (session === undefined || editorSession() === session)) {
+      osFlushPending = undefined;
+      ok = true;
+    }
+  } catch {
+    log.warn('Save before system lock was not confirmed');
+  }
+
+  if (id !== undefined) {
+    await emit(`journal-locking-ack-${id}`, ok).catch(() => undefined);
+  }
+}
+
 // Listen for backend-originated lock events (e.g. OS session lock).
 export async function setupAuthEventListeners(): Promise<() => void> {
-  const unlistenJournalLocking: UnlistenFn = await listen<string>(
+  const unlistenJournalLocking: UnlistenFn = await listen<JournalLockingEventPayload>(
     'journal-locking',
-    async (event) => {
-      const reason = event.payload ?? 'unknown';
-      log.info(`Journal locking by backend (${reason})`);
-      const token = Symbol();
-      osFlushPending = token;
-      try {
-        await executeCleanupCallbacks();
-        if (osFlushPending === token) osFlushPending = undefined;
-      } catch {
-        log.warn('Save before system lock was not confirmed');
+    (event) => handleJournalLocking(event.payload),
+  );
+
+  const unlistenJournalLockingCancelled: UnlistenFn = await listen<JournalLockingCancelledPayload>(
+    'journal-locking-cancelled',
+    (event) => {
+      const id = event.payload?.id;
+      if (id !== undefined && osFreeze?.id === id) {
+        osFlushPending = undefined;
+        releaseOsInputFreeze();
       }
     },
   );
@@ -376,8 +458,14 @@ export async function setupAuthEventListeners(): Promise<() => void> {
     'journal-locked',
     (event) => {
       const reason = event.payload?.reason ?? 'unknown';
+      const session = event.payload?.session;
+      const current = editorSession();
+      if (session !== undefined && current !== null && current !== session) {
+        log.info(`Ignoring stale backend lock event (${reason})`);
+        return;
+      }
       // Native confirmation owns the boundary, even during a stalled manual flush.
-      confirmLock();
+      confirmLock(event.payload?.save_unconfirmed === true);
       // Set after the reset: resetForLockedSession clears transient auth state.
       if (reason === 'background-task-failed') {
         setLockNotice('background-task-failed');
@@ -387,7 +475,9 @@ export async function setupAuthEventListeners(): Promise<() => void> {
   );
 
   return () => {
+    releaseOsInputFreeze();
     unlistenJournalLocking();
+    unlistenJournalLockingCancelled();
     unlistenJournalLocked();
   };
 }

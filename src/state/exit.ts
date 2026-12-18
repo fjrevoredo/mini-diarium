@@ -1,4 +1,5 @@
 import { emit, listen } from '@tauri-apps/api/event';
+import { acquireInputFreeze } from '../lib/input-freeze';
 import { drainEditor, editorSession } from './editorSession';
 import { executeCleanupCallbacks } from './entries';
 import { setSaveNotice } from '../components/layout/editor-panel/saveQueue';
@@ -24,9 +25,7 @@ export async function installExitHandler() {
     try {
       await drainEditor(async () => {
         const session = editorSession();
-        const root = document.documentElement;
-        const previous = root.inert;
-        root.inert = true;
+        const releaseFreeze = acquireInputFreeze();
         try {
           const saved = await Promise.race([executeCleanupCallbacks().then(() => true), cancelled]);
           if (!saved) {
@@ -36,7 +35,7 @@ export async function installExitHandler() {
           await emit(receipt, true);
           await cancelled;
         } finally {
-          root.inert = previous;
+          releaseFreeze();
         }
       });
     } catch {

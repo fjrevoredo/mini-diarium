@@ -82,21 +82,30 @@ pub(crate) fn snapshot_detached(
 ) -> mpsc::Receiver<()> {
     let (tx, rx) = mpsc::channel();
 
-    std::thread::spawn(move || {
-        // Best-effort, like every other trigger path: a poisoned lock abandons only this
-        // snapshot attempt (already logged as a warning), never the operation that triggered
-        // it — which here has already returned to its caller by the time this thread runs.
-        if let Ok(_backup_ops) = backup_ops.lock() {
-            let user = crate::backup::UserBackupsDir(backups_dir);
-            let ctx = BackupContext::user(&db_path, &user, Some(env!("CARGO_PKG_VERSION")), true);
-            snapshot_blocking(&db, ctx, trigger);
-        } else {
-            warn!("backup_ops lock poisoned; skipping the detached snapshot on {trigger:?}");
-        }
-        // `db` drops here, closing the connection and zeroizing the master key.
-        drop(db);
-        let _ = tx.send(());
-    });
+    let spawn_result = std::thread::Builder::new()
+        .name("lock-snapshot".to_string())
+        .spawn(move || {
+            // Best-effort, like every other trigger path: a poisoned lock abandons only this
+            // snapshot attempt (already logged as a warning), never the operation that triggered
+            // it — which here has already returned to its caller by the time this thread runs.
+            if let Ok(_backup_ops) = backup_ops.lock() {
+                let user = crate::backup::UserBackupsDir(backups_dir);
+                let ctx =
+                    BackupContext::user(&db_path, &user, Some(env!("CARGO_PKG_VERSION")), true);
+                snapshot_blocking(&db, ctx, trigger);
+            } else {
+                warn!("backup_ops lock poisoned; skipping the detached snapshot on {trigger:?}");
+            }
+            // `db` drops here, closing the connection and zeroizing the master key.
+            drop(db);
+            let _ = tx.send(());
+        });
+
+    if let Err(error) = spawn_result {
+        warn!("Failed to spawn detached snapshot thread; dropping connection: {error}");
+        // Thread was not spawned; `db` and `tx` were moved into the closure and dropped inside
+        // `Builder::spawn`, closing the connection and signaling `rx` via disconnect.
+    }
 
     rx
 }
@@ -131,9 +140,27 @@ pub(crate) fn take_connection_and_snapshot(
     state: &DiaryState,
     trigger: SnapshotTrigger,
 ) -> Option<mpsc::Receiver<()>> {
+    take_connection_and_snapshot_if_session(state, trigger, None, None)
+}
+
+/// Like [`take_connection_and_snapshot`], but when `expected_session` is `Some(id)`, takes
+/// the connection only if the currently open database has `session_id() == id`.
+///
+/// Preserves the exact `backup_ops → paths → db` lock order and leaves any newer session
+/// untouched when the check does not match. If `connection_taken` is provided, sets it to
+/// `true` immediately after `db_guard.take()` succeeds so callers can distinguish a post-take
+/// panic from a session mismatch.
+pub(crate) fn take_connection_and_snapshot_if_session(
+    state: &DiaryState,
+    trigger: SnapshotTrigger,
+    expected_session: Option<u64>,
+    connection_taken: Option<&std::sync::atomic::AtomicBool>,
+) -> Option<mpsc::Receiver<()>> {
     let mut poisoned = false;
 
-    state.searches.cancel();
+    if expected_session.is_none() {
+        state.searches.cancel();
+    }
     let backup_ops = state.backup_ops.lock().unwrap_or_else(|e| {
         poisoned = true;
         e.into_inner()
@@ -148,20 +175,29 @@ pub(crate) fn take_connection_and_snapshot(
         })
         .clone();
 
-    let taken = state
-        .db
-        .lock()
-        .unwrap_or_else(|e| {
-            poisoned = true;
-            e.into_inner()
-        })
-        .take();
+    let mut db_guard = state.db.lock().unwrap_or_else(|e| {
+        poisoned = true;
+        e.into_inner()
+    });
+    if let Some(expected) = expected_session {
+        if db_guard.as_ref().map(|db| db.session_id()) != Some(expected) {
+            return None;
+        }
+    }
+    let taken = db_guard.take();
+    drop(db_guard);
     // `None` is a consistent value whatever the panicking thread was doing.
     // Why the allow: `.clippy.toml` says MSRV 1.75, but tauri 2.12 already needs Rust 1.90,
     // and `clear_poison` is stable since 1.77.
     #[allow(clippy::incompatible_msrv)]
     state.db.clear_poison();
     let db = taken?;
+    if let Some(flag) = connection_taken {
+        flag.store(true, std::sync::atomic::Ordering::Release);
+    }
+    if expected_session.is_some() {
+        state.searches.cancel();
+    }
 
     // The connection is already out of `state.db` — any IPC backup command still waiting on
     // `backup_ops` will now fail its own unlocked-state check instead of interleaving with the

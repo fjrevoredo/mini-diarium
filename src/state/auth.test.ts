@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   getAllTags: vi.fn(),
   loadJournals: vi.fn(),
   listen: vi.fn(),
+  emit: vi.fn(async () => undefined),
 }));
 
 vi.mock('../lib/tauri', () =>
@@ -47,7 +48,7 @@ vi.mock('./journals', () => ({
   journals: () => [{ id: 'local', auto_protected: true }],
 }));
 
-vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }));
+vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen, emit: mocks.emit }));
 
 import {
   authState,
@@ -414,9 +415,189 @@ describe('state/auth', () => {
 
     await handlers.get('journal-locking')!({ payload: 'os-lock' });
     expect(order).toEqual(['cleanup']);
+    expect(mocks.emit).not.toHaveBeenCalled();
 
     cleanup();
     unregister();
+  });
+
+  describe('OS-lock flush handshake (TODO-0170)', () => {
+    function setupMockListeners() {
+      const handlers = new Map<string, (event: unknown) => void | Promise<void>>();
+      mocks.listen.mockImplementation(
+        async (event: string, cb: (event: unknown) => void | Promise<void>) => {
+          handlers.set(event, cb);
+          return () => handlers.delete(event);
+        },
+      );
+      return handlers;
+    }
+
+    it('freezes input synchronously, runs cleanup, emits positive ack, and unfreezes on journal-locked', async () => {
+      const handlers = setupMockListeners();
+      const cleanup = await setupAuthEventListeners();
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      vi.mocked(invoke).mockResolvedValueOnce('101');
+      await unlockJournal('pw');
+
+      let finishSave!: () => void;
+      const unregister = registerCleanupCallback(
+        () =>
+          new Promise<void>((resolve) => {
+            finishSave = resolve;
+          }),
+      );
+      try {
+        const flushPromise = handlers.get('journal-locking')!({
+          payload: { reason: 'session lock', id: '1', session: '101' },
+        });
+        // Input must be frozen synchronously before cleanup finishes so continuous typing
+        // cannot slip past snapshot capture.
+        expect(document.documentElement.inert).toBe(true);
+        expect(mocks.emit).not.toHaveBeenCalled();
+
+        finishSave();
+        await flushPromise;
+        expect(mocks.emit).toHaveBeenCalledWith('journal-locking-ack-1', true);
+        expect(document.documentElement.inert).toBe(true);
+
+        handlers.get('journal-locked')!({ payload: { reason: 'session lock', session: '101' } });
+        expect(authState()).toBe('locked');
+        expect(lockNotice()).toBeNull();
+        expect(document.documentElement.inert).toBe(false);
+      } finally {
+        unregister();
+        cleanup();
+      }
+    });
+
+    it('emits negative ack on cleanup failure and sets save-unconfirmed notice', async () => {
+      const handlers = setupMockListeners();
+      const cleanup = await setupAuthEventListeners();
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      vi.mocked(invoke).mockResolvedValueOnce('102');
+      await unlockJournal('pw');
+
+      const unregister = registerCleanupCallback(async () => {
+        throw new Error('disk full');
+      });
+      try {
+        await handlers.get('journal-locking')!({
+          payload: { reason: 'system suspend', id: '2', session: '102' },
+        });
+        expect(mocks.emit).toHaveBeenCalledWith('journal-locking-ack-2', false);
+
+        handlers.get('journal-locked')!({
+          payload: { reason: 'system suspend', session: '102', save_unconfirmed: true },
+        });
+        flush();
+        expect(authState()).toBe('locked');
+        expect(lockNotice()).toBe('save-unconfirmed');
+        expect(document.documentElement.inert).toBe(false);
+      } finally {
+        unregister();
+        cleanup();
+      }
+    });
+
+    it('sets save-unconfirmed notice when backend timed out without frontend receiving journal-locking', async () => {
+      const handlers = setupMockListeners();
+      const cleanup = await setupAuthEventListeners();
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      vi.mocked(invoke).mockResolvedValueOnce('103');
+      await unlockJournal('pw');
+
+      handlers.get('journal-locked')!({
+        payload: { reason: 'session lock', session: '103', save_unconfirmed: true },
+      });
+      flush();
+      expect(authState()).toBe('locked');
+      expect(lockNotice()).toBe('save-unconfirmed');
+      cleanup();
+    });
+
+    it('releases OS freeze on journal-locking-cancelled and on session replacement', async () => {
+      const handlers = setupMockListeners();
+      const cleanup = await setupAuthEventListeners();
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      vi.mocked(invoke).mockResolvedValueOnce('104');
+      await unlockJournal('pw');
+
+      const unregister = registerCleanupCallback(() => new Promise<void>(() => {}));
+      try {
+        void handlers.get('journal-locking')!({
+          payload: { reason: 'session lock', id: '4', session: '104' },
+        });
+        expect(document.documentElement.inert).toBe(true);
+
+        // Backend emits cancellation when the session already changed.
+        handlers.get('journal-locking-cancelled')!({ payload: { id: '4' } });
+        expect(document.documentElement.inert).toBe(false);
+
+        // Also verify session replacement (unlocking a newer session) clears any active OS freeze.
+        void handlers.get('journal-locking')!({
+          payload: { reason: 'session lock', id: '5', session: '104' },
+        });
+        expect(document.documentElement.inert).toBe(true);
+        vi.mocked(invoke).mockResolvedValueOnce('105');
+        await unlockJournal('pw');
+        expect(document.documentElement.inert).toBe(false);
+      } finally {
+        unregister();
+        cleanup();
+      }
+    });
+
+    it('ignores stale-session journal-locking and journal-locked events without resetting a newer session', async () => {
+      const handlers = setupMockListeners();
+      const cleanup = await setupAuthEventListeners();
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      vi.mocked(invoke).mockResolvedValueOnce('200');
+      await unlockJournal('pw');
+
+      await handlers.get('journal-locking')!({
+        payload: { reason: 'session lock', id: '6', session: '199' },
+      });
+      expect(document.documentElement.inert).toBe(false);
+      expect(mocks.emit).toHaveBeenCalledWith('journal-locking-ack-6', false);
+
+      handlers.get('journal-locked')!({
+        payload: { reason: 'session lock', session: '199', save_unconfirmed: true },
+      });
+      expect(authState()).toBe('unlocked');
+      expect(lockNotice()).toBeNull();
+      cleanup();
+    });
+
+    it('keeps input frozen if exit-cancelled fires while OS lock freeze is active', async () => {
+      const { acquireInputFreeze } = await import('../lib/input-freeze');
+      const handlers = setupMockListeners();
+      const cleanup = await setupAuthEventListeners();
+      mocks.unlockJournal.mockResolvedValue(undefined);
+      vi.mocked(invoke).mockResolvedValueOnce('300');
+      await unlockJournal('pw');
+
+      // Simulate exit.ts holding an input freeze before OS lock arrives.
+      const releaseExitFreeze = acquireInputFreeze();
+      expect(document.documentElement.inert).toBe(true);
+
+      const unregister = registerCleanupCallback(async () => undefined);
+      try {
+        await handlers.get('journal-locking')!({
+          payload: { reason: 'session lock', id: '7', session: '300' },
+        });
+        // Exit is cancelled while OS lock is still waiting for native confirmation.
+        releaseExitFreeze();
+        expect(document.documentElement.inert).toBe(true);
+
+        handlers.get('journal-locked')!({ payload: { reason: 'session lock', session: '300' } });
+        expect(document.documentElement.inert).toBe(false);
+        expect(authState()).toBe('locked');
+      } finally {
+        unregister();
+        cleanup();
+      }
+    });
   });
 
   describe('journal-locked lock notice', () => {
