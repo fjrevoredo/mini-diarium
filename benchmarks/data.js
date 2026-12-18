@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797581747481,
+  "lastUpdate": 1797582760462,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41918,6 +41918,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 523000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "5a3a9c2558ec3449cd19f77b89918fdfa7841718",
+          "message": "chore(ci): enforce local CRAP policy gate in pre-commit script",
+          "timestamp": "2026-12-18T09:23:30+01:00",
+          "tree_id": "be6ae7aea28b9e9238b555e17aeb4568d565b5a5",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/5a3a9c2558ec3449cd19f77b89918fdfa7841718"
+        },
+        "date": 1797582759089,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 515000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
