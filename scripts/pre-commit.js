@@ -167,15 +167,21 @@ async function main() {
     results.warnings.push('Backend tests skipped');
   }
 
-  // 7b. Whole-function scores are advisory on every local OS, never a CI mirror.
-  header('CRAP Check (ADVISORY; blocking comparison is Linux CI)');
-  const advisory = runCrapAdvisory({ root: process.cwd(), freshCoverage: freshBackendCoverage, run });
-  if (advisory.kind === 'pass') {
-    success(advisory.message);
-    results.passed.push('CRAP Advisory');
+  // 7b. Local CRAP policy gate (whole-repo on Linux; changed-file + non-Linux cfg worst-case on Windows/macOS).
+  header('CRAP Policy Gate');
+  const crapResult = runCrapAdvisory({ root: process.cwd(), freshCoverage: freshBackendCoverage, run });
+  if (crapResult.kind === 'pass') {
+    success(crapResult.message);
+    results.passed.push('CRAP Policy Gate');
+  } else if (crapResult.kind === 'fail') {
+    for (const line of crapResult.details ?? []) {
+      log(line, 'red');
+    }
+    error(crapResult.message);
+    results.failed.push('CRAP Policy Gate');
   } else {
-    warning(advisory.message);
-    results.warnings.push(advisory.message);
+    warning(crapResult.message);
+    results.warnings.push(crapResult.message);
   }
 
   // 8. Rust Clippy

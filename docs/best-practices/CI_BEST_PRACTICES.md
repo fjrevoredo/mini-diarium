@@ -385,9 +385,16 @@ The separate policy gate fails when coverage is missing or unsuccessful, the ana
 
 Use identical analyzer scope for reports, baselines, and comparisons: default `tests/**`, `benches/**`, `examples/**` exclusions, plus `--exclude "**/tests.rs" --exclude "**/test_support.rs"` for confirmed test-only sources. Keep `--missing pessimistic`, epsilon 0.01, and default try-weight 1. Do not filter functions or change scores in the normalizer.
 
-### Local comparison is advisory
+### Local CRAP gate in `pre-commit`
 
-`cmd.exe /c bun run pre-commit` checks both script self-tests as blocking checks. Its optional score comparison is **advisory on every local OS**, not a blocking CI mirror. It requires non-empty lcov written by successful backend coverage in that same run. It reports stale input, a missing analyzer, a wrong version, analyzer failure, or a policy verdict without failing the local run. It never installs a tool automatically. Windows-versus-Linux baseline differences are not a Linux gate verdict. A local input/tool error must still be diagnosed before claiming a successful analysis.
+`cmd.exe /c bun run pre-commit` checks both script self-tests as blocking checks, and when `cargo-crap 0.6.1` and fresh same-run backend coverage (`src-tauri/lcov.info`) are available, runs a **blocking local CRAP gate**:
+
+- **On Linux**: enforces the full-repository delta against `ci/crap-baseline.json` (an exact mirror of Linux CI).
+- **On Windows / macOS**: filters out cross-OS LLVM coverage drift on untouched files/functions and **fails** locally on:
+  1. Any new function in a changed `.rs` file with `CRAP > 30`.
+  2. Any new function in a non-Linux-only module or `#[cfg(...)]` block (e.g. `#[cfg(windows)]`, `#[cfg(target_os = "macos")]`) whose worst-case Linux 0%-coverage CRAP (`CC² + CC`) exceeds `30` (i.e. `CC > 4`).
+  3. Any modified existing function in a changed `.rs` file whose CRAP regressed by more than `0.01`, or whose cyclomatic complexity increased inside a non-Linux-only `#[cfg(...)]`.
+- If `cargo-crap 0.6.1` is missing, the wrong version, or coverage is stale, the step warns and skips without installing anything automatically. The authoritative whole-repository verdict remains Linux CI.
 
 For a manual diagnostic, first generate fresh successful workspace coverage. Then, from the repository root, prepare a temporary comparison input and run the pinned analyzer:
 
