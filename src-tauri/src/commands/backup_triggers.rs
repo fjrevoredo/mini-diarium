@@ -59,6 +59,10 @@ pub(crate) fn snapshot_blocking(
     }
 }
 
+fn log_spawn_error(error: std::io::Error) {
+    warn!("Failed to spawn detached snapshot thread; dropping connection: {error}");
+}
+
 /// Takes a snapshot for an unlocked journal without blocking the caller.
 ///
 /// The connection is **moved** onto the worker thread rather than shared. That is what makes
@@ -82,7 +86,7 @@ pub(crate) fn snapshot_detached(
 ) -> mpsc::Receiver<()> {
     let (tx, rx) = mpsc::channel();
 
-    let spawn_result = std::thread::Builder::new()
+    let _ = std::thread::Builder::new()
         .name("lock-snapshot".to_string())
         .spawn(move || {
             // Best-effort, like every other trigger path: a poisoned lock abandons only this
@@ -99,13 +103,10 @@ pub(crate) fn snapshot_detached(
             // `db` drops here, closing the connection and zeroizing the master key.
             drop(db);
             let _ = tx.send(());
-        });
-
-    if let Err(error) = spawn_result {
-        warn!("Failed to spawn detached snapshot thread; dropping connection: {error}");
+        })
         // Thread was not spawned; `db` and `tx` were moved into the closure and dropped inside
         // `Builder::spawn`, closing the connection and signaling `rx` via disconnect.
-    }
+        .map_err(log_spawn_error);
 
     rx
 }
@@ -484,6 +485,30 @@ mod tests {
     #[test]
     fn test_lock_takes_the_connection_when_backup_ops_is_poisoned() {
         assert_lock_survives_poison("poison_backup_ops", |state| poison(&state.backup_ops));
+    }
+
+    #[test]
+    fn test_snapshot_detached_skips_snapshot_when_backup_ops_is_poisoned() {
+        let (_fixture, state, db_path, backups_dir) = make_state("detached_poison_backup_ops");
+        let db = create_database(&db_path, "test".to_string()).unwrap();
+        insert_entry(&db, &entry("Seed")).unwrap();
+        poison(&state.backup_ops);
+
+        let done = snapshot_detached(
+            db,
+            db_path,
+            backups_dir.clone(),
+            SnapshotTrigger::Lock,
+            Arc::clone(&state.backup_ops),
+        );
+        done.recv_timeout(Duration::from_secs(5))
+            .expect("the receiver must fire even when backup_ops is poisoned");
+        assert!(
+            crate::backup::list_snapshots(&backups_dir)
+                .unwrap_or_default()
+                .is_empty(),
+            "no snapshot may be taken when backup_ops is poisoned"
+        );
     }
 
     #[test]

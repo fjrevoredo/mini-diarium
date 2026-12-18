@@ -55,21 +55,34 @@ impl Drop for LocalAllocGuard {
     }
 }
 
-/// Returns the current process user's SID as a string (e.g. `S-1-5-21-...`).
-pub(super) fn current_user_sid_string() -> io::Result<String> {
+/// Decodes a NUL-terminated UTF-16 Win32 string pointer into a `String`.
+///
+/// # Safety
+/// `wide` must point to a valid NUL-terminated UTF-16 string readable for its full length.
+unsafe fn wide_ptr_to_string(wide: *const u16) -> String {
+    let mut len = 0usize;
+    while *wide.add(len) != 0 {
+        len += 1;
+    }
+    String::from_utf16_lossy(std::slice::from_raw_parts(wide, len))
+}
+
+fn open_current_process_token() -> io::Result<OwnedHandle> {
     let mut token: HANDLE = ptr::null_mut();
     // SAFETY: `GetCurrentProcess` returns a pseudo-handle valid for the current process;
     // `OpenProcessToken` writes a real token handle into `token` on success.
     if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
         return Err(io::Error::last_os_error());
     }
-    let token = OwnedHandle(token);
+    Ok(OwnedHandle(token))
+}
 
+fn query_token_user_buffer(token: HANDLE) -> io::Result<Vec<u8>> {
     let mut needed: u32 = 0;
     // SAFETY: Querying required buffer size with a null buffer and zero length is the
     // documented `GetTokenInformation` pattern; `needed` receives the byte count.
     unsafe {
-        GetTokenInformation(token.0, TokenUser, ptr::null_mut(), 0, &mut needed);
+        GetTokenInformation(token, TokenUser, ptr::null_mut(), 0, &mut needed);
     }
     if needed == 0 {
         return Err(io::Error::last_os_error());
@@ -80,7 +93,7 @@ pub(super) fn current_user_sid_string() -> io::Result<String> {
     // a `TOKEN_USER` struct followed by the SID bytes into `buf`.
     if unsafe {
         GetTokenInformation(
-            token.0,
+            token,
             TokenUser,
             buf.as_mut_ptr().cast(),
             needed,
@@ -90,7 +103,25 @@ pub(super) fn current_user_sid_string() -> io::Result<String> {
     {
         return Err(io::Error::last_os_error());
     }
+    Ok(buf)
+}
 
+fn sid_to_string(sid: *mut core::ffi::c_void) -> io::Result<String> {
+    let mut sid_wide: *mut u16 = ptr::null_mut();
+    // SAFETY: `sid` is a valid SID pointer owned by the caller's token buffer;
+    // `ConvertSidToStringSidW` allocates a NUL-terminated UTF-16 string freed via `LocalFree`.
+    if unsafe { ConvertSidToStringSidW(sid, &mut sid_wide) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let _sid_guard = LocalAllocGuard(sid_wide.cast());
+    // SAFETY: `sid_wide` is a valid NUL-terminated UTF-16 string allocated by Windows.
+    Ok(unsafe { wide_ptr_to_string(sid_wide) })
+}
+
+/// Returns the current process user's SID as a string (e.g. `S-1-5-21-...`).
+pub(super) fn current_user_sid_string() -> io::Result<String> {
+    let token = open_current_process_token()?;
+    let buf = query_token_user_buffer(token.0)?;
     // SAFETY: `GetTokenInformation(TokenUser)` succeeded, so the prefix of `buf` holds a valid
     // `TOKEN_USER` whose `User.Sid` points into `buf`. Using `read_unaligned` avoids assuming
     // `Vec<u8>` meets `TOKEN_USER`'s alignment requirement.
@@ -99,23 +130,7 @@ pub(super) fn current_user_sid_string() -> io::Result<String> {
             .User
             .Sid
     };
-    let mut sid_wide: *mut u16 = ptr::null_mut();
-    // SAFETY: `sid` is a valid SID pointer owned by `buf`; `ConvertSidToStringSidW` allocates
-    // a NUL-terminated UTF-16 string freed via `LocalFree`.
-    if unsafe { ConvertSidToStringSidW(sid, &mut sid_wide) } == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let _sid_guard = LocalAllocGuard(sid_wide.cast());
-
-    // SAFETY: `sid_wide` is a valid NUL-terminated UTF-16 string allocated by Windows.
-    let mut len = 0usize;
-    unsafe {
-        while *sid_wide.add(len) != 0 {
-            len += 1;
-        }
-        let slice = std::slice::from_raw_parts(sid_wide, len);
-        Ok(String::from_utf16_lossy(slice))
-    }
+    sid_to_string(sid)
 }
 
 /// Builds a protected, current-user-only security descriptor (`D:P(A;;FA;;;<SID>)`).
@@ -173,14 +188,6 @@ pub(super) fn create_private_temp_file(path: &Path) -> io::Result<File> {
     Ok(unsafe { File::from_raw_handle(handle) })
 }
 
-/// Win32 `ReplaceFileW` partial-failure codes documented by Microsoft (when `lpBackupFileName` is set):
-/// - 1176 (`ERROR_UNABLE_TO_MOVE_REPLACEMENT`): replacement could not be moved; both original
-///   `dest` and `temp` remain at their original paths.
-/// - 1177 (`ERROR_UNABLE_TO_MOVE_REPLACEMENT_2`): `dest` was moved to `backup` and `temp`
-///   could not be moved to `dest`, leaving `dest` missing until `backup` is restored.
-const ERROR_UNABLE_TO_MOVE_REPLACEMENT: i32 = 1176;
-const ERROR_UNABLE_TO_MOVE_REPLACEMENT_2: i32 = 1177;
-
 fn move_file_write_through(from: &Path, to: &Path) -> io::Result<()> {
     let from_wide = to_wide_null(from.as_os_str());
     let to_wide = to_wide_null(to.as_os_str());
@@ -193,8 +200,36 @@ fn move_file_write_through(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn remove_backup_file(backup: &Path) {
+    if let Err(e) = std::fs::remove_file(backup) {
+        if e.kind() != io::ErrorKind::NotFound {
+            log::warn!("Failed to remove temporary config backup file: {e}");
+        }
+    }
+}
+
+/// Restores `backup` back to `dest` if a `ReplaceFileW` failure (including documented
+/// partial-failure codes 1176/1177) left `dest` missing, or removes any stray `backup`.
+fn recover_failed_replace<M>(dest: &Path, backup: &Path, code: Option<i32>, restore_backup: M)
+where
+    M: FnOnce(&Path, &Path) -> io::Result<()>,
+{
+    if !backup.exists() {
+        return;
+    }
+    if dest.exists() {
+        remove_backup_file(backup);
+        return;
+    }
+    let _ = restore_backup(backup, dest).map_err(|restore_err| {
+        log::warn!(
+            "Failed to restore config backup after ReplaceFileW error {code:?}: {restore_err}"
+        );
+    });
+}
+
 /// Testable core of Windows replacement with explicit backup-file recovery for
-/// `ReplaceFileW` partial failures (errors 1176 and 1177).
+/// `ReplaceFileW` partial failures (documented codes 1176 and 1177).
 pub(super) fn replace_file_with<R, M>(
     temp: &Path,
     dest: &Path,
@@ -213,51 +248,11 @@ where
 
     match do_replace(dest, temp, backup) {
         Ok(()) => {
-            // `ReplaceFileW` moved the previous `dest` to `backup`; remove it so no stale
-            // key-bearing backup remains beside `config.json`.
-            if let Err(e) = std::fs::remove_file(backup) {
-                if e.kind() != io::ErrorKind::NotFound {
-                    log::warn!("Failed to remove temporary config backup file: {e}");
-                }
-            }
+            remove_backup_file(backup);
             Ok(())
         }
         Err(err) => {
-            match err.raw_os_error() {
-                Some(ERROR_UNABLE_TO_MOVE_REPLACEMENT) => {
-                    // With a backup path, both `dest` and `temp` normally remain intact; if a
-                    // partial move left `dest` missing and `backup` present, restore it.
-                    if !dest.exists() && backup.exists() {
-                        if let Err(restore_err) = restore_backup(backup, dest) {
-                            log::warn!(
-                                "Failed to restore config backup after ReplaceFileW error 1176: {restore_err}"
-                            );
-                        }
-                    } else if backup.exists() {
-                        let _ = std::fs::remove_file(backup);
-                    }
-                }
-                Some(ERROR_UNABLE_TO_MOVE_REPLACEMENT_2) => {
-                    // Original `dest` was moved to `backup` and `temp` could not move into `dest`.
-                    // Restore `backup` back to `dest` so previous keys are never lost.
-                    if !dest.exists() && backup.exists() {
-                        if let Err(restore_err) = restore_backup(backup, dest) {
-                            log::warn!(
-                                "Failed to restore config backup after ReplaceFileW error 1177: {restore_err}"
-                            );
-                        }
-                    } else if backup.exists() {
-                        let _ = std::fs::remove_file(backup);
-                    }
-                }
-                _ => {
-                    if !dest.exists() && backup.exists() {
-                        let _ = restore_backup(backup, dest);
-                    } else if backup.exists() {
-                        let _ = std::fs::remove_file(backup);
-                    }
-                }
-            }
+            recover_failed_replace(dest, backup, err.raw_os_error(), restore_backup);
             Err(err)
         }
     }
