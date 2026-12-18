@@ -803,3 +803,415 @@ fn switch_defaults_on_and_refuses_unknown_or_malformed_config() {
     assert!(set_user_backups_enabled(dir, "work", false).is_err());
     assert_eq!(std::fs::read_to_string(dir.join(CONFIG_FILE)).unwrap(), "{");
 }
+
+// ─── Atomic save_config tests (TODO-0182) ────────────────────────────────────
+
+fn dir_entry_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn local_only_journal(dir: &Path, id: &str, name: &str, key_hex: &str) -> JournalConfig {
+    JournalConfig {
+        id: id.to_string(),
+        name: name.to_string(),
+        path: dir.to_string_lossy().into_owned(),
+        auto_key: Some(key_hex.to_string()),
+        db_filename: None,
+        backups_folder: None,
+        user_backups_enabled: None,
+        require_all_auth: None,
+    }
+}
+
+#[test]
+fn test_save_config_first_creation_is_private_and_leaves_no_temp_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let key = "11".repeat(32);
+    let journal = local_only_journal(dir, "j1", "Local", &key);
+
+    save_journals(dir, &[journal], "j1").unwrap();
+
+    assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
+    let loaded = load_journals(dir);
+    assert_eq!(loaded.len(), 1);
+    assert!(loaded[0].auto_key.as_deref() == Some(key.as_str()));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(dir.join(CONFIG_FILE))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "config.json must be created with mode 0600");
+    }
+
+    #[cfg(windows)]
+    {
+        let sid = win_atomic::current_user_sid_string().unwrap();
+        let dacl = win_atomic::read_dacl_sddl(&dir.join(CONFIG_FILE)).unwrap();
+        assert!(
+            dacl.starts_with("D:P") && dacl.contains(&sid),
+            "expected protected current-user DACL, got {dacl}"
+        );
+    }
+}
+
+#[test]
+fn test_save_config_update_preserves_private_permissions_and_replaces_content() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let key1 = "22".repeat(32);
+    let key2 = "33".repeat(32);
+
+    save_journals(dir, &[local_only_journal(dir, "j1", "First", &key1)], "j1").unwrap();
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Even if an older install created config.json with 0644, updating must not keep it weak.
+        fs::set_permissions(dir.join(CONFIG_FILE), fs::Permissions::from_mode(0o644)).unwrap();
+    }
+
+    #[cfg(windows)]
+    let expected_dacl = {
+        let sid = win_atomic::current_user_sid_string().unwrap();
+        let custom = format!("D:P(A;;FA;;;{sid})");
+        win_atomic::set_dacl_sddl(&dir.join(CONFIG_FILE), &custom).unwrap();
+        win_atomic::read_dacl_sddl(&dir.join(CONFIG_FILE)).unwrap()
+    };
+
+    save_journals(dir, &[local_only_journal(dir, "j1", "Second", &key2)], "j1").unwrap();
+
+    assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
+    let loaded = load_journals(dir);
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded[0].name, "Second");
+    assert!(loaded[0].auto_key.as_deref() == Some(key2.as_str()));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(dir.join(CONFIG_FILE))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "config.json update must enforce mode 0600");
+    }
+
+    #[cfg(windows)]
+    {
+        let actual_dacl = win_atomic::read_dacl_sddl(&dir.join(CONFIG_FILE)).unwrap();
+        assert_eq!(
+            actual_dacl, expected_dacl,
+            "Windows ReplaceFileW must preserve the existing restrictive DACL"
+        );
+    }
+}
+
+#[test]
+fn test_save_config_rejects_readonly_directory_and_symlink_destinations() {
+    // 1. Read-only destination (Unix 0400 / Windows FILE_ATTRIBUTE_READONLY)
+    {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let key = "44".repeat(32);
+        save_journals(dir, &[local_only_journal(dir, "j1", "RO", &key)], "j1").unwrap();
+        let config_path = dir.join(CONFIG_FILE);
+        let original = fs::read(&config_path).unwrap();
+
+        let mut perms = fs::metadata(&config_path).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&config_path, perms).unwrap();
+
+        let err = save_journals(
+            dir,
+            &[local_only_journal(dir, "j1", "Mutated", &"55".repeat(32))],
+            "j1",
+        )
+        .unwrap_err();
+        assert!(err.contains("read-only"), "unexpected error: {err}");
+        assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
+        assert!(fs::read(&config_path).unwrap() == original);
+
+        // Restore writability so tempdir cleanup succeeds on all platforms.
+        let mut perms = fs::metadata(&config_path).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        fs::set_permissions(&config_path, perms).unwrap();
+    }
+
+    // 2. Directory occupying config.json
+    {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::create_dir(dir.join(CONFIG_FILE)).unwrap();
+        let err = save_journals(
+            dir,
+            &[local_only_journal(dir, "j1", "Dir", &"66".repeat(32))],
+            "j1",
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("not a regular file"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
+    }
+
+    // 3. Symlink at config.json
+    {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let target = tmp.path().join("target.json");
+        fs::write(&target, b"{\"keep\":true}").unwrap();
+        let link = dir.join(CONFIG_FILE);
+
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&target, &link).is_ok();
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(&target, &link).is_ok();
+        #[cfg(not(any(unix, windows)))]
+        let linked = false;
+
+        if linked {
+            let err = save_journals(
+                dir,
+                &[local_only_journal(dir, "j1", "Sym", &"77".repeat(32))],
+                "j1",
+            )
+            .unwrap_err();
+            assert!(err.contains("symlink"), "unexpected error: {err}");
+            assert_eq!(fs::read(&target).unwrap(), b"{\"keep\":true}");
+            assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE, "target.json"]);
+        }
+    }
+}
+
+#[test]
+fn test_save_config_write_and_sync_failures_preserve_existing_keys_and_clean_temp_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let key = "88".repeat(32);
+    save_journals(dir, &[local_only_journal(dir, "j1", "Intact", &key)], "j1").unwrap();
+    let config_path = dir.join(CONFIG_FILE);
+    let original = fs::read(&config_path).unwrap();
+
+    // Simulated partial write failure
+    let err = write_config_atomic_with(
+        dir,
+        b"{\"new\":true}",
+        |file, _| {
+            file.write_all(b"{\"partial\":").unwrap();
+            Err("simulated write failure".to_string())
+        },
+        replace_config_file,
+    )
+    .unwrap_err();
+    assert_eq!(err, "simulated write failure");
+    assert!(fs::read(&config_path).unwrap() == original);
+    assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
+
+    // Simulated sync failure after writing all bytes
+    let err = write_config_atomic_with(
+        dir,
+        b"{\"new\":true}",
+        |file, bytes| {
+            file.write_all(bytes).unwrap();
+            Err("simulated sync failure".to_string())
+        },
+        replace_config_file,
+    )
+    .unwrap_err();
+    assert_eq!(err, "simulated sync failure");
+    assert!(fs::read(&config_path).unwrap() == original);
+    assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
+}
+
+#[test]
+fn test_save_config_replace_failure_preserves_existing_keys_and_cleans_temp_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let key = "99".repeat(32);
+    save_journals(dir, &[local_only_journal(dir, "j1", "Intact", &key)], "j1").unwrap();
+    let config_path = dir.join(CONFIG_FILE);
+    let original = fs::read(&config_path).unwrap();
+
+    // Injected replace failure
+    let err = write_config_atomic_with(
+        dir,
+        b"{\"new\":true}",
+        write_and_sync_file,
+        |_temp, _dest, existed| {
+            assert!(existed);
+            Err("simulated replace failure".to_string())
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err, "simulated replace failure");
+    assert!(fs::read(&config_path).unwrap() == original);
+    assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
+
+    // Windows real-FS replace failure: open handle without FILE_SHARE_DELETE
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 0x0000_0001;
+        let _lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&config_path)
+            .unwrap();
+
+        let err = save_journals(
+            dir,
+            &[local_only_journal(dir, "j1", "Blocked", &"aa".repeat(32))],
+            "j1",
+        )
+        .unwrap_err();
+        assert!(err.contains("Failed to replace config"), "got: {err}");
+        assert!(fs::read(&config_path).unwrap() == original);
+        assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
+    }
+
+    // Windows real-FS restrictive-DACL failure: deny write access (FW) on destination so
+    // ReplaceFileW(..., 0, ...) fails without modifying the file or leaving temp files.
+    #[cfg(windows)]
+    {
+        let sid = win_atomic::current_user_sid_string().unwrap();
+        let original_dacl = win_atomic::read_dacl_sddl(&config_path).unwrap();
+        // Grant read-only access (FR) and deny write (FW) via DACL (without FILE_ATTRIBUTE_READONLY,
+        // so this exercises ReplaceFileW's own ACL enforcement rather than inspect_destination).
+        // The file owner retains implicit WRITE_DAC to restore the original DACL afterwards.
+        let restricted = format!("D:P(D;;FW;;;{sid})(A;;FR;;;{sid})");
+        win_atomic::set_dacl_sddl(&config_path, &restricted).unwrap();
+
+        let err = save_journals(
+            dir,
+            &[local_only_journal(dir, "j1", "AclFail", &"bb".repeat(32))],
+            "j1",
+        )
+        .unwrap_err();
+
+        // Restore original DACL before assertions so cleanup always succeeds.
+        win_atomic::set_dacl_sddl(&config_path, &original_dacl).unwrap();
+
+        assert!(err.contains("Failed to replace config"), "got: {err}");
+        assert!(fs::read(&config_path).unwrap() == original);
+        assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
+    }
+}
+
+#[test]
+fn test_save_config_first_creation_failure_leaves_no_destination_or_temp_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+
+    let err = write_config_atomic_with(
+        dir,
+        b"{\"first\":true}",
+        |file, _| {
+            file.write_all(b"partial").unwrap();
+            Err("write failed".to_string())
+        },
+        replace_config_file,
+    )
+    .unwrap_err();
+    assert_eq!(err, "write failed");
+    assert!(dir_entry_names(dir).is_empty());
+
+    let err = write_config_atomic_with(
+        dir,
+        b"{\"first\":true}",
+        write_and_sync_file,
+        |_temp, _dest, existed| {
+            assert!(!existed);
+            Err("replace failed".to_string())
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err, "replace failed");
+    assert!(dir_entry_names(dir).is_empty());
+
+    // Missing parent directory fails cleanly on temp-file creation.
+    let missing_dir = dir.join("does-not-exist");
+    let err = save_journals(
+        &missing_dir,
+        &[local_only_journal(
+            &missing_dir,
+            "j1",
+            "Missing",
+            &"cc".repeat(32),
+        )],
+        "j1",
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("Failed to create temporary config file"),
+        "got: {err}"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn test_windows_replace_file_recovers_from_partial_failure_1176_and_1177() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let dest = dir.join(CONFIG_FILE);
+    let original = b"{\"journals\":[{\"id\":\"j1\",\"auto_key\":\"original\"}]}";
+    let replacement = b"{\"journals\":[{\"id\":\"j1\",\"auto_key\":\"updated\"}]}";
+
+    // Simulate ReplaceFileW error 1176 (ERROR_UNABLE_TO_MOVE_REPLACEMENT):
+    // with a backup path, both original `dest` and `temp` remain at their original paths.
+    fs::write(&dest, original).unwrap();
+    let temp = dir.join(".config.json.temp1176.tmp");
+    let backup = dir.join(".config.json.bak1176.bak");
+    fs::write(&temp, replacement).unwrap();
+
+    let err = win_atomic::replace_file_with(
+        &temp,
+        &dest,
+        &backup,
+        true,
+        |_d, _t, _b| Err(std::io::Error::from_raw_os_error(1176)),
+        |b, d| fs::rename(b, d),
+    )
+    .unwrap_err();
+    assert_eq!(err.raw_os_error(), Some(1176));
+    assert_eq!(fs::read(&dest).unwrap(), original);
+    assert!(temp.exists());
+    assert!(!backup.exists());
+    fs::remove_file(&temp).unwrap();
+
+    // Simulate ReplaceFileW error 1177 (ERROR_UNABLE_TO_MOVE_REPLACEMENT_2):
+    // original `dest` was moved to `backup` and replacement remained at `temp` (`dest` missing).
+    let temp2 = dir.join(".config.json.temp1177.tmp");
+    let backup2 = dir.join(".config.json.bak1177.bak");
+    fs::write(&temp2, replacement).unwrap();
+
+    let err = win_atomic::replace_file_with(
+        &temp2,
+        &dest,
+        &backup2,
+        true,
+        |d, _t, b| {
+            fs::rename(d, b).unwrap();
+            Err(std::io::Error::from_raw_os_error(1177))
+        },
+        |b, d| fs::rename(b, d),
+    )
+    .unwrap_err();
+    assert_eq!(err.raw_os_error(), Some(1177));
+    assert_eq!(fs::read(&dest).unwrap(), original);
+    assert!(!backup2.exists(), "backup must be restored back to dest");
+    fs::remove_file(&temp2).unwrap();
+    assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
+}

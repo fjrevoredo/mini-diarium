@@ -1,7 +1,13 @@
 use serde::{Deserialize, Serialize};
+use std::fs::File;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
+#[cfg(windows)]
+mod win_atomic;
+
 const CONFIG_FILE: &str = "config.json";
+const MAX_TEMP_ATTEMPTS: usize = 16;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JournalConfig {
@@ -70,12 +76,175 @@ fn load_config(app_data_dir: &Path) -> AppConfig {
         .unwrap_or_default()
 }
 
-fn save_config(app_data_dir: &Path, config: &AppConfig) -> Result<(), String> {
-    let config_path = app_data_dir.join(CONFIG_FILE);
-    let json = serde_json::to_string_pretty(config)
-        .map_err(|e| format!("Failed to serialize config: {}", e))?;
-    std::fs::write(&config_path, json).map_err(|e| format!("Failed to write config: {}", e))?;
+struct TempFileGuard {
+    path: PathBuf,
+    active: bool,
+}
+
+impl TempFileGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path, active: true }
+    }
+
+    fn disarm(&mut self) {
+        self.active = false;
+    }
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        if self.active {
+            if let Err(e) = std::fs::remove_file(&self.path) {
+                log::warn!("Failed to remove temporary config file: {e}");
+            }
+        }
+    }
+}
+
+/// Inspects `config_path` without following symlinks.
+///
+/// Returns `Ok(false)` when absent (first creation), `Ok(true)` when it is a writable
+/// regular file, and `Err` for symlinks, non-regular files, or read-only files so an
+/// atomic replacement can never bypass existing restrictions.
+fn inspect_destination(config_path: &Path) -> Result<bool, String> {
+    match std::fs::symlink_metadata(config_path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("Failed to inspect config: {e}")),
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err("Refusing to replace config symlink".to_string());
+            }
+            if !meta.is_file() {
+                return Err("Config path is not a regular file".to_string());
+            }
+            if meta.permissions().readonly() {
+                return Err("Config file is read-only".to_string());
+            }
+            Ok(true)
+        }
+    }
+}
+
+fn create_private_temp_file(dir: &Path) -> Result<(PathBuf, File), String> {
+    for _ in 0..MAX_TEMP_ATTEMPTS {
+        let suffix = hex::encode(rand::random::<[u8; 8]>());
+        let temp_path = dir.join(format!(".{CONFIG_FILE}.{suffix}.tmp"));
+        let opened = open_private_new_file(&temp_path);
+        match opened {
+            Ok(file) => return Ok((temp_path, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Failed to create temporary config file: {e}")),
+        }
+    }
+    Err("Failed to allocate unique temporary config file".to_string())
+}
+
+fn open_private_new_file(path: &Path) -> std::io::Result<File> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+    }
+    #[cfg(windows)]
+    {
+        win_atomic::create_private_temp_file(path)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+    }
+}
+
+fn write_and_sync_file(file: &mut File, bytes: &[u8]) -> Result<(), String> {
+    file.write_all(bytes)
+        .map_err(|e| format!("Failed to write config: {e}"))?;
+    file.sync_all()
+        .map_err(|e| format!("Failed to sync config: {e}"))?;
     Ok(())
+}
+
+fn replace_config_file(temp: &Path, dest: &Path, dest_existed: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        win_atomic::replace_file(temp, dest, dest_existed)
+            .map_err(|e| format!("Failed to replace config: {e}"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dest_existed;
+        std::fs::rename(temp, dest).map_err(|e| format!("Failed to replace config: {e}"))
+    }
+}
+
+/// Best-effort directory fsync on Unix after rename.
+///
+/// Post-rename directory sync cannot roll back an already-committed rename; it only
+/// hardens the directory entry against power loss.
+fn fsync_dir(dir: &Path) {
+    #[cfg(unix)]
+    {
+        if let Ok(handle) = File::open(dir) {
+            let _ = handle.sync_all();
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+    }
+}
+
+/// Atomically writes `bytes` to `{app_data_dir}/config.json` via a private sibling temp file.
+///
+/// RAII cleans up the temp file on any in-process error or panic (closing the file handle
+/// before removal on Windows). Abrupt process termination (`SIGKILL`/power loss) cannot
+/// run `Drop`, which is an inherent OS limitation.
+fn write_config_atomic_with<W, R>(
+    app_data_dir: &Path,
+    bytes: &[u8],
+    write_and_sync: W,
+    replace: R,
+) -> Result<(), String>
+where
+    W: FnOnce(&mut File, &[u8]) -> Result<(), String>,
+    R: FnOnce(&Path, &Path, bool) -> Result<(), String>,
+{
+    let config_path = app_data_dir.join(CONFIG_FILE);
+    let dest_existed = inspect_destination(&config_path)?;
+    let (temp_path, file) = create_private_temp_file(app_data_dir)?;
+    let mut guard = TempFileGuard::new(temp_path.clone());
+
+    // Drop the handle before returning on error or calling `replace`, because Windows
+    // refuses to remove or replace a file with an open write handle.
+    let write_result = {
+        let mut file = file;
+        write_and_sync(&mut file, bytes)
+    };
+    write_result?;
+
+    replace(&temp_path, &config_path, dest_existed)?;
+    guard.disarm();
+    fsync_dir(app_data_dir);
+    Ok(())
+}
+
+fn save_config(app_data_dir: &Path, config: &AppConfig) -> Result<(), String> {
+    let json = zeroize::Zeroizing::new(
+        serde_json::to_string_pretty(config)
+            .map_err(|e| format!("Failed to serialize config: {e}"))?,
+    );
+    write_config_atomic_with(
+        app_data_dir,
+        json.as_bytes(),
+        write_and_sync_file,
+        replace_config_file,
+    )
 }
 
 /// Reads the saved diary directory from `{app_data_dir}/config.json`.
