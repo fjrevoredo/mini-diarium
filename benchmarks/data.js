@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797552532613,
+  "lastUpdate": 1797554764265,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41858,6 +41858,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 542000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "623edce1f5aee89ad5ceec440d8f2e098c3f39b7",
+          "message": "refactor(backup): simplify snapshot handling and journal transitions\n\nShare guarded store access and inspection locking, remove redundant path mutexes, and test skipped snapshots and selection failures. Preserve the existing complexity baseline.",
+          "timestamp": "2026-12-18T01:36:58+01:00",
+          "tree_id": "8c74dab3efa8d268f1133a2ddebf95ccfa4594ce",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/623edce1f5aee89ad5ceec440d8f2e098c3f39b7"
+        },
+        "date": 1797554762945,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 532000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
