@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797537705131,
+  "lastUpdate": 1797552532613,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41828,6 +41828,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 558000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "e417365585717eaea06c9e23a227a582d9e1590d",
+          "message": "fix(editor): guard day navigation and measure wrapped controls, respect themes and focus order",
+          "timestamp": "2026-12-18T00:28:47+01:00",
+          "tree_id": "21a633c53798259043e033d227b2bb39beb3be42",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/e417365585717eaea06c9e23a227a582d9e1590d"
+        },
+        "date": 1797552531267,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 542000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
