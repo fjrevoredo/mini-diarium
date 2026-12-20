@@ -26,17 +26,16 @@ its Resume block". Stop: done | ask | gate | question | context | limit.
 - Live environment: Domain check script: docs/plans/2026-09-20-mini-diarium-display-name-rebrand-check-domains.sh (untracked, bash, expect 6/6). Partner Center actions need the user's explicit yes per click.
 - Next IDs: Task 7.6; DEC-005
 - Risks: CI msstore publish deletes pending drafts: Submission 12 must publish before the 0.8.1 release dispatches the Store workflow. Store poster art (9:16) and screenshots still show Mini Diarium. Cloudflare www rules on mini-diarium.com are disabled, not deleted.
-- Stop: ask — Follow-ups, in order: (1) After Submission 12 publishes: confirm apps.microsoft.com/detail/9PJFTX44ZS43 shows Fenmark; then 7.3 CHANGELOG line. Optional (ask): set Fenmark as dashboard name; new poster art. KEEP the 'Mini Diarium' reserved name (user decision 2026-11-16: blocks reuse by others). (2) 4.6 email Timo. (3) 5.4 SourceForge title/description. (4) X handle decision. (5) Optional: soft-404 TODO, MSI/deb/DMG upgrade VM checks. (6) 7.4 cleanup, 7.5 final verification. Milestone 6 (6.1, TODO-0156) 4-8 weeks after 2026-11-02.
+- Stop: ask — Follow-ups, in order: (1) After Submission 12 publishes: confirm apps.microsoft.com/detail/9PJFTX44ZS43 shows Fenmark; then 7.3 CHANGELOG line. Optional (ask): set Fenmark as dashboard name; new poster art. KEEP the 'Mini Diarium' reserved name (user decision 2026-11-16: blocks reuse by others). (2) 4.6 Stage 1 rollout notification. (3) 5.4 SourceForge title/description. (4) X handle decision. (5) Optional: soft-404 TODO, MSI/deb/DMG upgrade VM checks. (6) 7.4 cleanup, 7.5 final verification. Milestone 6 (6.1, TODO-0156) 4-8 weeks after 2026-11-02.
 
 ## Context For A Clean Session
 
-Timo Partl (developer of Diarium, diariumapp.com) emailed on 2026-09-08 asking Mini Diarium to
-drop "Diarium" from its name to avoid buyer confusion (both apps ship on Windows/macOS in the
-same category). Both parties agreed by email the same day to a **display-name-only rename**
-("Option A"): change every user-visible name, keep every internal/technical identifier as-is.
-Full background, file inventory, and the email log live in
-`docs/explorations/2026-09-08-rebranding-audit.md` — read it before touching any task below if
-anything here seems underspecified.
+On 2026-09-08 a third-party diary-app developer raised a naming-confusion concern about
+Mini Diarium: both apps ship on Windows/macOS in the same category, and the names could
+sound like related products. The chosen boundary is a **display-name-only rename**
+("Option A"): change every user-visible name, keep every internal/technical identifier
+as-is.
+See the [rebrand decisions](2026-09-20-mini-diarium-display-name-rebrand-decisions.md) for the scope and rationale.
 
 This plan's shape (staging, scope boundaries, transition messaging) was settled in a
 `runbooks grilling` session on 2026-09-20. That session's decisions are baked into the milestones
@@ -50,8 +49,7 @@ file on 2026-11-01 (see the Decision Log).
   **revalidated 2026-10-12 at `e1e5790` (v0.7.5)**. The revalidation refreshed every line
   reference below, found that the six translated locales are `.json` files, and added the
   installer upgrade-code risk, Rust strings, Linux metadata, in-app domain links, the
-  default journal folder, and the already-live website banner. Details: the
-  "Revalidation (2026-10-12)" section of `docs/explorations/2026-09-08-rebranding-audit.md`.
+  default journal folder, and the already-live website banner.
 - Stack: SolidJS + TypeScript (frontend), Rust/Tauri v2 (backend, three-crate Cargo workspace),
   static HTML/CSS/JS website. Windows execution note: route project commands through
   `cmd.exe /c ...` from this shell (see root `CLAUDE.md` → Execution Environment); `cargo` runs
@@ -72,7 +70,7 @@ file on 2026-11-01 (see the Decision Log).
 
 | Fact | Value | How it was verified |
 | --- | --- | --- |
-| Rename boundary (Option A) confirmed by both parties | Keep `com.minidiarium`, MSIX `Identity/@Name`, Flatpak reverse-DNS ID, WinGet `PackageIdentifier`, GitHub repo slug, Homebrew tap/cask token, SourceForge slug. Change everything a user reads. | `docs/explorations/2026-09-08-rebranding-audit.md` Email Log, message 3 |
+| Rename boundary (Option A) decision | Keep `com.minidiarium`, MSIX `Identity/@Name`, Flatpak reverse-DNS ID, WinGet `PackageIdentifier`, GitHub repo slug, Homebrew tap/cask token, SourceForge slug. Change everything a user reads. | [Rebrand decisions](2026-09-20-mini-diarium-display-name-rebrand-decisions.md) |
 | Tauri identifier (untouched) | `com.minidiarium` | `src-tauri/tauri.conf.json:5` |
 | Tauri product name (in scope) | `"productName": "Mini Diarium"` | `src-tauri/tauri.conf.json:3` |
 | MSIX Identity Name (untouched) | `fjrevoredo.MiniDiarium` | `msix/Package.appxmanifest` `<Identity ...>` around line 27 |
@@ -104,7 +102,7 @@ file on 2026-11-01 (see the Decision Log).
 1. **Never touch Tier 3 identity fields** (`tauri.conf.json:5` `identifier`, MSIX
    `Identity/@Name`, Flatpak app ID, WinGet `PACKAGE_IDENTIFIER`) — changing any of these makes
    Tauri resolve a different `app_data_dir`, which orphans every existing installed user's
-   encrypted journal (see `docs/explorations/2026-09-08-rebranding-audit.md` Tier 3 findings).
+   encrypted journal.
    This plan's entire point is to avoid that risk; violating this constraint reintroduces it.
 2. **Never rename the GitHub repo slug, Homebrew tap/cask token, or SourceForge project slug** —
    settled explicitly in the 2026-09-20 grilling session as "leave as legacy identifiers," to
@@ -483,8 +481,8 @@ Everything else — scope, staging, and every boundary decision — was resolved
 - Purpose: Update all user-visible website copy, wire the domain redirect, and announce the
   rename via a new blog post — without touching the historical archive.
 - Exit Criteria: `website:build-static` runs clean with no unexpected diffs beyond the rename;
-  `mini-diarium.com` 301-redirects to `fenmark.app`; the announcement post is live; Timo has
-  been told (Task 4.6).
+  `mini-diarium.com` 301-redirects to `fenmark.app`; the announcement post is live; the
+  Stage 1 rollout notification is complete (Task 4.6).
 
 #### Task 4.1: Update Website Marketing Chrome (Copy, SEO Tags, And Structured Data)
 
@@ -571,7 +569,7 @@ Everything else — scope, staging, and every boundary decision — was resolved
   the standard blog workflow — never hand-crafted HTML in `blog/`.
 - Steps:
   1. Write `website/posts-src/YYYY-MM-DD-mini-diarium-is-now-fenmark.md` covering: why
-     (Timo's request, the shared "diary/journal naming collision" context), what changes
+     (the naming-confusion concern, the shared "diary/journal naming collision" context), what changes
      (display name only), what doesn't (no data migration, no action needed from users), the
      new domain, and that the remaining surfaces (store listings, install IDs, internal names)
      will move over gradually in later releases. Add one line for macOS DMG users: delete
@@ -585,20 +583,20 @@ Everything else — scope, staging, and every boundary decision — was resolved
   as additions, no modifications to existing ones).
 - Notes: None.
 
-#### Task 4.6: Tell Timo The Name And The Rollout
+#### Task 4.6: Share The Name And Rollout At Stage 1
 
 - Status: TO BE DONE
 - Depends On: 4.4
-- Objective: Timo Partl learns the new name and the rollout plan when Stage 1 ships, not
-  before.
+- Objective: The third-party diary-app developer learns the new name and rollout plan
+  when Stage 1 ships, not before.
 - Steps:
-  1. When the Stage 1 release is published, e-mail Timo: the new name `Fenmark`, that the
-     app and website now use it, a link to the announcement post, and that the store listings
-     and remaining surfaces will follow gradually (Milestone 5).
-  2. Add the sent message to the Email Log in `docs/explorations/2026-09-08-rebranding-audit.md`.
-- Validation: The Email Log has the new entry.
-- Notes: Decided 2026-10-12: until then Timo knows only that the process started, with the
-  website banner. Do not announce the name earlier, to him or publicly.
+  1. When the Stage 1 release is published, notify the developer: the new name `Fenmark`,
+     that the app and website now use it, a link to the announcement post, and that the
+     store listings and remaining surfaces will follow gradually (Milestone 5).
+- Validation: The notification includes the new name, the announcement link, and the
+  rollout note.
+- Notes: Decided 2026-10-12: do not announce the name before the Stage 1 release. Until
+  then only the website banner notes that the process has started.
 
 #### Task 4.5: Regenerate The Static Website Build
 

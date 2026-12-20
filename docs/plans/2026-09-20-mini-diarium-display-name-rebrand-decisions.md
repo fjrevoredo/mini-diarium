@@ -12,8 +12,8 @@ Companion to `docs/plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md`.
   banner (Task 4.2), and the cask `app` stanza (Task 5.3). Status set to QUESTIONS PENDING
   for Open Questions 2 and 3 and the trademark search.
 - 2026-10-12 — Questions resolved the same day: trademark search clear (USPTO + TMview,
-  shortlist Rounds 6-7); banner copy unchanged until Stage 1 (OQ3); Timo told only at Stage 1
-  (new Task 4.6); default folder option (c) with a temporary legacy fallback (OQ2, Task 3.7
+  shortlist Rounds 6-7); banner copy unchanged until Stage 1 (OQ3); Stage 1 rollout
+  notification waits for Stage 1 (new Task 4.6); default folder option (c) with a temporary legacy fallback (OQ2, Task 3.7
   step 4, removal follow-up in Task 7.1). Status back to READY FOR APPROVAL.
 - 2026-10-13 — Identifier round 2
   (`docs/explorations/2026-10-13-rebrand-identifiers-round-2.md`). The bundler source confirms
@@ -47,7 +47,7 @@ Companion to `docs/plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md`.
   historical `DESCRIPTION_MAP`/`BLUF_MAP` entries keep "Mini Diarium" because they describe
   posts that are not rewritten. (c) Unplanned: `og-cover.png` and its generator now say Fenmark;
   the headline font went from 42 to 36 px because the old headline already ran past the panel.
-  (d) Task 4.6 waits for the release; Timo has not been told.
+  (d) Task 4.6 waits for the release; the rollout notification has not been sent.
 - 2026-11-01 — Milestone 5 divergences. (a) Task 5.1: the manifest is done; "Fenmark" must be
   reserved in Partner Center before the first Fenmark package is submitted (user action, noted
   in `msix/README.md`). (b) Task 5.2: `wingetcreate update` copies the old `PackageName`, so

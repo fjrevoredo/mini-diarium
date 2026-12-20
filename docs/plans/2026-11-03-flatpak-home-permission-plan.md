@@ -20,22 +20,22 @@
 - Next runnable: 1.1, 2.1
 - Live environment: none
 - Next IDs: 1.1; DEC-001
-- Risks: a Flathub moderator holds the build until the new permissions (home + three mount roots) are approved, and can reject them or the app (generative-AI policy, exploration §7.6); a registered journal with no file (E2E seed, legacy migration, Create New left before the password) now opens on the missing screen, not the create screen
-- Stop: gate — maintainer gave go with scope `home` + `/run/media` + `/media` + `/mnt` (DEC-001) and answered the Flathub questions (a)–(c). Waiting for user approval of the plan. After approval: re-run `check-plan.py`, set `APPROVED`, start 1.1 and 2.1 (failing tests first). Task 2.2 step 1 is the maintainer's. After approval: re-run `check-plan.py`, set `APPROVED`, start 1.1 and 2.1 (failing tests first). Never post to GitHub without the maintainer's approval.
+- Risks: a Flathub moderator holds the build until the new permissions (home + three mount roots) are approved, and can reject them or the app (generative-AI policy); a registered journal with no file (E2E seed, legacy migration, Create New left before the password) now opens on the missing screen, not the create screen
+- Stop: gate — the maintainer approved the scope `home` + `/run/media` + `/media` + `/mnt` (DEC-001) and answered the Flathub questions (a)–(c). After plan approval, re-run `check-plan.py`, set `APPROVED`, and start 1.1 and 2.1 (failing tests first). Task 2.2 step 1 is the maintainer's. Never post to GitHub without the maintainer's approval.
 
 ## Context For A Clean Session
 
-Issue #370 (Flathub build): **+ Open Existing** refuses a `.db` outside the sandbox. A root-cause study is in
-`docs/explorations/2026-11-03-flatpak-journal-location-principles.md` (findings F1–F12, sources, Workbook tests T1–T7).
+Issue #370 (Flathub build): **+ Open Existing** refuses a `.db` outside the sandbox. The root-cause study covers the
+portal limits, SQLite-on-portal behaviour, and Flatpak smoke tests; the findings are summarised below.
 Short version:
 
 - Document-portal grants (`/run/user/<uid>/doc/…`) cannot meet "the journal opens after a reboot with no user action":
-  a file grant cannot make sibling files or `backups/` (F4); every grant breaks after a reboot on ecryptfs/btrfs/LVM with
-  xdg-desktop-portal < 1.21.2 (F6); SQLite fails on the portal mount with portal < 1.19.0 (Ubuntu 24.04 has 1.18.4).
-- A static `--filesystem=home` permission gives real host paths that survive a reboot (T7a, Workbook, one branch).
+  a file grant cannot make sibling files or `backups/`; every grant breaks after a reboot on ecryptfs/btrfs/LVM with
+  xdg-desktop-portal < 1.21.2; SQLite fails on the portal mount with portal < 1.19.0 (Ubuntu 24.04 has 1.18.4).
+- A static `--filesystem=home` permission gives real host paths that survive a reboot (single-branch smoke test).
 - The maintainer decided on 2026-11-03: add `--filesystem=home`; ship TODO-0164 in the **same release**, because an
   older version or a removed permission makes a journal under `$HOME` unreachable, and today that shows the
-  "create a password" screen (F12).
+  "create a password" screen.
 - Scope extended by the maintainer on 2026-11-03 (DEC-001) after the #370 reporter's answers: the reporter's journal is
   on a USB drive (vfat) at `/run/media/<user>/…`, outside `$HOME`. The permission set is now
   `--filesystem=home`, `--filesystem=/run/media`, `--filesystem=/media`, `--filesystem=/mnt` (udisks2 mounts removable
@@ -45,9 +45,8 @@ Short version:
   Back, Remove from list, and an explicit "Create a new journal here" button. The normal create screen shows only
   directly after **+ Create New**.
 
-- Repository: `D:\Repos\mini-diarium`, branch `handover/issue-370-flatpak-repro` (trunk-based project; the user decides
-  when it goes to `master`). Uncommitted at plan time: `docs/todo/TODO.md` (TODO-0164 added), the exploration doc, and an
-  unrelated `docs/newsletter/2026-11-03-v0.8.0-fenmark.md` (do not touch).
+- Repository: `mini-diarium` (trunk-based project). Changes at plan time included `docs/todo/TODO.md`
+  (TODO-0164 added). Leave the unrelated `docs/newsletter/2026-11-03-v0.8.0-fenmark.md` untouched.
 - Stack: Tauri v2, SolidJS, Rust workspace (`crates/mini-diarium-crypto` → `crates/mini-diarium-core` → `src-tauri`).
 - Exact commands (Bash tool is Git Bash: use the PowerShell tool for `bun`, or `MSYS_NO_PATHCONV=1 cmd.exe /c "…"`):
   - Test: `cargo test --workspace`; `bun run test:run`
@@ -93,8 +92,8 @@ Short version:
 2. User-facing errors go through `mapTauriError()` — a raw backend string in the UI breaks i18n and can leak internals.
 3. The "Create a new journal here" action must never overwrite an existing file (`create_diary` keeps its "already exists" refusal) — an overwrite destroys a journal.
 4. The new filesystem permissions and TODO-0164 ship in the same app version — the permissions alone make downgrades (and an unplugged drive) show the misleading create screen.
-5. The agent never edits `flatpak/*.yml` manifests and never writes text for Flathub PRs or issues — Flathub refuses AI-generated or AI-assisted manifest content (exploration §7.6).
-6. No `git commit` unless the user asks; commits carry no Claude attribution (user memory).
+5. The agent never edits `flatpak/*.yml` manifests and never writes text for Flathub PRs or issues — Flathub refuses AI-generated or AI-assisted manifest content.
+6. No `git commit` unless asked; commits carry no Claude attribution.
 7. All 9 locales get every new key (`validate:locales`) — a missing key fails CI.
 
 ## Goal
@@ -108,7 +107,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - TODO-0164: tri-state journal file check in the backend; "unreachable" and "file not found" screens; create screen only after **+ Create New**.
 - TODO-0163: `--filesystem=home`, `--filesystem=/run/media`, `--filesystem=/media`, `--filesystem=/mnt` in the manifest; corrected refusal text for portal paths (outside the granted areas); removal of the Flatseal advice from commit `3a20013`.
 - Docs: ADR, `FLATPAK_MAINTENANCE.md`, KI-10, PRIVACY.md, `website/docs-src`, CHANGELOG, TODO.
-- Local Flatpak build and smoke test on the Workbook.
+- Flatpak build and smoke test on Linux.
 
 ## Non-Goals
 
@@ -120,7 +119,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
 
 ## Assumptions
 
-- Flatpak keeps the app's own data at `~/.var/app/<id>` with `--filesystem=home`, so `config.json` and sandbox journals keep their paths (T7: the app started on its normal data with the permission).
+- Flatpak keeps the app's own data at `~/.var/app/<id>` with `--filesystem=home`, so `config.json` and sandbox journals keep their paths (verified: the app started on its normal data with the permission).
 - `Path::try_exists` (Rust ≥ 1.63) returns `Err` for `EACCES`/broken portal entries and `Ok(false)` only for a confirmed absent file; MSRV is 1.75 (`auth_core.rs:281` comment).
 - `flatpak/rewrite-manifest.py` keeps `finish-args` unchanged (check in Task 2.2).
 - Flatpak accepts `/run/media`, `/media` and `/mnt` as `--filesystem` paths (not in its reserved list such as `/run/flatpak`, `/run/host`); check against the flatpak `--filesystem` documentation in Task 2.1 and with `flatpak info --file-access` in Task 3.1.
@@ -130,25 +129,25 @@ screen instead of the "create a password" screen. All docs and UI text match the
 ## Open Questions
 
 - Reporter inquiry (#370): the maintainer asks the reporter questions before any implementation. Record the answers here and revise the plan if they change the scope. Questions posted 2026-11-03: https://github.com/fjrevoredo/mini-diarium/issues/370#issuecomment-6608178676 (update vs. change in access; worked before + reboot; `.db` location; distro/filesystem, flatpak version, `flatpak info`, branches, overrides, portal version). Reporter reply 2026-11-03 15:50Z: "I'll get back to you ASAP" (https://github.com/fjrevoredo/mini-diarium/issues/370#issuecomment-6608471223). **Answers pending; the maintainer decides go/no-go on this plan after they arrive.** Scope triggers for that decision:
-  - `.db` outside `$HOME` (second disk, USB drive, `/mnt`, `/media`) → `--filesystem=home` does not fix this reporter's case; re-open the permission choice (§7 of the exploration) before go.
-  - Problem started after a change in how the journal is opened (moved file, re-added journal, Flatseal) rather than after an update → supports the current diagnosis (F3, F6, F12); no scope change.
-  - Worked before, failed after a reboot, on btrfs/LVM/ecryptfs with portal < 1.21.2 → confirms F6; no scope change.
-  - Existing Flatseal/override or several installed branches → compare with F7/F8 before go.
-  - Anything that contradicts F1–F12 → re-open the design with the maintainer (`mattpocock-skills:grilling`).
+  - `.db` outside `$HOME` (second disk, USB drive, `/mnt`, `/media`) → `--filesystem=home` does not fix this reporter's case; re-open the permission choice before go.
+  - Problem started after a change in how the journal is opened (moved file, re-added journal, Flatseal) rather than after an update → supports the current diagnosis; no scope change.
+  - Worked before, failed after a reboot, on btrfs/LVM/ecryptfs with portal < 1.21.2 → confirms the reboot limitation; no scope change.
+  - Existing Flatseal/override or several installed branches → check the override and multi-branch cases before go.
+  - Anything that contradicts the documented findings → re-open the design with the maintainer (`mattpocock-skills:grilling`).
   - **Answers received 2026-11-03 16:14Z** (https://github.com/fjrevoredo/mini-diarium/issues/370#issuecomment-6609200245). The reporter's numbers 4–8 are one lower than our questions 5–9; mapped here to our numbers:
     - Q1: "the problem occured after an update from the Flatpak repo." Moving the `.db` into the default folder "seemed to work just fine".
     - Q2: worked before; version unknown (Flathub auto-updates). Same journal opens on Windows 11 with v0.7.8. Reboot between "worked" and "failed": not answered.
     - Q3: **`.db` is on a portable USB drive.** Exact mount path not given.
-    - Q4: distribution and filesystem not answered. Portal `1.21.1+ds-1ubuntu3.1` → probably Ubuntu 26.04 LTS (§7.1 of the exploration).
+    - Q4: distribution and filesystem not answered. Portal `1.21.1+ds-1ubuntu3.1` → probably Ubuntu 26.04 LTS.
     - Q5: flatpak 1.16.6. Q6: `stable` 0.8.0 from flathub, system installation, commit `b2c8eac2…` (2026-11-02), runtime `org.gnome.Platform/50`. Q7: one branch only (`stable`).
     - Q8: user override exists: `[Context] shared=!ipc; sockets=!fallback-x11;!x11` (no filesystem entries). System override: empty.
-    - Q9: xdg-desktop-portal `1.21.1+ds-1ubuntu3.1` (< 1.21.2: grants break after reboot on btrfs/LVM/ecryptfs, F6).
-  - **Triggers hit:** `.db` outside `$HOME` → `--filesystem=home` alone does **not** fix this reporter's case; the permission choice (§7 of the exploration) is open again. The user override removes IPC and X11 only; it does not explain the file refusal, but the "update" may in fact be the first start after the override or a reboot (not verified). One branch → F7 does not apply.
-  - Probable chain (not verified): journal added through the file chooser before v0.6.6 (portal path saved in `config.json`; the portal refusal runs only on add/move, `auth_journals.rs:187`, `auth_directory.rs:152`) → grant broke (reboot on portal < 1.21.2, or USB remount) → F12 create screen → Open Existing refused (F3). Follow-up posted 2026-11-03 to verify (saved `path`/`db_filename`, `lsblk -f` mount point and filesystem, reboot or replug): https://github.com/fjrevoredo/mini-diarium/issues/370#issuecomment-6610398722. **Answers pending.** A `/run/user/…/doc/` path confirms the chain; a `/media/…` path disproves it.
+    - Q9: xdg-desktop-portal `1.21.1+ds-1ubuntu3.1` (< 1.21.2: grants break after reboot on btrfs/LVM/ecryptfs).
+  - **Triggers hit:** `.db` outside `$HOME` → `--filesystem=home` alone does **not** fix this reporter's case; the permission choice is open again. The user override removes IPC and X11 only; it does not explain the file refusal, but the "update" may in fact be the first start after the override or a reboot (not verified). One branch → the multi-branch pitfall does not apply.
+  - Probable chain (not verified): journal added through the file chooser before v0.6.6 (portal path saved in `config.json`; the portal refusal runs only on add/move, `auth_journals.rs:187`, `auth_directory.rs:152`) → grant broke (reboot on portal < 1.21.2, or USB remount) → create screen → Open Existing refused. Follow-up posted 2026-11-03 to verify (saved `path`/`db_filename`, `lsblk -f` mount point and filesystem, reboot or replug): https://github.com/fjrevoredo/mini-diarium/issues/370#issuecomment-6610398722. **Answers pending.** A `/run/user/…/doc/` path confirms the chain; a `/media/…` path disproves it.
   - **Follow-up answers 2026-11-03 20:37Z** (https://github.com/fjrevoredo/mini-diarium/issues/370#issuecomment-6614861417): (1) `config.json` has one path only, `/home/<user>/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/journals` (the default folder they moved the `.db` into; the USB journal entry is gone, so the saved path cannot confirm or disprove the portal chain); (2) USB drive `sda1`, **vfat**, mounted at **`/run/media/<user>/XXXX-CE3X`**; (3) yes, a restart or replug happened between "worked" and "failed"; they also removed and reinstalled the app. Reading: a restart/replug happened, and vfat has no stable inode numbers, so a document-portal grant to a file on it is not expected to survive a remount — consistent with the chain, not proof. Scope: a fix for this case needs `/run/media` (and, for other distros, `/media`, `/mnt`) in addition to `home`.
   - **Resolved 2026-11-03:** the maintainer chose `home` + `/run/media` + `/media` + `/mnt` (DEC-001). Go on the plan with this scope.
   - Background for the comment: the maintainer stated that nothing in the update changed file access (manifest `finish-args` unchanged; the portal refusal exists since v0.6.6, `ac7b2eb`).
-- **Flathub approval research (2026-11-03, exploration §7.6):** the change passes the linter; a moderator reviews the permission diff and holds the build until approved; a moderator offered "only home and media access" as acceptable in flathub/flathub#10100. Approval is likely, not certain. New constraint from the Flathub generative-AI policy. **Answered by the maintainer 2026-11-03:**
+- **Flathub approval research (2026-11-03):** the change passes the linter; a moderator reviews the permission diff and holds the build until approved; a moderator offered "only home and media access" as acceptable in flathub/flathub#10100. Approval is likely, not certain. New constraint from the Flathub generative-AI policy. **Answered by the maintainer 2026-11-03:**
   - (a) Yes: the maintainer writes the four manifest lines (Task 2.2) and the Flathub PR justification; no agent edit.
   - (b) CI as usual: `flathub-publish.yml` opens the Flathub PR; the maintainer adds their own justification comment on it.
   - (c) Risk accepted: proceed, answer moderator questions if they come; no prior question on Flathub Discourse/Matrix.
@@ -218,9 +217,9 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - Depends On: none
 - Objective: The permission change has a written reason that a Flathub reviewer can read.
 - Steps:
-  1. Write `docs/decisions/2026-11-flatpak-home-permission.md`: problem (F4, F6, SQLite < 1.19), portal version table, T7 evidence, #370 evidence (journal on a vfat USB drive at `/run/media/<user>/…`; restart/replug before the failure), scope choice (`home` + `/run/media` + `/media` + `/mnt` over `xdg-documents`/`host`; PHILOSOPHY §5 sync folders; removable drives), cost (R7, now also every mounted drive), downgrade and unplugged-drive risk and TODO-0164, revisit trigger (portal ≥ 1.21.2 common on LTS). Verify against the flatpak `--filesystem` docs that the three mount paths are allowed values. Answer the moderator's first likely question explicitly: why a **folder** portal grant is not enough (fixes F4, not F6, not SQLite < 1.19, not vfat replug; exploration §7.6). Record that `/mnt` is the first entry to drop if a moderator asks.
+  1. Write `docs/decisions/2026-11-flatpak-home-permission.md`: problem (a file grant cannot make sibling files or `backups/`; grants break after a reboot on ecryptfs/btrfs/LVM with xdg-desktop-portal < 1.21.2; SQLite < 1.19 on the portal mount), portal version table, smoke-test evidence, #370 evidence (journal on a vfat USB drive at `/run/media/<user>/…`; restart/replug before the failure), scope choice (`home` + `/run/media` + `/media` + `/mnt` over `xdg-documents`/`host`; PHILOSOPHY §5 sync folders; removable drives), cost (now also every mounted drive), downgrade and unplugged-drive risk and TODO-0164, revisit trigger (portal ≥ 1.21.2 common on LTS). Verify against the flatpak `--filesystem` docs that the three mount paths are allowed values. Answer the moderator's first likely question explicitly: why a **folder** portal grant is not enough (fixes sibling files, not reboot persistence, not SQLite < 1.19, not vfat replug). Record that `/mnt` is the first entry to drop if a moderator asks.
   2. Link it from root `CLAUDE.md` "Architecture decision records".
-  3. Update `docs/FLATPAK_MAINTENANCE.md:57-66`: list the four `--filesystem` entries, replace the prohibition with the justification text and a pointer to the ADR; record the two-branch pitfall (F7) and the reboot bug in the smoke-test section.
+  3. Update `docs/FLATPAK_MAINTENANCE.md:57-66`: list the four `--filesystem` entries, replace the prohibition with the justification text and a pointer to the ADR; record the two-branch pitfall and the reboot bug in the smoke-test section.
 - Validation: Inspection: ADR links resolve; `FLATPAK_MAINTENANCE.md` no longer says "currently passes review with no broad filesystem permission".
 - Notes: Commit: `docs(flatpak): decision record for the home permission (#370)`.
 
@@ -230,8 +229,8 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - Depends On: 2.1
 - Objective: The Flatpak build has `--filesystem=home`, `--filesystem=/run/media`, `--filesystem=/media` and `--filesystem=/mnt`.
 - Steps:
-  1. **The maintainer does this step by hand; the agent must not edit the manifest** (Flathub: "manifests must not contain AI-generated or AI-assisted content", exploration §7.6). The maintainer adds `- --filesystem=home`, `- --filesystem=/run/media`, `- --filesystem=/media` and `- --filesystem=/mnt` to `finish-args` in `flatpak/io.github.fjrevoredo.mini-diarium.yml`. The agent only runs the validation.
-  2. Read `.github/workflows/flathub-publish.yml`; confirm it copies the rewritten manifest with `finish-args` unchanged (`rewrite-manifest.py` has no `finish-args` handling); list the justification points (from the ADR) in `docs/FLATPAK_MAINTENANCE.md` as notes for the maintainer. The maintainer writes the comment on the Flathub PR in their own words (no AI-written text on Flathub, exploration §7.6); the moderator holds the build until it is approved.
+  1. **The maintainer does this step by hand; the agent must not edit the manifest** (Flathub: "manifests must not contain AI-generated or AI-assisted content"). The maintainer adds `- --filesystem=home`, `- --filesystem=/run/media`, `- --filesystem=/media` and `- --filesystem=/mnt` to `finish-args` in `flatpak/io.github.fjrevoredo.mini-diarium.yml`. The agent only runs the validation.
+  2. Read `.github/workflows/flathub-publish.yml`; confirm it copies the rewritten manifest with `finish-args` unchanged (`rewrite-manifest.py` has no `finish-args` handling); list the justification points (from the ADR) in `docs/FLATPAK_MAINTENANCE.md` as notes for the maintainer. The maintainer writes the comment on the Flathub PR in their own words (no AI-written text on Flathub); the moderator holds the build until it is approved.
 - Validation: `grep -cE -- "--filesystem=(home|/run/media|/media|/mnt)$" flatpak/io.github.fjrevoredo.mini-diarium.yml` prints `4`; inspection of `flathub-publish.yml` shows no `finish-args` edit.
 - Notes: Commit: `feat(flatpak): allow journals in the home folder and on mounted drives (#370)`.
 
@@ -267,9 +266,9 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - Objective: Every doc from commit `3a20013` matches the real behaviour.
 - Steps:
   1. `website/docs-src/00-getting-started.md`: Flathub journals can be anywhere under the home folder or on a drive mounted under `/run/media`, `/media` or `/mnt` (USB drives normally are); other locations are refused; how to move a journal.
-  2. `docs/KNOWN_ISSUES.md` KI-10: rewrite (cause = portal limits F4/F6; mitigation = the four filesystem permissions; remaining limits: other mount roots, a drive without label/UUID that mounts at a new path, two installed branches, downgrade before this version).
+  2. `docs/KNOWN_ISSUES.md` KI-10: rewrite (cause = portal limits; mitigation = the four filesystem permissions; remaining limits: other mount roots, a drive without label/UUID that mounts at a new path, two installed branches, downgrade before this version).
   3. CHANGELOG `[Unreleased]` (`CHANGELOG.md:40`): replace the Flatseal entry with the permission change (`### Changed`, home folder and mounted drives) and the corrected refusal (`### Fixed`).
-  4. `docs/todo/TODO.md` TODO-0163: change the title (the journal list is not lost on update, F1/F2: the issue is the portal refusal); update sub-items (reproduction done, cause documented, Flatseal sub-item corrected); mark done when Milestone 3 passes.
+  4. `docs/todo/TODO.md` TODO-0163: change the title (the journal list is not lost on update: the issue is the portal refusal); update sub-items (reproduction done, cause documented, Flatseal sub-item corrected); mark done when Milestone 3 passes.
   5. Run `bun run website:build-static` (PowerShell tool).
 - Validation: `grep -rni flatseal website/docs-src docs/KNOWN_ISSUES.md CHANGELOG.md src` shows no advice to use Flatseal for journals (review each hit); website build clean.
 - Notes: Commit: `docs(flatpak): correct journal-location guidance (#370)`.
@@ -278,20 +277,20 @@ screen instead of the "create a password" screen. All docs and UI text match the
 
 - Status: TO BE DONE
 - Purpose: Prove the integrated change in a real Flatpak build and leave a clean tree.
-- Exit Criteria: Workbook smoke test passes; all Pre-flight Checks pass; plan status COMPLETED.
+- Exit Criteria: Flatpak smoke test passes; all Pre-flight Checks pass; plan status COMPLETED.
 
-#### Task 3.1: Local Flatpak build smoke test on the Workbook
+#### Task 3.1: Flatpak build smoke test
 
 - Status: TO BE DONE
 - Depends On: 1.2, 2.2, 2.3
 - Objective: The built Flatpak behaves as designed.
 - Steps:
-  1. Push the branch (user approval). Ask the user before the Workbook installs `flatpak-builder`, `flatpak-builder-tools`, and the SDK refs from the manifest (`org.gnome.Sdk//50` + the extensions listed in `flatpak/io.github.fjrevoredo.mini-diarium.yml`). Generate `flatpak/cargo-sources.json` and `flatpak/node-sources.json`, then build per `docs/FLATPAK_MAINTENANCE.md:255-272`.
-  2. One branch only (F7): the local build installs a second branch next to Flathub `stable` 0.8.0, and the portal check then fails. Back up `~/.var/app/io.github.fjrevoredo.mini-diarium`, ask the user, uninstall `stable` (no `--delete-data`) before the local install, and reinstall it from Flathub after the test.
-  3. Send the Workbook agent (`SendMessage` to "Issue 370 workbook handover") these checks: Create New under `~/` → real path, `backups/` on host; Open Existing under `~/` → accepted; reboot (user approval) → opens with no pick; `flatpak info --file-access=/run/media/$USER`, `=/media` and `=/mnt` → `read-write`; with a USB drive (ask the user to connect one; vfat if possible, as in #370): Create New and Open Existing on the drive → real `/run/media/…` (or `/media/…`) path, `backups/` on the drive, unlock works; unplug → "location not reachable" screen; replug → opens with no pick; Open Existing from outside the granted areas (e.g. `/var/tmp` or `/srv`) → new refusal text; rename the journal folder → "location not reachable" screen; delete only the `.db` → "journal file not found" screen with the explicit create button; `flatpak override --user --nofilesystem=home` → unreachable screen, then reset; restart with the active journal's folder renamed → unreachable screen at startup (not the create screen).
-  4. Record results in the handover file and here (≤ 3 lines; details via `plan-status.py note`).
+  1. Obtain user approval before pushing the branch. Ask before installing `flatpak-builder`, `flatpak-builder-tools`, and the SDK refs from the manifest (`org.gnome.Sdk//50` + the extensions listed in `flatpak/io.github.fjrevoredo.mini-diarium.yml`). Generate `flatpak/cargo-sources.json` and `flatpak/node-sources.json`, then build per `docs/FLATPAK_MAINTENANCE.md:255-272`.
+  2. One branch only: a local build installs a second branch next to Flathub `stable` 0.8.0, and the portal check then fails. Back up `~/.var/app/io.github.fjrevoredo.mini-diarium`, uninstall `stable` (no `--delete-data`) before the local install, and reinstall it from Flathub after the test.
+  3. Smoke-test checklist: Create New under `~/` → real path, `backups/` on host; Open Existing under `~/` → accepted; reboot → opens with no pick; `flatpak info --file-access=/run/media/$USER`, `=/media` and `=/mnt` → `read-write`; with a USB drive (vfat if possible, as in #370): Create New and Open Existing on the drive → real `/run/media/…` (or `/media/…`) path, `backups/` on the drive, unlock works; unplug → "location not reachable" screen; replug → opens with no pick; Open Existing from outside the granted areas (e.g. `/var/tmp` or `/srv`) → new refusal text; rename the journal folder → "location not reachable" screen; delete only the `.db` → "journal file not found" screen with the explicit create button; `flatpak override --user --nofilesystem=home` → unreachable screen, then reset; restart with the active journal's folder renamed → unreachable screen at startup (not the create screen).
+  4. Record results here (≤ 3 lines).
 - Validation: Every check above matches the expected result.
-- Notes: Gate: user approval for installs, the reboot, and a physical USB drive on the Workbook.
+- Notes: Requires local installs, a reboot, and a physical USB drive.
 
 #### Task 3.2: Cleanup intermediate artifacts
 
@@ -300,7 +299,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - Objective: Only intended changes remain.
 - Steps:
   1. Remove temporary Rhai test plugins and scratch files.
-  2. Ask the user whether `docs/wip/ISSUE_370_*` handover files stay, move to `docs/archive/`, or are deleted; keep the exploration doc and ADR.
+  2. Remove temporary note files; keep the ADR.
   3. Leave `docs/newsletter/2026-11-03-v0.8.0-fenmark.md` untouched.
 - Validation: `git status --porcelain` shows only intended files.
 - Notes: None.
@@ -320,7 +319,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
 ## Project Gates
 
 - Same-release rule: Milestone 1 and Task 2.2 must be in the same app version (Hard constraint 4).
-- User approval before: Workbook installs, any reboot, any `git commit`/push, any Flathub PR.
+- Approval required before: Flatpak installs, any reboot, any `git commit`/push, any Flathub PR.
 - CHANGELOG `[Unreleased]` entries for both TODOs (Tasks 1.3, 2.5).
 - `website/docs-src` changes need `website:build-static` in the same task.
 - New schema migration: none expected.
@@ -344,12 +343,12 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - Date: 2026-11-03
 - Task: 2.2
 - Decision: `--filesystem=home`, `--filesystem=/run/media`, `--filesystem=/media`, `--filesystem=/mnt` (was `home` only).
-- Rationale: the #370 reporter's journal is on a vfat USB drive at `/run/media/<user>/…` (issuecomment-6614861417); `home` alone does not reach it. `/media` and `/mnt` cover Debian/Ubuntu udisks2 mounts and manual mounts. `host` was rejected as too broad for Flathub review and R7.
+- Rationale: the #370 reporter's journal is on a vfat USB drive at `/run/media/<user>/…` (issuecomment-6614861417); `home` alone does not reach it. `/media` and `/mnt` cover Debian/Ubuntu udisks2 mounts and manual mounts. `host` was rejected as too broad for Flathub review.
 
 ## Final Verification
 
 - Pre-flight Checks all green.
-- Workbook smoke test (Task 3.1) all expected results.
+- Flatpak smoke test (Task 3.1) all expected results.
 - `git diff master --stat` contains only the files named in this plan plus generated website output.
 
 ## Approval Gate
@@ -362,7 +361,7 @@ Go given by the maintainer on 2026-11-03 with the scope in DEC-001. Waiting for 
 
 ```
 E001 error 0: filename 'write-the-plan-with-cached-tiger.md' does not match YYYY-MM-DD-<name>-plan.md
-E002 warning 0: plan is in C:\Users\Francisco\.claude\plans, expected C:\Users\Francisco\docs\plans
+E002 warning 0: plan is in the plan-mode directory, expected docs/plans
 1 error(s), 1 warning(s)
 ```
 
@@ -382,9 +381,9 @@ Both findings are about the file name and location only (plan mode allows only t
 
 Manual review on 2026-11-03 (claims checked against the code):
 - Corrected: the Create New / Open Existing line numbers were reversed (`handleConfirmCreate` is `:197-199`).
-- Added: `startup_journal_paths` swaps an unreachable journal for `app_dir` (root cause of the T7b startup screen); `create_diary_auto` needs the same refusal; the E2E seed relies on the create screen; extra test files that mock `journalExists`; the CRAP baseline entry; the exact clippy command; PRIVACY.md has no Flatpak section; `rewrite-manifest.py` has no dry-run mode; the local Flatpak build needs generated sources and only one installed branch.
+- Added: `startup_journal_paths` swaps an unreachable journal for `app_dir` (root cause of the startup screen); `create_diary_auto` needs the same refusal; the E2E seed relies on the create screen; extra test files that mock `journalExists`; the CRAP baseline entry; the exact clippy command; PRIVACY.md has no Flatpak section; `rewrite-manifest.py` has no dry-run mode; the local Flatpak build needs generated sources and only one installed branch.
 
 ## Execution Notes
 
-- This file is the working copy (copied 2026-11-03). The plan-mode copy in `~/.claude/plans/` is superseded; edit only this file.
+- Edit only this file; any plan-mode copy is superseded.
 - First step after approval: re-run `check-plan.py`, then set `Plan Status: APPROVED`.

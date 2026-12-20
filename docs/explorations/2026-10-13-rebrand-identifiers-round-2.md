@@ -2,7 +2,7 @@
 
 **Date:** 2026-10-13
 **Status:** Exploration (no code changes)
-**Builds on:** [2026-09-08-rebranding-audit.md](2026-09-08-rebranding-audit.md), [2026-09-20-rebrand-name-shortlist.md](2026-09-20-rebrand-name-shortlist.md), and the plan `docs/plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md`
+**Builds on:** [2026-09-20-rebrand-name-shortlist.md](2026-09-20-rebrand-name-shortlist.md), and the plan `docs/plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md`
 
 ## Question
 

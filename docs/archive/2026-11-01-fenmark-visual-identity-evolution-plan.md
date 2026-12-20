@@ -30,8 +30,8 @@ The session handover. Written only by `plan-status.py <plan> resume`.
 
 ## Context For A Clean Session
 
-The app was renamed from "Mini Diarium" to **Fenmark** (display name only) because the developer
-of Diarium asked for it (TODO-0155, plan `docs/plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md`).
+The app was renamed from "Mini Diarium" to **Fenmark** (display name only) after a
+naming-confusion concern (TODO-0155, plan `docs/plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md`).
 A design exploration on 2026-11-01 compared three options for the visual identity:
 (A) keep everything, (B) evolve the current logo, (C) make a full new identity. The user chose
 **B**. This plan does B.

@@ -16,14 +16,13 @@
 > `client transfer prohibited`. A fresh web search for a "Fenmark" journal/diary/privacy
 > app found no new same-category collision. The USPTO and TMview (EU/UK/international)
 > register searches are clear for software (Rounds 6-7); the nearest live mark is FENOMARK
-> (medical diagnostics). Timo will be told the name when Stage 1 ships.
+> (medical diagnostics).
 
 ## Context
 
-- **Why this exploration started**: Continuation of the display-name rebrand triggered by
-  Timo Partl's request (see `docs/explorations/2026-09-08-rebranding-audit.md` and
-  `docs/plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md`). Timo proposed
-  "Minidi," but the original audit itself flagged that name as risking the same
+- **Why this exploration started**: Continuation of the display-name rebrand (see
+  `docs/plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md`). "Minidi" was not
+  carried forward: the original audit flagged that name as risking the same
   "sounds like a smaller version of X" complaint that started this whole effort, since
   it's explicitly a shortened "Mini Diary." This exploration searched for a name that
   (1) fits the app's matured positioning — local-only, AES-256-GCM encrypted, no cloud,
@@ -102,7 +101,7 @@
 | **Ward** | Security-forward (protection, guardianship) | Clean — no app/software hits found | `.com` taken (IONOS, registered 1994 — oldest of the batch) | Short; evokes protection without leaning on security clichés like "vault" or "cipher"; no collision found anywhere | Domain squatted since 1994; very short, common word — weak standalone trademark strength |
 | **Sealed** | Security-forward (locked, protected) | Clean — no app hits found | `.com` taken (Bluehost, registered 1998) · `.app` taken (NameCheap, registered 2020) — both confirmed via RDAP | Plainly describes what the app does (entries are sealed/encrypted); no explaining needed | Purely descriptive word — hard to build an exclusive trademark around; domain squatted on both major TLDs checked |
 
-For reference, **"Minidi"** (Timo's own suggestion, from the original email exchange) was
+For reference, **"Minidi"** was
 not re-tested in this round: the original audit already flagged the risk that it still
 reads as a shortened "Mini Diary" — the same category of complaint that started this
 whole exercise. Not eliminated, but it carries that identified risk without further
@@ -319,9 +318,6 @@ self-run search, not a legal clearance opinion.
       software (see Round 6)
 - [x] Formal trademark-register search, **EU/UK/international (TMview)** — done
       2026-10-12, clear for software (see Round 7)
-- [ ] Tell Timo the chosen name and a timeframe — deferred by decision (2026-10-12) until
-      the Stage 1 release ships; he knows only that the process started (audit Email Log
-      message 5; plan Task 4.6)
 - [ ] Feed "Fenmark" / `fenmark.app` into
       `docs/plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md` Task 1.1 (the
       plan's own placeholder find-and-replace step) — still pending; the plan was

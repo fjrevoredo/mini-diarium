@@ -75,6 +75,7 @@ flatpak/node-sources.json
 # Internal development documentation
 *-STATUS.md
 *-AUDIT.md
+/docs/explorations/2026-09-08-rebranding-audit.md
 *-VERIFICATION*.md
 
 .reference/

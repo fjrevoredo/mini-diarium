@@ -37,7 +37,7 @@ its Resume block". Stop: done | ask | gate | question | context | limit.
   - Lint: `bun run type-check`, `bun run lint`, `cargo clippy --workspace --all-targets -- -D warnings`
   - Build: `bun run build`
   - Docs: `bun run website:build-static`, `bun run validate:locales`
-- Origin: a user who comes from another diary app wrote by email. Every day they type the same sub-headings (Private, Business, Health). Their workaround is Import Markdown with one file per heading, which adds a separator line. They want headings **on demand**, because automatic headings leave empty sections on days without that topic.
+- Motivation: headings are needed **on demand**, because automatic headings leave empty sections on days without that topic. The Import Markdown workaround with one file per heading adds a separator line.
 - Phase 0 is TODO-0171, phase 1 is TODO-0172. The backup phases (TODO-0173, TODO-0174) are not part of this plan.
 
 ### Accepted product decisions (maintainer, 2026-12-14)
@@ -374,7 +374,6 @@ None.
   2. Do the checks in `## Final Verification`.
   3. Fix failures and run again, or record the blocker.
 - Validation: All pre-flight items pass.
-- Notes: The maintainer informs the user who asked for the feature when a release has it.
 
 ## Project Gates
 

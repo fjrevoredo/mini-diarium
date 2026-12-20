@@ -1,23 +1,23 @@
 # Exploration: Automatic "context line" (weather, season, location, time) as a plugin
 
 - Status: v2, decided (2026-12-09)
-- Question: Can Fenmark add a line like `🌡︎ 37°F · Clear · Fall · Springfield, MO · 17:43` to an entry, and can a Rhai plugin do it?
-- Started from: a user email (2026-12-09). He wrote his own script that makes this line and asks if Fenmark can add it automatically, with meteorological seasons.
+- Question: Can Fenmark add a line like `🌡︎ 37°F · Clear · Fall · <location> · 17:43` to an entry, and can a Rhai plugin do it?
+- Origin: a request to insert a line like this automatically, built by a script, with meteorological seasons.
 
 ## Resume here
 
-- Where we stopped: D1-D3 decided by the maintainer on 2026-12-09. TODO-0169 created. No reply about this part has been sent to the user.
+- Where we stopped: D1-D3 decided by the maintainer on 2026-12-09. TODO-0169 created.
 - Open decisions: none.
-- Next step: send the reply to the user; later, plan TODO-0169 with `manual-planning`.
+- Next step: plan TODO-0169 with `manual-planning`.
 
 ## Scope and assumptions
 
-- Intent: decide what to tell the user, and whether this becomes a feature (plugin or built-in).
+- Intent: decide whether this becomes a feature (plugin or built-in) and its shape.
 - In scope: the four parts of the line (weather, season, location, time), the current Rhai plugin system, the no-network rule, TODO-0013.
 - Out of scope: implementation, UI design detail.
 - Assumptions:
-  - The user wants the line inserted at the cursor on demand (like the timestamp), not on every day open. — Only the user knows. — Ask him if we follow up.
-  - "Springfield, MO" is his fixed home location, not a live GPS position. — Only the user knows. — Same.
+  - Insertion is on demand at the cursor (like the timestamp), not on every day open.
+  - The location is a fixed user-entered string, not a live GPS position.
 
 ## Summary
 
@@ -41,7 +41,7 @@ A plugin can do **season, time and a fixed location**, but only after we add a n
 
 - "Fenmark never initiates any network connection" (`PHILOSOPHY.md:165`). The rule is checked at dependency level: no HTTP crate in either `Cargo.toml` (`PHILOSOPHY.md:225`, `scripts/check-no-network.ps1`).
 - Weather always needs an online service. A plugin host function for HTTP would add an HTTP crate and break the check. This is not a design choice we can relax for plugins.
-- Live location: the OS location API on a desktop usually resolves Wi-Fi positions through an online OS service, and the name "Springfield, MO" needs reverse geocoding (online, or a large offline gazetteer). Both are out of scope for the same reason, and they also add a permission prompt.
+- Live location: the OS location API on a desktop usually resolves Wi-Fi positions through an online OS service, and a place name needs reverse geocoding (online, or a large offline gazetteer). Both are out of scope for the same reason, and they also add a permission prompt.
 - A plugin that reads a file written by the user's script (for example `weather.txt`) would need a file-read host function. That opens the sandbox. Not recommended.
 
 ### F4: Season, time and a fixed location are easy offline
@@ -53,7 +53,7 @@ A plugin can do **season, time and a fixed location**, but only after we add a n
 ### F5: Related work already exists
 
 - **TODO-0013 "Text input extension point"**: a plugin interface for alternative entry methods that hands content into the editor, with capability boundaries and a permission model (`docs/todo/TODO.md`). An "insert" plugin type is a small first slice of it.
-- **Templates exploration** (`docs/explorations/2026-12-06-entry-templates-and-backup-control.md`, R3): a toolbar button that inserts a daily-headings template. Placeholders such as `{season}` or `{time}` inside a template are a second way to get this line.
+- **Daily headings** (TODO-0172) already support insertion from the toolbar. Template placeholders such as `{season}` or `{time}` would offer another way to insert a context line.
 
 ## Options compared
 
@@ -61,7 +61,7 @@ A plugin can do **season, time and a fixed location**, but only after we add a n
 |---|---|---|---|---|---|
 | A. New Rhai **insert** plugin type | `@type: insert`, `fn insert(ctx)` returns plain text. Host gives `ctx` (local date, local time, UTC offset). Toolbar button lists insert plugins, like the timestamp popup. | No | Yes (the script computes the season; location is a string in the script) | Medium: new type, new command, toolbar UI, docs, tests | Good. First slice of TODO-0013. Power users can write any line format. |
 | B. Built-in **placeholders** in templates | Template text may hold `{date}`, `{time}`, `{season}`; filled at insert time | No | Yes | Small, if templates (R3) ship first | Good for most users; no scripting. Depends on the templates work. |
-| C. **Paste** from the user's script | His script makes the line and copies it to the clipboard; he pastes it | Yes | Yes | None | Works today. The network call stays outside Fenmark. |
+| C. **Paste** from an external script | A user script makes the line and copies it to the clipboard; the user pastes it | Yes | Yes | None | Works today. The network call stays outside Fenmark. |
 | D. HTTP or file-read host function for plugins | Plugin fetches weather or reads a file | Yes | Yes | Medium | **Rejected**: breaks the no-network non-negotiable (HTTP) or the sandbox (file read). |
 
 ## Risks and unknowns
@@ -72,7 +72,7 @@ A plugin can do **season, time and a fixed location**, but only after we add a n
 
 ## Recommended direction
 
-Tell the user now: weather will not come into Fenmark, because Fenmark never goes online; his script plus paste is the right way for the weather part. For the offline parts, prefer **A** as the first slice of TODO-0013 (an "insert" plugin type with plain-text output and a local-time context). It gives him exactly his own line format, minus the weather. Keep **B** in view for the templates work, so non-scripting users get `{season}` and `{time}` too.
+Weather will not come into Fenmark, because Fenmark never goes online; an external script plus paste is the right way for the weather part. For the offline parts, prefer **A** as the first slice of TODO-0013 (an "insert" plugin type with plain-text output and a local-time context). It supports the requested line format, minus the weather. Keep **B** in view for the templates work, so non-scripting users get `{season}` and `{time}` too.
 
 ## Decisions
 
@@ -85,7 +85,6 @@ Tell the user now: weather will not come into Fenmark, because Fenmark never goe
 ## Next steps
 
 - [x] Maintainer decides D1-D3 (2026-12-09).
-- [ ] Send the reply to the user (no promise of a date; weather is a firm no).
 - [x] Make a TODO: TODO-0169 (2026-12-09).
 - [ ] Plan TODO-0169 with `manual-planning`.
 
@@ -96,4 +95,4 @@ Tell the user now: weather will not come into Fenmark, because Fenmark never goe
 - `website/docs-src/06-plugins.md` — user-facing plugin rules (checked 2026-12-09)
 - `PHILOSOPHY.md` lines 38, 165, 225, 272 — no-network rule and its enforcement (checked 2026-12-09)
 - `docs/todo/TODO.md` — TODO-0013, TODO-0168 (checked 2026-12-09)
-- `docs/explorations/2026-12-06-entry-templates-and-backup-control.md` — templates R3, storage rule F4 (checked 2026-12-09)
+- [Daily headings plan](../plans/2026-12-14-daily-headings-and-markdown-import-plan.md) — template text is journal content and must participate in encryption, key rotation and snapshot verification.
