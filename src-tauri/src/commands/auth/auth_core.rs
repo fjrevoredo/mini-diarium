@@ -618,6 +618,7 @@ mod tests {
         let db_path = state.paths.lock().unwrap().db_path.clone();
         let journal = crate::config::JournalConfig {
             backups_folder: None,
+            user_backups_dir: None,
             user_backups_enabled: None,
             id: "auto-test".to_string(),
             name: "Auto test".to_string(),

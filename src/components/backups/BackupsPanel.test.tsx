@@ -43,6 +43,10 @@ const { overviewMock, setAutomatic, clearUser } = vi.hoisted(() => ({
 vi.mock('../../lib/tauri', () => ({
   setUserBackupsEnabled: setAutomatic,
   deleteUserBackups: clearUser,
+  getBackupPlaces: vi.fn(() =>
+    Promise.resolve({ selected: null, user: null, safety: null, waiting: null }),
+  ),
+  isFlatpakSandbox: vi.fn(() => Promise.resolve(false)),
   listBackups: mockListBackups,
   getBackupOverview: async () => {
     const supplied = overviewMock();
@@ -408,7 +412,7 @@ describe('BackupsPanel', () => {
   });
 
   it('takes a snapshot on demand and reloads the list', async () => {
-    mockCreateBackupNow.mockResolvedValue(snapshot());
+    mockCreateBackupNow.mockResolvedValue({ snapshot: snapshot(), pending: false });
     renderWithI18n(() => <BackupsPanel isVisible={visible} />);
     await waitFor(() => expect(screen.getByTestId('backups-empty')).toBeInTheDocument());
 
@@ -863,7 +867,7 @@ describe('BackupsPanel', () => {
       mockGetBackupHealth
         .mockReturnValueOnce(staleHealthD.promise)
         .mockReturnValueOnce(freshHealthD.promise);
-      mockCreateBackupNow.mockResolvedValue(undefined);
+      mockCreateBackupNow.mockResolvedValue({ snapshot: snapshot(), pending: false });
 
       renderWithI18n(() => <BackupsPanel isVisible={visible} />);
       // The visibility effect's load() (generation 1, "stale") is now in flight.
@@ -911,7 +915,7 @@ describe('BackupsPanel', () => {
       mockGetBackupHealth
         .mockReturnValueOnce(staleHealthD.promise)
         .mockReturnValueOnce(freshHealthD.promise);
-      mockCreateBackupNow.mockResolvedValue(undefined);
+      mockCreateBackupNow.mockResolvedValue({ snapshot: snapshot(), pending: false });
 
       renderWithI18n(() => <BackupsPanel isVisible={visible} />);
       await waitFor(() => expect(mockListBackups).toHaveBeenCalledTimes(1));
@@ -954,7 +958,7 @@ describe('BackupsPanel', () => {
       mockGetBackupHealth
         .mockReturnValueOnce(staleHealthD.promise)
         .mockReturnValueOnce(freshHealthD.promise);
-      mockCreateBackupNow.mockResolvedValue(undefined);
+      mockCreateBackupNow.mockResolvedValue({ snapshot: snapshot(), pending: false });
 
       renderWithI18n(() => <BackupsPanel isVisible={visible} />);
       await waitFor(() => expect(mockListBackups).toHaveBeenCalledTimes(1));

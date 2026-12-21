@@ -43,7 +43,6 @@ export default function BackupsOverlay(props: BackupsOverlayProps) {
             <Dialog.Title class="text-lg font-semibold text-primary mb-4">
               {t('prefs.backups.title')}
             </Dialog.Title>
-            <Dialog.Description class="sr-only">{t('prefs.backups.hint')}</Dialog.Description>
 
             <div class="overflow-y-auto max-h-[65vh] pr-2">
               <BackupsPanel isVisible={() => props.isOpen} reduced={props.reduced} />

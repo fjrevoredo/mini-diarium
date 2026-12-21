@@ -395,16 +395,25 @@ pub fn is_snapshot_file_name(name: &str) -> bool {
 /// Timestamps are formatted in **local** time so the name means something to the user
 /// reading their backups folder; the manifest stores the authoritative UTC instant.
 pub(crate) fn snapshot_file_name(dir: &Path, at: DateTime<Local>) -> String {
+    snapshot_file_name_unless(at, |name| dir.join(name).exists())
+}
+
+/// [`snapshot_file_name`] with the collision test as a parameter, for a store whose files are
+/// not all in one local folder.
+pub(crate) fn snapshot_file_name_unless(
+    at: DateTime<Local>,
+    taken: impl Fn(&str) -> bool,
+) -> String {
     let stamp = at.format(NAME_FORMAT).to_string();
     let base = format!("{SNAPSHOT_PREFIX}{stamp}{SNAPSHOT_SUFFIX}");
-    if !dir.join(&base).exists() {
+    if !taken(&base) {
         return base;
     }
     // Two snapshots inside the same second. Chronological order is undefined at this
     // resolution anyway, so a plain counter is enough to keep the names distinct.
     for n in 1..1000 {
         let candidate = format!("{SNAPSHOT_PREFIX}{stamp}-{n}{SNAPSHOT_SUFFIX}");
-        if !dir.join(&candidate).exists() {
+        if !taken(&candidate) {
             return candidate;
         }
     }

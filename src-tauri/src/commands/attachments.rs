@@ -79,14 +79,27 @@ fn normalized(path: &Path) -> Option<String> {
     Some(resolved.to_string_lossy().to_lowercase())
 }
 
+fn is_backup_or_database(dest: &Path, app_data_dir: &Path) -> bool {
+    let resolved = || {
+        let parent = std::fs::canonicalize(dest.parent()?).ok()?;
+        Some(parent.join(dest.file_name()?))
+    };
+    // The selected backup folder comes first, because the other checks read the destination,
+    // and that folder can be a disconnected share.
+    crate::backup::is_external_location(app_data_dir, dest)
+        || crate::backup::is_safety_location(app_data_dir, dest)
+        || is_sqlite_file(dest)
+        || resolved().is_some_and(|p| crate::backup::is_external_location(app_data_dir, &p))
+}
+
 /// Refuses destinations where "save a copy" would destroy journal data: any existing SQLite
 /// database (the open journal, another journal, a snapshot), the open journal's SQLite side
 /// files, anything inside the backups directory, and the app's `config.json`. The save
 /// dialog's "replace?" prompt is not enough: an attachment named `diary.db` saved into the
 /// journal folder would silently replace the journal.
-fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result<(), String> {
+pub(super) fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result<(), String> {
     const ERR: &str = "This location is used by the journal and cannot be overwritten";
-    if crate::backup::is_safety_location(&state.app_data_dir, dest) || is_sqlite_file(dest) {
+    if is_backup_or_database(dest, &state.app_data_dir) {
         return Err(ERR.to_string());
     }
     let Some(dest_norm) = normalized(dest) else {

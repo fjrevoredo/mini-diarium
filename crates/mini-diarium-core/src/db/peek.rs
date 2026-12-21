@@ -8,6 +8,8 @@
 
 use std::path::Path;
 
+use rusqlite::Connection;
+
 use super::queries::db_settings::get_db_setting_conn;
 use super::schema::compat::ensure_journal_readable;
 use super::schema::open_connection;
@@ -65,6 +67,39 @@ pub fn peek_auth_slot_types<P: AsRef<Path>>(db_path: P) -> Result<JournalPeek, S
     // The unlock screen shows this before the user types a credential.
     ensure_journal_readable(&conn)?;
 
+    let slots = read_slots(&conn)?;
+
+    // `get_db_setting_conn` swallows errors with `.ok()`, which maps a missing `db_settings`
+    // table (pre-v6 journals) to "not set" — the same semantics the unlocked path has.
+    let require_all_auth =
+        get_db_setting_conn(&conn, "require_all_auth").is_some_and(|v| v == "true");
+
+    Ok(JournalPeek {
+        slots,
+        require_all_auth,
+    })
+}
+
+/// Before version 3 the password is in the `metadata` table and there are no slots.
+fn predates_auth_slots(conn: &Connection) -> bool {
+    let version: Option<i32> = conn
+        .query_row("SELECT MAX(version) FROM schema_version", [], |row| {
+            row.get(0)
+        })
+        .unwrap_or(None);
+    version.is_some_and(|v| v < 3)
+}
+
+fn read_slots(conn: &Connection) -> Result<Vec<AuthSlotPeek>, String> {
+    if predates_auth_slots(conn) {
+        // The password unlock migrates such a journal, so the screen must ask for it.
+        return Ok(vec![AuthSlotPeek {
+            id: 0,
+            slot_type: "password".to_string(),
+            label: "Password".to_string(),
+        }]);
+    }
+
     let mut stmt = conn
         .prepare("SELECT id, type, label FROM auth_slots WHERE type != 'auto' ORDER BY id ASC")
         .map_err(|e| format!("Failed to prepare: {}", e))?;
@@ -80,16 +115,7 @@ pub fn peek_auth_slot_types<P: AsRef<Path>>(db_path: P) -> Result<JournalPeek, S
         .map_err(|e| format!("Failed to query: {}", e))?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("Failed to collect: {}", e))?;
-
-    // `get_db_setting_conn` swallows errors with `.ok()`, which maps a missing `db_settings`
-    // table (pre-v6 journals) to "not set" — the same semantics the unlocked path has.
-    let require_all_auth =
-        get_db_setting_conn(&conn, "require_all_auth").is_some_and(|v| v == "true");
-
-    Ok(JournalPeek {
-        slots,
-        require_all_auth,
-    })
+    Ok(slots)
 }
 
 #[cfg(test)]
@@ -133,6 +159,27 @@ mod tests {
         assert_eq!(peek.slots[0].slot_type, "password");
         assert_eq!(peek.slots[0].label, "Password");
         assert!(!peek.require_all_auth);
+    }
+
+    #[test]
+    fn peek_reports_password_for_legacy_file() {
+        for version in [1, 2] {
+            let (_dir, db_path) = temp_db_path("legacy");
+            open_connection(&db_path)
+                .unwrap()
+                .execute_batch(&format!(
+                    "CREATE TABLE schema_version (version INTEGER PRIMARY KEY);
+                     INSERT INTO schema_version VALUES ({version});
+                     CREATE TABLE metadata (key TEXT PRIMARY KEY, value BLOB);"
+                ))
+                .unwrap();
+
+            let peek = peek_auth_slot_types(&db_path).unwrap();
+
+            assert_eq!(peek.slots.len(), 1);
+            assert_eq!(peek.slots[0].slot_type, "password");
+            assert!(!peek.require_all_auth);
+        }
     }
 
     #[test]

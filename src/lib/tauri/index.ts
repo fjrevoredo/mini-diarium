@@ -8,6 +8,7 @@ export * from './export';
 export * from './plugins';
 export * from './files';
 export * from './backup';
+export * from './recovery';
 export * from './debug';
 export * from './menu';
 export * from './spellcheck';

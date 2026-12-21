@@ -36,11 +36,16 @@ export async function getDefaultJournalDir(): Promise<string> {
   return await invoke('get_default_journal_dir');
 }
 
-export async function removeJournal(id: string, deleteSafetyBackups = false): Promise<boolean> {
-  return invoke<boolean>(
-    'remove_journal',
-    deleteSafetyBackups ? { id, deleteSafetyBackups } : { id },
-  );
+/**
+ * `deleteWaitingBackups` is the number of waiting backups that the user agreed to delete. The
+ * backend refuses the removal when more of them wait.
+ */
+export async function removeJournal(
+  id: string,
+  deleteSafetyBackups: boolean,
+  deleteWaitingBackups: number,
+): Promise<boolean> {
+  return invoke<boolean>('remove_journal', { id, deleteSafetyBackups, deleteWaitingBackups });
 }
 
 export async function renameJournal(id: string, name: string): Promise<void> {

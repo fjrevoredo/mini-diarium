@@ -18,7 +18,7 @@ mod window_focus;
 use commands::auth::DiaryState;
 use log::{info, warn};
 use std::path::{Path, PathBuf};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 // NOTE: keep in sync with src/lib/network-isolation-script.ts
 const NETWORK_ISOLATION_SCRIPT: &str = r#"(function() {
@@ -174,9 +174,17 @@ pub fn run() {
                     state.select_paths(db, user, None)?;
                 }
             }
+            let handle = app.handle().clone();
+            state.external.on_change(move |journal_id| {
+                if handle.emit("backups-changed", journal_id).is_err() {
+                    warn!("Failed to emit backups-changed event");
+                }
+            });
             let ops = state.backup_ops.clone();
+            let external = state.external.clone();
             let cleanup_dir = app_dir.clone();
             std::thread::spawn(move || {
+                external.start_up();
                 if let Ok(_guard) = ops.lock() {
                     if backup::clean_orphans(&cleanup_dir, chrono::Utc::now()).is_err() {
                         warn!("Safety backup cleanup skipped");
@@ -319,6 +327,7 @@ pub fn run() {
             commands::auth::add_journal,
             commands::auth::get_default_journal_dir,
             commands::platform::is_flatpak_sandbox,
+            commands::auth::get_backup_places,
             commands::auth::remove_journal,
             commands::auth::rename_journal,
             commands::auth::switch_journal,
@@ -375,6 +384,11 @@ pub fn run() {
             commands::backup::list_backups_unauthenticated,
             commands::backup::get_backup_health,
             commands::backup::delete_user_backups,
+            commands::backup::refresh_user_backups,
+            commands::backup_folder::set_user_backups_folder,
+            commands::journal_recovery::prepare_journal_recovery,
+            commands::journal_recovery::finish_journal_recovery,
+            commands::journal_recovery::cancel_journal_recovery,
             commands::backup::set_user_backups_enabled,
             commands::backup::create_backup_now,
             commands::backup::verify_backup,

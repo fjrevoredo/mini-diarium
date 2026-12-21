@@ -168,6 +168,7 @@ mod tests {
         std::fs::create_dir_all(&state.app_data_dir).unwrap();
         let journal = crate::config::JournalConfig {
             backups_folder: None,
+            user_backups_dir: None,
             user_backups_enabled: None,
             id: "j1".to_string(),
             name: "Journal".to_string(),

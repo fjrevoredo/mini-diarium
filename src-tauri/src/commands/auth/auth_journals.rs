@@ -8,26 +8,6 @@ use crate::config::{self, JournalConfig, JournalInfo};
 
 // Note: #[tauri::command] attributes are applied below, after the inner functions.
 
-/// Path prefixes handed out by the XDG document portal under Flatpak.
-///
-/// A path below one of these is not a real location — it is a per-grant FUSE handle that
-/// stops resolving once the grant lapses, so storing one as a journal's permanent path is
-/// what left a Flathub user unable to reopen his journal. Plain prefix matching is enough
-/// and needs no `#[cfg]`: these cannot occur on Windows or macOS.
-const PORTAL_PATH_PREFIXES: [&str; 2] = ["/run/user/", "/run/flatpak/doc/"];
-
-/// Whether `path` is an XDG-document-portal handle rather than a durable location.
-fn is_portal_path(path: &str) -> bool {
-    if let Some(rest) = path.strip_prefix(PORTAL_PATH_PREFIXES[0]) {
-        // /run/user/<uid>/doc/... — only the doc subtree is a portal handle.
-        if let Some((_uid, tail)) = rest.split_once('/') {
-            return tail == "doc" || tail.starts_with("doc/");
-        }
-        return false;
-    }
-    path.starts_with(PORTAL_PATH_PREFIXES[1])
-}
-
 /// The journal folder, database path, and backups folder the backend starts with.
 ///
 /// `e2e_dir` (from `MINI_DIARIUM_DATA_DIR`) bypasses journal config. Otherwise this is the
@@ -143,7 +123,7 @@ fn is_backup_location(dir: &std::path::Path, db_filename: Option<&str>) -> bool 
 /// Neither message may start with `"Failed to …"`: `mapTauriError` buckets that prefix as a
 /// generic filesystem-permissions failure, which is exactly the mislabelling this fixes.
 pub(crate) fn check_journal_location(path: &str, db_filename: Option<&str>) -> Result<(), String> {
-    if is_portal_path(path) {
+    if config::is_portal_path(path) {
         return Err("Path is a temporary sandbox location".to_string());
     }
     if is_backup_location(std::path::Path::new(path), db_filename) {
@@ -184,20 +164,33 @@ fn same_db_filename(a: &str, b: &str) -> bool {
     }
 }
 
-pub(super) fn validate_destination(
+pub(crate) fn validate_destination(
     app: &Path,
     path: &str,
     filename: Option<&str>,
 ) -> Result<(), String> {
     check_journal_location(path, filename)?;
-    let target = Path::new(path).join(effective_db_filename(filename));
-    if crate::backup::is_safety_location(app, &target) {
+    let name = effective_db_filename(filename);
+    let target = Path::new(path).join(name);
+    // The external check is first and reads nothing: a selected backup folder can be a
+    // disconnected share. Only a path outside it is resolved.
+    let is_external = |p: &Path| crate::backup::is_external_location(app, p);
+    if is_external(&target)
+        || crate::backup::is_safety_location(app, &target)
+        || Path::new(path)
+            .canonicalize()
+            .is_ok_and(|dir| is_external(&dir.join(name)))
+    {
         return Err("Path is a backup snapshot".into());
     }
     Ok(())
 }
 
-fn validate_registration(app: &Path, dir: &Path, filename: Option<&str>) -> Result<(), String> {
+pub(crate) fn validate_registration(
+    app: &Path,
+    dir: &Path,
+    filename: Option<&str>,
+) -> Result<(), String> {
     if !dir.is_absolute() {
         return Err("Path must be absolute".into());
     }
@@ -215,6 +208,17 @@ fn add_journal_inner(
     name: String,
     path: String,
     db_filename: Option<String>,
+    app_data_dir: &std::path::Path,
+) -> Result<JournalInfo, String> {
+    register_journal(name, path, db_filename, None, app_data_dir)
+}
+
+/// Adds a journal to the list. `auto_key` is the device key of a journal without a password.
+pub(crate) fn register_journal(
+    name: String,
+    path: String,
+    db_filename: Option<String>,
+    auto_key: Option<String>,
     app_data_dir: &std::path::Path,
 ) -> Result<JournalInfo, String> {
     let dir = Path::new(&path);
@@ -237,11 +241,12 @@ fn add_journal_inner(
     let id = config::generate_journal_id();
     let mut journal = JournalConfig {
         backups_folder: None,
+        user_backups_dir: None,
         user_backups_enabled: None,
         id: id.clone(),
         name,
         path,
-        auto_key: None,
+        auto_key,
         // Only the exact default is stored as `None`: on a case-sensitive filesystem
         // `Diary.db` is a different file, so folding it into the default would rewrite it.
         db_filename: db_filename.filter(|s| s != "diary.db"),
@@ -376,24 +381,108 @@ fn remove_journal_inner(id: String, state: &DiaryState) -> Result<(), String> {
     state.publish(next)
 }
 
+const ERR_WAITING_NOT_CONFIRMED: &str = "Backups that wait on this device were not confirmed";
+
+/// The local data of a backup folder, also when the saved folder setting is missing or not
+/// usable on this device. The setting does not say whether backups wait.
+fn local_backup_data(id: &str, state: &DiaryState) -> Option<crate::backup::ExternalStore> {
+    crate::backup::ExternalStore::new(&state.app_data_dir, id, &state.app_data_dir).ok()
+}
+
+pub(crate) fn count_waiting_backups_inner(id: &str, state: &DiaryState) -> Result<usize, String> {
+    local_backup_data(id, state).map_or(Ok(0), |s| crate::backup::external::waiting_count(&s))
+}
+
+/// Backups that are only on this device.
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct WaitingBackups {
+    pub path: String,
+    pub count: usize,
+}
+
+/// Where the backups of one journal are, for the user. Like the journal path in the picker, it
+/// needs no unlocked journal. The lock screen does not ask for it.
+#[derive(Debug, serde::Serialize)]
+pub struct BackupPlaces {
+    /// The folder that the user selected, or `None` for the default place.
+    pub selected: Option<String>,
+    /// The folder with the user backups. `None` when the saved journal path is not usable here.
+    pub user: Option<String>,
+    /// `None` when there are no safety backups.
+    pub safety: Option<String>,
+    /// `None` when no backup waits.
+    pub waiting: Option<WaitingBackups>,
+}
+
+/// Uses only local data and saved settings, so a drive that does not answer cannot block it.
+#[tauri::command]
+pub fn get_backup_places(
+    journal_id: String,
+    state: State<DiaryState>,
+) -> Result<BackupPlaces, String> {
+    backup_places(&journal_id, &state)
+}
+
+pub(crate) fn backup_places(id: &str, state: &DiaryState) -> Result<BackupPlaces, String> {
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    let journals = config::strict_journals(&state.app_data_dir)?;
+    let journal = journals
+        .iter()
+        .find(|j| j.id == id)
+        .ok_or("Journal not found")?;
+    let count = count_waiting_backups_inner(id, state)?;
+    let waiting = local_backup_data(id, state)
+        .filter(|_| count > 0)
+        .map(|store| WaitingBackups {
+            path: text(&store.outbox()),
+            count,
+        });
+    let Ok(paths) = selectable_paths(&state.app_data_dir, journal) else {
+        return Ok(BackupPlaces {
+            selected: None,
+            user: None,
+            safety: None,
+            waiting,
+        });
+    };
+    // A folder that cannot be read may hold backups, so its place is shown too.
+    let has_safety =
+        crate::backup::list_snapshots(&paths.safety_backups).map_or(true, |list| !list.is_empty());
+    let user = match &paths.external {
+        Some(store) => store.dir(),
+        None => paths.user_backups,
+    };
+    Ok(BackupPlaces {
+        selected: paths.external.as_ref().map(|s| text(s.selected())),
+        user: Some(text(&user)),
+        safety: has_safety.then(|| text(&paths.safety_backups)),
+        waiting,
+    })
+}
+
+/// `delete_waiting_backups` is the number of waiting backups that the user agreed to delete.
+/// The removal is refused when more of them wait.
 #[tauri::command]
 pub fn remove_journal(
     id: String,
     delete_safety_backups: Option<bool>,
+    delete_waiting_backups: Option<usize>,
     state: State<DiaryState>,
     app: AppHandle<Wry>,
 ) -> Result<bool, String> {
     remove_registration(
         &id,
         delete_safety_backups.unwrap_or_default(),
+        delete_waiting_backups.unwrap_or_default(),
         &state,
         || super::auto_lock_diary_if_unlocked(state.clone(), app, "journal removal").map(|_| ()),
     )
 }
 
-fn remove_registration(
+pub(crate) fn remove_registration(
     id: &str,
     delete_safety: bool,
+    confirmed_waiting: usize,
     state: &DiaryState,
     lock: impl FnOnce() -> Result<(), String>,
 ) -> Result<bool, String> {
@@ -408,7 +497,17 @@ fn remove_registration(
         .backup_ops
         .lock()
         .map_err(|_| "Journal state lock failed")?;
+    // The local data of the external store goes away with the registration, and a late copy
+    // must not write it again. The files in the selected folder stay.
+    let store = local_backup_data(id, state);
+    let _frozen = store.as_ref().map(|_| state.external.cancel(id));
+    if count_waiting_backups_inner(id, state)? > confirmed_waiting {
+        return Err(ERR_WAITING_NOT_CONFIRMED.into());
+    }
     remove_journal_inner(id.to_owned(), state)?;
+    if let Some(store) = &store {
+        crate::backup::external::forget_local(store);
+    }
     info!("Journal removed");
     Ok(delete_safety && crate::backup::remove_safety_copies(&state.app_data_dir, id).is_err())
 }
@@ -441,7 +540,7 @@ pub fn rename_journal(id: String, name: String, state: State<DiaryState>) -> Res
     rename_journal_inner(id, name, &state.app_data_dir)
 }
 
-fn switch_journal_inner(id: String, state: &DiaryState) -> Result<(), String> {
+pub(crate) fn switch_journal_inner(id: String, state: &DiaryState) -> Result<(), String> {
     let _ops = state
         .backup_ops
         .lock()
@@ -870,6 +969,7 @@ mod tests {
     fn save_foreign_journal(env: &TestEnv, dir: &Path, db_filename: &str, active: bool) -> String {
         let journal = JournalConfig {
             backups_folder: None,
+            user_backups_dir: None,
             user_backups_enabled: None,
             id: "foreignjournal01".to_string(),
             name: "Foreign".to_string(),
@@ -1022,6 +1122,7 @@ mod tests {
         let mut journals = config::load_journals(&env.app_dir);
         journals.push(JournalConfig {
             backups_folder: None,
+            user_backups_dir: None,
             user_backups_enabled: None,
             id: "foreignjournal01".to_string(),
             name: "Foreign".to_string(),
@@ -1066,6 +1167,7 @@ mod tests {
         let mut journals = config::load_journals(&env.app_dir);
         journals.push(JournalConfig {
             backups_folder: None,
+            user_backups_dir: None,
             user_backups_enabled: None,
             id: "foreignjournal01".to_string(),
             name: "Foreign".to_string(),
@@ -1164,7 +1266,7 @@ mod tests {
                 .join()
                 .is_err());
         });
-        let result = remove_registration(&entry.id, false, &env.state, || {
+        let result = remove_registration(&entry.id, false, 0, &env.state, || {
             panic!("must not auto-lock")
         });
         assert_eq!(result.unwrap_err(), "Journal state lock failed");
@@ -1192,7 +1294,7 @@ mod tests {
             Some(&entry.id)
         );
         let mut locked = false;
-        assert!(!remove_registration(&entry.id, true, &env.state, || {
+        assert!(!remove_registration(&entry.id, true, 0, &env.state, || {
             locked = true;
             Ok(())
         })

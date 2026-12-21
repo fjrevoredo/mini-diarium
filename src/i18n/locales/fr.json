@@ -110,12 +110,16 @@
       "chooseAnotherLocation": "Choisir un autre emplacement…",
       "confirmRemoveMessage": "Supprimer ce journal de la liste ? Le fichier du journal ne sera pas supprimé.",
       "confirmRemoveTitle": "Supprimer le journal",
+      "userBackupsStay": "Les sauvegardes de ce dossier ne sont pas supprimées.",
+      "waitingBackups": "Sauvegardes de ce journal présentes uniquement sur cet appareil : {{ count }}. Elles ne sont pas encore dans le dossier de sauvegarde, et Fenmark les supprime quand vous supprimez le journal de la liste. Pour les garder, annulez, rendez le dossier disponible et ouvrez le journal pour qu’elles soient copiées.",
+      "confirmWaitingBackups": "Supprimer ces sauvegardes",
       "noJournalFound": "Le fichier sélectionné n'est pas une base de données de journal valide.",
       "nameRequired": "Le nom du journal est obligatoire",
       "chooseFolderTitle": "Choisir l'emplacement",
       "selectFolderTitle": "Sélectionner le fichier du journal",
       "creating": "Création...",
-      "opening": "Ouverture..."
+      "opening": "Ouverture...",
+      "recoverFromBackup": "Récupérer un journal à partir d’une sauvegarde…"
     },
     "prompt": {
       "title": "Fenmark",
@@ -177,6 +181,21 @@
       "medium": "Moyen - bon équilibre",
       "strong": "Fort - excellent",
       "warningText": "Nous recommandons fortement d'utiliser un mot de passe plus fort (12+ caractères avec un mélange de lettres, chiffres et symboles)."
+    },
+    "recover": {
+      "title": "Récupérer un journal à partir d’une sauvegarde",
+      "selectFileTitle": "Sélectionner le fichier de sauvegarde",
+      "checking": "Vérification du fichier de sauvegarde…",
+      "madeOn": "Sauvegarde du {{ when }}",
+      "dateUnknown": "La date de cette sauvegarde n’est pas connue.",
+      "signInWith": "S’ouvre avec : {{ methods }}",
+      "signInDevice": "cet appareil, automatiquement",
+      "oldCredentialsHint": "Utilisez le mot de passe ou le fichier clé que le journal avait à cette date. Un mot de passe plus récent n’ouvre pas cette sauvegarde.",
+      "newFileHint": "Fenmark crée un nouveau journal. Le fichier de sauvegarde ne change pas.",
+      "chooseLocation": "Choisir où enregistrer…",
+      "saveDialogTitle": "Enregistrer le journal récupéré",
+      "submit": "Récupérer le journal",
+      "working": "Récupération…"
     }
   },
   "editor": {
@@ -534,6 +553,7 @@
       "delete": "Supprimer",
       "restore": "Restaurer",
       "restoring": "Restauration…",
+      "location": "Emplacement :",
       "revealFolder": "Ouvrir le dossier des sauvegardes",
       "confirmDelete": "Supprimer cette sauvegarde ? Cette action est irréversible.",
       "confirmRestore": "Restaurer le journal à la sauvegarde du {{ when }} ? Les entrées écrites depuis seront remplacées. Une sauvegarde de sécurité de l'état actuel sera prise d'abord, afin que cela puisse être annulé.",
@@ -602,7 +622,46 @@
       "restoringEntries": "Restauration…",
       "restoreEntriesSuccess_one": "{{ count }} entrée ajoutée. Rien de ce qui existait déjà dans votre journal n'a été écrasé.",
       "restoreEntriesSuccess_other": "{{ count }} entrées ajoutées. Rien de ce qui existait déjà dans votre journal n'a été écrasé.",
-      "restoreEntriesStopped": "La restauration s'est arrêtée sur une entrée qui n'a pas pu être restaurée. Les entrées encore sélectionnées n'ont pas été ajoutées."
+      "restoreEntriesStopped": "La restauration s'est arrêtée sur une entrée qui n'a pas pu être restaurée. Les entrées encore sélectionnées n'ont pas été ajoutées.",
+      "folder": {
+        "title": "Dossier des sauvegardes",
+        "default": "Dossier par défaut, à côté du journal",
+        "lockedNote": "Ce journal conserve ses sauvegardes dans un dossier que vous avez sélectionné.",
+        "hint": "Une sauvegarde est une copie complète et chiffrée de ce journal, créée automatiquement et copiée dans le dossier que vous avez sélectionné.",
+        "visibleNote": "Les personnes qui peuvent ouvrir ce dossier voient quand les sauvegardes ont été faites et leur taille. Elles ne peuvent pas lire vos entrées.",
+        "flatpakHint": "Dans la version Flatpak, un dossier sélectionné ici n’est en général partagé avec Fenmark que pour une courte durée, et Fenmark le refuse alors. Donnez d’abord à Fenmark un accès permanent au dossier, par exemple avec Flatseal.",
+        "change": "Changer de dossier…",
+        "useDefault": "Utiliser le dossier par défaut",
+        "changing": "Changement de dossier…",
+        "dialogTitle": "Choisir le dossier des sauvegardes",
+        "moveTitle": "Déplacer les sauvegardes existantes ?",
+        "moveMessage": "Vous pouvez déplacer les sauvegardes existantes dans le nouveau dossier ou les laisser où elles sont. Celles que vous laissez n’apparaissent pas dans cette liste.",
+        "move": "Déplacer",
+        "leave": "Les laisser",
+        "rebuildTitle": "La liste des sauvegardes est endommagée",
+        "rebuildMessage": "Ce dossier contient déjà des sauvegardes de ce journal, mais Fenmark ne peut pas lire leur liste. Fenmark peut créer une nouvelle liste à partir des fichiers. Aucune sauvegarde n’est supprimée.",
+        "rebuild": "Créer une nouvelle liste",
+        "changed": "Le dossier des sauvegardes a été changé.",
+        "movedCount": "Sauvegardes déplacées : {{ count }}.",
+        "leftCount": "Sauvegardes restées dans l’ancien dossier : {{ count }}.",
+        "oldUnavailable": "L’ancien dossier n’était pas disponible ; il peut donc encore contenir des sauvegardes.",
+        "warnLocalOnly": "Ce journal n’a pas de mot de passe. Ses sauvegardes ne s’ouvrent qu’avec cette installation de Fenmark, pas sur un autre ordinateur.",
+        "warnAppData": "Ce dossier se trouve dans le dossier AppData de Windows. Windows peut y supprimer des fichiers quand une application est désinstallée. Un autre dossier est plus sûr pour les sauvegardes.",
+        "waiting": "En attente du dossier",
+        "waitingCount": "Sauvegardes en attente sur cet appareil : {{ count }}.",
+        "copying": "Copie des sauvegardes dans le dossier…",
+        "lastCopy": "Dernière copie dans le dossier : {{ when }}",
+        "lastCopyNever": "Aucune sauvegarde n’a encore été copiée dans le dossier.",
+        "tryAgain": "Réessayer",
+        "statusUnavailable": "Le dossier des sauvegardes n’est pas disponible. Les nouvelles sauvegardes restent sur cet appareil jusqu’à son retour.",
+        "statusNotOurs": "Le dossier ne contient pas les sauvegardes de ce journal. Vérifiez que le bon disque est connecté. Si les sauvegardes ont été supprimées, sélectionnez de nouveau le dossier.",
+        "statusFull": "Le disque du dossier des sauvegardes est plein. Libérez de l’espace, puis réessayez.",
+        "statusDenied": "Fenmark ne peut pas écrire dans le dossier des sauvegardes. Vérifiez les autorisations.",
+        "statusCorrupt": "Une copie dans le dossier des sauvegardes n’était pas correcte. Réessayez, et vérifiez le disque si cela se reproduit.",
+        "createdWaiting": "La sauvegarde est sur cet appareil. Elle sera copiée quand le dossier sera disponible.",
+        "rowPending": "En attente du dossier",
+        "rowDamaged": "Modifiée ou endommagée"
+      }
     },
     "advanced": {
       "themeOverridesTitle": "Remplacements de thème",
@@ -874,6 +933,35 @@
     "saveUnconfirmed": "Le journal a été verrouillé avant la confirmation du dernier enregistrement. Vérifiez vos dernières modifications après le déverrouillage.",
     "backgroundTaskFailed": "Un problème est survenu en arrière-plan, le journal a donc été verrouillé pour le protéger. Déverrouillez-le pour continuer.",
     "internalError": "Une erreur interne s'est produite.",
-    "unexpectedError": "Une erreur inattendue s'est produite."
+    "unexpectedError": "Une erreur inattendue s'est produite.",
+    "backupFolder": {
+      "unavailable": "Le dossier des sauvegardes n’est pas disponible. Connectez le disque, puis réessayez.",
+      "notOurs": "Le dossier ne contient pas les sauvegardes de ce journal.",
+      "denied": "Fenmark ne peut pas écrire dans le dossier des sauvegardes. Vérifiez les autorisations.",
+      "copyFailed": "La sauvegarde n’a pas pu être copiée correctement. Réessayez.",
+      "cancelled": "L’opération a été arrêtée. Réessayez.",
+      "busy": "Fenmark copie des sauvegardes en ce moment. Réessayez plus tard.",
+      "tooManyWaiting": "Trop de sauvegardes attendent le dossier. Connectez le dossier ou sélectionnez-en un autre.",
+      "missing": "Ce dossier n’existe pas.",
+      "temporaryAccess": "Ce dossier n’est partagé avec Fenmark que temporairement : les sauvegardes s’y arrêteraient plus tard. Donnez à Fenmark un accès permanent au dossier ou sélectionnez-en un autre.",
+      "inUse": "Fenmark utilise déjà ce dossier pour ses données. Sélectionnez un autre dossier.",
+      "otherJournal": "Ce dossier contient les sauvegardes d’un autre journal. Sélectionnez un autre dossier.",
+      "listDamaged": "La liste des sauvegardes de ce dossier est endommagée.",
+      "backupDamaged": "Cette sauvegarde a été modifiée en dehors de Fenmark ou est endommagée.",
+      "listNotSaved": "La liste des sauvegardes n’a pas pu être enregistrée. Vérifiez l’espace libre sur cet appareil.",
+      "backupNotFound": "Cette sauvegarde n’existe plus.",
+      "waitingNotConfirmed": "Plus de sauvegardes attendent sur cet appareil que le nombre que vous avez accepté de supprimer. Le journal n’a pas été supprimé de la liste. Réessayez pour voir le nouveau nombre."
+    },
+    "recovery": {
+      "notABackup": "Ce fichier n’est pas une sauvegarde de journal.",
+      "tooLarge": "Ce fichier est trop volumineux pour une sauvegarde de journal.",
+      "damaged": "Ce fichier de sauvegarde est endommagé.",
+      "noSignIn": "Cette sauvegarde n’a ni mot de passe ni fichier clé ; elle ne peut donc pas être ouverte.",
+      "otherDevice": "Ce journal n’avait pas de mot de passe. Sa sauvegarde ne s’ouvre qu’avec l’installation de Fenmark qui l’a créée, et cette installation n’en a pas la clé.",
+      "targetExists": "Un fichier de ce nom existe déjà dans le dossier. Choisissez un autre nom ou un autre emplacement.",
+      "unreadable": "Le fichier de sauvegarde n’a pas pu être lu. Vérifiez que le fichier est disponible.",
+      "cannotSave": "Le journal n’a pas pu être enregistré dans ce dossier. Choisissez un autre emplacement.",
+      "expired": "Cette récupération n’est plus ouverte. Sélectionnez de nouveau le fichier de sauvegarde."
+    }
   }
 }

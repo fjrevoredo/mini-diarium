@@ -65,9 +65,13 @@ describe('journals command wrappers (IPC contract)', () => {
     });
   });
 
-  it('removeJournal → remove_journal { id }', async () => {
-    await removeJournal('j1');
-    expect(mockInvoke).toHaveBeenCalledWith('remove_journal', { id: 'j1' });
+  it('removeJournal → remove_journal with the choices of the user', async () => {
+    await removeJournal('j1', true, 2);
+    expect(mockInvoke).toHaveBeenCalledWith('remove_journal', {
+      id: 'j1',
+      deleteSafetyBackups: true,
+      deleteWaitingBackups: 2,
+    });
   });
 
   it('renameJournal → rename_journal { id, name }', async () => {

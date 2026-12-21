@@ -147,12 +147,34 @@ const en = {
       confirmRemoveMessage:
         'Remove this journal from the list? The journal file will not be deleted.',
       confirmRemoveTitle: 'Remove Journal',
+      userBackupsStay: 'The backups in this folder are not deleted.',
+      waitingBackups:
+        'Backups of this journal that are only on this device: {{ count }}. They are not in the backup folder yet, and Fenmark deletes them when you remove the journal. To keep them, cancel, make the folder available, and open the journal so that they are copied.',
+      confirmWaitingBackups: 'Delete these backups',
       noJournalFound: 'The selected file is not a valid diary database.',
       nameRequired: 'Journal name is required',
       chooseFolderTitle: 'Choose Location',
       selectFolderTitle: 'Select Journal File',
       creating: 'Creating...',
       opening: 'Opening...',
+      recoverFromBackup: 'Recover a journal from a backup file…',
+    },
+    /** RecoverJournalForm */
+    recover: {
+      title: 'Recover a journal from a backup file',
+      selectFileTitle: 'Select Backup File',
+      checking: 'Checking the backup file…',
+      madeOn: 'Backup from {{ when }}',
+      dateUnknown: 'The date of this backup is not known.',
+      signInWith: 'Opens with: {{ methods }}',
+      signInDevice: 'this device, automatically',
+      oldCredentialsHint:
+        'Use the password or key file that the journal had on that date. A later password does not open this backup.',
+      newFileHint: 'Fenmark makes a new journal. The backup file does not change.',
+      chooseLocation: 'Choose where to save…',
+      saveDialogTitle: 'Save Recovered Journal',
+      submit: 'Recover journal',
+      working: 'Recovering…',
     },
     /** PasswordPrompt */
     prompt: {
@@ -625,6 +647,55 @@ const en = {
       hint: 'A backup is a complete, encrypted copy of this journal, taken automatically before anything risky and kept on this device only.',
       retentionPolicy:
         'Kept: the {{ recent }} most recent, plus one per day for {{ dailyDays }} days, one per week for {{ weeklyWeeks }} weeks, and one per month for {{ monthlyMonths }} months.',
+      folder: {
+        title: 'Backup folder',
+        default: 'Default folder, next to the journal',
+        lockedNote: 'This journal keeps its backups in a folder that you selected.',
+        hint: 'A backup is a complete, encrypted copy of this journal, taken automatically and copied to the folder that you selected.',
+        visibleNote:
+          'People who can open this folder can see when backups were made and how large they are. They cannot read your entries.',
+        flatpakHint:
+          'In the Flatpak version, a folder that you select here is usually shared with Fenmark only for a short time, and Fenmark then refuses it. First give Fenmark permanent access to the folder, for example with Flatseal.',
+        change: 'Change folder…',
+        useDefault: 'Use the default folder',
+        changing: 'Changing the folder…',
+        dialogTitle: 'Choose Backup Folder',
+        moveTitle: 'Move the existing backups?',
+        moveMessage:
+          'You can move the existing backups to the new folder, or leave them where they are. Backups that you leave there do not show in this list.',
+        move: 'Move',
+        leave: 'Leave them there',
+        rebuildTitle: 'The list of backups is damaged',
+        rebuildMessage:
+          'This folder already holds backups of this journal, but Fenmark cannot read their list. Fenmark can make a new list from the files. It does not delete backups.',
+        rebuild: 'Make a new list',
+        changed: 'The backup folder was changed.',
+        movedCount: 'Backups moved: {{ count }}.',
+        leftCount: 'Backups that stayed in the previous folder: {{ count }}.',
+        oldUnavailable: 'The previous folder was not available, so backups can still be in it.',
+        warnLocalOnly:
+          'This journal has no password. Its backups open only with this installation of Fenmark, not on another computer.',
+        warnAppData:
+          'This folder is inside the Windows AppData folder. Windows can delete files there when an app is removed. Another folder is safer for backups.',
+        waiting: 'Waiting for the folder',
+        waitingCount: 'Backups that wait on this device: {{ count }}.',
+        copying: 'Copying backups to the folder…',
+        lastCopy: 'Last copy to the folder: {{ when }}',
+        lastCopyNever: 'No backup has been copied to the folder yet.',
+        tryAgain: 'Try again',
+        statusUnavailable:
+          'The backup folder is not available. New backups stay on this device until the folder is back.',
+        statusNotOurs:
+          'The folder does not hold the backups of this journal. Check that the correct drive is connected. If the backups were deleted, select the folder again.',
+        statusFull: 'The drive of the backup folder is full. Free up space, then try again.',
+        statusDenied: 'Fenmark cannot write to the backup folder. Check the permissions.',
+        statusCorrupt:
+          'A copy in the backup folder was not correct. Try again, and check the drive if this continues.',
+        createdWaiting:
+          'The backup is on this device. It will be copied when the folder is available.',
+        rowPending: 'Waiting for the folder',
+        rowDamaged: 'Changed or damaged',
+      },
       loading: 'Loading backups…',
       loadError: 'Could not read the backups folder.',
       empty: 'No backups yet. One is taken automatically the first time this journal changes.',
@@ -637,6 +708,7 @@ const en = {
       delete: 'Delete',
       restore: 'Restore',
       restoring: 'Restoring…',
+      location: 'Location:',
       revealFolder: 'Open backups folder',
       confirmDelete: 'Delete this backup? This cannot be undone.',
       confirmRestore:
@@ -1053,6 +1125,40 @@ const en = {
     invalidJournalFilename:
       'This filename cannot be used for a journal. Use a shorter name without special characters such as / or *.',
     noBackupsYet: 'There are no backups to show yet. The folder appears after the first backup.',
+    backupFolder: {
+      unavailable: 'The backup folder is not available. Connect the drive, then try again.',
+      notOurs: 'The backup folder does not hold the backups of this journal.',
+      denied: 'Fenmark cannot write to the backup folder. Check the permissions.',
+      copyFailed: 'The backup could not be copied correctly. Try again.',
+      cancelled: 'The operation was stopped. Try again.',
+      busy: 'Fenmark is copying backups now. Try again later.',
+      tooManyWaiting:
+        'Too many backups wait for the backup folder. Connect the folder or select another one.',
+      missing: 'This folder does not exist.',
+      temporaryAccess:
+        'That folder is only shared with Fenmark temporarily, so backups there would stop later. Give Fenmark permanent access to the folder or select another one.',
+      inUse: 'Fenmark already uses this folder for its data. Select another folder.',
+      otherJournal: 'This folder holds the backups of another journal. Select another folder.',
+      listDamaged: 'The list of backups in this folder is damaged.',
+      backupDamaged: 'This backup was changed outside Fenmark or is damaged.',
+      listNotSaved: 'The list of backups could not be saved. Check the free space on this device.',
+      backupNotFound: 'This backup no longer exists.',
+      waitingNotConfirmed:
+        'More backups wait on this device than you agreed to delete. The journal was not removed. Try again to see the new number.',
+    },
+    recovery: {
+      notABackup: 'This file is not a journal backup.',
+      tooLarge: 'This file is too large for a journal backup.',
+      damaged: 'This backup file is damaged.',
+      noSignIn: 'This backup has no password and no key file, so it cannot be opened.',
+      otherDevice:
+        'This journal had no password. Its backup opens only with the Fenmark installation that made it, and this installation has no key for it.',
+      targetExists:
+        'A file with this name already exists in the folder. Choose a different name or location.',
+      unreadable: 'The backup file could not be read. Check that the file is available.',
+      cannotSave: 'The journal could not be saved in this folder. Choose another location.',
+      expired: 'This recovery is no longer open. Select the backup file again.',
+    },
     saveUnconfirmed:
       'The journal locked before the last save could be confirmed. Check your latest changes after unlocking.',
     backgroundTaskFailed:

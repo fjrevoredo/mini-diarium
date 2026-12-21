@@ -19,7 +19,7 @@
 use log::{info, warn};
 use tauri::{AppHandle, Manager, State};
 
-use super::backup::BackupRef;
+use super::backup::{BackupRef, LockedStore};
 use crate::backup::{
     self, SnapshotCredential, SnapshotCredentialReport, SnapshotEntry, SnapshotEntryDiff,
 };
@@ -33,6 +33,9 @@ pub struct InspectedSnapshot {
     pub store: backup::StoreKind,
     pub file_name: String,
     pub db: DatabaseConnection,
+    /// The local copy behind `db`, for a backup from a selected folder. After `db`, because the
+    /// file is deleted on drop and Windows cannot delete an open file.
+    pub staged: Option<backup::external::StagedSnapshot>,
 }
 
 /// What the panel needs after a successful open.
@@ -71,11 +74,14 @@ fn journal_paths(state: &DiaryState) -> Result<(std::path::PathBuf, std::path::P
 ///
 /// Needs no key: auth-slot rows are plaintext inside an otherwise encrypted journal.
 #[tauri::command]
-pub fn check_backup_credentials(
+pub async fn check_backup_credentials(
     reference: BackupRef,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<SnapshotCredentialReport, String> {
-    check_backup_credentials_inner(reference, &state)
+    run_blocking(app, |app| {
+        check_backup_credentials_inner(reference, &app.state::<DiaryState>())
+    })
+    .await
 }
 
 /// The testable core of [`check_backup_credentials`]. See [`open_backup_readonly_inner`].
@@ -85,8 +91,20 @@ pub(crate) fn check_backup_credentials_inner(
 ) -> Result<SnapshotCredentialReport, String> {
     let reference = reference.into();
     let store = reference.resolve(state)?;
-    let file_name = reference.file_name;
-    backup::check_snapshot_credentials(store.dir(), &file_name, &store.paths.db_path)
+    record_staged_details(&store);
+    backup::check_snapshot_credentials(store.dir(), &reference.file_name, &store.paths.db_path)
+}
+
+/// The list has no counts for a backup that another device made. The copy is on this device
+/// now, so save them.
+fn record_staged_details(store: &LockedStore) {
+    let Some(read) = &store.external else {
+        return;
+    };
+    let details = backup::external::record_details(&read.store, &read.staged, None, read.op.io());
+    if let Err(e) = details {
+        warn!("The details of a backup could not be saved: {e}");
+    }
 }
 
 /// Opens a snapshot read-only and holds it for [`list_backup_entries`].
@@ -110,13 +128,16 @@ pub(crate) fn check_backup_credentials_inner(
 /// journal too damaged to open at all, and the answer there is whole-journal restore
 /// (Task 4.2), not browsing entries from the lock screen.
 #[tauri::command]
-pub fn open_backup_readonly(
+pub async fn open_backup_readonly(
     reference: BackupRef,
     password: Option<String>,
     key_path: Option<String>,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<OpenBackupInfo, String> {
-    open_backup_readonly_inner(reference, password, key_path, &state)
+    run_blocking(app, |app| {
+        open_backup_readonly_inner(reference, password, key_path, &app.state::<DiaryState>())
+    })
+    .await
 }
 
 /// The testable core of [`open_backup_readonly`].
@@ -136,7 +157,7 @@ pub(crate) fn open_backup_readonly_inner(
         return Err("Choose one way to open this backup, not two.".to_string());
     }
 
-    let store = reference.resolve_unlocked(state)?;
+    let mut store = reference.resolve_unlocked(state)?;
     let file_name = reference.file_name;
     let credential = resolve_credential(password, key_path, state)?;
 
@@ -158,6 +179,7 @@ pub(crate) fn open_backup_readonly_inner(
         store: reference.store,
         file_name: file_name.clone(),
         db,
+        staged: store.external.take().map(|read| read.staged),
     });
 
     // File names are generated stamps, not user text, so this is safe at `info`.
@@ -574,6 +596,7 @@ mod tests {
             store: backup::StoreKind::User,
             file_name,
             db,
+            staged: None,
         });
 
         close_inspection(&state);

@@ -1,20 +1,15 @@
-import { connectToApp, authenticate, dismissOnboardingTour, waitForRemoved } from './helpers';
+import {
+  connectToApp,
+  authenticate,
+  closePreferences,
+  dismissOnboardingTour,
+  openBackups,
+  waitForRemoved,
+} from './helpers';
 
 const password = 'e2e-test-password-123';
 const toggle = '[data-testid="backups-auto-toggle"]';
 const rows = '[data-testid="backups-section-user"] [data-testid="backups-list-item"]';
-async function openBackups() {
-  await $('[data-testid="header-more-menu-trigger"]').waitForClickable();
-  await $('[data-testid="header-more-menu-trigger"]').click();
-  await $('[data-testid="header-more-menu-preferences-item"]').click();
-  await $('#pref-tab-backups').waitForClickable();
-  await $('#pref-tab-backups').click();
-  await $(toggle).waitForClickable();
-}
-async function closeBackups() {
-  await browser.keys(['Escape']);
-  await waitForRemoved('[data-testid="preferences-overlay"]', 'Preferences remained open');
-}
 
 describe('Per-journal backups', () => {
   it('keeps user backups on lock while disabled and allows manual backups', async () => {
@@ -38,7 +33,7 @@ describe('Per-journal backups', () => {
       await browser.waitUntil(async () => keep.isFocused(), { timeoutMsg: 'Keep lacks focus' });
       await browser.keys('Enter');
       await waitForRemoved('[data-testid="backups-keep"]', 'Keep did not dismiss the dialog');
-      await closeBackups();
+      await closePreferences();
       await $('.ProseMirror').click();
       await browser.keys('Backup switch check');
       await browser.pause(2500);

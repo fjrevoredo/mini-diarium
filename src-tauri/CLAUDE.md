@@ -21,7 +21,7 @@ bottom-up: `mini-diarium-crypto` (base) → `mini-diarium-core` (depends on cryp
 
 | Path | Purpose |
 |------|---------|
-| `commands/` | One module per command group — all registered via `generate_handler![]` in `lib.rs`. Groups: `auth/` (multi-file), `entries`, `search`, `navigation`, `stats`, `import`, `export`, `plugin`, `debug`, `files`, `fonts`, `images`, `attachments`, `menu`, `tags`, `templates`. Handlers delegate to the core crate. |
+| `commands/` | One module per command group — all registered via `generate_handler![]` in `lib.rs`. Groups: `auth/` (multi-file), `entries`, `search`, `navigation`, `stats`, `import`, `export`, `plugin`, `debug`, `files`, `fonts`, `images`, `attachments`, `menu`, `tags`, `templates`, `backup*` (snapshots, inspection, triggers, `backup_folder`), `external_backups` (copy worker, no commands), `journal_recovery`. Handlers delegate to the core crate. |
 | `webview_security/` | Platform WebView handlers that block external HTTP(S) at the OS level |
 | `menu.rs` | Native menu builder (Preferences + Quit only, plus the macOS `PredefinedMenuItem` Edit/Window submenus) and the `menu-preferences` event emitter |
 | `screen_lock.rs` | OS session-lock listener → auto-lock trigger |
@@ -39,7 +39,7 @@ bottom-up: `mini-diarium-crypto` (base) → `mini-diarium-core` (depends on cryp
 | `import/` | Built-in diary format parsers (Mini Diary, Day One, jrnl) |
 | `export/` | JSON and Markdown export writers |
 | `plugin/` | Plugin trait, registry, Rhai script loader and sandbox |
-| `backup/` | Encrypted-journal snapshots: `policy.rs` (pure retention/dedup decisions — no I/O, no clock), `store.rs` (the only `std::fs` in the subsystem: `VACUUM INTO`, fsync, atomic rename, verification, naming), `manifest.rs` (the plaintext `manifest.json` sidecar + adoption of pre-upgrade files), `mod.rs` (orchestration). See Gotcha #11 |
+| `backup/` | Encrypted-journal snapshots: `policy.rs` (pure retention/dedup decisions — no I/O, no clock), `store.rs` (the only `std::fs` in the subsystem: `VACUUM INTO`, fsync, atomic rename, verification, naming), `manifest.rs` (the plaintext `manifest.json` sidecar + adoption of pre-upgrade files), `mod.rs` (orchestration), `external/` (user backups in a folder that the user selected: local catalog and outbox, copy, folder change), `recovery.rs` (a backup file becomes a new journal). See Gotcha #11 |
 | `config.rs` | `JournalConfig`/`JournalInfo` and `config.json` handling |
 
 ### Crypto crate (`crates/mini-diarium-crypto/src/`)
@@ -187,6 +187,7 @@ The following layers prevent the embedded WebView from making outbound network r
     - **The lock path moves the connection, it does not share it.** `lock_diary_inner` takes the `DatabaseConnection` out of `DiaryState` and hands it to a worker thread, so the backend reads as locked the instant it returns while the snapshot finishes against the moved handle. Any caller that then touches `diary.db` on the filesystem — moving or deleting it — must use `LockCompletion::AwaitFileRelease`, or the open handle makes the operation fail on Windows (`os error 32`). A poisoned state mutex never blocks a lock (TODO-0147): the connection is dropped without a snapshot, the receiver fires at once, and the `db` poison is cleared so the journal can be unlocked again.
     - **The change counter is read from the live file and persisted in the manifest.** `VACUUM INTO` rebuilds the database, so a snapshot's own counter is unrelated to its source's. Reading it back from a snapshot silently breaks deduplication; `test_vacuum_into_resets_the_change_counter` is the permanent guard.
     - **`manifest.json` is plaintext and its contents are a privacy decision.** Timestamps, counts, sizes, versions, and auth-slot *types* only — never entry content, titles, tag names, journal names, auth-slot *labels*, or any filesystem path. `test_manifest_contains_no_user_content` enforces it.
+    - **A selected backup folder can hang, disappear or be shared** (TODO-0174, [ADR](../docs/decisions/2026-12-user-backup-folder.md)). `JournalPaths.external` holds it. Do no I/O on that folder while you hold `backup_ops`, `inspection`, `db` or `paths`: triggers write to the local outbox, and `commands/external_backups.rs` copies later through `FolderOp`, which has a no-progress limit. A cancelled operation must not commit, so check it again under the commit lock. SQLite opens only a staged local copy. The folder path stays out of logs, manifests, `JournalInfo` and every response before unlock.
 
     Snapshot verification checks that the live master key **decrypts content in** the snapshot. It cannot "unwrap an auth slot": a `wrapped_key` is unwrapped *by a credential* to produce the master key, so holding the master key does not reverse it.
 

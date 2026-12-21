@@ -188,7 +188,8 @@ pub(super) fn create_private_temp_file(path: &Path) -> io::Result<File> {
     Ok(unsafe { File::from_raw_handle(handle) })
 }
 
-fn move_file_write_through(from: &Path, to: &Path) -> io::Result<()> {
+/// Renames `from` to `to` and fails with `AlreadyExists` if `to` exists.
+pub(crate) fn move_file_write_through(from: &Path, to: &Path) -> io::Result<()> {
     let from_wide = to_wide_null(from.as_os_str());
     let to_wide = to_wide_null(to.as_os_str());
     // SAFETY: `from_wide` and `to_wide` are NUL-terminated UTF-16 paths; omitting

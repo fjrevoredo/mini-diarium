@@ -191,3 +191,59 @@ export async function dismissOnboardingTour(): Promise<void> {
     await nextBtn.waitForExist({ timeout: 5000, reverse: true });
   }
 }
+
+/** Open Preferences on the Backups tab and wait for its content. */
+export async function openBackups(): Promise<void> {
+  await $('[data-testid="header-more-menu-trigger"]').waitForClickable();
+  await $('[data-testid="header-more-menu-trigger"]').click();
+  await $('[data-testid="header-more-menu-preferences-item"]').click();
+  await $('#pref-tab-backups').waitForClickable();
+  await $('#pref-tab-backups').click();
+  await $('[data-testid="backups-auto-toggle"]').waitForClickable();
+}
+
+export async function closePreferences(): Promise<void> {
+  await browser.keys(['Escape']);
+  await waitForRemoved('[data-testid="preferences-overlay"]', 'Preferences remained open');
+}
+
+/** Call a backend command, for the setup and cleanup of a fixture only. */
+export async function invokeCommand<T>(
+  command: string,
+  args: Record<string, unknown> = {},
+): Promise<T> {
+  return (await browser.execute(
+    async (cmd: string, payload: Record<string, unknown>) => {
+      const { invoke } = (
+        window as unknown as {
+          __TAURI_INTERNALS__: {
+            invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+          };
+        }
+      ).__TAURI_INTERNALS__;
+      return invoke(cmd, payload);
+    },
+    command,
+    args,
+  )) as T;
+}
+
+/**
+ * Answer the native file dialogs with `path`, because WebDriver cannot use a native dialog.
+ *
+ * `__TAURI_INTERNALS__.invoke` is read-only, but every IPC call goes through `window.fetch`.
+ * A reload removes the answers.
+ */
+export async function answerFileDialogs(path: string): Promise<void> {
+  await browser.execute((answer: string) => {
+    const w = window as unknown as { __e2eFetch?: typeof fetch };
+    const original = (w.__e2eFetch ??= window.fetch.bind(window));
+    window.fetch = async (input, init) => {
+      const url = decodeURIComponent(input instanceof Request ? input.url : String(input));
+      if (!/plugin:dialog\|(open|save)$/.test(url)) return original(input, init);
+      return new Response(JSON.stringify(answer), {
+        headers: { 'Content-Type': 'application/json', 'Tauri-Response': 'ok' },
+      });
+    };
+  }, path);
+}

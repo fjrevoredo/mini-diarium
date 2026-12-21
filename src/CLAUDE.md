@@ -184,6 +184,13 @@ These are used by E2E tests — **do not remove** from components.
 | `PreferencesOverlay.tsx`       | Preferences dialog content                                                                          | `preferences-overlay`                                                                                       |
 | `ChangePasswordForm.tsx`       | Persistent snapshot-credential-drift notice (not the auto-dismissing success toast)                 | `change-password-snapshot-warning`                                                                          |
 | `BackupsPanel.tsx` | User and safety sections, automatic backup switch | `backups-section-user`, `backups-section-safety`, `backups-auto-toggle`, `backups-keep` |
+| `BackupFolderSection.tsx` | Backup folder section, its path line, and the change and reset buttons | `backup-folder-section`, `backup-folder-path`, `backup-folder-change`, `backup-folder-default` |
+| `BackupPlace.tsx` | Folder of a group of backups, in the backups panel and the Remove dialog | `backup-place` |
+| `BackupFolderSection.tsx` | Flatpak hint, result notices, and the waiting state with its retry button and last-copy line | `backup-folder-flatpak`, `backup-folder-notices`, `backup-folder-waiting`, `backup-folder-retry`, `backup-folder-last-copy` |
+| `BackupFolderSection.tsx` | Dialog buttons: move or leave existing backups, make a new list | `backup-folder-move`, `backup-folder-leave`, `backup-folder-rebuild` |
+| `BackupsPanel.tsx` | Row badges of a copy that waits for the folder, or that was changed or damaged | `backups-item-pending`, `backups-item-damaged` |
+| `JournalPicker.tsx` | Opens the recovery of a journal from a backup file | `recover-journal-button` |
+| `RecoverJournalForm.tsx` | Recovery form, backup details, name, location and submit | `recover-journal-form`, `recover-journal-info`, `recover-journal-name`, `recover-journal-location`, `recover-journal-submit` |
 | `BackupsPanel.tsx`             | Panel root (Preferences → Backups and the pre-auth view)                                            | `backups-panel`                                                                                             |
 | `BackupsPanel.tsx`             | One snapshot row                                                                                    | `backups-list-item`                                                                                         |
 | `BackupsPanel.tsx`             | Empty-state message                                                                                 | `backups-empty`                                                                                             |

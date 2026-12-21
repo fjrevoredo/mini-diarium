@@ -29,7 +29,7 @@ You can maintain separate journals for different purposes (personal, work, trave
 
 **Switching journals:** Open the Journal Picker, choose the journal you want, and then unlock it. On a shared device, this lets each person select their own journal before any authentication prompt appears.
 
-**Removing a journal:** Remove a journal entry from the Journal Picker. This only removes it from the configured list; the journal files on disk are not deleted. Removing the last configured journal is allowed and leaves the picker in an empty state.
+**Removing a journal:** Remove a journal entry from the Journal Picker. This only removes it from the configured list; the journal files on disk are not deleted. If backups of the journal still wait on this device for a backup folder that is not available, Fenmark shows how many there are and where they are, and deletes them only after you confirm. Removing the last configured journal is allowed and leaves the picker in an empty state.
 
 If you only have one journal, the Journal Picker simply shows that single journal as the only choice.
 
@@ -336,13 +336,19 @@ A backup is a **snapshot**: a complete Fenmark database, encrypted with the same
 
 In **Preferences → Backups**, the per-journal switch controls automatic user backups and cleanup. You can still back up manually. Safety copies always continue before migrations, encryption key replacement, whole-journal restore and destructive actions. They remain under `safety/<journal id>/` in app data, with their own history and restore actions.
 
-User backups are stored in a `backups/{journal name}/` subfolder **inside the same directory as your `diary.db`**, where `{journal name}` is the database filename without its extension (`diary` by default). Each journal gets its own folder. The default journal directory by OS:
+By default, user backups are stored in a `backups/{journal name}/` subfolder **inside the same directory as your `diary.db`**, where `{journal name}` is the database filename without its extension (`diary` by default). Each journal gets its own folder. The default journal directory by OS:
 
 - **Windows**: `%APPDATA%\com.minidiarium\` (legacy: `%APPDATA%\com.minidiarium.app\`)
 - **macOS**: `~/Library/Application Support/com.minidiarium/` (legacy: `~/Library/Application Support/com.minidiarium.app/`)
 - **Linux**: `~/.local/share/com.minidiarium/` (legacy: `~/.local/share/com.minidiarium.app/`)
 
 If you have changed your journal location (see *Preferences → Storage Location*), user backups are created in `{your chosen directory}/backups/{journal name}/` instead.
+
+### Choose a backup folder
+
+In **Preferences → Backups → Backup folder**, you can select a folder for the user backups of this journal, for example on an external drive, a network drive or in a cloud-synced folder. Fenmark writes only in its own `fenmark-<id>` folder there and uses the file access of the operating system; it makes no network connection itself.
+
+If the folder is not available, the newest automatic backup and up to five manual backups wait on this device, and Fenmark copies them later. People who can open the folder can see the dates, sizes and reasons of the backups, but cannot read your entries. On Flatpak, first give Fenmark permanent access to the folder, for example with Flatseal.
 
 ### Backup filenames
 
@@ -361,7 +367,9 @@ A storage budget of 2 GB (or three times your journal's size, whichever is large
 
 ### Restoring
 
-Restoring is built into the app, from **Preferences → Backups**, in two forms:
+If the journal is gone, for example on a new computer, click **Recover a journal from a backup file…** in the journal list. Fenmark makes a new journal from a copy; unlock it with the password or key file from the date of the backup.
+
+If the journal still opens, restore from **Preferences → Backups**, in two forms:
 
 - **Restore** rolls the whole journal back to a snapshot. It names the date, warns that entries written since will be replaced, and takes a safety snapshot of the current state first — so it can be undone. No password is asked for; the master key never changes across a password change.
 - **Restore entries…** recovers specific entries from a snapshot without touching the rest of the journal. It flags entries missing from, or shorter in, the live journal, and never overwrites — a recovered entry is added alongside whatever the date already holds.
@@ -370,7 +378,7 @@ Nothing decrypted is written to disk during either kind of restore.
 
 ### Custom journal locations
 
-When you move your journal to a different folder via Preferences, `diary.db` is physically moved to the new location and all future snapshots go into `{new location}/backups/{journal name}/`. If you have existing snapshots, you're asked whether to move them along with the journal.
+When you move your journal to a different folder via Preferences, `diary.db` is physically moved to the new location and all future snapshots go into `{new location}/backups/{journal name}/`. If you have existing snapshots, you're asked whether to move them along with the journal. Backups in a folder that you selected stay there.
 
 **If you decline, existing snapshots stay in the old folder** (you're told where before the move finishes). To keep that history later, copy the old `backups/` folder to the new journal directory by hand.
 
@@ -382,7 +390,7 @@ If you place your journal directory inside a cloud-synced folder (Dropbox, OneDr
 
 - **A snapshot keeps the credentials it was taken with.** After a password change, older snapshots still need the **old** password.
 - **Removing an authentication method does not revoke it retroactively.** A removed key file still unlocks snapshots taken while it was registered.
-- **Local-only journals need this device.** A passwordless journal's key lives in `config.json` in the app data directory, which is *not* part of the backups folder. Copying the backups folder to another machine is not enough to restore it there.
+- **Local-only journals need this device.** A passwordless journal's key lives in `config.json` in the app data directory, which is *not* part of the backups folder. Copying the backups folder to another machine is not enough to restore it there: the backup needs the original installation.
 
 ## FAQ
 

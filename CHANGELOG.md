@@ -38,6 +38,8 @@ Template:
 
 ### Added
 
+- **Backup folder that you select** (TODO-0174): Keep the user backups of a journal in any folder that your system offers, for example another drive or a synced folder. Select it in Preferences → Backups. If the folder is slow or missing, the journal still locks, unlocks and closes at once. New backups wait on this device and go to the folder when it is back. If you remove a journal while backups wait, Fenmark deletes them only after you confirm. The Backups panel and the Remove dialog show the folder of the backups. Safety backups stay in the app data folder.
+- **Recover a journal from a backup file** (TODO-0174): Turn a backup file into a new journal from the journal picker, also when the original journal is gone. Fenmark works on a copy and does not change the backup file. Open the journal with the password or key file that it had on the date of the backup.
 - Turn automatic backups on or off for each journal. Manual backups remain available. The Backups panel shows user backups and safety backups separately.
 
 ### Changed
@@ -57,6 +59,10 @@ Template:
 ### Internal
 
 - **Dependency updates (Dependabot #440, #441, #438, #439)**: Frontend bumps for `@kobalte/core` 2.1.1, `@lucide/solid` 1.94.0, the nine `@tiptap/*` packages 3.35.2, and `marked` 18.4.2; development bumps for `@playwright/test` 1.66.1, `@tauri-apps/cli` 2.13.1, `@testing-library/user-event` 14.6.15, `@types/node` 26.6.12, UnoCSS 66.14.0, `eslint` 10.17.0, `jsdom` 31.3.0, `prettier` 3.10.3, `typescript-eslint` 8.76.0, and `vite` 8.4.5. `Cargo.lock` takes `tauri` 2.13.1, `tauri-build` 2.8.1, `tauri-plugin-window-state` 2.5.1, `serde` 1.0.230, `rand` 0.10.5, `chrono` 0.4.46, `env_logger` 0.11.13, and `sha2` 0.11.3, with their Tauri companion crates. Both npm lockfiles, the Playwright CI pins, and `npmDepsHash` are updated. GitHub Actions pins refreshed for `Swatinem/rust-cache`, `awalsh128/cache-apt-pkgs-action` 2.0.4, `actions/setup-node` 7.2.0, `github/codeql-action` 4.39.6, `cachix/install-nix-action` 32.1.1, and `softprops/action-gh-release` 3.0.6. PR #423 (`windows-sys` 0.101) was rejected under the Tauri coupling rule.
+
+### Security
+
+- **What a selected backup folder shows** (TODO-0174): Backups in a folder that you select are encrypted. A person who can open the folder can see an ID of the journal, when backups were made and how large they are. The backup files also show what every journal file shows without a password, such as entry dates and word counts. See `SECURITY.md`.
 
 ## [0.10.1] - 17-12-2026
 

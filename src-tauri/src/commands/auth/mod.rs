@@ -24,7 +24,11 @@ pub(crate) struct JournalPaths {
     pub journal_id: Option<String>,
     pub journal_key: String,
     pub db_path: PathBuf,
+    /// The default store beside the journal. When `external` is set, new user backups do not
+    /// go here.
     pub user_backups: PathBuf,
+    /// The store in the folder that the user selected.
+    pub external: Option<crate::backup::ExternalStore>,
     pub safety_backups: PathBuf,
 }
 
@@ -41,13 +45,27 @@ impl JournalPaths {
             crate::backup::journal_key(journal_id.as_deref())?
         };
         let safety_backups = app.join("safety").join(&journal_key);
+        let external = journal_id.as_deref().and_then(|id| {
+            let journals = crate::config::strict_journals(app).unwrap_or_default();
+            let journal = journals.iter().find(|j| j.id == id)?;
+            crate::config::external_store(app, journal)
+        });
         Ok(Self {
             journal_id,
             journal_key,
             db_path,
             user_backups,
+            external,
             safety_backups,
         })
+    }
+
+    pub(crate) fn user_location(&self) -> crate::backup::external::BackupLocation {
+        use crate::backup::external::BackupLocation;
+        match &self.external {
+            Some(store) => BackupLocation::External(store.clone()),
+            None => BackupLocation::Default(self.user_backups.clone()),
+        }
     }
 }
 
@@ -80,6 +98,10 @@ pub struct DiaryState {
     /// `Arc` and acquires its own guard immediately before writing. See Task F3 in
     /// `docs/backup-adversarial-review-fixes-plan.md`.
     pub backup_ops: Arc<Mutex<()>>,
+    /// Copy workers and time-limited operations for backup folders that the user selected.
+    pub(crate) external: super::external_backups::ExternalBackups,
+    /// A checked backup file that waits for the name and folder of the new journal.
+    pub(crate) recovery: Mutex<Option<super::journal_recovery::OpenRecovery>>,
 }
 
 /// Last component of the placeholder paths used when no saved journal is usable on this host.
@@ -117,9 +139,11 @@ impl DiaryState {
                 JournalPaths::build(&app_data_dir, db_path, backups_dir, None)
                     .expect("Unregistered key is constant"),
             ),
-            app_data_dir,
             inspection: Mutex::new(None),
             backup_ops: Arc::new(Mutex::new(())),
+            external: super::external_backups::ExternalBackups::new(app_data_dir.clone()),
+            recovery: Mutex::new(None),
+            app_data_dir,
         }
     }
 
@@ -220,9 +244,9 @@ fn lock_diary_inner_for_session(
         return Ok(false);
     };
 
-    if expected_session.is_some() {
-        crate::commands::backup_inspect::close_inspection(state);
-    }
+    // Also after an early close above: an open that already passed its unlocked check holds
+    // `backup_ops` and can install its snapshot until the connection is taken.
+    crate::commands::backup_inspect::close_inspection(state);
 
     if let LockCompletion::AwaitFileRelease = completion {
         // `recv` always returns: the worker sends on completion, and a panicking worker

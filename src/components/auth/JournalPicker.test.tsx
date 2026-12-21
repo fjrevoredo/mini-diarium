@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   renameJournal: vi.fn(),
   refreshAuthState: vi.fn(),
   checkJournalPath: vi.fn(),
+  getBackupPlaces: vi.fn(),
   getDefaultJournalDir: vi.fn(),
   loadPlatformInfo: vi.fn(),
 }));
@@ -51,12 +52,20 @@ vi.mock('../../state/platform', () => ({
 
 vi.mock('../../lib/tauri', () => ({
   checkJournalPath: mocks.checkJournalPath,
+  getBackupPlaces: mocks.getBackupPlaces,
   getDefaultJournalDir: mocks.getDefaultJournalDir,
 }));
 
 // ──────────────────────────────────────────────────────────────────────────────
 
 import JournalPicker from './JournalPicker';
+
+const places = {
+  selected: '/drive',
+  user: '/drive/fenmark-j1',
+  safety: '/app/safety/j1',
+  waiting: null as { path: string; count: number } | null,
+};
 
 describe('JournalPicker component', () => {
   beforeEach(() => {
@@ -74,6 +83,7 @@ describe('JournalPicker component', () => {
       db_filename: 'diary.db',
     });
     mocks.removeJournal.mockResolvedValue(undefined);
+    mocks.getBackupPlaces.mockResolvedValue(places);
     mocks.renameJournal.mockResolvedValue(undefined);
     mocks.refreshAuthState.mockResolvedValue(undefined);
     mocks.checkJournalPath.mockResolvedValue(false);
@@ -137,9 +147,59 @@ describe('JournalPicker component', () => {
       }
       const buttons = screen.getAllByRole('button', { name: /remove/i });
       fireEvent.click(buttons[buttons.length - 1]);
-      await vi.waitFor(() => expect(mocks.removeJournal).toHaveBeenCalledWith('j1', destroy));
+      await vi.waitFor(() => expect(mocks.removeJournal).toHaveBeenCalledWith('j1', destroy, 0));
     },
   );
+
+  const askToRemove = () => {
+    setJournals([
+      {
+        id: 'j1',
+        name: 'Test',
+        path: '/tmp/test',
+        auto_protected: false,
+        require_all_auth: false,
+        db_filename: 'test.db',
+      },
+    ]);
+    renderWithI18n(() => <JournalPicker />);
+    fireEvent.click(screen.getByText(/^remove/i));
+  };
+
+  it('removal of a journal with waiting backups needs an explicit consent', async () => {
+    mocks.getBackupPlaces.mockResolvedValue({
+      ...places,
+      waiting: { path: '/app/user-backups/j1/outbox', count: 3 },
+    });
+    askToRemove();
+    const consent = await screen.findByRole('checkbox', { name: /delete these backups/i });
+    expect(screen.getByText(/only on this device: 3\./i)).toBeInTheDocument();
+    // The user must be able to find each group of backups that the dialog mentions.
+    expect(screen.getAllByTestId('backup-place').map((place) => place.textContent)).toEqual([
+      'Location: /drive/fenmark-j1',
+      'Location: /app/safety/j1',
+      'Location: /app/user-backups/j1/outbox',
+    ]);
+    expect(consent).not.toBeChecked();
+    const confirm = screen.getAllByRole('button', { name: /^remove$/i }).slice(-1)[0];
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(mocks.removeJournal).not.toHaveBeenCalled();
+
+    fireEvent.click(consent);
+    flush();
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    await vi.waitFor(() => expect(mocks.removeJournal).toHaveBeenCalledWith('j1', false, 3));
+  });
+
+  it('removal does not start when the waiting backups cannot be counted', async () => {
+    mocks.getBackupPlaces.mockRejectedValue('Cannot read the backup data');
+    askToRemove();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(mocks.removeJournal).not.toHaveBeenCalled();
+  });
 
   it('renders journal list when journals are configured', () => {
     setJournals([

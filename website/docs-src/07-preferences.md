@@ -3,7 +3,7 @@ title: Preferences
 slug: preferences
 description: Configure Fenmark from the Preferences panel: choose a theme, set auto-lock timeout, adjust editor font and size, manage authentication methods, and more.
 order: 8
-updated: 2026-12-15
+updated: 2026-12-21
 tags: preferences, settings, theme, auto-lock, configuration
 ---
 
@@ -127,7 +127,7 @@ Fenmark also locks the journal by itself if an internal task fails unexpectedly,
 
 ## Data Settings
 
-You can change your journal's storage location from Preferences. The `diary.db` file is moved to the new location, and future user backups go into `{new location}/backups/`.
+You can change your journal's storage location from Preferences. The `diary.db` file is moved to the new location, and future user backups go into `{new location}/backups/`. If you [chose a backup folder](/docs/backups/#choose-a-backup-folder) in **Preferences → Backups**, the backups stay in that folder.
 
 ## Advanced Settings
 

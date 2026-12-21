@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/getting-started/#article",
       "headline": "Getting Started",
       "description": "System requirements, creating your first encrypted journal, setting a password, the welcome tour, multiple journals, key file auth, and local-only mode.",
-      "dateModified": "2026-12-09T00:00:00Z",
+      "dateModified": "2026-12-21T00:00:00Z",
       "keywords": "setup, password, first launch, system requirements",
       "publisher": {
         "@type": "Organization",
@@ -614,7 +614,7 @@
         <ul>
         <li><p><strong>A journal already in your list.</strong> Two journals pointing at the exact same file — the same folder <em>and</em> the same filename — are refused with &quot;already in your list&quot;, since unlocking the second one would really be asking for the first journal&#39;s password under a different name. Journals with different filenames can share a folder without any conflict.</p>
         </li>
-        <li><p><strong>A backup snapshot.</strong> Files named <code>backup-*.db</code>, and anything inside a <code>backups</code> folder, cannot be opened as a journal, because opening one would write to it and destroy the restore point. To read an old snapshot, copy it out of the <code>backups</code> folder first and open the copy.</p>
+        <li><p><strong>A backup snapshot.</strong> Files named <code>backup-*.db</code>, and anything inside a <code>backups</code> folder, cannot be opened as a journal, because opening one would write to it and destroy the restore point. To get a journal back from a snapshot, use <strong>Recover a journal from a backup file…</strong> in the journal list (<a href="/docs/backups/#recover-a-journal-from-a-backup-file">steps</a>).</p>
         </li>
         <li><p><strong>A temporary sandbox location (Flatpak only).</strong> On the Flathub build, browsing to a folder outside the app&#39;s sandbox returns a temporary path under <code>/run/user/…/doc/</code> rather than the real one. It works at first and stops working later, so it is refused. Use the default location, or grant the app permanent access to the folder you want with <a href="https://flathub.org/apps/com.github.tchx84.Flatseal" target="_blank" rel="noopener noreferrer">Flatseal</a> before selecting it.</p>
         </li>

@@ -42,10 +42,24 @@ export async function addJournal(
   return journal;
 }
 
-export async function removeJournal(id: string, deleteSafetyBackups = false): Promise<boolean> {
-  const warning = await (deleteSafetyBackups
-    ? tauri.removeJournal(id, true)
-    : tauri.removeJournal(id));
+/** Finishes a recovery. The backend has then selected the new journal. */
+export async function recoverJournal(
+  token: string,
+  name: string,
+  path: string,
+  dbFilename: string,
+): Promise<void> {
+  await tauri.finishJournalRecovery(token, name, path, dbFilename);
+  invalidateEditorSession();
+  await loadJournals();
+}
+
+export async function removeJournal(
+  id: string,
+  deleteSafetyBackups: boolean,
+  deleteWaitingBackups: number,
+): Promise<boolean> {
+  const warning = await tauri.removeJournal(id, deleteSafetyBackups, deleteWaitingBackups);
   await loadJournals();
   return warning;
 }

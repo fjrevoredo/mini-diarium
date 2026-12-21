@@ -110,12 +110,16 @@
       "chooseAnotherLocation": "Scegli un'altra posizione…",
       "confirmRemoveMessage": "Rimuovere questo diario dall'elenco? Il file del diario non verrà eliminato.",
       "confirmRemoveTitle": "Rimuovi diario",
+      "userBackupsStay": "I backup in questa cartella non vengono eliminati.",
+      "waitingBackups": "Backup di questo diario presenti solo su questo dispositivo: {{ count }}. Non sono ancora nella cartella dei backup e Fenmark li elimina quando rimuovi il diario. Per conservarli, annulla, rendi disponibile la cartella e apri il diario in modo che vengano copiati.",
+      "confirmWaitingBackups": "Elimina questi backup",
       "noJournalFound": "Il file selezionato non è un database di diario valido.",
       "nameRequired": "Il nome del diario è obbligatorio",
       "chooseFolderTitle": "Scegli posizione",
       "selectFolderTitle": "Seleziona file del diario",
       "creating": "Creazione...",
-      "opening": "Apertura..."
+      "opening": "Apertura...",
+      "recoverFromBackup": "Recupera un diario da un file di backup…"
     },
     "prompt": {
       "title": "Fenmark",
@@ -177,6 +181,21 @@
       "medium": "Media - buon equilibrio",
       "strong": "Forte - eccellente",
       "warningText": "Consigliamo vivamente di utilizzare una password più sicura (12+ caratteri con una combinazione di lettere, numeri e simboli)."
+    },
+    "recover": {
+      "title": "Recupera un diario da un file di backup",
+      "selectFileTitle": "Seleziona il file di backup",
+      "checking": "Controllo del file di backup…",
+      "madeOn": "Backup del {{ when }}",
+      "dateUnknown": "La data di questo backup non è nota.",
+      "signInWith": "Si apre con: {{ methods }}",
+      "signInDevice": "questo dispositivo, automaticamente",
+      "oldCredentialsHint": "Usa la password o il file chiave che il diario aveva in quella data. Una password più recente non apre questo backup.",
+      "newFileHint": "Fenmark crea un nuovo diario. Il file di backup non cambia.",
+      "chooseLocation": "Scegli dove salvare…",
+      "saveDialogTitle": "Salva il diario recuperato",
+      "submit": "Recupera il diario",
+      "working": "Recupero…"
     }
   },
   "editor": {
@@ -534,6 +553,7 @@
       "delete": "Elimina",
       "restore": "Ripristina",
       "restoring": "Ripristino…",
+      "location": "Posizione:",
       "revealFolder": "Apri la cartella dei backup",
       "confirmDelete": "Eliminare questo backup? L’operazione non può essere annullata.",
       "confirmRestore": "Ripristinare il diario al backup del {{ when }}? Le voci scritte da allora verranno sostituite. Prima verrà creato un backup di sicurezza dello stato attuale, così potrai annullare l’operazione.",
@@ -602,7 +622,46 @@
       "restoringEntries": "Ripristino…",
       "restoreEntriesSuccess_one": "{{ count }} voce aggiunta. Nulla di già presente nel tuo diario è stato sovrascritto.",
       "restoreEntriesSuccess_other": "{{ count }} voci aggiunte. Nulla di già presente nel tuo diario è stato sovrascritto.",
-      "restoreEntriesStopped": "Il ripristino si è interrotto su una voce che non è stato possibile ripristinare. Le voci ancora selezionate non sono state aggiunte."
+      "restoreEntriesStopped": "Il ripristino si è interrotto su una voce che non è stato possibile ripristinare. Le voci ancora selezionate non sono state aggiunte.",
+      "folder": {
+        "title": "Cartella dei backup",
+        "default": "Cartella predefinita, accanto al diario",
+        "lockedNote": "Questo diario conserva i suoi backup in una cartella che hai selezionato.",
+        "hint": "Un backup è una copia completa e cifrata di questo diario, creata automaticamente e copiata nella cartella che hai selezionato.",
+        "visibleNote": "Chi può aprire questa cartella vede quando sono stati creati i backup e quanto sono grandi. Non può leggere le tue voci.",
+        "flatpakHint": "Nella versione Flatpak, una cartella selezionata qui di solito è condivisa con Fenmark solo per breve tempo, e Fenmark la rifiuta. Dai prima a Fenmark l'accesso permanente alla cartella, per esempio con Flatseal.",
+        "change": "Cambia cartella…",
+        "useDefault": "Usa la cartella predefinita",
+        "changing": "Cambio della cartella…",
+        "dialogTitle": "Scegli la cartella dei backup",
+        "moveTitle": "Spostare i backup esistenti?",
+        "moveMessage": "Puoi spostare i backup esistenti nella nuova cartella o lasciarli dove sono. I backup che lasci lì non compaiono in questo elenco.",
+        "move": "Sposta",
+        "leave": "Lasciali lì",
+        "rebuildTitle": "L'elenco dei backup è danneggiato",
+        "rebuildMessage": "Questa cartella contiene già backup di questo diario, ma Fenmark non riesce a leggerne l'elenco. Fenmark può creare un nuovo elenco dai file. Non elimina nessun backup.",
+        "rebuild": "Crea un nuovo elenco",
+        "changed": "La cartella dei backup è stata cambiata.",
+        "movedCount": "Backup spostati: {{ count }}.",
+        "leftCount": "Backup rimasti nella cartella precedente: {{ count }}.",
+        "oldUnavailable": "La cartella precedente non era disponibile, quindi può ancora contenere backup.",
+        "warnLocalOnly": "Questo diario non ha una password. I suoi backup si aprono solo con questa installazione di Fenmark, non su un altro computer.",
+        "warnAppData": "Questa cartella è dentro la cartella AppData di Windows. Windows può eliminare i file che contiene quando un'app viene rimossa. Un'altra cartella è più sicura per i backup.",
+        "waiting": "In attesa della cartella",
+        "waitingCount": "Backup in attesa su questo dispositivo: {{ count }}.",
+        "copying": "Copia dei backup nella cartella…",
+        "lastCopy": "Ultima copia nella cartella: {{ when }}",
+        "lastCopyNever": "Nessun backup è stato ancora copiato nella cartella.",
+        "tryAgain": "Riprova",
+        "statusUnavailable": "La cartella dei backup non è disponibile. I nuovi backup restano su questo dispositivo finché la cartella non torna.",
+        "statusNotOurs": "La cartella non contiene i backup di questo diario. Controlla che sia collegata l'unità corretta. Se i backup sono stati eliminati, seleziona di nuovo la cartella.",
+        "statusFull": "L'unità della cartella dei backup è piena. Libera spazio, poi riprova.",
+        "statusDenied": "Fenmark non può scrivere nella cartella dei backup. Controlla i permessi.",
+        "statusCorrupt": "Una copia nella cartella dei backup non era corretta. Riprova e controlla l'unità se succede ancora.",
+        "createdWaiting": "Il backup è su questo dispositivo. Verrà copiato quando la cartella sarà disponibile.",
+        "rowPending": "In attesa della cartella",
+        "rowDamaged": "Modificato o danneggiato"
+      }
     },
     "advanced": {
       "themeOverridesTitle": "Override tema",
@@ -874,6 +933,35 @@
     "saveUnconfirmed": "Il diario è stato bloccato prima della conferma del salvataggio. Controlla le ultime modifiche dopo lo sblocco.",
     "backgroundTaskFailed": "Qualcosa è andato storto in background, quindi il diario è stato bloccato per tenerlo al sicuro. Sbloccalo per continuare.",
     "internalError": "Si è verificato un errore interno.",
-    "unexpectedError": "Si è verificato un errore imprevisto."
+    "unexpectedError": "Si è verificato un errore imprevisto.",
+    "backupFolder": {
+      "unavailable": "La cartella dei backup non è disponibile. Collega l'unità, poi riprova.",
+      "notOurs": "La cartella non contiene i backup di questo diario.",
+      "denied": "Fenmark non può scrivere nella cartella dei backup. Controlla i permessi.",
+      "copyFailed": "Non è stato possibile copiare correttamente il backup. Riprova.",
+      "cancelled": "L'operazione è stata interrotta. Riprova.",
+      "busy": "Fenmark sta copiando dei backup. Riprova più tardi.",
+      "tooManyWaiting": "Troppi backup aspettano la cartella. Collega la cartella o selezionane un'altra.",
+      "missing": "Questa cartella non esiste.",
+      "temporaryAccess": "Quella cartella è condivisa con Fenmark solo temporaneamente, quindi in seguito i backup lì si fermerebbero. Dai a Fenmark l'accesso permanente alla cartella o selezionane un'altra.",
+      "inUse": "Fenmark usa già questa cartella per i suoi dati. Seleziona un'altra cartella.",
+      "otherJournal": "Questa cartella contiene i backup di un altro diario. Seleziona un'altra cartella.",
+      "listDamaged": "L'elenco dei backup in questa cartella è danneggiato.",
+      "backupDamaged": "Questo backup è stato modificato fuori da Fenmark o è danneggiato.",
+      "listNotSaved": "Non è stato possibile salvare l'elenco dei backup. Controlla lo spazio libero su questo dispositivo.",
+      "backupNotFound": "Questo backup non esiste più.",
+      "waitingNotConfirmed": "Su questo dispositivo sono in attesa più backup di quelli che hai accettato di eliminare. Il diario non è stato rimosso. Riprova per vedere il nuovo numero."
+    },
+    "recovery": {
+      "notABackup": "Questo file non è il backup di un diario.",
+      "tooLarge": "Questo file è troppo grande per essere il backup di un diario.",
+      "damaged": "Questo file di backup è danneggiato.",
+      "noSignIn": "Questo backup non ha né password né file chiave, quindi non può essere aperto.",
+      "otherDevice": "Questo diario non aveva una password. Il suo backup si apre solo con l'installazione di Fenmark che lo ha creato, e questa installazione non ha la chiave.",
+      "targetExists": "Nella cartella esiste già un file con questo nome. Scegli un nome o una posizione diversi.",
+      "unreadable": "Non è stato possibile leggere il file di backup. Controlla che il file sia disponibile.",
+      "cannotSave": "Non è stato possibile salvare il diario in questa cartella. Scegli un'altra posizione.",
+      "expired": "Questo recupero non è più aperto. Seleziona di nuovo il file di backup."
+    }
   }
 }

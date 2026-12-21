@@ -110,12 +110,16 @@
       "chooseAnotherLocation": "选择其他位置…",
       "confirmRemoveMessage": "从列表中删除该日记？日记文件不会被删除。",
       "confirmRemoveTitle": "删除日记",
+      "userBackupsStay": "此文件夹中的备份不会被删除。",
+      "waitingBackups": "此日记仅存于本设备的备份：{{ count }}。它们尚未复制到备份文件夹，删除日记时 Fenmark 会将其删除。若要保留，请取消，让文件夹可用，然后打开日记以便复制。",
+      "confirmWaitingBackups": "删除这些备份",
       "noJournalFound": "所选文件不是有效的日记数据库。",
       "nameRequired": "日记名称必填",
       "chooseFolderTitle": "选择位置",
       "selectFolderTitle": "选择日记文件",
       "creating": "创建中...",
-      "opening": "打开中..."
+      "opening": "打开中...",
+      "recoverFromBackup": "从备份文件恢复日记…"
     },
     "prompt": {
       "title": "Fenmark",
@@ -177,6 +181,21 @@
       "medium": "中等——平衡良好",
       "strong": "强——很好",
       "warningText": "强烈建议使用更安全的密码（12 个以上字符，结合字母、数字和符号）。"
+    },
+    "recover": {
+      "title": "从备份文件恢复日记",
+      "selectFileTitle": "选择备份文件",
+      "checking": "正在检查备份文件…",
+      "madeOn": "{{ when }} 的备份",
+      "dateUnknown": "此备份的日期未知。",
+      "signInWith": "打开方式：{{ methods }}",
+      "signInDevice": "此设备（自动）",
+      "oldCredentialsHint": "请使用日记在该日期所用的密码或密钥文件。之后更改的密码无法打开此备份。",
+      "newFileHint": "Fenmark 会创建一个新日记。备份文件不会改变。",
+      "chooseLocation": "选择保存位置…",
+      "saveDialogTitle": "保存恢复的日记",
+      "submit": "恢复日记",
+      "working": "正在恢复…"
     }
   },
   "editor": {
@@ -534,6 +553,7 @@
       "delete": "删除",
       "restore": "恢复",
       "restoring": "恢复中…",
+      "location": "位置：",
       "revealFolder": "打开备份文件夹",
       "confirmDelete": "删除此备份？此操作无法撤销。",
       "confirmRestore": "从 {{ when }} 的备份恢复日记？自那时起写的记录将被替换。在此之前会创建一份当前状态的保险副本，以便您可以撤销操作。",
@@ -602,7 +622,46 @@
       "restoringEntries": "正在恢复…",
       "restoreEntriesSuccess_one": "已添加 {{ count }} 条记录。您日记中已有的内容未被覆盖。",
       "restoreEntriesSuccess_other": "已添加 {{ count }} 条记录。您日记中已有的内容未被覆盖。",
-      "restoreEntriesStopped": "恢复在某条无法恢复的记录处中断。其余已选的记录未添加。"
+      "restoreEntriesStopped": "恢复在某条无法恢复的记录处中断。其余已选的记录未添加。",
+      "folder": {
+        "title": "备份文件夹",
+        "default": "默认文件夹，与日记在同一位置",
+        "lockedNote": "此日记的备份保存在您选择的文件夹中。",
+        "hint": "备份是此日记的完整加密副本，会自动创建并复制到您选择的文件夹。",
+        "visibleNote": "能打开此文件夹的人可以看到备份的创建时间和大小，但无法阅读您的条目。",
+        "flatpakHint": "在 Flatpak 版本中，在此处选择的文件夹通常只会短时间共享给 Fenmark，因此 Fenmark 会拒绝它。请先授予 Fenmark 对该文件夹的永久访问权限，例如使用 Flatseal。",
+        "change": "更改文件夹…",
+        "useDefault": "使用默认文件夹",
+        "changing": "正在更改文件夹…",
+        "dialogTitle": "选择备份文件夹",
+        "moveTitle": "移动现有备份？",
+        "moveMessage": "您可以将现有备份移动到新文件夹，也可以将它们留在原处。留在原处的备份不会显示在此列表中。",
+        "move": "移动",
+        "leave": "留在原处",
+        "rebuildTitle": "备份列表已损坏",
+        "rebuildMessage": "此文件夹中已有此日记的备份，但 Fenmark 无法读取其列表。Fenmark 可以根据文件创建新列表，不会删除任何备份。",
+        "rebuild": "创建新列表",
+        "changed": "备份文件夹已更改。",
+        "movedCount": "已移动的备份：{{ count }}。",
+        "leftCount": "留在原文件夹中的备份：{{ count }}。",
+        "oldUnavailable": "原文件夹不可用，因此其中可能仍有备份。",
+        "warnLocalOnly": "此日记没有密码。其备份只能用此 Fenmark 安装打开，无法在另一台电脑上打开。",
+        "warnAppData": "此文件夹位于 Windows 的 AppData 文件夹中。卸载应用时，Windows 可能会删除其中的文件。将备份放在其他文件夹更安全。",
+        "waiting": "正在等待文件夹",
+        "waitingCount": "在本设备上等待的备份：{{ count }}。",
+        "copying": "正在将备份复制到文件夹…",
+        "lastCopy": "上次复制到文件夹：{{ when }}",
+        "lastCopyNever": "尚未将任何备份复制到文件夹。",
+        "tryAgain": "重试",
+        "statusUnavailable": "备份文件夹不可用。在文件夹恢复之前，新备份会保留在本设备上。",
+        "statusNotOurs": "该文件夹不包含此日记的备份。请检查是否连接了正确的驱动器。如果备份已被删除，请重新选择该文件夹。",
+        "statusFull": "备份文件夹所在的驱动器已满。请释放空间，然后重试。",
+        "statusDenied": "Fenmark 无法写入备份文件夹。请检查权限。",
+        "statusCorrupt": "备份文件夹中的一个副本不正确。请重试；如果问题持续，请检查驱动器。",
+        "createdWaiting": "备份已保存在本设备上。文件夹可用时会进行复制。",
+        "rowPending": "正在等待文件夹",
+        "rowDamaged": "已更改或损坏"
+      }
     },
     "advanced": {
       "themeOverridesTitle": "主题覆盖",
@@ -874,6 +933,35 @@
     "saveUnconfirmed": "日记在确认最后一次保存之前已锁定。解锁后请检查最近的更改。",
     "backgroundTaskFailed": "后台操作出现异常，为安全起见日记已被锁定。请解锁后继续。",
     "internalError": "发生内部错误。",
-    "unexpectedError": "发生意外错误。"
+    "unexpectedError": "发生意外错误。",
+    "backupFolder": {
+      "unavailable": "备份文件夹不可用。请连接驱动器，然后重试。",
+      "notOurs": "备份文件夹不包含此日记的备份。",
+      "denied": "Fenmark 无法写入备份文件夹。请检查权限。",
+      "copyFailed": "无法正确复制备份。请重试。",
+      "cancelled": "操作已停止。请重试。",
+      "busy": "Fenmark 正在复制备份。请稍后重试。",
+      "tooManyWaiting": "等待备份文件夹的备份过多。请连接该文件夹或选择其他文件夹。",
+      "missing": "此文件夹不存在。",
+      "temporaryAccess": "此文件夹只是临时共享给 Fenmark，因此之后备份将会停止。请授予 Fenmark 对该文件夹的永久访问权限，或选择其他文件夹。",
+      "inUse": "Fenmark 已将此文件夹用于其数据。请选择其他文件夹。",
+      "otherJournal": "此文件夹包含另一个日记的备份。请选择其他文件夹。",
+      "listDamaged": "此文件夹中的备份列表已损坏。",
+      "backupDamaged": "此备份已在 Fenmark 之外被更改或已损坏。",
+      "listNotSaved": "无法保存备份列表。请检查本设备上的可用空间。",
+      "backupNotFound": "此备份已不存在。",
+      "waitingNotConfirmed": "在本设备上等待的备份多于您同意删除的数量。日记未被删除。请重试以查看新的数量。"
+    },
+    "recovery": {
+      "notABackup": "此文件不是日记备份。",
+      "tooLarge": "此文件过大，不是日记备份。",
+      "damaged": "此备份文件已损坏。",
+      "noSignIn": "此备份没有密码，也没有密钥文件，因此无法打开。",
+      "otherDevice": "此日记没有密码。其备份只能用创建它的 Fenmark 安装打开，而此安装没有对应的密钥。",
+      "targetExists": "文件夹中已存在同名文件。请选择其他名称或位置。",
+      "unreadable": "无法读取备份文件。请检查文件是否可用。",
+      "cannotSave": "无法将日记保存在此文件夹中。请选择其他位置。",
+      "expired": "此恢复已不再打开。请重新选择备份文件。"
+    }
   }
 }

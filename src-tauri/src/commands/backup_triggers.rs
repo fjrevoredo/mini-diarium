@@ -33,8 +33,10 @@ use std::time::Duration;
 
 use log::warn;
 
-use crate::backup::{BackupContext, SnapshotTrigger};
-use crate::commands::auth::DiaryState;
+use crate::backup::external::BackupLocation;
+use crate::backup::{BackupContext, SnapshotOutcome, SnapshotTrigger, UserBackupsDir};
+use crate::commands::auth::{DiaryState, JournalPaths};
+use crate::commands::external_backups::ExternalBackups;
 use crate::db::DatabaseConnection;
 
 /// How long shutdown waits for the on-exit snapshot before letting the app close.
@@ -55,6 +57,42 @@ pub(crate) fn snapshot_blocking(
     trigger: SnapshotTrigger,
 ) {
     if let Err(e) = crate::backup::create_snapshot(db, &ctx, trigger.clone()) {
+        warn!("Snapshot failed on {trigger:?}: {e}");
+    }
+}
+
+/// Takes a user snapshot where the user keeps the backups of the journal.
+///
+/// For a selected folder this writes only to the local queue, so the caller may hold the
+/// journal locks. Release them and call [`ExternalBackups::kick_if_pending`] afterwards.
+pub(crate) fn take_user_snapshot(
+    db: &DatabaseConnection,
+    db_path: &std::path::Path,
+    location: &BackupLocation,
+    enabled: bool,
+    trigger: SnapshotTrigger,
+) -> Result<SnapshotOutcome, String> {
+    let version = Some(env!("CARGO_PKG_VERSION"));
+    match location {
+        BackupLocation::Default(dir) => {
+            let user = UserBackupsDir(dir.clone());
+            let ctx = BackupContext::user(db_path, &user, version, enabled);
+            crate::backup::create_snapshot(db, &ctx, trigger)
+        }
+        BackupLocation::External(store) => {
+            crate::backup::external::stage_snapshot(db, store, db_path, version, trigger)
+        }
+    }
+}
+
+/// [`take_user_snapshot`] for an automatic trigger: a failure is logged and not returned.
+fn take_automatic_snapshot(
+    db: &DatabaseConnection,
+    db_path: &std::path::Path,
+    location: &BackupLocation,
+    trigger: SnapshotTrigger,
+) {
+    if let Err(e) = take_user_snapshot(db, db_path, location, true, trigger.clone()) {
         warn!("Snapshot failed on {trigger:?}: {e}");
     }
 }
@@ -80,9 +118,10 @@ fn log_spawn_error(error: std::io::Error) {
 pub(crate) fn snapshot_detached(
     db: DatabaseConnection,
     db_path: std::path::PathBuf,
-    backups_dir: std::path::PathBuf,
+    location: BackupLocation,
     trigger: SnapshotTrigger,
     backup_ops: Arc<Mutex<()>>,
+    external: ExternalBackups,
 ) -> mpsc::Receiver<()> {
     let (tx, rx) = mpsc::channel();
 
@@ -93,15 +132,17 @@ pub(crate) fn snapshot_detached(
             // snapshot attempt (already logged as a warning), never the operation that triggered
             // it — which here has already returned to its caller by the time this thread runs.
             if let Ok(_backup_ops) = backup_ops.lock() {
-                let user = crate::backup::UserBackupsDir(backups_dir);
-                let ctx =
-                    BackupContext::user(&db_path, &user, Some(env!("CARGO_PKG_VERSION")), true);
-                snapshot_blocking(&db, ctx, trigger);
+                take_automatic_snapshot(&db, &db_path, &location, trigger);
             } else {
                 warn!("backup_ops lock poisoned; skipping the detached snapshot on {trigger:?}");
             }
             // `db` drops here, closing the connection and zeroizing the master key.
             drop(db);
+            // Only starts the copy. Exit waits for the local part and not for the folder; the
+            // next start copies what still waits.
+            if let Some(store) = location.external() {
+                external.kick_if_pending(store);
+            }
             let _ = tx.send(());
         })
         // Thread was not spawned; `db` and `tx` were moved into the closure and dropped inside
@@ -205,7 +246,7 @@ pub(crate) fn take_connection_and_snapshot_if_session(
     // detached snapshot below, so this guard's job is done.
     drop(backup_ops);
 
-    let Some((db_path, backups_dir)) = automatic_paths(state, paths, poisoned) else {
+    let Some((db_path, location)) = automatic_paths(state, paths, poisoned) else {
         // Close SQLite and zeroize the key before signalling completion.
         drop(db);
         let (tx, rx) = mpsc::channel();
@@ -216,23 +257,24 @@ pub(crate) fn take_connection_and_snapshot_if_session(
     Some(snapshot_detached(
         db,
         db_path,
-        backups_dir,
+        location,
         trigger,
         Arc::clone(&state.backup_ops),
+        state.external.clone(),
     ))
 }
 
 fn automatic_paths(
     state: &DiaryState,
-    paths: super::auth::JournalPaths,
+    paths: JournalPaths,
     poisoned: bool,
-) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+) -> Option<(std::path::PathBuf, BackupLocation)> {
     if poisoned {
         warn!("A journal state lock was poisoned; locked without a snapshot");
         return None;
     }
     crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref())
-        .then_some((paths.db_path, paths.user_backups))
+        .then(|| (paths.db_path.clone(), paths.user_location()))
 }
 
 /// Snapshots the journal just unlocked, on the calling thread.
@@ -245,30 +287,32 @@ fn automatic_paths(
 ///
 /// A failure here is logged and swallowed: never block an unlock on a backup.
 pub(crate) fn snapshot_after_unlock(state: &DiaryState) {
+    // The copy to a selected folder starts after the journal locks are released.
+    let selected = snapshot_after_unlock_locally(state);
+    selected
+        .iter()
+        .for_each(|store| state.external.kick_if_pending(store));
+}
+
+fn snapshot_after_unlock_locally(state: &DiaryState) -> Option<crate::backup::ExternalStore> {
     let Ok(_backup_ops) = state.backup_ops.lock() else {
         warn!("Journal state lock failed; skipping the post-unlock snapshot");
-        return;
+        return None;
     };
 
     let Ok(db_state) = state.db.lock() else {
         warn!("Journal state lock failed; skipping the post-unlock snapshot");
-        return;
+        return None;
     };
-    let Some(db) = db_state.as_ref() else { return };
+    let db = db_state.as_ref()?;
 
     let Ok(paths) = state.paths() else {
         warn!("State lock failed; skipping the post-unlock snapshot");
-        return;
+        return None;
     };
-    let Some((db_path, backups_dir)) = automatic_paths(state, paths, false) else {
-        return;
-    };
-    let user = crate::backup::UserBackupsDir(backups_dir);
-    snapshot_blocking(
-        db,
-        BackupContext::user(&db_path, &user, Some(env!("CARGO_PKG_VERSION")), true),
-        SnapshotTrigger::Unlock,
-    );
+    let (db_path, location) = automatic_paths(state, paths, false)?;
+    take_automatic_snapshot(db, &db_path, &location, SnapshotTrigger::Unlock);
+    location.external().cloned()
 }
 
 /// Snapshots the currently unlocked journal, if any, before a destructive command runs.
@@ -497,9 +541,10 @@ mod tests {
         let done = snapshot_detached(
             db,
             db_path,
-            backups_dir.clone(),
+            BackupLocation::Default(backups_dir.clone()),
             SnapshotTrigger::Lock,
             Arc::clone(&state.backup_ops),
+            state.external.clone(),
         );
         done.recv_timeout(Duration::from_secs(5))
             .expect("the receiver must fire even when backup_ops is poisoned");
@@ -602,9 +647,10 @@ mod tests {
             let rx = snapshot_detached(
                 db,
                 db_path,
-                backups_dir,
+                BackupLocation::Default(backups_dir),
                 SnapshotTrigger::Lock,
                 Arc::clone(&state.backup_ops),
+                state.external.clone(),
             );
             rx.recv_timeout(Duration::from_secs(30))
                 .expect("the detached snapshot never completed");

@@ -651,6 +651,56 @@ corrupt manifest is rebuilt from a directory scan rather than erroring.
 
 ---
 
+### User-selected folder (`backup::external`; `ExternalStore` and `is_external_location` are also at the `backup` root)
+
+User backups in `<selected folder>/fenmark-<journal id>/`. Decisions and limits:
+[ADR](../../docs/decisions/2026-12-user-backup-folder.md). The caller must do every call that
+takes `&dyn StoreIo` without journal locks and with its own time limit, because the folder can hang.
+
+- `ExternalStore::new(app, journal_id, selected) -> Result<Self, String>` — no I/O. A separate type
+  from `UserBackupsDir`, so an external path cannot reach the functions for local folders.
+  `dir()` is the folder in the external place, `outbox()` the local folder of the waiting backups.
+- `StoreIo`, `Step`, `RealIo` — progress, cancellation and the test seam. `CopyStatus` — result
+  category; `message()` is path-free and part of the `mapTauriError` contract.
+- `validate_folder` (returns `FolderWarning`s), `prepare_store(store, rebuild, io)` — setup. The only
+  functions that create or adopt a store. `ERR_STORE_NEEDS_REPAIR` asks the caller for `rebuild`.
+- `stage_snapshot(db, store, db_path, app_version, trigger)` — writes to the local outbox with the
+  same rules as `create_snapshot`. Local I/O only, so the caller may hold journal locks.
+- `list_catalog`, `catalog_overview`, `pending_count`, `catalog_reveal_name`, `catalog_health` —
+  local data only. The results carry no path.
+- `waiting_count(store) -> Result<usize, String>` — `pending_count` for a decision to delete: an
+  unreadable catalog or outbox is an error. `forget_local` deletes these backups, so its caller
+  must have the user's consent. `clean_unregistered` keeps them.
+- `publish_pending(store, db_path, retention, io) -> CopyStatus` — copies the outbox, matches the
+  catalog with the folder and applies retention.
+- `store_answers`, `delete_external`, `clear_external`, `forget_local`, `clean_unregistered` —
+  availability and removal. Only owned file names are deleted, never the store folder.
+- `stage_for_read(store, file_name, io) -> Result<StagedSnapshot, String>` — a hash-checked local
+  copy, removed on drop. Restore, inspection and verification open only this copy.
+  `verify_staged`, `record_details`, `clean_staging` belong to it.
+- `FolderChange::{begin, copy_new, commit, clean_old, roll_back}` with `BackupLocation`,
+  `ChangeOptions`, `ChangeReport` — a change of the location. `commit` saves the setting between the
+  copy and the cleanup, so a crash never loses a backup.
+
+The external `manifest.json` is a separate, reduced format: journal ID, and per file the name, date,
+trigger, size and SHA-256. It has no counts, date ranges, versions or sign-in types.
+
+Config: `config::set_user_backups_dir(dir, id, folder)`, `config::default_store_on_return(dir, id)`,
+`config::external_store(app, journal)`, `config::is_portal_path(path)`.
+
+### Journal recovery (`backup::recovery`)
+
+- `stage_recovery(app, source, io) -> Result<StagedRecovery, String>` — copies the source to app
+  data. The only step that reads the source; nothing writes to it.
+- `StagedRecovery::check(app) -> Result<PreparedRecovery, String>` — checks the copy. `info()` returns
+  `RecoveryInfo { created_at, sign_in_types, require_all_auth }`. `local_key()` returns the device key
+  for a journal without other sign-in methods: only for the new registration, never for IPC or a log.
+- `publish_recovery(&PreparedRecovery, folder, filename, io) -> Result<PathBuf, String>` — writes the
+  new journal and never replaces a file. The caller registers it.
+- The `ERR_*` constants are part of the `mapTauriError` contract.
+
+---
+
 ## `export` — export writers
 
 The `export::{html, json, markdown}` sub-modules are sealed (`pub(crate)`).

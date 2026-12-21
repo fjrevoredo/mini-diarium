@@ -117,6 +117,8 @@ struct DebugDumpContent {
     user_backup_health: Option<crate::backup::BackupHealth>,
     safety_backup_health: Option<crate::backup::BackupHealth>,
     automatic_backups: bool,
+    /// State of a backup folder that the user selected. Never its path.
+    external_backups: Option<crate::backup::external::ExternalOverview>,
     backup_count: usize,
     backup_verified_count: usize,
     backup_retention_policy: String,
@@ -178,6 +180,9 @@ pub fn generate_debug_dump(
     ));
     content.automatic_backups =
         crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref());
+    if let Some(store) = &paths.external {
+        content.use_external_store(store, &db_path);
+    }
     let json = serde_json::to_string_pretty(&content)
         .map_err(|e| format!("Failed to serialize dump: {}", e))?;
 
@@ -188,6 +193,26 @@ pub fn generate_debug_dump(
         file_path,
         generated_at: content.generated_at,
     })
+}
+
+impl DebugDumpContent {
+    /// Replaces the numbers of the default store. Reads the local catalog only: the caller
+    /// holds the journal lock, and the folder can be a disconnected share.
+    fn use_external_store(&mut self, store: &crate::backup::ExternalStore, db_path: &Path) {
+        use crate::backup::external;
+        let snapshots: Vec<_> = external::list_catalog(store)
+            .into_iter()
+            .map(|s| s.meta)
+            .collect();
+        let backups = backup_stats(&snapshots);
+        self.external_backups = Some(external::catalog_overview(store));
+        self.user_backup_health = Some(external::catalog_health(store, db_path));
+        self.backup_count = backups.count;
+        self.backup_verified_count = backups.verified_count;
+        self.oldest_backup = backups.oldest;
+        self.newest_backup = backups.newest;
+        self.backups_total_bytes = backups.total_bytes;
+    }
 }
 
 fn build_debug_dump(
@@ -353,6 +378,7 @@ fn build_debug_dump(
         user_backup_health: Some(crate::backup::backup_health(backups_dir, db_path)),
         safety_backup_health: None,
         automatic_backups: true,
+        external_backups: None,
         backup_count: backups.count,
         backup_verified_count: backups.verified_count,
         backup_retention_policy: retention_policy_summary(),
@@ -396,7 +422,11 @@ fn read_backup_stats(backups_dir: &Path) -> BackupStats {
     let Ok(snapshots) = crate::backup::list_snapshots(backups_dir) else {
         return BackupStats::default();
     };
+    backup_stats(&snapshots)
+}
 
+/// Expects the newest snapshot first.
+fn backup_stats(snapshots: &[crate::backup::SnapshotMeta]) -> BackupStats {
     BackupStats {
         count: snapshots.len(),
         verified_count: snapshots.iter().filter(|s| s.verified).count(),
@@ -588,6 +618,7 @@ mod tests {
         let journals = vec![crate::config::JournalConfig {
             backups_folder: Some("private-name.backups".into()),
             user_backups_enabled: None,
+            user_backups_dir: None,
             id: "abcdef0123456789".to_string(),
             name: "Franciscos Secret Diary".to_string(),
             path: journal_dir.canonicalize().unwrap().display().to_string(),
@@ -600,9 +631,15 @@ mod tests {
         insert_entry(&db, &sample_entry("2024-01-01")).unwrap();
         crate::db::create_tag(&db, "psychotherapy").unwrap();
 
-        let content = dump(&db, tmp.path(), &backups, &app_dir);
+        let mut content = dump(&db, tmp.path(), &backups, &app_dir);
+        let drive = app_dir.canonicalize().unwrap().join("private-drive");
+        let store =
+            crate::backup::ExternalStore::new(&app_dir, "abcdef0123456789", &drive).unwrap();
+        content.use_external_store(&store, tmp.path());
         let json = serde_json::to_string_pretty(&content).unwrap();
 
+        assert!(json.contains("\"external_backups\": {"));
+        assert!(!json.contains("private-drive"));
         assert!(!json.contains("private-server"));
         assert!(!json.contains("private-name.backups"));
         assert!(content
@@ -684,6 +721,7 @@ mod tests {
         let journals = vec![
             crate::config::JournalConfig {
                 backups_folder: None,
+                user_backups_dir: None,
                 user_backups_enabled: None,
                 id: "1111111111111111".to_string(),
                 name: "Default".to_string(),
@@ -694,6 +732,7 @@ mod tests {
             },
             crate::config::JournalConfig {
                 backups_folder: None,
+                user_backups_dir: None,
                 user_backups_enabled: None,
                 id: "2222222222222222".to_string(),
                 name: "Renamed".to_string(),
@@ -743,6 +782,14 @@ mod tests {
         assert_eq!(stats.count, 0);
         assert!(stats.oldest.is_none());
         assert_eq!(stats.total_bytes, 0);
+    }
+
+    #[test]
+    fn test_backup_stats_on_an_unreadable_directory() {
+        // The dump must still be written when a file blocks the backups folder.
+        let blocked = tempfile::NamedTempFile::new().unwrap();
+        assert!(crate::backup::list_snapshots(blocked.path()).is_err());
+        assert_eq!(read_backup_stats(blocked.path()).count, 0);
     }
 
     #[test]

@@ -116,7 +116,7 @@ A snapshot is an ordinary encrypted Mini Diarium database, so **+ Open Existing*
 
 **Mitigation (v0.6.6):** the app refuses to register a `backup-*.db` file, or any file inside a `backups/` folder, as a journal, and tells you to copy it elsewhere first and open the copy.
 
-**Workaround:** copy the snapshot out of the `backups/` folder, rename it (e.g. `diary.db`), and open the copy. A non-destructive in-app restore is tracked in TODO-0098.
+**Workaround:** in the journal list, use **Recover a journal from a backup file…** (TODO-0174). It makes a new journal from a copy and does not change the backup. In versions without this action, copy the snapshot out of the `backups/` folder, rename it (e.g. `diary.db`), and open the copy.
 
 ---
 

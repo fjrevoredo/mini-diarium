@@ -6,19 +6,28 @@ import { renderWithI18n } from '../../../test/i18n-test-utils';
 import type { SnapshotMeta } from '../../../lib/tauri';
 import PreferencesDataTab from './PreferencesDataTab';
 
-const { mockGetJournalPath, mockListBackups, mockChangeJournalDirectory, mockResetJournal } =
-  vi.hoisted(() => ({
-    mockGetJournalPath: vi.fn(() => Promise.resolve('/journals/mine')),
-    mockListBackups: vi.fn(() => Promise.resolve([] as SnapshotMeta[])),
-    mockChangeJournalDirectory: vi.fn(() => Promise.resolve()),
-    mockResetJournal: vi.fn(() => Promise.resolve()),
-  }));
+const {
+  mockGetJournalPath,
+  mockGetBackupOverview,
+  mockListBackups,
+  mockChangeJournalDirectory,
+  mockResetJournal,
+} = vi.hoisted(() => ({
+  mockGetJournalPath: vi.fn(() => Promise.resolve('/journals/mine')),
+  mockGetBackupOverview: vi.fn(() =>
+    Promise.resolve({ user: { external: null as object | null } }),
+  ),
+  mockListBackups: vi.fn(() => Promise.resolve([] as SnapshotMeta[])),
+  mockChangeJournalDirectory: vi.fn(() => Promise.resolve()),
+  mockResetJournal: vi.fn(() => Promise.resolve()),
+}));
 
 vi.mock('../../../lib/tauri', async () => {
   const actual = await vi.importActual<typeof import('../../../lib/tauri')>('../../../lib/tauri');
   return {
     ...actual,
     getJournalPath: mockGetJournalPath,
+    getBackupOverview: mockGetBackupOverview,
     listBackups: mockListBackups,
     changeJournalDirectory: mockChangeJournalDirectory,
     resetJournal: mockResetJournal,
@@ -139,6 +148,23 @@ describe('PreferencesDataTab', () => {
     await vi.waitFor(() => {
       expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('/journals/mine'));
     });
+  });
+
+  it('does not offer to move backups that are in a selected folder', async () => {
+    vi.mocked(dialogOpen).mockResolvedValue('/new/dir');
+    mockGetBackupOverview.mockResolvedValueOnce({ user: { external: {} } });
+    mockListBackups.mockResolvedValue([makeSnapshot()]);
+    const reloadSpy = stubLocationReload();
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+
+    renderTab();
+    await vi.waitFor(() => expect(mockGetJournalPath).toHaveBeenCalled());
+    fireEvent.click(screen.getByText('Change Location'));
+
+    await vi.waitFor(() => expect(reloadSpy).toHaveBeenCalled());
+    expect(mockChangeJournalDirectory).toHaveBeenCalledWith('/new/dir', false);
+    expect(dialogConfirm).not.toHaveBeenCalled();
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 
   it('shows an error and does not reload when the move fails', async () => {

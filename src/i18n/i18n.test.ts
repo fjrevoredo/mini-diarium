@@ -93,7 +93,10 @@ describe('i18n / locale', () => {
   });
 
   it('all errors.* keys resolve to non-empty strings', () => {
-    const errorKeys = Object.keys(flat).filter((k) => k.startsWith('errors.'));
+    // `flat` also holds each nested group (such as `errors.recovery`) as an object.
+    const errorKeys = Object.keys(flat).filter(
+      (k) => k.startsWith('errors.') && typeof flat[k as keyof typeof flat] !== 'object',
+    );
     expect(errorKeys.length).toBeGreaterThan(0);
     for (const key of errorKeys) {
       const value = flat[key as keyof typeof flat] as string;

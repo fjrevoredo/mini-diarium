@@ -188,6 +188,7 @@ mod tests {
         std::fs::create_dir_all(&state.app_data_dir).unwrap();
         let journal = crate::config::JournalConfig {
             backups_folder: None,
+            user_backups_dir: None,
             user_backups_enabled: None,
             id: "j1".to_string(),
             name: "Journal".to_string(),
@@ -403,6 +404,7 @@ mod tests {
         let session_dir = s.db_path.parent().unwrap().to_str().unwrap().to_string();
         let journal = |id: &str, file: &str, flag: bool| crate::config::JournalConfig {
             backups_folder: None,
+            user_backups_dir: None,
             user_backups_enabled: None,
             id: id.to_string(),
             name: id.to_string(),

@@ -63,8 +63,9 @@ export default function PreferencesDataTab(props: TabProps) {
     let hadBackups = false;
     let moveBackups = false;
     try {
-      const snapshots = await tauri.listBackups();
-      hadBackups = snapshots.length > 0;
+      // Backups in a folder that the user selected do not move with the journal.
+      const inSelectedFolder = (await tauri.getBackupOverview()).user.external;
+      hadBackups = !inSelectedFolder && (await tauri.listBackups()).length > 0;
       if (hadBackups) {
         moveBackups = await dialogConfirm(t('prefs.data.moveBackupsConfirmMessage'), {
           title: t('prefs.data.moveBackupsConfirmTitle'),

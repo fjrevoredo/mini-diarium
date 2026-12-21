@@ -110,12 +110,16 @@
       "chooseAnotherLocation": "Elegir otra ubicación…",
       "confirmRemoveMessage": "¿Eliminar este diario de la lista? El archivo del diario no se borrará.",
       "confirmRemoveTitle": "Eliminar diario",
+      "userBackupsStay": "Las copias de seguridad de esta carpeta no se borran.",
+      "waitingBackups": "Copias de seguridad de este diario que solo están en este dispositivo: {{ count }}. Aún no están en la carpeta de copias, y Fenmark las borra al eliminar el diario. Para conservarlas, cancela, haz que la carpeta esté disponible y abre el diario para que se copien.",
+      "confirmWaitingBackups": "Borrar estas copias de seguridad",
       "noJournalFound": "El archivo seleccionado no es una base de datos de diario válida.",
       "nameRequired": "El nombre del diario es obligatorio",
       "chooseFolderTitle": "Elegir ubicación",
       "selectFolderTitle": "Seleccionar archivo de diario",
       "creating": "Creando...",
-      "opening": "Abriendo..."
+      "opening": "Abriendo...",
+      "recoverFromBackup": "Recuperar un diario desde una copia de seguridad…"
     },
     "prompt": {
       "title": "Fenmark",
@@ -177,6 +181,21 @@
       "medium": "Media - buen equilibrio",
       "strong": "Fuerte - excelente",
       "warningText": "Recomendamos encarecidamente usar una contraseña más segura (12+ caracteres con una combinación de letras, números y símbolos)."
+    },
+    "recover": {
+      "title": "Recuperar un diario desde una copia de seguridad",
+      "selectFileTitle": "Seleccionar archivo de copia de seguridad",
+      "checking": "Comprobando el archivo de copia de seguridad…",
+      "madeOn": "Copia de seguridad del {{ when }}",
+      "dateUnknown": "No se conoce la fecha de esta copia de seguridad.",
+      "signInWith": "Se abre con: {{ methods }}",
+      "signInDevice": "este dispositivo, automáticamente",
+      "oldCredentialsHint": "Usa la contraseña o el archivo de clave que tenía el diario en esa fecha. Una contraseña posterior no abre esta copia.",
+      "newFileHint": "Fenmark crea un diario nuevo. El archivo de copia de seguridad no cambia.",
+      "chooseLocation": "Elegir dónde guardar…",
+      "saveDialogTitle": "Guardar diario recuperado",
+      "submit": "Recuperar diario",
+      "working": "Recuperando…"
     }
   },
   "editor": {
@@ -534,6 +553,7 @@
       "delete": "Eliminar",
       "restore": "Restaurar",
       "restoring": "Restaurando…",
+      "location": "Ubicación:",
       "revealFolder": "Abrir carpeta de copias",
       "confirmDelete": "¿Eliminar esta copia de seguridad? Esta acción no se puede deshacer.",
       "confirmRestore": "¿Restaurar el diario a la copia de seguridad del {{ when }}? Las entradas escritas desde entonces se reemplazarán. Antes se tomará una copia de seguridad del estado actual, para poder deshacer esto.",
@@ -602,7 +622,46 @@
       "restoringEntries": "Restaurando…",
       "restoreEntriesSuccess_one": "{{ count }} entrada añadida. No se sobrescribió nada que ya estuviera en tu diario.",
       "restoreEntriesSuccess_other": "{{ count }} entradas añadidas. No se sobrescribió nada que ya estuviera en tu diario.",
-      "restoreEntriesStopped": "La restauración se detuvo en una entrada que no se pudo restaurar. Las entradas que siguen seleccionadas no se añadieron."
+      "restoreEntriesStopped": "La restauración se detuvo en una entrada que no se pudo restaurar. Las entradas que siguen seleccionadas no se añadieron.",
+      "folder": {
+        "title": "Carpeta de copias de seguridad",
+        "default": "Carpeta predeterminada, junto al diario",
+        "lockedNote": "Este diario guarda sus copias de seguridad en una carpeta que has seleccionado.",
+        "hint": "Una copia de seguridad es una copia completa y cifrada de este diario, creada automáticamente y copiada a la carpeta que has seleccionado.",
+        "visibleNote": "Quien pueda abrir esta carpeta puede ver cuándo se hicieron las copias y cuánto ocupan. No puede leer tus entradas.",
+        "flatpakHint": "En la versión Flatpak, una carpeta seleccionada aquí normalmente se comparte con Fenmark solo durante poco tiempo, y Fenmark la rechaza. Primero da a Fenmark acceso permanente a la carpeta, por ejemplo con Flatseal.",
+        "change": "Cambiar carpeta…",
+        "useDefault": "Usar la carpeta predeterminada",
+        "changing": "Cambiando la carpeta…",
+        "dialogTitle": "Elegir carpeta de copias de seguridad",
+        "moveTitle": "¿Mover las copias existentes?",
+        "moveMessage": "Puedes mover las copias existentes a la carpeta nueva o dejarlas donde están. Las copias que dejes allí no aparecen en esta lista.",
+        "move": "Mover",
+        "leave": "Dejarlas allí",
+        "rebuildTitle": "La lista de copias de seguridad está dañada",
+        "rebuildMessage": "Esta carpeta ya contiene copias de seguridad de este diario, pero Fenmark no puede leer su lista. Fenmark puede crear una lista nueva a partir de los archivos. No elimina ninguna copia.",
+        "rebuild": "Crear una lista nueva",
+        "changed": "Se ha cambiado la carpeta de copias de seguridad.",
+        "movedCount": "Copias movidas: {{ count }}.",
+        "leftCount": "Copias que se quedaron en la carpeta anterior: {{ count }}.",
+        "oldUnavailable": "La carpeta anterior no estaba disponible, así que todavía puede contener copias.",
+        "warnLocalOnly": "Este diario no tiene contraseña. Sus copias solo se abren con esta instalación de Fenmark, no en otro equipo.",
+        "warnAppData": "Esta carpeta está dentro de la carpeta AppData de Windows. Windows puede eliminar archivos de ahí cuando se quita una app. Otra carpeta es más segura para las copias.",
+        "waiting": "Esperando la carpeta",
+        "waitingCount": "Copias que esperan en este dispositivo: {{ count }}.",
+        "copying": "Copiando las copias de seguridad a la carpeta…",
+        "lastCopy": "Última copia a la carpeta: {{ when }}",
+        "lastCopyNever": "Todavía no se ha copiado ninguna copia de seguridad a la carpeta.",
+        "tryAgain": "Intentar de nuevo",
+        "statusUnavailable": "La carpeta de copias de seguridad no está disponible. Las copias nuevas se quedan en este dispositivo hasta que la carpeta vuelva.",
+        "statusNotOurs": "La carpeta no contiene las copias de seguridad de este diario. Comprueba que está conectada la unidad correcta. Si se eliminaron las copias, selecciona la carpeta de nuevo.",
+        "statusFull": "La unidad de la carpeta de copias está llena. Libera espacio e inténtalo de nuevo.",
+        "statusDenied": "Fenmark no puede escribir en la carpeta de copias. Comprueba los permisos.",
+        "statusCorrupt": "Una copia de la carpeta no era correcta. Inténtalo de nuevo y revisa la unidad si vuelve a ocurrir.",
+        "createdWaiting": "La copia está en este dispositivo. Se copiará cuando la carpeta esté disponible.",
+        "rowPending": "Esperando la carpeta",
+        "rowDamaged": "Modificada o dañada"
+      }
     },
     "advanced": {
       "themeOverridesTitle": "Anulaciones de tema",
@@ -874,6 +933,35 @@
     "saveUnconfirmed": "El diario se bloqueó antes de confirmar el último guardado. Revisa los últimos cambios al desbloquearlo.",
     "backgroundTaskFailed": "Algo salió mal en segundo plano, así que el diario se bloqueó para mantenerlo seguro. Desbloquéalo para continuar.",
     "internalError": "Ocurrió un error interno.",
-    "unexpectedError": "Ocurrió un error inesperado."
+    "unexpectedError": "Ocurrió un error inesperado.",
+    "backupFolder": {
+      "unavailable": "La carpeta de copias de seguridad no está disponible. Conecta la unidad e inténtalo de nuevo.",
+      "notOurs": "La carpeta no contiene las copias de seguridad de este diario.",
+      "denied": "Fenmark no puede escribir en la carpeta de copias. Comprueba los permisos.",
+      "copyFailed": "No se pudo copiar correctamente la copia de seguridad. Inténtalo de nuevo.",
+      "cancelled": "La operación se detuvo. Inténtalo de nuevo.",
+      "busy": "Fenmark está copiando copias de seguridad ahora. Inténtalo más tarde.",
+      "tooManyWaiting": "Hay demasiadas copias esperando la carpeta. Conecta la carpeta o selecciona otra.",
+      "missing": "Esta carpeta no existe.",
+      "temporaryAccess": "Esa carpeta solo se comparte con Fenmark de forma temporal, así que las copias dejarían de hacerse más adelante. Da a Fenmark acceso permanente a la carpeta o selecciona otra.",
+      "inUse": "Fenmark ya usa esta carpeta para sus datos. Selecciona otra carpeta.",
+      "otherJournal": "Esta carpeta contiene las copias de seguridad de otro diario. Selecciona otra carpeta.",
+      "listDamaged": "La lista de copias de seguridad de esta carpeta está dañada.",
+      "backupDamaged": "Esta copia de seguridad se modificó fuera de Fenmark o está dañada.",
+      "listNotSaved": "No se pudo guardar la lista de copias de seguridad. Comprueba el espacio libre en este dispositivo.",
+      "backupNotFound": "Esta copia de seguridad ya no existe.",
+      "waitingNotConfirmed": "En este dispositivo esperan más copias de las que aceptaste borrar. El diario no se eliminó. Inténtalo de nuevo para ver el nuevo número."
+    },
+    "recovery": {
+      "notABackup": "Este archivo no es una copia de seguridad de un diario.",
+      "tooLarge": "Este archivo es demasiado grande para ser una copia de seguridad de un diario.",
+      "damaged": "Este archivo de copia de seguridad está dañado.",
+      "noSignIn": "Esta copia no tiene contraseña ni archivo de clave, así que no se puede abrir.",
+      "otherDevice": "Este diario no tenía contraseña. Su copia solo se abre con la instalación de Fenmark que la creó, y esta instalación no tiene la clave.",
+      "targetExists": "Ya existe un archivo con este nombre en la carpeta. Elige otro nombre o ubicación.",
+      "unreadable": "No se pudo leer el archivo de copia de seguridad. Comprueba que el archivo está disponible.",
+      "cannotSave": "No se pudo guardar el diario en esta carpeta. Elige otra ubicación.",
+      "expired": "Esta recuperación ya no está abierta. Selecciona de nuevo el archivo de copia de seguridad."
+    }
   }
 }

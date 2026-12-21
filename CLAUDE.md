@@ -82,7 +82,7 @@ Static marketing site — plain HTML/CSS/JS. Deploy via Coolify using `website/d
 
 All Tauri commands are registered in `src-tauri/src/lib.rs` (`generate_handler![]`). The command handlers live in the app crate (`src-tauri/src/commands/*`) and delegate to the Tauri-free business layer in the `mini-diarium-core` crate (`crates/mini-diarium-core/`); `lib.rs` re-exports the core modules (`pub use mini_diarium_core::{auth, backup, config, crypto, db, export, import, plugin, search};`) so `crate::db::…`-style paths in commands resolve. As of open-core **M2 (TODO-0077)** the commands reach core only through its **curated façade** — each module root re-exports the stable API and seals its internals (`db::queries`/`db::schema` and the `auth`/`export`/`import`/`plugin` sub-modules are `pub(crate)`; `DatabaseConnection::conn()`/`key()` never leave the crate). The contract is [`crates/mini-diarium-core/API.md`](crates/mini-diarium-core/API.md). Frontend wrappers with typed signatures live in `src/lib/tauri/` (one sub-file per command category, re-exported from the barrel `index.ts`). Rust names use `snake_case`; wrappers use `camelCase`.
 
-Command groups: `auth` (journal lifecycle, auth slots, multi-auth), `entries`, `files`, `search` (stub — see Gotcha #1), `nav`, `stats`, `export`, `plugin`, `backup` (snapshot listing, health, manual snapshot, verify/delete, reveal folder, plus read-only snapshot inspection in `commands/backup_inspect.rs`), `debug`, `menu`, `spellcheck`, `fonts`, `tags`, `images`, `attachments`, `templates` (daily headings).
+Command groups: `auth` (journal lifecycle, auth slots, multi-auth), `entries`, `files`, `search` (stub — see Gotcha #1), `nav`, `stats`, `export`, `plugin`, `backup` (snapshot listing, health, manual snapshot, verify/delete, reveal folder, read-only snapshot inspection in `commands/backup_inspect.rs`, the selected folder in `commands/backup_folder.rs`), `journal_recovery` (a backup file becomes a new journal), `debug`, `menu`, `spellcheck`, `fonts`, `tags`, `images`, `attachments`, `templates` (daily headings).
 
 ## Conventions
 
@@ -159,6 +159,7 @@ See [Backend guide](src-tauri/CLAUDE.md) for the full auth architecture and per-
 ### Architecture decision records
 
 - [Safety and user backups](docs/decisions/2026-12-safety-backup-store.md) — store identity, retention and failure boundaries.
+- [User backup folder](docs/decisions/2026-12-user-backup-folder.md) — external store ownership, catalog and outbox, offline rules, reduced manifest, journal recovery.
 
 - [`docs/decisions/2026-04-passwordless-journal.md`](docs/decisions/2026-04-passwordless-journal.md) — Local-only (passwordless) journals: why Option B-prime (device-bound key in `config.json`) shipped over Option C (OS keychain), threat model, and the migration path if keychain support is ever built.
 - [`docs/decisions/2026-05-settings-storage-taxonomy.md`](docs/decisions/2026-05-settings-storage-taxonomy.md) — Settings storage taxonomy: decision flowchart for where each type of setting belongs (`localStorage` vs. `config.json` vs. `db_settings` vs. in-memory), full inventory of current settings, and why `require_all_auth` was migrated from `config.json` to `db_settings` in schema v6.

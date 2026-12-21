@@ -85,8 +85,9 @@ describe('backup command wrappers (IPC contract)', () => {
   });
 
   it('createBackupNow → create_backup_now returning the new record', async () => {
-    mockInvoke.mockResolvedValue(snapshot);
-    await expect(createBackupNow()).resolves.toEqual(snapshot);
+    const created = { snapshot, pending: true };
+    mockInvoke.mockResolvedValue(created);
+    await expect(createBackupNow()).resolves.toEqual(created);
     expect(mockInvoke).toHaveBeenCalledWith('create_backup_now');
   });
 

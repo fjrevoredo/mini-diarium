@@ -110,12 +110,16 @@
       "chooseAnotherLocation": "Anderen Speicherort wählen…",
       "confirmRemoveMessage": "Dieses Tagebuch aus der Liste entfernen? Die Tagebuchdatei wird nicht gelöscht.",
       "confirmRemoveTitle": "Tagebuch entfernen",
+      "userBackupsStay": "Die Sicherungen in diesem Ordner werden nicht gelöscht.",
+      "waitingBackups": "Sicherungen dieses Tagebuchs, die nur auf diesem Gerät sind: {{ count }}. Sie sind noch nicht im Sicherungsordner, und Fenmark löscht sie, wenn du das Tagebuch entfernst. Um sie zu behalten, brich ab, mache den Ordner verfügbar und öffne das Tagebuch, damit sie kopiert werden.",
+      "confirmWaitingBackups": "Diese Sicherungen löschen",
       "noJournalFound": "Die ausgewählte Datei ist keine gültige Tagebuch-Datenbank.",
       "nameRequired": "Der Tagebuchname ist erforderlich",
       "chooseFolderTitle": "Speicherort wählen",
       "selectFolderTitle": "Tagebuchdatei auswählen",
       "creating": "Erstelle...",
-      "opening": "Öffne..."
+      "opening": "Öffne...",
+      "recoverFromBackup": "Tagebuch aus einer Sicherungsdatei wiederherstellen…"
     },
     "prompt": {
       "title": "Fenmark",
@@ -177,6 +181,21 @@
       "medium": "Mittel – guter Kompromiss",
       "strong": "Stark – ausgezeichnet",
       "warningText": "Wir empfehlen dringend, ein sichereres Passwort zu verwenden (12+ Zeichen mit einer Kombination aus Buchstaben, Zahlen und Symbolen)."
+    },
+    "recover": {
+      "title": "Tagebuch aus einer Sicherungsdatei wiederherstellen",
+      "selectFileTitle": "Sicherungsdatei auswählen",
+      "checking": "Sicherungsdatei wird geprüft…",
+      "madeOn": "Sicherung vom {{ when }}",
+      "dateUnknown": "Das Datum dieser Sicherung ist nicht bekannt.",
+      "signInWith": "Öffnet sich mit: {{ methods }}",
+      "signInDevice": "diesem Gerät, automatisch",
+      "oldCredentialsHint": "Verwende das Passwort oder die Schlüsseldatei, die das Tagebuch an diesem Datum hatte. Ein späteres Passwort öffnet diese Sicherung nicht.",
+      "newFileHint": "Fenmark erstellt ein neues Tagebuch. Die Sicherungsdatei ändert sich nicht.",
+      "chooseLocation": "Speicherort auswählen…",
+      "saveDialogTitle": "Wiederhergestelltes Tagebuch speichern",
+      "submit": "Tagebuch wiederherstellen",
+      "working": "Wird wiederhergestellt…"
     }
   },
   "editor": {
@@ -534,6 +553,7 @@
       "delete": "Löschen",
       "restore": "Wiederherstellen",
       "restoring": "Wird wiederhergestellt…",
+      "location": "Speicherort:",
       "revealFolder": "Sicherungsordner öffnen",
       "confirmDelete": "Diese Sicherung löschen? Das lässt sich nicht rückgängig machen.",
       "confirmRestore": "Das Tagebuch auf die Sicherung vom {{ when }} zurücksetzen? Einträge, die seitdem geschrieben wurden, werden ersetzt. Zuvor wird eine Sicherheitskopie des aktuellen Zustands erstellt, sodass dies rückgängig gemacht werden kann.",
@@ -602,7 +622,46 @@
       "restoringEntries": "Wird wiederhergestellt…",
       "restoreEntriesSuccess_one": "{{ count }} Eintrag hinzugefügt. Nichts, was bereits in deinem Tagebuch war, wurde überschrieben.",
       "restoreEntriesSuccess_other": "{{ count }} Einträge hinzugefügt. Nichts, was bereits in deinem Tagebuch war, wurde überschrieben.",
-      "restoreEntriesStopped": "Die Wiederherstellung wurde bei einem Eintrag gestoppt, der nicht wiederhergestellt werden konnte. Die noch ausgewählten Einträge wurden nicht hinzugefügt."
+      "restoreEntriesStopped": "Die Wiederherstellung wurde bei einem Eintrag gestoppt, der nicht wiederhergestellt werden konnte. Die noch ausgewählten Einträge wurden nicht hinzugefügt.",
+      "folder": {
+        "title": "Sicherungsordner",
+        "default": "Standardordner, neben dem Tagebuch",
+        "lockedNote": "Dieses Tagebuch bewahrt seine Sicherungen in einem Ordner auf, den du ausgewählt hast.",
+        "hint": "Eine Sicherung ist eine vollständige, verschlüsselte Kopie dieses Tagebuchs. Sie wird automatisch erstellt und in den Ordner kopiert, den du ausgewählt hast.",
+        "visibleNote": "Wer diesen Ordner öffnen kann, sieht, wann Sicherungen erstellt wurden und wie groß sie sind. Deine Einträge sind nicht lesbar.",
+        "flatpakHint": "In der Flatpak-Version wird ein hier ausgewählter Ordner meist nur für kurze Zeit für Fenmark freigegeben, und Fenmark lehnt ihn dann ab. Gib Fenmark zuerst dauerhaften Zugriff auf den Ordner, zum Beispiel mit Flatseal.",
+        "change": "Ordner ändern…",
+        "useDefault": "Standardordner verwenden",
+        "changing": "Ordner wird geändert…",
+        "dialogTitle": "Sicherungsordner auswählen",
+        "moveTitle": "Vorhandene Sicherungen verschieben?",
+        "moveMessage": "Du kannst die vorhandenen Sicherungen in den neuen Ordner verschieben oder sie dort lassen, wo sie sind. Sicherungen, die du dort lässt, erscheinen nicht in dieser Liste.",
+        "move": "Verschieben",
+        "leave": "Dort lassen",
+        "rebuildTitle": "Die Liste der Sicherungen ist beschädigt",
+        "rebuildMessage": "Dieser Ordner enthält bereits Sicherungen dieses Tagebuchs, aber Fenmark kann ihre Liste nicht lesen. Fenmark kann aus den Dateien eine neue Liste erstellen. Dabei werden keine Sicherungen gelöscht.",
+        "rebuild": "Neue Liste erstellen",
+        "changed": "Der Sicherungsordner wurde geändert.",
+        "movedCount": "Verschobene Sicherungen: {{ count }}.",
+        "leftCount": "Sicherungen, die im vorherigen Ordner geblieben sind: {{ count }}.",
+        "oldUnavailable": "Der vorherige Ordner war nicht verfügbar, daher können dort noch Sicherungen liegen.",
+        "warnLocalOnly": "Dieses Tagebuch hat kein Passwort. Seine Sicherungen öffnen sich nur mit dieser Installation von Fenmark, nicht auf einem anderen Computer.",
+        "warnAppData": "Dieser Ordner liegt im Windows-Ordner AppData. Windows kann Dateien dort löschen, wenn eine App entfernt wird. Ein anderer Ordner ist für Sicherungen sicherer.",
+        "waiting": "Warten auf den Ordner",
+        "waitingCount": "Sicherungen, die auf diesem Gerät warten: {{ count }}.",
+        "copying": "Sicherungen werden in den Ordner kopiert…",
+        "lastCopy": "Letzte Kopie in den Ordner: {{ when }}",
+        "lastCopyNever": "Es wurde noch keine Sicherung in den Ordner kopiert.",
+        "tryAgain": "Erneut versuchen",
+        "statusUnavailable": "Der Sicherungsordner ist nicht verfügbar. Neue Sicherungen bleiben auf diesem Gerät, bis der Ordner wieder da ist.",
+        "statusNotOurs": "Der Ordner enthält nicht die Sicherungen dieses Tagebuchs. Prüfe, ob das richtige Laufwerk verbunden ist. Wenn die Sicherungen gelöscht wurden, wähle den Ordner erneut aus.",
+        "statusFull": "Das Laufwerk des Sicherungsordners ist voll. Gib Speicherplatz frei und versuche es dann erneut.",
+        "statusDenied": "Fenmark kann nicht in den Sicherungsordner schreiben. Prüfe die Berechtigungen.",
+        "statusCorrupt": "Eine Kopie im Sicherungsordner war nicht korrekt. Versuche es erneut und prüfe das Laufwerk, wenn das wieder passiert.",
+        "createdWaiting": "Die Sicherung ist auf diesem Gerät. Sie wird kopiert, sobald der Ordner verfügbar ist.",
+        "rowPending": "Wartet auf den Ordner",
+        "rowDamaged": "Geändert oder beschädigt"
+      }
     },
     "advanced": {
       "themeOverridesTitle": "Theme-Overrides",
@@ -874,6 +933,35 @@
     "saveUnconfirmed": "Das Journal wurde gesperrt, bevor das letzte Speichern bestätigt wurde. Prüfe nach dem Entsperren deine letzten Änderungen.",
     "backgroundTaskFailed": "Im Hintergrund ist ein Fehler aufgetreten, deshalb wurde das Tagebuch zum Schutz gesperrt. Entsperre es, um fortzufahren.",
     "internalError": "Ein interner Fehler ist aufgetreten.",
-    "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten."
+    "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten.",
+    "backupFolder": {
+      "unavailable": "Der Sicherungsordner ist nicht verfügbar. Verbinde das Laufwerk und versuche es dann erneut.",
+      "notOurs": "Der Sicherungsordner enthält nicht die Sicherungen dieses Tagebuchs.",
+      "denied": "Fenmark kann nicht in den Sicherungsordner schreiben. Prüfe die Berechtigungen.",
+      "copyFailed": "Die Sicherung konnte nicht korrekt kopiert werden. Versuche es erneut.",
+      "cancelled": "Der Vorgang wurde abgebrochen. Versuche es erneut.",
+      "busy": "Fenmark kopiert gerade Sicherungen. Versuche es später erneut.",
+      "tooManyWaiting": "Zu viele Sicherungen warten auf den Sicherungsordner. Verbinde den Ordner oder wähle einen anderen aus.",
+      "missing": "Dieser Ordner existiert nicht.",
+      "temporaryAccess": "Dieser Ordner ist nur vorübergehend für Fenmark freigegeben, daher würden Sicherungen dort später aufhören. Gib Fenmark dauerhaften Zugriff auf den Ordner oder wähle einen anderen aus.",
+      "inUse": "Fenmark verwendet diesen Ordner bereits für seine Daten. Wähle einen anderen Ordner aus.",
+      "otherJournal": "Dieser Ordner enthält die Sicherungen eines anderen Tagebuchs. Wähle einen anderen Ordner aus.",
+      "listDamaged": "Die Liste der Sicherungen in diesem Ordner ist beschädigt.",
+      "backupDamaged": "Diese Sicherung wurde außerhalb von Fenmark geändert oder ist beschädigt.",
+      "listNotSaved": "Die Liste der Sicherungen konnte nicht gespeichert werden. Prüfe den freien Speicherplatz auf diesem Gerät.",
+      "backupNotFound": "Diese Sicherung existiert nicht mehr.",
+      "waitingNotConfirmed": "Auf diesem Gerät warten mehr Sicherungen, als du zum Löschen bestätigt hast. Das Tagebuch wurde nicht entfernt. Versuche es erneut, um die neue Anzahl zu sehen."
+    },
+    "recovery": {
+      "notABackup": "Diese Datei ist keine Tagebuch-Sicherung.",
+      "tooLarge": "Diese Datei ist zu groß für eine Tagebuch-Sicherung.",
+      "damaged": "Diese Sicherungsdatei ist beschädigt.",
+      "noSignIn": "Diese Sicherung hat weder ein Passwort noch eine Schlüsseldatei und kann daher nicht geöffnet werden.",
+      "otherDevice": "Dieses Tagebuch hatte kein Passwort. Seine Sicherung öffnet sich nur mit der Fenmark-Installation, die sie erstellt hat, und diese Installation hat keinen Schlüssel dafür.",
+      "targetExists": "In diesem Ordner gibt es bereits eine Datei mit diesem Namen. Wähle einen anderen Namen oder Speicherort.",
+      "unreadable": "Die Sicherungsdatei konnte nicht gelesen werden. Prüfe, ob die Datei verfügbar ist.",
+      "cannotSave": "Das Tagebuch konnte in diesem Ordner nicht gespeichert werden. Wähle einen anderen Speicherort.",
+      "expired": "Diese Wiederherstellung ist nicht mehr geöffnet. Wähle die Sicherungsdatei erneut aus."
+    }
   }
 }
