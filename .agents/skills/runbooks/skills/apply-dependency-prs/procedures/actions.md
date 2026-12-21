@@ -91,8 +91,8 @@ gh pr view <NUMBER> --repo <owner/repo> --json files --jq '.files[].path'
    actionlint -version
    actionlint <each workflow file in the PR's files[]>
    ```
-   If the repository has no known pre-existing failures, the broader
-   `actionlint .github/workflows/*.yml` is also valid.
+   If the repository has no known pre-existing failures, plain `actionlint`
+   checks every workflow. Do not pass `*.yml`: PowerShell does not expand it.
    If `actionlint` is not installed, fall back to PowerShell:
    ```powershell
    Get-ChildItem .github/workflows/*.yml | ForEach-Object {

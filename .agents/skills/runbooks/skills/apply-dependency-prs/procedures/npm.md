@@ -190,6 +190,7 @@ For each PR the user wants to apply:
    ```bash
    npm install --package-lock-only --legacy-peer-deps
    ```
+   In PowerShell, use `npm.cmd` if script execution is disabled.
    `--package-lock-only` prevents npm from touching `node_modules/`.
    `--legacy-peer-deps` handles the eslint-plugin-solid peer mismatch.
 

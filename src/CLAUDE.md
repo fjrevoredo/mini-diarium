@@ -89,6 +89,8 @@ import { Show } from 'solid-js';
 VITE_EXPERIMENTAL=true bun run tauri dev
 ```
 
+In PowerShell: `$env:VITE_EXPERIMENTAL = 'true'; bun run tauri dev`.
+
 The matching Rust backend command must also be gated with `#[cfg(feature = "experimental")]` — see `src-tauri/CLAUDE.md` for the backend checklist. Both gates must move together. See `docs/decisions/2026-06-feature-flags.md` for the full strategy.
 
 ### SolidJS Reactivity Gotchas
