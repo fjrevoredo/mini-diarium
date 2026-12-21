@@ -99,7 +99,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.23.0
 
@@ -172,7 +172,7 @@ jobs:
           components: clippy, rustfmt
 
       - name: Cache Rust artifacts
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         with:
           workspaces: . -> target
           # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
@@ -185,7 +185,7 @@ jobs:
         run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
 
       - name: Cache and install Linux system dependencies
-        uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
           version: 1.0-ubuntu-${{ env.UBUNTU_RELEASE }}
@@ -208,7 +208,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.23.0
 
@@ -259,7 +259,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.23.0
 
@@ -269,7 +269,7 @@ jobs:
           components: llvm-tools-preview
 
       - name: Cache Rust artifacts
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         with:
           workspaces: . -> target
           # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
@@ -282,7 +282,7 @@ jobs:
         run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
 
       - name: Cache and install Linux system dependencies
-        uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
           version: 1.0-ubuntu-${{ env.UBUNTU_RELEASE }}
@@ -445,7 +445,7 @@ jobs:
         with:
           bun-version: 1.2
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.23.0
 
@@ -454,7 +454,7 @@ jobs:
           toolchain: "1.95"
 
       - name: Cache Rust artifacts
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         with:
           workspaces: . -> target
           # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
@@ -528,7 +528,7 @@ jobs:
         with:
           bun-version: 1.2
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.23.0
 
@@ -544,7 +544,7 @@ jobs:
           echo "$(dirname "$(rustup which cargo)")" >> "$GITHUB_PATH"
 
       - name: Cache Rust artifacts
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         with:
           workspaces: . -> target
           # PR caches are visible only to that PR and push master's caches out of the 10 GiB quota.
@@ -687,7 +687,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24.23.0
 
