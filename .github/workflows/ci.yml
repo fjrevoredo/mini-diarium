@@ -228,14 +228,14 @@ jobs:
           # installed below. Bump BOTH this key suffix AND the install pin
           # alongside the @playwright/test dependency in package.json. The key has no
           # lockfile hash: unrelated dependency changes do not change the browser.
-          key: playwright-chromium-1.65.1-${{ runner.os }}
+          key: playwright-chromium-1.66.1-${{ runner.os }}
           restore-keys: playwright-chromium-
 
       - name: Install Playwright Chromium
         if: steps.cache-playwright.outputs.cache-hit != 'true'
         # Pin Playwright to the exact version resolved in bun.lock (S8543).
         # Bump alongside the @playwright/test dependency in package.json.
-        run: bunx playwright@1.65.1 install --with-deps chromium
+        run: bunx playwright@1.66.1 install --with-deps chromium
 
       - name: Frontend tests
         run: bun run test:coverage
