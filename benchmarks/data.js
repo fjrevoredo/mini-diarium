@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797582760462,
+  "lastUpdate": 1797869477161,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -41948,6 +41948,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 515000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "cfc722998f0270a6be3d22d593cc6102a0af3a55",
+          "message": "docs: record completed dependency PR 438-441 plan",
+          "timestamp": "2026-12-21T16:25:18+01:00",
+          "tree_id": "33c96ac29ee262ffc1ccf6597c5e29a6c8c7a385",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/cfc722998f0270a6be3d22d593cc6102a0af3a55"
+        },
+        "date": 1797869475878,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 657000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
