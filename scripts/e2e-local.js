@@ -37,6 +37,15 @@ function run(command, description) {
   }
 }
 
+// run-e2e.js has the same guard; this one stops before the release build.
+if (process.platform === 'darwin') {
+  console.error(
+    '[e2e] The E2E suite cannot run on macOS: tauri-driver supports only Windows and Linux.\n' +
+      '[e2e] Use Windows, Linux or CI. See e2e/CLAUDE.md.',
+  );
+  process.exit(1);
+}
+
 const skipBuild = process.argv.includes('--skip-build');
 
 log('\n╔══════════════════════════════╗', 'bold');

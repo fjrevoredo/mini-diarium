@@ -176,7 +176,7 @@ mod imp {
                     Some(&*ns_name),
                     None,
                     Some(&main_queue),
-                    &*block,
+                    &block,
                 );
                 std::mem::forget(observer);
             }
@@ -196,7 +196,7 @@ mod imp {
                 Some(&*lock_name),
                 None,
                 Some(&main_queue),
-                &*block,
+                &block,
             );
             std::mem::forget(observer);
         }

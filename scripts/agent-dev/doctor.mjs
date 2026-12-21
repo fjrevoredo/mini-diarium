@@ -140,36 +140,36 @@ export function doctor() {
     disk.bavail * disk.bsize,
     'Free space on the checkout drive.',
   );
+  // Only the Windows desktop launcher (agent:dev:*) needs these.
   const windows = process.platform === 'win32';
-  const ps = (script) =>
-    output('powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script);
-  const runtime =
-    windows &&
-    ps(
+  if (windows) {
+    const ps = (script) =>
+      output('powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script);
+    const runtime = ps(
       String.raw`Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\*','HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\*' -ErrorAction SilentlyContinue | Where-Object name -Match WebView2 | Select-Object -First 1 -ExpandProperty pv`,
     );
-  check(
-    'WebView2',
-    runtime,
-    runtime || null,
-    'Install the Windows WebView2 Runtime and reopen PowerShell.',
-  );
-  const listeners =
-    windows &&
-    ps(
+    check(
+      'WebView2',
+      runtime,
+      runtime || null,
+      'Install the Windows WebView2 Runtime and reopen PowerShell.',
+    );
+    const listeners = ps(
       'ConvertTo-Json -Compress -InputObject @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -in 1420,1421,9222 | Select-Object LocalPort,OwningProcess)',
     );
-  check(
-    'default ports',
-    listeners === '[]',
-    listeners ? JSON.parse(listeners) : null,
-    'Inspect Get-NetTCPConnection -State Listen and select unused ports.',
-    !!listeners,
-  );
+    check(
+      'default ports',
+      listeners === '[]',
+      listeners ? JSON.parse(listeners) : null,
+      'Inspect Get-NetTCPConnection -State Listen and select unused ports.',
+      !!listeners,
+    );
+  }
   return {
     checks,
-    shell:
-      'Use Windows PowerShell for the launcher. From WSL use Windows commands via cmd.exe /c. Git Bash needs MSYS_NO_PATHCONV=1 for /c.',
+    shell: windows
+      ? 'Use Windows PowerShell for the launcher. From WSL use Windows commands via cmd.exe /c. Git Bash needs MSYS_NO_PATHCONV=1 for /c.'
+      : 'Run commands as written. In WSL over a Windows checkout, see Execution Environment in CLAUDE.md. The agent:dev launcher is Windows only.',
   };
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

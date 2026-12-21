@@ -112,7 +112,8 @@ function ensureCachedDriver(version: string): string {
 /**
  * Returns the --native-driver args for tauri-driver on Windows.
  * Detects the WebView2 runtime version and supplies a matching msedgedriver.
- * On Linux/macOS returns [] — tauri-driver uses webkit2gtk-driver / safaridriver.
+ * On Linux returns []: tauri-driver uses webkit2gtk-driver. macOS never gets here, because
+ * tauri-driver does not support it (see scripts/run-e2e.js).
  */
 function nativeDriverArgs(): string[] {
   if (process.platform !== 'win32') return [];
