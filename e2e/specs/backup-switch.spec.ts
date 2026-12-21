@@ -52,15 +52,15 @@ describe('Per-journal backups', () => {
       await browser.waitUntil(async () => (await $$(rows).length) === count + 1);
       const safetyRows = rows.replace('section-user', 'section-safety');
       const before = await $$(safetyRows).length;
-      await browser.execute((selector) => {
-        const original = window.confirm;
-        try {
-          window.confirm = () => true;
-          document.querySelector<HTMLButtonElement>(selector)!.click();
-        } finally {
-          window.confirm = original;
-        }
-      }, rows + ' [data-testid="backups-restore-button"]');
+      const restore = rows + ' [data-testid="backups-restore-button"]';
+      await $$(restore)[0].click();
+      await $('[data-testid="confirm-dialog-cancel-button"]').waitForDisplayed();
+      await $('[data-testid="confirm-dialog-cancel-button"]').click();
+      await waitForRemoved('[data-testid="confirm-dialog"]', 'Cancel did not close the question');
+      expect(await $$(safetyRows).length).toBe(before);
+      await $$(restore)[0].click();
+      await $('[data-testid="confirm-dialog-confirm-button"]').waitForDisplayed();
+      await $('[data-testid="confirm-dialog-confirm-button"]').click();
       await $('[data-testid="backups-restore-success"]').waitForDisplayed();
       await browser.waitUntil(async () => (await $$(safetyRows).length) === before + 1);
     } finally {

@@ -26,6 +26,15 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/components/ui/Dialog.tsx'],
     rules: {
+      // Tauri replaces this function with one that returns a promise, which is always truthy.
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'window',
+          property: 'confirm',
+          message: 'Await confirmInApp from src/state/confirm-dialog instead.',
+        },
+      ],
       // Kobalte's own Dialog can take focus from a field while the user types in it.
       'no-restricted-imports': [
         'error',

@@ -10,6 +10,7 @@ import { executeCleanupCallbacks } from '../../state/entries';
 import { refreshAfterRestore } from '../../state/session';
 import { drainEditor, reconcileRestore } from '../../state/editorSession';
 import { sessionLost } from '../../state/auth';
+import { confirmInApp } from '../../state/confirm-dialog';
 import BackupInspectDialog from './BackupInspectDialog';
 
 /**
@@ -204,16 +205,27 @@ export default function BackupsPanel(props: BackupsPanelProps) {
     }
   };
 
+  /**
+   * Asks in the app. Never `window.confirm`: Tauri replaces it with a function that returns a
+   * promise, so a plain check of the result is always true. The panel stays busy meanwhile,
+   * because only one question can be open.
+   */
+  const confirmAction = async (message: string, action: string) => {
+    const current = capturePanel();
+    setPanelBusy(true);
+    const confirmed = await confirmInApp(message, { title: action, confirmLabel: action });
+    if (!current()) return false;
+    setPanelBusy(false);
+    return confirmed;
+  };
+
   const handleDelete = async (ref: tauri.BackupRef) => {
-    // Deliberately the browser confirm rather than a native dialog: a native one is a
-    // separate OS window that steals focus and would trip the focus-loss auto-lock.
-    if (
-      !window.confirm(
-        (ref.store === 'safety' ? t('prefs.backups.safetyHint') + ' ' : '') +
-          t('prefs.backups.confirmDelete'),
-      )
-    )
-      return;
+    const confirmed = await confirmAction(
+      (ref.store === 'safety' ? t('prefs.backups.safetyHint') + ' ' : '') +
+        t('prefs.backups.confirmDelete'),
+      t('prefs.backups.delete'),
+    );
+    if (!confirmed) return;
     const current = capturePanel();
     setPanelBusy(true);
     setError(null);
@@ -234,13 +246,11 @@ export default function BackupsPanel(props: BackupsPanelProps) {
   const handleRestore = async (snapshot: SnapshotMeta, ref: tauri.BackupRef) => {
     // UX-2: name the snapshot, warn that entries written since will be replaced, and state
     // that a safety snapshot is taken first — before anything happens, not after.
-    if (
-      !window.confirm(
-        t('prefs.backups.confirmRestore', { when: formatInstant(snapshot.created_at) }),
-      )
-    ) {
-      return;
-    }
+    const confirmed = await confirmAction(
+      t('prefs.backups.confirmRestore', { when: formatInstant(snapshot.created_at) }),
+      t('prefs.backups.restore'),
+    );
+    if (!confirmed) return;
 
     setBusyAction('restore');
     setBusyFile(ref);
