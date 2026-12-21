@@ -37,9 +37,10 @@ test(
       }
     });
     // stdout closes only when both processes that hold it have ended.
-    const closed = once(child.stdout, 'close');
+    // The exit event is separate: until Node reaps the child, its PID still exists.
+    const ended = Promise.all([once(child.stdout, 'close'), once(child, 'exit')]);
     terminateTree(child.pid);
-    await closed;
-    assert.throws(() => process.kill(child.pid, 0), { code: 'ESRCH' });
+    const [, [, signal]] = await ended;
+    assert.equal(signal, 'SIGTERM');
   },
 );
