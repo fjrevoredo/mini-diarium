@@ -146,7 +146,7 @@ For the canonical post-task checklist (tests + formatting + CHANGELOG + TODO), s
 Frontend-specific:
 
 ```bash
-cmd.exe /c bun run test:coverage      # Coverage report (single run, writes coverage/lcov.info)
+bun run test:coverage      # Coverage report (single run, writes coverage/lcov.info)
 ```
 
 ## data-testid Attributes

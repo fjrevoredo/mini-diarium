@@ -4,34 +4,102 @@ Thanks for your interest in contributing! This guide covers everything you need 
 
 ## Prerequisites
 
+Every platform needs:
+
 - **Git**
-- **Rust** (see `rust-toolchain.toml`, with `clippy` and `rustfmt`)
-- **Bun** 1.x
-- **Tauri v2 system dependencies** (see [Tauri's prerequisites guide](https://v2.tauri.app/start/prerequisites/) for your platform)
-  - **Linux (Ubuntu/Debian)**: `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`
-  - **Linux (Fedora)**: `webkit2gtk4.1-devel`, `javascriptcoregtk4.1-devel`, `gtk3-devel`, `libsoup3-devel`, `atk-devel`, `cairo-devel`, `gdk-pixbuf2-devel`, `glib2-devel`, `pango-devel`, `libappindicator-gtk3-devel`, `librsvg2-devel`, `patchelf`, `fuse`, `fuse-libs`
-    - If `webkit2gtk4.1-devel` is not found, try `webkit2gtk6.1-devel` and `javascriptcoregtk6.1-devel` instead (newer Fedora releases)
-    - If `libsoup3-devel` is not found, try `libsoup-devel`
-  - **macOS**: Xcode Command Line Tools
-  - **Windows**: Microsoft Visual Studio C++ Build Tools, WebView2, [Git for Windows](https://git-scm.com/download/win) (`winget install --id Git.Git -e`)
+- **Rust**, installed with `rustup`. `rust-toolchain.toml` selects the version, `clippy`, and `rustfmt`.
+- **Bun** 1.x (CI uses 1.2)
+- **Node.js** 24, as in CI. Bun does not replace it: `bun run test:scripts` and `bun run pre-commit` need the real `node`.
+- The system packages for your OS, listed below. See also [Tauri's prerequisites guide](https://v2.tauri.app/start/prerequisites/).
 
-A fresh Windows machine typically needs, via `winget` or your preferred installer: `Git.Git`, a Rust toolchain (`rustup`, then `rustup component add clippy rustfmt`), Bun, and the Visual Studio C++ Build Tools with the WebView2 runtime (usually already present on Windows 10/11). E2E tests additionally need `cargo install tauri-driver` (see [`e2e/CLAUDE.md`](e2e/CLAUDE.md)); `msedgedriver` itself is downloaded automatically by `wdio.conf.ts`, no manual install needed.
+Building, testing, and `bun run pre-commit` work on all three platforms. [E2E tests](e2e/CLAUDE.md) run on Windows and Linux, and the [desktop automation launcher](docs/agent-development.md) (`agent:dev:*`) runs on Windows only. `bun run agent:doctor` checks your tool versions on any of them.
 
-### Optional: regenerating diagrams
+### Linux
+
+- **Ubuntu/Debian**: `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`
+- **Fedora**: `webkit2gtk4.1-devel`, `javascriptcoregtk4.1-devel`, `gtk3-devel`, `libsoup3-devel`, `atk-devel`, `cairo-devel`, `gdk-pixbuf2-devel`, `glib2-devel`, `pango-devel`, `libappindicator-gtk3-devel`, `librsvg2-devel`, `patchelf`, `fuse`, `fuse-libs`
+  - If `webkit2gtk4.1-devel` is not found, try `webkit2gtk6.1-devel` and `javascriptcoregtk6.1-devel` instead (newer Fedora releases)
+  - If `libsoup3-devel` is not found, try `libsoup-devel`
+
+### macOS
+
+Install the Xcode Command Line Tools. The full Xcode app is not needed.
+
+```bash
+xcode-select --install
+```
+
+One way to install the rest is [Homebrew](https://brew.sh) with [mise](https://mise.jdx.dev):
+
+```bash
+brew install rustup mise
+mise use -g node@24 bun@1.2
+```
+
+Neither one puts these tools on `PATH` by itself. Add this line to `~/.zprofile` and open a new terminal:
+
+```bash
+export PATH="$(brew --prefix rustup)/bin:$HOME/.cargo/bin:$HOME/.local/share/mise/shims:$PATH"
+```
+
+The installers from [rustup.rs](https://rustup.rs) and [bun.sh](https://bun.sh) also work.
+
+### Windows
+
+- Microsoft Visual Studio C++ Build Tools
+- WebView2 runtime (usually already present on Windows 10/11)
+- [Git for Windows](https://git-scm.com/download/win) (`winget install --id Git.Git -e`)
+
+Install `rustup`, Bun, and Node.js via `winget` or your preferred installer. If you work from WSL or Git Bash, read [Windows shells](CLAUDE.md#windows-shells) first.
+
+## Getting Started
+
+```bash
+git clone https://github.com/fjrevoredo/mini-diarium.git
+cd mini-diarium
+bun install
+bun run tauri dev
+```
+
+`bun run tauri build` makes a release build and the installers for your OS. On macOS, making the DMG opens a Finder window; `bun run tauri build --bundles app` skips it.
+
+## Optional Tools
+
+### Local coverage and CRAP gates
+
+`bun run pre-commit` works without these tools. It then prints a warning and skips backend coverage and the CRAP gate, which CI still runs. To run them locally:
+
+```bash
+rustup component add llvm-tools
+cargo install cargo-llvm-cov cargo-nextest --locked
+cargo install cargo-crap --version 0.6.1 --locked
+```
+
+`cargo install` puts them in `~/.cargo/bin`, which must be on `PATH`. The CRAP gate accepts only version 0.6.1.
+
+With backend coverage on, the local patch-coverage check also counts lines that only your OS compiles, such as `#[cfg(windows)]` or `#[cfg(target_os = "macos")]` code. Codecov uses Linux coverage and does not see those lines, so a local failure that lists only such lines does not block the PR.
+
+### Regenerating diagrams
 
 Most contributors never need this — `bun run diagrams:check` (part of the check suite) only verifies the SVGs under `docs/diagrams/` are still current with their sources. To actually regenerate them with `bun run diagrams`, you additionally need:
 
-- The [D2 CLI](https://d2lang.com/tour/install) (v0.7.1; needed only to regenerate diagrams — `winget install --id Terrastruct.D2 -e` on Windows)
+- The [D2 CLI](https://d2lang.com/tour/install) v0.7.1. On Windows: `winget install --id Terrastruct.D2 -e`. With mise, on any OS: `mise use -g aqua:terrastruct/d2@0.7.1`
 - A one-time Puppeteer browser fetch for the Mermaid renderer: `bunx puppeteer browsers install chrome-headless-shell` (skipped by `bun install` on purpose — see `puppeteer.skipDownload` in `package.json` — since most contributors don't need the download)
 
-### Troubleshooting (Windows)
+Text widths depend on the fonts of the machine, so a run on another machine can change SVGs whose sources did not change. Commit only the SVGs whose source you edited.
 
-- **A newly installed tool isn't found (`git`, `d2`, etc.)**: open a **new terminal window**. PATH changes made by an installer are broadcast to new processes only — a shell (or agent session) that was already running won't pick them up.
-- **`bun tauri dev` is slow to become interactive, or the window opens but stays on "Loading Fenmark…"**: this was a real bug, fixed on 2026-08-21 — Vite's dev-server file watcher was walking the Cargo `target/` tree at the repo root (40 GB / ~57k files), which starved everything else the dev server had to do and could crash it outright with `EBUSY` during a `cargo build`. **Make sure `server.watch.ignored` in `vite.config.ts` contains `'**/target/**'`.** Full analysis: [`docs/archive/2026-08-21-tauri-dev-startup-slowness-rca.md`](docs/archive/2026-08-21-tauri-dev-startup-slowness-rca.md).
+### E2E tests (Windows and Linux)
 
-  If startup is still slow with that in place, it is *not* Vite's dependency optimizer — measured cold and isolated, a full re-optimize costs about 13 seconds. Excluding the repo from Windows Defender real-time scanning (elevated: `Add-MpPreference -ExclusionPath "<repo path>"`) is a reasonable thing to try, but it was investigated and never shown to be the dominant cost here; treat it as diagnostic, not a setup step.
+Install `tauri-driver` once with `cargo install tauri-driver`. See the [E2E guide](e2e/CLAUDE.md) for the WebDriver backend of each OS and for the commands.
 
-#### Wayland (Linux)
+## Troubleshooting
+
+### All platforms
+
+- **Port 1420 is already in use**: an earlier dev session is still running. Find the process and stop it: `lsof -nP -iTCP:1420 -sTCP:LISTEN` on macOS and Linux, `Get-NetTCPConnection -LocalPort 1420 -State Listen` in PowerShell.
+- **A commit from a GUI Git client fails with `bunx not found`**: the client did not inherit your shell's `PATH`. The hook also looks in the usual Bun, Cargo, mise, and Homebrew folders. If Bun is somewhere else, start the client from a terminal.
+
+### Linux: Wayland
 
 On Wayland-based Linux desktops (default on Fedora, newer Ubuntu), WebKit2GTK may crash with errors like:
 
@@ -54,14 +122,16 @@ export WEBKIT_DISABLE_COMPOSITING_MODE=1
 export LIBGL_ALWAYS_SOFTWARE=1
 ```
 
-## Getting Started
+### macOS
 
-```bash
-git clone https://github.com/fjrevoredo/mini-diarium.git
-cd mini-diarium
-bun install
-bun run tauri dev
-```
+- **`cargo: command not found` after `brew install rustup`**: Homebrew does not link `rustup` into `PATH`. Add its folder as shown in the [macOS prerequisites](#macos).
+
+### Windows
+
+- **A newly installed tool isn't found (`git`, `d2`, etc.)**: open a **new terminal window**. PATH changes made by an installer are broadcast to new processes only — a shell (or agent session) that was already running won't pick them up.
+- **`bun tauri dev` is slow to become interactive, or the window opens but stays on "Loading Fenmark…"**: this was a real bug, fixed on 2026-08-21 — Vite's dev-server file watcher was walking the Cargo `target/` tree at the repo root (40 GB / ~57k files), which starved everything else the dev server had to do and could crash it outright with `EBUSY` during a `cargo build`. **Make sure `server.watch.ignored` in `vite.config.ts` contains `'**/target/**'`.** Full analysis: [`docs/archive/2026-08-21-tauri-dev-startup-slowness-rca.md`](docs/archive/2026-08-21-tauri-dev-startup-slowness-rca.md).
+
+  If startup is still slow with that in place, it is *not* Vite's dependency optimizer — measured cold and isolated, a full re-optimize costs about 13 seconds. Excluding the repo from Windows Defender real-time scanning (elevated: `Add-MpPreference -ExclusionPath "<repo path>"`) is a reasonable thing to try, but it was investigated and never shown to be the dominant cost here; treat it as diagnostic, not a setup step.
 
 ## Development Workflow
 
@@ -89,7 +159,7 @@ For quick feedback during development (before running the full checklist):
 
 ```bash
 bun run check        # Fast: type-check + ESLint + Prettier (~5-10 seconds)
-bun run pre-commit   # Full: the above + frontend tests + backend tests + clippy (~40-60 seconds)
+bun run pre-commit   # Full: the above + frontend tests + backend tests + clippy (~1-2 minutes; the first run also compiles the backend)
 ```
 
 Quick fixes for the most common failures:

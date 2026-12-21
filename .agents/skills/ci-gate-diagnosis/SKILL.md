@@ -43,9 +43,9 @@ CI uploads `coverage/lcov.info` (frontend) and `src-tauri/lcov.info` (backend) t
 Run the local mirror:
 
 ```bash
-cmd.exe /c bun run coverage:diff       # gate existing lcov files
-cmd.exe /c bun run coverage:check      # generate coverage (--generate), then gate
-cmd.exe /c bun run coverage:self-test  # parser self-test
+bun run coverage:diff       # gate existing lcov files
+bun run coverage:check      # generate coverage (--generate), then gate
+bun run coverage:self-test  # parser self-test
 ```
 
 `scripts/check-diff-coverage.mjs` consumes the same lcov files plus `git diff origin/master`, fails below 80%, and lists every uncovered new line as `file:line`. This mirrors the **patch** check (the most common CI failure); the **project** total-regression check needs a base-branch coverage baseline and is not replicated locally.

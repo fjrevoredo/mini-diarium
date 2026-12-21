@@ -7,6 +7,12 @@
 cargo install tauri-driver   # install once
 ```
 
+| OS | WebDriver backend |
+|----|-------------------|
+| Windows | `msedgedriver`, downloaded by `wdio.conf.ts` |
+| Linux | `webkit2gtk-driver`, from the system package manager |
+| macOS | None. `tauri-driver` does not support macOS, so the `test:e2e*` scripts stop with a message. Rely on CI, and check macOS-specific behavior by hand in `bun run tauri dev`. |
+
 ## Test Runners
 
 Two test runners coexist with distinct responsibilities:
@@ -35,7 +41,7 @@ bun run test:e2e:local -- --visible     # Show the app window (Windows hides it 
 
 **Windows runs on a hidden desktop.** `scripts/run-e2e.js` starts the suite through `scripts/e2e-hidden-desktop.ps1` on a separate Windows desktop, so the app window cannot cover the user's work, take the keyboard focus or receive the user's typing. All processes are in one job and end with the runner. Use `--visible` or `E2E_VISIBLE=1` only to watch a test. Always start the suite with the `bun run` scripts: a direct `wdio run` opens the window on the user's desktop.
 
-**CI platform coverage gap:** CI E2E runs Linux/WebKitGTK only. WebView2 (Windows) behavior is covered exclusively by local `bun run test:e2e:local` runs and manual `tauri-agent-dev` verification — green CI does not exercise `#[cfg(windows)]` paths (e.g. `WebResourceRequested` network blocking, print image decode timing). Do not treat a green CI E2E run as evidence that platform-specific WebView code works.
+**CI platform coverage gap:** CI E2E runs Linux/WebKitGTK only. WebView2 (Windows) behavior is covered exclusively by local `bun run test:e2e:local` runs and manual `tauri-agent-dev` verification, and WKWebView (macOS) behavior only by hand. Green CI does not exercise `#[cfg(windows)]` paths (e.g. `WebResourceRequested` network blocking, print image decode timing) or `#[cfg(target_os = "macos")]` paths. Do not treat a green CI E2E run as evidence that platform-specific WebView code works.
 
 ## data-testid Attributes
 

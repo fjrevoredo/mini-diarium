@@ -9,7 +9,7 @@ The full task-completion checklist (tests, formatting, CHANGELOG, TODO closure, 
 | Script | Purpose | Duration |
 |--------|---------|----------|
 | `bun run check` | Type-check + ESLint + Prettier + locale validation + repo guards (no tests) | ~5-10 s |
-| `bun run pre-commit` | The above + frontend tests + script tests + backend tests + clippy + rustfmt + patch-coverage gate | ~40-60 s |
+| `bun run pre-commit` | The above + frontend tests + script tests + backend tests + clippy + rustfmt + patch-coverage gate | ~1-2 min |
 | `bun run test:scripts` | `node:test` suites for the build-tooling scripts (`scripts/*.test.{js,mjs,cjs}`) | ~1 s |
 | `bun run check:test-runners` | Fails when a tracked `*.test.*` / `*.spec.*` file is outside every runner below | <1 s |
 
@@ -36,7 +36,7 @@ For a nonstandard installation, explicitly select a trusted absolute executable 
 
 ```powershell
 $env:MINI_DIARIUM_GIT_EXECUTABLE = 'D:\Trusted tools\Git\cmd\git.exe'
-cmd.exe /c bun run check:test-runners
+bun run check:test-runners
 ```
 
 Relative paths, Windows drive-relative paths, and empty values are refused. Keep the chosen executable and OS installation settings trusted. This protects the initial Git selection from PATH shadowing; it does not sandbox Git or protect a compromised installation or an unsafe explicit override.
@@ -46,9 +46,10 @@ Relative paths, Windows drive-relative paths, and empty values are refused. Keep
 `scripts/install-hooks.js` runs as the `postinstall` step of `bun install` and sets `core.hooksPath` to `.githooks/`. This activates `.githooks/pre-commit`, which on every commit:
 
 - Runs `bunx prettier --write` on staged `src/**/*.{ts,tsx,css}` files, then re-stages them.
-- Runs `cargo fmt` in `src-tauri/` when any `src-tauri/**/*.rs` file is staged, then re-stages them.
+- Runs `cargo fmt --all` when any `src-tauri/**/*.rs` or `crates/**/*.rs` file is staged, then re-stages them.
 - Skips silently when no relevant files are staged.
-- Skips Rust formatting with a warning if `cargo` is not in `PATH`.
+- Skips Rust formatting with a warning if it does not find `cargo`.
+- Looks for `bunx` and `cargo` in `PATH`, then in `~/.bun/bin`, `~/.cargo/bin`, the mise shims, and the Homebrew folders, because GUI Git clients do not read your shell profile.
 
 The hook is intentionally fast (formatting only, scoped to staged files). The full check suite (type-check, lint, locale validation, tests, clippy, patch coverage) lives in `bun run pre-commit` and is meant to run before pushing.
 

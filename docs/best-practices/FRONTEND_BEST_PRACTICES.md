@@ -116,8 +116,8 @@ Raw Tauri errors can expose filesystem paths, SQLite internals, OS details, or c
 
 Required check after changing a user-visible Tauri error path:
 
-```powershell
-cmd.exe /c bun run check:ui-errors
+```bash
+bun run check:ui-errors
 ```
 
 Diagnostic checks:
@@ -513,19 +513,19 @@ When touching dialog styling:
 
 Use these checks when reviewing frontend work:
 
-```powershell
-cmd.exe /c bun run type-check
-cmd.exe /c bun run lint
-cmd.exe /c bun run test:run
-cmd.exe /c bun run check:ui-errors
-cmd.exe /c bun run format:check
+```bash
+bun run type-check
+bun run lint
+bun run test:run
+bun run check:ui-errors
+bun run format:check
 ```
 
 Run additional checks when relevant:
 
-```powershell
-cmd.exe /c bun run validate:locales
-cmd.exe /c bun run test:e2e
+```bash
+bun run validate:locales
+bun run test:e2e
 ```
 
 Suggested investigation commands:

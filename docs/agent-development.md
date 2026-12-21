@@ -8,9 +8,11 @@ Use PowerShell at the intended worktree root. These tools run the local Tauri CL
 bun run agent:doctor
 ```
 
+This command also works on macOS and Linux, where it skips the WebView2 and port checks. The rest of this guide needs Windows.
+
 With only Node available, run `node scripts/agent-dev/doctor.mjs`. Its JSON includes checkout information and dirty paths. Share only relevant, redacted check statuses. A failed prerequisite exits nonzero. Warnings cover version differences from CI, mirror or hook setup, and occupied default ports. The lockfile check compares direct dependency declarations. Use frozen installs and CI for full dependency resolution. The workspace probe uses offline, locked Cargo metadata.
 
-For a new isolated checkout use `cmd.exe /c bun install --frozen-lockfile --ignore-scripts`. This intentionally skips hook and skill installation. A normal install can change the Git hook path shared by linked worktrees. Inspect `git config --show-origin --get core.hooksPath` before opting in. Repair missing skill links with `bun run sync-skills` after reviewing any drift. Edit only canonical skills under `.agents/skills`.
+For a new isolated checkout use `bun install --frozen-lockfile --ignore-scripts`. This intentionally skips hook and skill installation. A normal install can change the Git hook path shared by linked worktrees. Inspect `git config --show-origin --get core.hooksPath` before opting in. Repair missing skill links with `bun run sync-skills` after reviewing any drift. Edit only canonical skills under `.agents/skills`.
 
 ## Start and inspect
 
@@ -89,4 +91,4 @@ Cleanup reports the state and worktree Cargo and Vite cache sizes. Only complete
 
 Start two fresh worktrees concurrently, one with TAURI_DEV_HOST set. Compare readyMs in each local state record, Cargo's Finished duration and cleanup cache sizes. Put a synthetic sentinel in the second sandbox. Stop the first and check the second still answers, retains the sentinel and reports its own database path. Repeat in reverse. Compare the cold and unchanged warm build in each tree. Keep the existing Vite watch exclusions and per-worktree outputs. Reuse package caches. Only evaluate an optional compiler cache if installed, using separate empty targets and identical toolchains. Avoid sharing writable targets between concurrent launches.
 
-Run `cmd.exe /c bun run test:scripts` and `cmd.exe /c bun run check:test-runners` after changes. Desktop verification is separate from the portable unit tests.
+Run `bun run test:scripts` and `bun run check:test-runners` after changes. Desktop verification is separate from the portable unit tests.

@@ -28,13 +28,15 @@ Anything not listed as Mandatory for your scope can be skipped. If the task cros
 
 **Website visual rule**: a task touching website scope above is not complete until a real screenshot from the local Docker preview has been taken *and reviewed* — automated tests do not cover visual regressions or layout placement, and reasoning from CSS values on paper is not a substitute (a naive guess at where an element lands has repeatedly been wrong). See [`website/CLAUDE.md`](../../website/CLAUDE.md) → "Screenshot-Verifying a Visual Change" for the mechanics (build, `docker compose up`, `agent-browser`/`claude-in-chrome`, breakpoints, teardown).
 
-**E2E rule**: `cmd.exe /c bun run test:e2e:local` is slow (builds binary + runs full WebdriverIO suite). Run it locally when ANY of these apply:
+**E2E rule**: `bun run test:e2e:local` is slow (builds binary + runs full WebdriverIO suite). Run it locally when ANY of these apply:
 - Scope is full-stack or dependency update
 - Change touches cross-layer user flows: auth, entry save/load, search, import/export
 - Change touches window/viewport code
 - Change uses `#[cfg(windows)]` or `#[cfg(target_os = "macos")]` (CI E2E runs Linux/WebKitGTK only — see [e2e/CLAUDE.md](../../e2e/CLAUDE.md))
 
 Otherwise, CI will run E2E on the PR; a green local E2E run is not required to report the task done.
+
+On macOS the suite cannot run, so the rule does not apply. Write `n/a: E2E does not run on macOS` in the summary, and check `#[cfg(target_os = "macos")]` changes by hand.
 
 ### 2. Close the originating TODO (if any)
 
@@ -73,15 +75,15 @@ Selection and consolidation rules:
 
 Run the test suites, type checker, and linters you identified as mandatory in step 1.
 
-The comprehensive path is `bun run pre-commit` (~40-60 s), which runs type-check, ESLint, Prettier, locale validation, UI-error sanitization and the other repo guards (including the test-runner ownership guard), frontend tests with coverage, script tests (`test:scripts`), backend tests with coverage, clippy, rustfmt, and the patch-coverage gate in one command — and generates the lcov files the coverage gate consumes.
+The comprehensive path is `bun run pre-commit` (~1-2 min), which runs type-check, ESLint, Prettier, locale validation, UI-error sanitization and the other repo guards (including the test-runner ownership guard), frontend tests with coverage, script tests (`test:scripts`), backend tests with coverage, clippy, rustfmt, and the patch-coverage gate in one command — and generates the lcov files the coverage gate consumes.
 
 Or run individual checks for faster iteration:
 
 ```bash
 # Frontend
-cmd.exe /c bun run type-check
-cmd.exe /c bun run lint
-cmd.exe /c bun run test:run
+bun run type-check
+bun run lint
+bun run test:run
 
 # Backend (workspace: app crate + mini-diarium-core; --workspace is required so
 # the core crate's tests actually run)
@@ -92,13 +94,13 @@ cargo test --workspace
 If a previously-passing test now fails for an unrelated reason, surface it — do not silently disable it.
 
 - **Owner**: `package.json` `scripts` section for the canonical script names. [`scripts/pre-commit.js`](../../scripts/pre-commit.js) orchestrates the comprehensive local gate. Domain-specific extensions (E2E modes, benchmarks, frontend coverage workflow) live in each domain `CLAUDE.md`.
-- **Coverage gate** (recommended before push): `cmd.exe /c bun run coverage:diff` mirrors the Codecov patch check. See [CI Best Practices → Coverage Gating](CI_BEST_PRACTICES.md#coverage-gating).
+- **Coverage gate** (recommended before push): `bun run coverage:diff` mirrors the Codecov patch check. See [CI Best Practices → Coverage Gating](CI_BEST_PRACTICES.md#coverage-gating).
 
 ### 5. Verify formatting is clean
 
 Two layers, both must pass:
 
-- **Frontend** — Prettier: `cmd.exe /c bun run format:check` (auto-fix with `bun run format`).
+- **Frontend** — Prettier: `bun run format:check` (auto-fix with `bun run format`).
 - **Backend** — rustfmt: `cargo fmt --all --check` (formats every workspace member; auto-fix by dropping `--check`).
 
 The `.githooks/pre-commit` hook auto-formats **staged files only** on every `commit`. It is intentionally fast and scoped; it is not the full quality gate. For a full-tree sweep after a refactor, run the two commands above without `--check`.

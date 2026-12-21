@@ -20,38 +20,40 @@ For domain-specific conventions, gotchas, and checklists, see:
 
 ## Execution Environment
 
-This repo is commonly worked on from a WSL shell over a Windows checkout. In that setup, the reliable path is the Windows toolchain, not the WSL one.
+Commands in this repo's docs and skills are written in plain form (`bun run check`, `cargo test --workspace`). Run them as written from the repo root on macOS, Linux, and Windows PowerShell. WSL and Git Bash on Windows need the adjustments under [Windows shells](#windows-shells).
 
-Operational rule for agents in this environment:
+### Commands
 
-- Prefer `cmd.exe /c ...` for project commands unless you have explicitly verified a Linux-native setup.
-- Do not start with bare `bun`, `vite`, `vitest`, or `tauri` from WSL in this repo. (`cargo` is fine bare.)
 - **Workspace layout:** the backend is a Cargo **workspace** (root `Cargo.toml`) with three members, layered bottom-up: (1) `crates/mini-diarium-crypto/` (`mini-diarium-crypto`: the `rusqlite`-free cryptographic base — cipher/password-hashing/master-key-wrapping); (2) `crates/mini-diarium-core/` (`mini-diarium-core`: the Tauri-free SQLite business layer — db/import/export/plugin/backup/config/search — which **depends on and re-exports** `crypto`/`auth` from the crypto crate); (3) the app crate at `src-tauri/` (`mini-diarium`: `commands/*`, OS shell), which depends on core. `Cargo.lock` and `target/` live at the repo root.
 - For Rust commands, run `cargo` bare from the repo root. `--manifest-path src-tauri/Cargo.toml` targets **only the app crate**; `--workspace` targets **all three crates** (required for "run all backend tests" — without it the core and crypto module tests silently stop running):
   - `cargo test --workspace` — all backend tests (all three crates)
   - `cargo test --manifest-path crates/mini-diarium-core/Cargo.toml` — core crate only
   - `cargo test --manifest-path crates/mini-diarium-crypto/Cargo.toml` — crypto crate only
   - `cargo test --manifest-path src-tauri/Cargo.toml` — app crate only
-- Use repo-local Tauri CLI through `cmd.exe /c bun run tauri ...`; do not assume `cargo tauri` is globally installed.
-- Treat generic shell snippets in docs as human-oriented unless they already say "Run from this Codex shell".
-- **Git Bash/MSYS caveat:** if the agent's Bash tool is Git Bash/MSYS (not PowerShell or WSL), `cmd.exe /c "..."` silently no-ops — MSYS path-conversion rewrites the literal `/c` argument into a Windows path before `cmd.exe` sees it, so the command never runs and `cmd.exe` just prints its banner and exits 0. That is a false pass indistinguishable from a silently-successful tool. Use `MSYS_NO_PATHCONV=1 cmd.exe /c "..."`, or run the verified commands below from the PowerShell tool instead.
+- Use the repo-local Tauri CLI through `bun run tauri ...`; do not assume `cargo tauri` is globally installed.
 
-Commands verified to work from this shell via Windows:
-
-- `cmd.exe /c bun run type-check`
-- `cmd.exe /c bun run lint`
-- `cmd.exe /c bun run test:run`
-- `cmd.exe /c bun run build`
-- `cargo test --workspace`
-- `cmd.exe /c bun run test:e2e`
-- `cmd.exe /c bun run tauri info`
-- `cmd.exe /c bun run diagrams:check`
-- `cmd.exe /c bun run validate:locales`
+Routine checks: `bun run type-check`, `bun run lint`, `bun run test:run`, `bun run build`, `bun run validate:locales`, `bun run diagrams:check`, `cargo test --workspace`. `bun run agent:doctor` checks the local tool versions.
 
 Commands with side effects:
 
-- `bun run website:build-static` rewrites generated files under `website/` — use the **PowerShell tool** directly (not Bash + cmd.exe, which may return empty output for this command). The run is byte-reproducible across platforms and rewrites nothing when no source changed; the one exception is `website/sitemap.xml`, whose `lastmod` stamps are set to the current date by the generators
-- `cmd.exe /c bun run diagrams` regenerates SVG outputs
+- `bun run website:build-static` rewrites generated files under `website/`. The run is byte-reproducible across platforms and rewrites nothing when no source changed; the one exception is `website/sitemap.xml`, whose `lastmod` stamps are set to the current date by the generators
+- `bun run diagrams` regenerates SVG outputs. Text widths depend on installed fonts, so commit only the SVGs whose source you edited
+
+### What does not run everywhere
+
+| Command | Windows | Linux | macOS |
+|---------|---------|-------|-------|
+| `bun run test:e2e*` ([E2E guide](e2e/CLAUDE.md)) | yes | yes | no |
+| `bun run agent:dev:*`, `tauri-agent-dev` skill | yes | no | no |
+
+Code behind `#[cfg(windows)]` or `#[cfg(target_os = "macos")]` compiles only on that OS. After changing it, run clippy and the tests there.
+
+### Windows shells
+
+- **PowerShell:** run commands as written. Prefer it when you can choose.
+- **WSL over a Windows checkout:** use the Windows toolchain, not the WSL one. Put `cmd.exe /c` before every project command except `cargo`, for example `cmd.exe /c bun run type-check`.
+- **Git Bash/MSYS:** run the command from PowerShell instead, or use `MSYS_NO_PATHCONV=1 cmd.exe /c "..."`. Without that variable, `cmd.exe /c "..."` silently no-ops: MSYS path-conversion rewrites the literal `/c` argument into a Windows path before `cmd.exe` sees it, so the command never runs and `cmd.exe` just prints its banner and exits 0. That is a false pass indistinguishable from a silently-successful tool.
+- **No output through `cmd.exe`:** `website:build-static`, `sync-languages`, and `validate:locales` can print nothing there. Run them from PowerShell.
 
 ## Architecture
 
@@ -61,7 +63,7 @@ Commands with side effects:
 - [Save-entry flow](docs/diagrams/save-entry.mmd) - Multi-entry editor persistence flow with create/save/delete and date refresh (Mermaid)
 - [Layered architecture](docs/diagrams/architecture.svg) - Presentation/state/backend/data layers including journals, config, and plugins (D2)
 
-**Regenerate diagrams:** `cmd.exe /c bun run diagrams` — regenerates all `docs/diagrams/` SVGs; `.mmd` sources via mmdc, `.d2` sources via d2.
+**Regenerate diagrams:** `bun run diagrams` — regenerates all `docs/diagrams/` SVGs; `.mmd` sources via mmdc, `.d2` sources via d2.
 
 **Key relationships:**
 - Entries are stored encrypted in SQLite. Each entry has a unique integer `id` (PRIMARY KEY AUTOINCREMENT) and can have a unique date. Multiple entries per date are supported (schema v6). Full-text search is implemented as an in-memory scan over decrypted entries — the scan core lives in `crates/mini-diarium-core/src/search/` (`search_entries` in `mod.rs`; the DB-free matching/snippet helpers in `text.rs`), with a thin `commands/search.rs` Tauri wrapper; the old plaintext `entries_fts` table was removed in schema v4.
@@ -73,8 +75,8 @@ Commands with side effects:
 
 Static marketing site — plain HTML/CSS/JS. Deploy via Coolify using `website/docker-compose.yml`.
 **Version sync:** `bump-version.sh` updates `<span class="app-version">` in `website/index.html`. Always commit it alongside version files.
-**Blog posts:** Write `posts-src/YYYY-MM-DD-slug.md`, then run `cmd.exe /c bun run website:blog`. Never hand-craft HTML in `blog/`. See [website/CLAUDE.md](website/CLAUDE.md) for the full workflow.
-**Docs pages:** Edit `docs-src/NN-slug.md`, then run `cmd.exe /c bun run website:build-static`. Never hand-craft HTML in `docs/` — all files there are generated output.
+**Blog posts:** Write `posts-src/YYYY-MM-DD-slug.md`, then run `bun run website:blog`. Never hand-craft HTML in `blog/`. See [website/CLAUDE.md](website/CLAUDE.md) for the full workflow.
+**Docs pages:** Edit `docs-src/NN-slug.md`, then run `bun run website:build-static`. Never hand-craft HTML in `docs/` — all files there are generated output.
 **Docs are the authoritative user reference:** `website/docs-src/` is the primary source of truth for how every user-facing feature works — for both users and agents auditing feature behavior. After adding, changing, or removing any user-facing feature, update the relevant `docs-src/` file in the same task. Stale docs are a bug.
 **SEO/GEO + growth:** strategy, keyword map, status, action plan, and growth/distribution material live in `docs/seo/` (start at [docs/seo/README.md](docs/seo/README.md)).
 
@@ -117,13 +119,13 @@ For the per-task completion checklist (scope assessment, tests, type-check, form
 # See .agents/skills/tauri-agent-dev/SKILL.md
 
 # Diagrams
-cmd.exe /c bun run diagrams:check       # Verification-only
-cmd.exe /c bun run diagrams             # Regenerate all docs/diagrams/ SVGs
+bun run diagrams:check       # Verification-only
+bun run diagrams             # Regenerate all docs/diagrams/ SVGs
 
 # Coverage — local mirror of Codecov's patch check (≥80% of new/changed lines vs origin/master)
-cmd.exe /c bun run coverage:diff            # gate existing lcov files (see Gotcha #6)
-cmd.exe /c bun run coverage:check           # generate coverage (--generate), then gate
-cmd.exe /c bun run coverage:self-test       # parser self-test
+bun run coverage:diff            # gate existing lcov files (see Gotcha #6)
+bun run coverage:check           # generate coverage (--generate), then gate
+bun run coverage:self-test       # parser self-test
 node scripts/check-crap-gate.mjs --self-test # CRAP policy self-test
 # `bun run pre-commit` runs the gate too (step 9, --working-tree) after generating both lcov files.
 ```
@@ -134,7 +136,7 @@ node scripts/check-crap-gate.mjs --self-test # CRAP policy self-test
 
 2. **JSON export format (breaking change in v0.5.0)**: JSON export now outputs an array under the `"entries"` key with each entry including its `id` field, instead of a date-keyed object. Example: `{ "entries": [{ "id": 1, "date": "2024-01-15", "title": "...", "text": "...", "word_count": 0, "date_created": "...", "date_updated": "..." }] }`.
 
-3. **`.claude/skills/` and `.pi/skills/` are generated mirrors — never edit or commit them**: Canonical skill sources live in `.agents/skills/`. Both mirrors are gitignored and regenerated as links by `cmd.exe /c bun run sync-skills` (auto-run by `bun install` via postinstall); `.pi/skills/` receives the full set (the pi runtime has no plugin system, so `PLUGIN_SKILLS` exclusion applies only to `.claude/skills/`). If a mirror entry exists as a real directory (e.g. materialized by an old checkout), sync repairs it into a link when contents match the canonical source and **fails loudly with a `DRIFT` error** when they differ — reconcile into `.agents/skills/`, delete the `.claude` copy, and re-run. Skills already provided by a Claude Code plugin must be listed in `PLUGIN_SKILLS` inside `scripts/sync-skills.js` — otherwise duplicates appear and trigger ambiguity arises. **When installing a new plugin that ships skills, check its skill names and add them to that list.**
+3. **`.claude/skills/` and `.pi/skills/` are generated mirrors — never edit or commit them**: Canonical skill sources live in `.agents/skills/`. Both mirrors are gitignored and regenerated as links by `bun run sync-skills` (auto-run by `bun install` via postinstall); `.pi/skills/` receives the full set (the pi runtime has no plugin system, so `PLUGIN_SKILLS` exclusion applies only to `.claude/skills/`). If a mirror entry exists as a real directory (e.g. materialized by an old checkout), sync repairs it into a link when contents match the canonical source and **fails loudly with a `DRIFT` error** when they differ — reconcile into `.agents/skills/`, delete the `.claude` copy, and re-run. Skills already provided by a Claude Code plugin must be listed in `PLUGIN_SKILLS` inside `scripts/sync-skills.js` — otherwise duplicates appear and trigger ambiguity arises. **When installing a new plugin that ships skills, check its skill names and add them to that list.**
    Low-frequency manual workflows live under the `runbooks` dispatcher (`.agents/skills/runbooks`); its nested library entries load from `ENTRY.md` and are not top-level skills.
 
 4. **Auto-lock fires from three independent paths** — any change to the lock/unlock flow must account for all three. See the `security-stance` skill (Section 6) for full detail on event names, the dialog-guard, and platform specifics:
@@ -144,7 +146,7 @@ node scripts/check-crap-gate.mjs --self-test # CRAP policy self-test
 
 5. **SonarCloud PR comments only summarize — they never name the offending files.** When the "SonarCloud Code Analysis" check fails, query the public SonarCloud API for the per-file breakdown instead of guessing. Recipes: `ci-gate-diagnosis` skill.
 
-6. **Codecov patch check — the Vitest thresholds in `vitest.config.ts` do NOT catch it**: they are a coarse frontend-only global floor, so you can pass locally and still fail Codecov's `patch ≥ 80%` on new/changed lines. Mirror the gate before pushing with `cmd.exe /c bun run coverage:diff` (also step 9 of `bun run pre-commit`). Full mechanics, lcov generation, and flags: `ci-gate-diagnosis` skill.
+6. **Codecov patch check — the Vitest thresholds in `vitest.config.ts` do NOT catch it**: they are a coarse frontend-only global floor, so you can pass locally and still fail Codecov's `patch ≥ 80%` on new/changed lines. Mirror the gate before pushing with `bun run coverage:diff` (also step 9 of `bun run pre-commit`). Full mechanics, lcov generation, and flags: `ci-gate-diagnosis` skill.
 
 7. **Rust CRAP is blocking only in Linux CI; local comparisons are advisory.** Do not raise a baseline in a feature change or treat unscored closures as covered code. Policy, provenance rules, and analyzer limits: [CI best practices](docs/best-practices/CI_BEST_PRACTICES.md#rust-crap-gate); diagnosis: `ci-gate-diagnosis` skill.
 
@@ -175,7 +177,7 @@ See [Backend guide](src-tauri/CLAUDE.md) for the full auth architecture and per-
 
 1. **Complete every task with the post-task checklist.** Run the [post-task completion checklist](docs/best-practices/POST_TASK_BEST_PRACTICES.md) — tests green, formatting clean, CHANGELOG entry, originating TODO closed — before reporting a task as done, and present the result using its summary template. Catches bugs at the point of introduction and keeps diagnosis trivial.
    **Release authority:** For the one version the maintainer explicitly asks to release, an agent may commit, push to `master`, and push its release tag through the [release runbook](.agents/skills/runbooks/skills/release/ENTRY.md), without agent attribution. Respect its approval stops.
-2. **Format after changes.** A Git pre-commit hook (`.githooks/pre-commit`, installed automatically by `bun install` via the `postinstall` lifecycle) runs Prettier on staged `src/**/*.{ts,tsx,css}` files and `cargo fmt` on staged `src-tauri/**/*.rs` files before every commit, so style violations never reach the repository. Manual `cmd.exe /c bun run format` is still available for full-tree sweeps after refactors. Bypass the hook with `git commit --no-verify` when needed. Note: the git hook **formats staged files only** — the full quality gate is the separate manual command `bun run pre-commit` (its steps also run in CI); it is not wired to `git commit` despite the shared name.
+2. **Format after changes.** A Git pre-commit hook (`.githooks/pre-commit`, installed automatically by `bun install` via the `postinstall` lifecycle) runs Prettier on staged `src/**/*.{ts,tsx,css}` files and `cargo fmt` on staged `src-tauri/**/*.rs` files before every commit, so style violations never reach the repository. Manual `bun run format` is still available for full-tree sweeps after refactors. Bypass the hook with `git commit --no-verify` when needed. Note: the git hook **formats staged files only** — the full quality gate is the separate manual command `bun run pre-commit` (its steps also run in CI); it is not wired to `git commit` despite the shared name.
 3. **Use `manual-planning` skill for any plan.** When asked to create a plan, roadmap, implementation checklist, or planning document, load the `manual-planning` skill and follow its template.
 4. **Use `todo-manager` skill for TODO operations.** When adding, tracking, archiving, or validating TODO items in `docs/todo/TODO.md`, load the `todo-manager` skill. Never manually assign TODO IDs.
 5. **Before implementing any plan step that configures a third-party extension, framework, or WebView behavior, open the installed source or relevant backend source to verify the step's assumptions.** If the source contradicts the plan, halt and surface the discrepancy before proceeding.
@@ -204,7 +206,7 @@ For applying GitHub dependency PRs, use `$runbooks apply-dependency-prs` in Code
 
 For an explicitly requested agent-run release, use `$runbooks release` ([entry](.agents/skills/runbooks/skills/release/ENTRY.md)).
 
-Use `$runbooks pre-release` in Codex or `/runbooks pre-release` in Claude Code, then follow [docs/releasing/RELEASING.md](docs/releasing/RELEASING.md) for the full process. From this shell, route project commands through `cmd.exe /c ...`. Version bump script: `./bump-version.sh X.Y.Z`.
+Use `$runbooks pre-release` in Codex or `/runbooks pre-release` in Claude Code, then follow [docs/releasing/RELEASING.md](docs/releasing/RELEASING.md) for the full process. Version bump script: `./bump-version.sh X.Y.Z`.
 
 **Distribution channels** on each tagged release: GitHub Releases (installers) plus WinGet, Homebrew, Flathub, and the **Microsoft Store** (MSIX, Store-signed). The Store pipeline lives in [`msix/`](msix/README.md) + [`scripts/build-msix.ps1`](scripts/build-msix.ps1) + [`.github/workflows/msstore-publish.yml`](.github/workflows/msstore-publish.yml); the first Store submission is manual, updates are CI-dispatched (non-blocking) from `release.yml`. See [docs/releasing/RELEASING.md](docs/releasing/RELEASING.md) → "Microsoft Store (MSIX)". **Windows release artifacts are code-signed via SignPath** (Foundation OSS tier, test certificate) — see [docs/releasing/RELEASING.md](docs/releasing/RELEASING.md) → "Windows Code Signing (SignPath)" and [docs/releasing/SIGNPATH_FIRST_TIME_SETUP.md](docs/releasing/SIGNPATH_FIRST_TIME_SETUP.md) for the from-scratch dashboard walkthrough.
 

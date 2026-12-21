@@ -387,7 +387,7 @@ Use identical analyzer scope for reports, baselines, and comparisons: default `t
 
 ### Local CRAP gate in `pre-commit`
 
-`cmd.exe /c bun run pre-commit` checks both script self-tests as blocking checks, and when `cargo-crap 0.6.1` and fresh same-run backend coverage (`src-tauri/lcov.info`) are available, runs a **blocking local CRAP gate**:
+`bun run pre-commit` checks both script self-tests as blocking checks, and when `cargo-crap 0.6.1` and fresh same-run backend coverage (`src-tauri/lcov.info`) are available, runs a **blocking local CRAP gate**:
 
 - **On Linux**: enforces the full-repository delta against `ci/crap-baseline.json` (an exact mirror of Linux CI).
 - **On Windows / macOS**: filters out cross-OS LLVM coverage drift on untouched files/functions and **fails** locally on:

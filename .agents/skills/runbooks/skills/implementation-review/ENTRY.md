@@ -35,7 +35,7 @@ The workflow is tool-agnostic: use the file, Git, test, browser, and repository-
 4. Validate selectively.
    - Run targeted tests for the changed area first.
    - Run broader checks when feasible: backend tests, frontend tests, type-check, lint, locale validation, UI error check, format check, build.
-   - Use the repo's documented command routing. In Mini Diarium, root `CLAUDE.md`/`AGENTS.md` normally requires Windows commands such as `cmd.exe /c bun run type-check`.
+   - Use the repo's documented command routing. In Mini Diarium, see "Execution Environment" in the root `CLAUDE.md`.
    - Report exact commands and outcomes. Distinguish pre-existing warnings from regressions introduced by the implementation.
 
 5. Write a markdown report.
