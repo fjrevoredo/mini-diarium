@@ -50,7 +50,7 @@ The installers from [rustup.rs](https://rustup.rs) and [bun.sh](https://bun.sh) 
 - WebView2 runtime (usually already present on Windows 10/11)
 - [Git for Windows](https://git-scm.com/download/win) (`winget install --id Git.Git -e`)
 
-Install `rustup`, Bun, and Node.js via `winget` or your preferred installer. If you work from WSL or Git Bash, read [Windows shells](CLAUDE.md#windows-shells) first.
+Install `rustup`, Bun, and Node.js via `winget` or your preferred installer. If you work from WSL, read [Windows shells](CLAUDE.md#windows-shells) first.
 
 ## Getting Started
 

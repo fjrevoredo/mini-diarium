@@ -20,7 +20,7 @@ For domain-specific conventions, gotchas, and checklists, see:
 
 ## Execution Environment
 
-Commands in this repo's docs and skills are written in plain form (`bun run check`, `cargo test --workspace`). Run them as written from the repo root on macOS, Linux, and Windows PowerShell. WSL and Git Bash on Windows need the adjustments under [Windows shells](#windows-shells).
+Commands in this repo's docs and skills are written in plain form (`bun run check`, `cargo test --workspace`). Run them as written from the repo root on macOS, Linux, and Windows (PowerShell or Git Bash). WSL over a Windows checkout needs a prefix, see [Windows shells](#windows-shells).
 
 ### Commands
 
@@ -51,9 +51,8 @@ Code behind `#[cfg(windows)]` or `#[cfg(target_os = "macos")]` compiles only on 
 ### Windows shells
 
 - **PowerShell:** run commands as written. Prefer it when you can choose.
-- **WSL over a Windows checkout:** use the Windows toolchain, not the WSL one. Put `cmd.exe /c` before every project command except `cargo`, for example `cmd.exe /c bun run type-check`.
-- **Git Bash/MSYS:** run the command from PowerShell instead, or use `MSYS_NO_PATHCONV=1 cmd.exe /c "..."`. Without that variable, `cmd.exe /c "..."` silently no-ops: MSYS path-conversion rewrites the literal `/c` argument into a Windows path before `cmd.exe` sees it, so the command never runs and `cmd.exe` just prints its banner and exits 0. That is a false pass indistinguishable from a silently-successful tool.
-- **No output through `cmd.exe`:** `website:build-static`, `sync-languages`, and `validate:locales` can print nothing there. Run them from PowerShell.
+- **WSL over a Windows checkout:** use the Windows toolchain, not the WSL one. Put `cmd.exe /c` before every project command, `cargo` included, for example `cmd.exe /c bun run type-check`.
+- **Git Bash/MSYS:** run commands as written, without `cmd.exe /c`. If you must use `cmd.exe`, write `MSYS_NO_PATHCONV=1 cmd.exe /c "..."`. Without that variable, `cmd.exe /c "..."` silently no-ops: MSYS path-conversion rewrites the literal `/c` argument into a Windows path before `cmd.exe` sees it, so the command never runs and `cmd.exe` just prints its banner and exits 0. That is a false pass indistinguishable from a silently-successful tool.
 
 ## Architecture
 
