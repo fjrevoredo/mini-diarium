@@ -95,7 +95,7 @@ export function parseChangedRustLines(diffText) {
 export function getLocalChangedRustFiles(root, baseRef = 'origin/master') {
   const byFile = new Map();
   const tryDiff = (ref) =>
-    spawnSync('git', ['diff', '--unified=0', '--no-color', ref], {
+    spawnSync('git', ['diff', '--unified=0', '--no-color', ref], { // NOSONAR — developer-controlled PATH: known toolchain executable
       cwd: root,
       encoding: 'utf8',
     });
@@ -110,11 +110,10 @@ export function getLocalChangedRustFiles(root, baseRef = 'origin/master') {
     }
   }
 
-  const untracked = spawnSync(
-    'git',
-    ['ls-files', '--others', '--exclude-standard', '--', '*.rs'],
-    { cwd: root, encoding: 'utf8' },
-  );
+  const untracked = spawnSync('git', ['ls-files', '--others', '--exclude-standard', '--', '*.rs'], { // NOSONAR — developer-controlled PATH: known toolchain executable
+    cwd: root,
+    encoding: 'utf8',
+  });
   if (untracked.status === 0 && untracked.stdout) {
     for (const raw of untracked.stdout.split(/\r?\n/)) {
       const rel = slash(raw.trim());
