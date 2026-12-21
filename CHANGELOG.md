@@ -61,6 +61,7 @@ Template:
     - The Git hook finds Bun and Cargo from mise and Homebrew when a GUI client starts it.
     - `agent:doctor` skips its Windows-only checks on other platforms, and the E2E scripts stop at once on macOS with a clear message.
     - CI runs clippy on macOS, and the two warnings in the macOS screen-lock code are fixed.
+- **Local CRAP gate**: On Windows and macOS, `bun run pre-commit` no longer reports untouched platform-specific functions as new when another part of the same file changes.
 - **Dependency updates (Dependabot #440, #441, #438, #439)**: Frontend bumps for `@kobalte/core` 2.1.1, `@lucide/solid` 1.94.0, the nine `@tiptap/*` packages 3.35.2, and `marked` 18.4.2; development bumps for `@playwright/test` 1.66.1, `@tauri-apps/cli` 2.13.1, `@testing-library/user-event` 14.6.15, `@types/node` 26.6.12, UnoCSS 66.14.0, `eslint` 10.17.0, `jsdom` 31.3.0, `prettier` 3.10.3, `typescript-eslint` 8.76.0, and `vite` 8.4.5. `Cargo.lock` takes `tauri` 2.13.1, `tauri-build` 2.8.1, `tauri-plugin-window-state` 2.5.1, `serde` 1.0.230, `rand` 0.10.5, `chrono` 0.4.46, `env_logger` 0.11.13, and `sha2` 0.11.3, with their Tauri companion crates. Both npm lockfiles, the Playwright CI pins, and `npmDepsHash` are updated. GitHub Actions pins refreshed for `Swatinem/rust-cache`, `awalsh128/cache-apt-pkgs-action` 2.0.4, `actions/setup-node` 7.2.0, `github/codeql-action` 4.39.6, `cachix/install-nix-action` 32.1.1, and `softprops/action-gh-release` 3.0.6. PR #423 (`windows-sys` 0.101) was rejected under the Tauri coupling rule.
 
 ## [0.10.1] - 17-12-2026

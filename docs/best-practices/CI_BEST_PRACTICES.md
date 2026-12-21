@@ -391,7 +391,7 @@ Use identical analyzer scope for reports, baselines, and comparisons: default `t
 
 - **On Linux**: enforces the full-repository delta against `ci/crap-baseline.json` (an exact mirror of Linux CI).
 - **On Windows / macOS**: filters out cross-OS LLVM coverage drift on untouched files/functions and **fails** locally on:
-  1. Any new function in a changed `.rs` file with `CRAP > 30`.
+  1. Any new function in a changed `.rs` file with `CRAP > 30`. "New" means that the Linux baseline does not list the function and the diff touches it, so untouched `#[cfg(windows)]` code does not count.
   2. Any new function in a non-Linux-only module or `#[cfg(...)]` block (e.g. `#[cfg(windows)]`, `#[cfg(target_os = "macos")]`) whose worst-case Linux 0%-coverage CRAP (`CC² + CC`) exceeds `30` (i.e. `CC > 4`).
   3. Any modified existing function in a changed `.rs` file whose CRAP regressed by more than `0.01`, or whose cyclomatic complexity increased inside a non-Linux-only `#[cfg(...)]`.
 - If `cargo-crap 0.6.1` is missing, the wrong version, or coverage is stale, the step warns and skips without installing anything automatically. The authoritative whole-repository verdict remains Linux CI.
