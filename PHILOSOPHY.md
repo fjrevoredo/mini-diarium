@@ -102,7 +102,7 @@ Fenmark serves one purpose exceptionally well: **private, encrypted journaling**
 
 **What we don't do:**
 - Social features (sharing, comments, collaboration)
-- Cloud sync (by design; offline only, but you can put the `.db` in any cloud-synced folder)
+- Cloud sync (by design; offline only, but you can put the `.db` or the backup folder in any cloud-synced folder)
 - Task management, habit tracking, goal setting
 - Media galleries beyond basic embedded images
 - Plugin marketplaces or distribution platforms
@@ -162,7 +162,7 @@ If any principle is violated without strong justification, the proposal should b
 
 Some principles are absolute:
 
-- **No network access.** Fenmark never initiates any network connection; no telemetry, no update checks, no sync, no analytics. When you click a help or documentation link (About screen, Onboarding), the OS opener hands the URL to your system browser; Fenmark makes no network call itself. The browser's subsequent connection is entirely independent of this app.
+- **No network access.** Fenmark never initiates any network connection; no telemetry, no update checks, no sync, no analytics. When you click a help or documentation link (About screen, Onboarding), the OS opener hands the URL to your system browser; Fenmark makes no network call itself. The browser's subsequent connection is entirely independent of this app. You can select a backup folder that is on a network drive, a mounted share or a cloud-synced folder. Fenmark then reads and writes files through the operating system, as it does for a local folder. It opens no network connection itself, asks for no server address and stores no network credentials. The operating system or your sync software moves the data, and only the backups, in which your writing is encrypted, and a small file that describes them (dates, triggers, sizes, checksums and a random journal identifier) go to that folder.
 - **No custom cryptography.** Use standard algorithms and established libraries only.
 - **No password recovery.** Password recovery requires either storing the master key in recoverable form (weakening the encryption guarantee) or trusting a third-party service (violating the no-network principle). Neither is acceptable. If you lose all credentials, your data is inaccessible; this is the correct security outcome. To mitigate accidental lockout, register a second authentication method as a backup.
 - **No vendor lock-in.** Users must be able to export and migrate their data freely at any time.
