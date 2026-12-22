@@ -135,6 +135,8 @@ fn enchant_dictionary_exists(language: &str) -> bool {
 
     // Enchant is already a WebKitGTK runtime dependency. Loading it at runtime
     // avoids making native development builds depend on its header package.
+    // SAFETY: Loading a library runs its initialisers. The name is fixed, and this is the
+    // system Enchant library that WebKitGTK itself depends on.
     let Ok(library) = (unsafe { libloading::Library::new("libenchant-2.so.2") }) else {
         return false;
     };

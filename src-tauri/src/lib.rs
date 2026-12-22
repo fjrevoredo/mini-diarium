@@ -85,6 +85,9 @@ pub fn run() {
     // normal production use.
     #[cfg(target_os = "linux")]
     if std::env::var("MINI_DIARIUM_APP_DIR").is_err() {
+        // SAFETY: `set_var` is unsound only if another thread accesses the environment at the
+        // same time. This is the first statement of `run()`, which `main()` calls directly,
+        // so no other thread exists yet.
         unsafe {
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
         }
