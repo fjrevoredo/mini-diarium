@@ -409,6 +409,43 @@ mod tests {
         assert_eq!(entries[0].title, "Test");
     }
 
+    /// The official toolittle script, from the plugins folder to the rows of a journal.
+    #[test]
+    fn test_toolittle_script_imports_into_a_journal() {
+        let plugins_dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            plugins_dir.path().join("toolittle-tagebuch-rtf.rhai"),
+            include_str!("../../../docs/user-plugins/toolittle-tagebuch-rtf.rhai"),
+        )
+        .unwrap();
+        let mut registry = PluginRegistry::new();
+        crate::plugin::rhai_loader::load_plugins(plugins_dir.path(), &mut registry);
+        let plugin = registry
+            .find_importer("rhai:toolittle-tagebuch-rtf")
+            .unwrap();
+
+        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
+        let db =
+            crate::db::create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let export = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../crates/mini-diarium-core/test-fixtures/toolittle-tagebuch.rtf"
+        );
+        let content = crate::commands::import::read_import_file(export).unwrap();
+
+        // A damaged file gives an error before any entry reaches the journal.
+        assert!(plugin.parse(&content[..content.len() / 2]).is_err());
+
+        let entries = plugin.parse(&content).unwrap();
+        let result = crate::commands::import::import_entries(&db, entries).unwrap();
+        assert_eq!((result.entries_imported, result.entries_skipped), (3, 0));
+        let same_day = crate::db::get_entries_by_date(&db, "2026-02-27").unwrap();
+        assert_eq!(same_day.len(), 2);
+        assert!(same_day.iter().any(|e| e.text.contains("„Grüßen“")));
+        let march = crate::db::get_entries_by_date(&db, "2026-03-01").unwrap();
+        assert!(march[0].text.contains("<p>Laufen, 5 km</p>"));
+    }
+
     #[test]
     fn test_run_export_via_registry() {
         let mut registry = PluginRegistry::new();

@@ -22,6 +22,10 @@ Mini Diarium ships an official example user plugin in this same folder:
 
 This is an **export** example. Import plugins are equally supported; see sections below for import contract and testing.
 
+The folder also has an official **import** script for one other diary app:
+
+- `docs/user-plugins/toolittle-tagebuch-rtf.rhai` reads the German RTF export of toolittle Tagebuch. Installation and limitations: `docs/user-plugins/TOOLITTLE_TAGEBUCH.md`
+
 Use this file as your starting point for export plugins. It demonstrates:
 
 1. Required metadata header

@@ -43,3 +43,5 @@ All your entries will be imported with their original dates preserved.
 ## Custom Import Formats via Plugins
 
 If your source application is not in the built-in list, you can write a custom Rhai import plugin. See the [Plugins](https://fenmark.app/docs/plugins/) section for details.
+
+For the Windows diary toolittle Tagebuch, an official script is ready to use. It reads the German RTF export. See [Import from toolittle Tagebuch](https://github.com/fjrevoredo/mini-diarium/blob/master/docs/user-plugins/TOOLITTLE_TAGEBUCH.md).

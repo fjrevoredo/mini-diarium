@@ -128,7 +128,7 @@ JSON is the structural export format and preserves entry IDs. Markdown is a read
 
 You can add custom import and export formats by writing Rhai scripts and placing them in the `plugins/` folder inside your journal directory.
 
-An official example script is included in the repository at `docs/user-plugins/plain-text-timeline.rhai`.
+An official example script is included in the repository at `docs/user-plugins/plain-text-timeline.rhai`. An import script for the German RTF export of toolittle Tagebuch is in the same folder, see [TOOLITTLE_TAGEBUCH.md](user-plugins/TOOLITTLE_TAGEBUCH.md).
 
 ### Where is the plugins folder?
 

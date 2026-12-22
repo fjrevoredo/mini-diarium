@@ -40,6 +40,7 @@ Template:
 
 - **Backup folder that you select** (TODO-0174): Keep the user backups of a journal in any folder that your system offers, for example another drive or a synced folder. Select it in Preferences → Backups. If the folder is slow or missing, the journal still locks, unlocks and closes at once. New backups wait on this device and go to the folder when it is back. If you remove a journal while backups wait, Fenmark deletes them only after you confirm. The Backups panel and the Remove dialog show the folder of the backups. Safety backups stay in the app data folder.
 - **Recover a journal from a backup file** (TODO-0174): Turn a backup file into a new journal from the journal picker, also when the original journal is gone. Fenmark works on a copy and does not change the backup file. Open the journal with the password or key file that it had on the date of the backup.
+- **Import script for toolittle Tagebuch** (TODO-0183): Import the German RTF export of the Windows diary toolittle Tagebuch. Copy the official script to the plugins folder and restart Fenmark. It keeps the dates, section headings, paragraphs and basic formatting. Pictures are not imported. [Installation and limitations](docs/user-plugins/TOOLITTLE_TAGEBUCH.md).
 - Turn automatic backups on or off for each journal. Manual backups remain available. The Backups panel shows user backups and safety backups separately.
 
 ### Changed

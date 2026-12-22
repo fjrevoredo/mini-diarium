@@ -3,7 +3,7 @@ title: Plugins
 slug: plugins
 description: Extend Fenmark with Rhai script plugins for custom import and export formats. Covers the plugins folder, writing your first plugin, and API helpers.
 order: 7
-updated: 2026-11-01
+updated: 2026-12-22
 tags: plugins, Rhai, import, export, customization
 ---
 
@@ -88,6 +88,9 @@ fn format_entries(entries) {
 - Scripts are limited to 1,000,000 operations to prevent infinite loops.
 - **Tags are not currently passed to Rhai export scripts.** Each entry map contains `date`, `title`, `text`, `word_count`, `date_created`, and `date_updated`. Tag support for Rhai plugins will be added in a future release.
 
-## Official Example
+## Official Scripts
 
-An official example plugin is included in the repository at `docs/user-plugins/plain-text-timeline.rhai`.
+The repository has two official scripts in `docs/user-plugins/`:
+
+- [`plain-text-timeline.rhai`](https://github.com/fjrevoredo/mini-diarium/blob/master/docs/user-plugins/plain-text-timeline.rhai) is an example export plugin.
+- [`toolittle-tagebuch-rtf.rhai`](https://github.com/fjrevoredo/mini-diarium/blob/master/docs/user-plugins/toolittle-tagebuch-rtf.rhai) imports the German RTF export of toolittle Tagebuch. Dates, section headings, text, and basic formatting are kept. Pictures are not imported. Read the [installation steps and limitations](https://github.com/fjrevoredo/mini-diarium/blob/master/docs/user-plugins/TOOLITTLE_TAGEBUCH.md) before you use it.

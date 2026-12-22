@@ -15,6 +15,8 @@ mod runtime;
 
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod toolittle_tagebuch;
 
 use super::PluginInfo;
 

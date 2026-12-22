@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/plugins/#article",
       "headline": "Plugins",
       "description": "Extend Fenmark with Rhai script plugins for custom import and export formats. Covers the plugins folder, writing your first plugin, and API helpers.",
-      "dateModified": "2026-11-01T00:00:00Z",
+      "dateModified": "2026-12-22T00:00:00Z",
       "keywords": "plugins, Rhai, import, export, customization",
       "publisher": {
         "@type": "Organization",
@@ -614,7 +614,11 @@
         <li>Scripts are limited to 1,000,000 operations to prevent infinite loops.</li>
         <li><strong>Tags are not currently passed to Rhai export scripts.</strong> Each entry map contains <code>date</code>, <code>title</code>, <code>text</code>, <code>word_count</code>, <code>date_created</code>, and <code>date_updated</code>. Tag support for Rhai plugins will be added in a future release.</li>
         </ul>
-        <h2 id="official-example">Official Example</h2><p>An official example plugin is included in the repository at <code>docs/user-plugins/plain-text-timeline.rhai</code>.</p>
+        <h2 id="official-scripts">Official Scripts</h2><p>The repository has two official scripts in <code>docs/user-plugins/</code>:</p>
+        <ul>
+        <li><a href="https://github.com/fjrevoredo/mini-diarium/blob/master/docs/user-plugins/plain-text-timeline.rhai" target="_blank" rel="noopener noreferrer"><code>plain-text-timeline.rhai</code></a> is an example export plugin.</li>
+        <li><a href="https://github.com/fjrevoredo/mini-diarium/blob/master/docs/user-plugins/toolittle-tagebuch-rtf.rhai" target="_blank" rel="noopener noreferrer"><code>toolittle-tagebuch-rtf.rhai</code></a> imports the German RTF export of toolittle Tagebuch. Dates, section headings, text, and basic formatting are kept. Pictures are not imported. Read the <a href="https://github.com/fjrevoredo/mini-diarium/blob/master/docs/user-plugins/TOOLITTLE_TAGEBUCH.md" target="_blank" rel="noopener noreferrer">installation steps and limitations</a> before you use it.</li>
+        </ul>
         
         
                 <div class="docs-prevnext">
@@ -632,7 +636,7 @@
           <li class="docs-toc-h3"><a href="#export-plugin">Export Plugin</a></li>
           <li class="docs-toc-h2"><a href="#available-helper-functions">Available Helper Functions</a></li>
           <li class="docs-toc-h2"><a href="#rules-and-limitations">Rules and Limitations</a></li>
-          <li class="docs-toc-h2"><a href="#official-example">Official Example</a></li>
+          <li class="docs-toc-h2"><a href="#official-scripts">Official Scripts</a></li>
         </ul>
       </aside>
     </div>

@@ -8,6 +8,21 @@ for its purpose. Do **not** put real diary content here — use placeholder text
 
 ---
 
+## toolittle Tagebuch
+
+### `toolittle-tagebuch.rtf`
+
+| Field | Value |
+|-------|-------|
+| Format | German RTF export of toolittle Tagebuch, saved again with Word |
+| Entries | 3 |
+| Used by | `src/plugin/rhai_loader/toolittle_tagebuch.rs` and `src-tauri/src/commands/plugin.rs` (automated) |
+
+Invented text in the layout of a real export: two entries on one day, mood and weather
+icons, a photo, the three standard sections, Windows-1252 and Unicode characters.
+
+---
+
 ## jrnl
 
 ### `jrnl-sample.json`
