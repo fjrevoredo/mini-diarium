@@ -909,6 +909,7 @@
     "attachmentExtensionMismatch": "Salve a cópia com a mesma extensão de arquivo do anexo.",
     "attachmentProtectedDestination": "Este local pertence ao diário e não pode ser substituído. Escolha outro local.",
     "exportJournalChanged": "O diário mudou durante a exportação. Inicie a exportação novamente.",
+    "importInvalidDate": "A entrada {{ entry }} do arquivo tem uma data inválida. Cada data deve ser uma data real no formato AAAA-MM-DD. Nada foi importado.",
     "cannotRemoveLastAuth": "Não é possível remover o último método de autenticação.",
     "cannotReadKeyFile": "Não foi possível ler o arquivo de chave. Verifique se o arquivo existe e se você tem permissão para lê-lo.",
     "cannotSaveKeyFile": "Não foi possível salvar o arquivo de chave. Verifique as permissões da pasta.",

@@ -1093,6 +1093,8 @@ const en = {
     attachmentProtectedDestination:
       'This location belongs to the journal and cannot be overwritten. Choose another location.',
     exportJournalChanged: 'The journal changed during the export. Start the export again.',
+    importInvalidDate:
+      'Entry {{ entry }} of the file has an invalid date. Each date must be a real date in the format YYYY-MM-DD. Nothing was imported.',
     cannotRemoveLastAuth: 'Cannot remove the last authentication method.',
     cannotReadKeyFile:
       'Could not read key file. Check that the file exists and you have permission to read it.',

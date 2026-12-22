@@ -722,7 +722,13 @@ The `export::{html, json, markdown}` sub-modules are sealed (`pub(crate)`).
 
 ## `import` — import parsers
 
-Nothing beyond the plugin path is public. The parsers (`parse_minidiary_json`,
+- `prepare_entries(entries) -> Result<Vec<DiaryEntry>, String>` — call it on the result of every
+  import plugin before the first insert. It refuses the whole list when one entry has a date that is
+  not a real `YYYY-MM-DD` date. It also removes foreign attachment and image refs and all HTML that
+  the editor cannot store, and counts the words again. Importers do not check or skip bad dates
+  themselves.
+
+Nothing else beyond the plugin path is public. The parsers (`parse_minidiary_json`,
 `parse_dayone_json`, `parse_dayone_txt`, `parse_jrnl_json`) and their serde structs are
 `pub(crate)`; consumers import through the plugin registry (`plugin::register_all` wires the
 builtin importers).

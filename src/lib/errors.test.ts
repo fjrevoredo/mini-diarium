@@ -138,6 +138,14 @@ describe('mapTauriError', () => {
       );
     });
 
+    it('localizes the invalid import date and keeps the position of the entry', () => {
+      const message = mapTauriError(
+        'Entry 12 of the import has an invalid date. Dates must be real dates in the format YYYY-MM-DD. Nothing was imported.',
+      );
+      expect(message).toContain('Entry 12');
+      expect(message).toContain('YYYY-MM-DD');
+    });
+
     it('does not leak the path from an attachment write failure', () => {
       expect(mapTauriError('Failed to write attachment copy: Access is denied. (os error 5)')).toBe(
         en('errors.fileOperationFailed'),

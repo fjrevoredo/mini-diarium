@@ -1,4 +1,5 @@
 use crate::db::{self, DatabaseConnection, DiaryEntry};
+use crate::import;
 use log::error;
 
 const MAX_IMPORT_FILE_SIZE: u64 = 100 * 1024 * 1024; // 100 MB
@@ -33,22 +34,23 @@ pub struct ImportResult {
 
 /// Imports a list of entries into the database
 ///
-/// Each entry always creates a new row (AUTOINCREMENT id). No merge logic.
+/// Each entry always creates a new row (AUTOINCREMENT id). No merge logic. Every date is
+/// checked before the first insert, and markup that the editor cannot store is removed.
 pub(crate) fn import_entries(
+    db: &DatabaseConnection,
+    entries: Vec<DiaryEntry>,
+) -> Result<ImportResult, String> {
+    store_entries(db, import::prepare_entries(entries)?)
+}
+
+fn store_entries(
     db: &DatabaseConnection,
     entries: Vec<DiaryEntry>,
 ) -> Result<ImportResult, String> {
     let mut entries_imported = 0;
     let mut entries_skipped = 0;
 
-    for mut entry in entries {
-        // A re-imported Mini Diarium JSON export carries inline attachment refs whose ids
-        // belong to the exporting journal; the files themselves are not in the JSON. Drop
-        // the refs so they can never resolve to an unrelated attachment here. Stored image
-        // refs (`image-id://N`) have the same problem, so drop those `<img>` tags too;
-        // exported images travel as `data:` URIs and are kept.
-        entry.text = db::strip_attachment_refs(&entry.text);
-        entry.text = db::strip_image_id_refs(&entry.text);
+    for entry in entries {
         // Skip entries with no meaningful content
         if entry.title.trim().is_empty() && entry.text.trim().is_empty() {
             entries_skipped += 1;
@@ -147,6 +149,34 @@ mod tests {
                 .is_empty(),
             "the imported entry must not link the unrelated live image"
         );
+    }
+
+    #[test]
+    fn test_import_with_a_bad_date_stores_nothing() {
+        let db = create_database(":memory:", "test".to_string()).unwrap();
+        let entries = vec![
+            create_test_entry("2024-01-01", "Good", "Text"),
+            create_test_entry("2024-02-30", "Bad", "Text"),
+        ];
+        let error = import_entries(&db, entries).unwrap_err();
+        assert!(error.contains("Entry 2") && error.contains("invalid date"));
+        assert!(db::get_all_entries(&db).unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_import_sanitizes_before_it_stores() {
+        let db = create_database(":memory:", "test".to_string()).unwrap();
+        let entries = vec![
+            create_test_entry(
+                "2024-01-01",
+                "HTML",
+                r#"<style>*{}</style><p onclick="x()">a<img src="https://e.example/a.png"></p>"#,
+            ),
+            create_test_entry("2024-01-02", "", "<script>x</script>"),
+        ];
+        let result = import_entries(&db, entries).unwrap();
+        assert_eq!((result.entries_imported, result.entries_skipped), (1, 1));
+        assert_eq!(db::get_all_entries(&db).unwrap()[0].text, "<p>a</p>");
     }
 
     #[test]

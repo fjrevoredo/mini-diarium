@@ -8,6 +8,7 @@ use super::registry::PluginRegistry;
 use log::{info, warn};
 use metadata::parse_metadata;
 use runtime::{create_sandboxed_engine, RhaiExportPlugin, RhaiImportPlugin};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 mod metadata;
@@ -21,6 +22,21 @@ use super::PluginInfo;
 // Keep plugin docs in one place: the generated `{app_data_dir}/plugins/README.md`
 // is a direct copy of this repository guide.
 const PLUGINS_README: &str = include_str!("../../../../../docs/user-plugins/USER_PLUGIN_GUIDE.md");
+
+/// Largest script file that is loaded. A script is hand-written text of some kilobytes.
+const MAX_SCRIPT_BYTES: u64 = 1024 * 1024;
+
+/// Reads a script, and never more than one byte over the limit.
+fn read_script(path: &Path) -> std::io::Result<String> {
+    let mut source = String::new();
+    let read = std::fs::File::open(path)?
+        .take(MAX_SCRIPT_BYTES + 1)
+        .read_to_string(&mut source)?;
+    if read as u64 > MAX_SCRIPT_BYTES {
+        return Err(std::io::Error::other("the script is larger than 1 MiB"));
+    }
+    Ok(source)
+}
 
 /// Ensure the plugins directory exists and contains a README.md.
 pub fn ensure_plugins_dir(plugins_dir: &Path) {
@@ -99,7 +115,7 @@ pub fn load_plugins(plugins_dir: &Path, registry: &mut PluginRegistry) {
             continue;
         }
 
-        let source = match std::fs::read_to_string(&path) {
+        let source = match read_script(&path) {
             Ok(s) => s,
             Err(e) => {
                 warn!("Failed to read plugin '{}': {}", path.display(), e);
@@ -238,5 +254,61 @@ mod tests {
         );
 
         assert_eq!(output.content, expected);
+    }
+
+    fn load_script(source: &str) -> PluginRegistry {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("script.rhai"), source).unwrap();
+        let mut registry = PluginRegistry::new();
+        load_plugins(dir.path(), &mut registry);
+        registry
+    }
+
+    fn import_script(body: &str) -> String {
+        format!("// @name: Test\n// @type: import\nfn parse(content) {{ {body} [] }}")
+    }
+
+    #[test]
+    fn test_scripts_with_import_or_eval_are_refused_at_load() {
+        assert_eq!(load_script(&import_script("")).list_importers().len(), 1);
+
+        // A module that exists, so only the sandbox can be the reason for the refusal.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("module.rhai"), "fn f() { 1 }").unwrap();
+        let module = dir.path().join("module").display().to_string();
+        let module = module.replace('\\', "/");
+        for body in [
+            format!(r#"import "{module}" as m;"#),
+            format!(r#"try {{ import "{module}" as m; }} catch {{ }}"#),
+            r#"let path = "//server/share/" + content; import path as m;"#.to_string(),
+            r#"eval("1");"#.to_string(),
+            r#""1".eval();"#.to_string(),
+            r#"let text = `${eval("1")}`;"#.to_string(),
+        ] {
+            let registry = load_script(&import_script(&body));
+            assert!(registry.list_importers().is_empty(), "loaded: {body}");
+        }
+    }
+
+    #[test]
+    fn test_script_file_size_is_limited() {
+        let script = import_script("");
+        let padded = |len: usize| format!("{script}\n//{}", "x".repeat(len - script.len() - 3));
+        let max = MAX_SCRIPT_BYTES as usize;
+        assert_eq!(load_script(&padded(max)).list_importers().len(), 1);
+        assert!(load_script(&padded(max + 1)).list_importers().is_empty());
+    }
+
+    #[test]
+    fn test_export_of_5000_entries_fits_the_limits() {
+        let registry = load_script(PLAIN_TEXT_TIMELINE_FIXTURE);
+        let entry = sample_entries().remove(0);
+        let entries = vec![entry; 5_000];
+        let output = registry
+            .find_exporter("rhai:script")
+            .unwrap()
+            .export(entries, &HashMap::new(), &HashMap::new())
+            .unwrap();
+        assert_eq!(output.content.matches("First body").count(), 5_000);
     }
 }

@@ -79,10 +79,12 @@ fn format_entries(entries) {
 
 - Import scripts must define `fn parse(content)` returning an array of entry maps.
 - Export scripts must define `fn format_entries(entries)` returning a string. (`export` is a reserved word in Rhai, so the function is named `format_entries`.)
-- The `date` field must be in `YYYY-MM-DD` format.
-- The `text` field should contain HTML (the editor uses HTML internally).
+- The `date` field must be a real date in `YYYY-MM-DD` format. One bad date stops the import before anything is stored.
+- The `text` field should contain HTML (the editor uses HTML internally). HTML that the editor does not support is removed, and so are images that are not embedded as `data:` URIs.
 - Scripts run in a sandbox: no file system access, no network access.
+- Fenmark does not load a script that uses `import` or `eval`. `sleep` stops the script with an error, and `print` and `debug` do nothing.
 - Scripts are limited to 1,000,000 operations to prevent infinite loops.
+- A script file can have up to 1 MiB, and one value can hold up to 100 MB of text and 1,000,000 array items or map fields, nested values included.
 - **Tags are not currently passed to Rhai export scripts.** Each entry map contains `date`, `title`, `text`, `word_count`, `date_created`, and `date_updated`. Tag support for Rhai plugins will be added in a future release.
 
 ## Official Example

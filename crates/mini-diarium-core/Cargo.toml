@@ -50,7 +50,12 @@ base64 = "0.23"
 # `serde` is required: the backup manifest round-trips `SnapshotMeta.created_at`
 # (`DateTime<Utc>`) through `manifest.json`, and chrono does not derive serde by default.
 chrono = { version = "0.4", features = ["serde"] }
-rhai = { version = "1", features = ["serde"] }
+# `no_module` removes the `import` statement and the resolver that reads script files from disk
+# (or from a network share), so a plugin that uses `import` does not compile.
+rhai = { version = "1", features = ["serde", "no_module"] }
+# Allowlist HTML sanitizer for imported entries (import/sanitize.rs). Uses the html5ever,
+# cssparser and url versions that Tauri already brings into the lock file.
+ammonia = "4"
 log = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 unicode-normalization = "0.1"

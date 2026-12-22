@@ -1,6 +1,5 @@
 use crate::db::queries::DiaryEntry;
-use chrono::{Datelike, Utc};
-use log::warn;
+use chrono::Utc;
 use serde::Deserialize;
 
 /// Root structure of a jrnl JSON export
@@ -62,23 +61,14 @@ pub fn parse_jrnl_json(json: &str) -> Result<Vec<DiaryEntry>, String> {
     let now = Utc::now().to_rfc3339();
 
     for entry in jrnl_data.entries {
-        // Validate date format (YYYY-MM-DD)
-        if !is_valid_date_format(&entry.date) {
-            warn!(
-                "Skipping jrnl entry with invalid date format: {}",
-                entry.date
-            );
-            continue;
-        }
-
         // Calculate word count from body only (title is separate)
         let word_count = entry.body.split_whitespace().count() as i32;
 
         diary_entries.push(DiaryEntry {
             id: 0,
-            date: entry.date,
+            date: pad_date(entry.date),
             title: entry.title,
-            text: entry.body,
+            text: super::escape_plain_text(&entry.body),
             word_count,
             date_created: now.clone(),
             date_updated: now.clone(),
@@ -90,21 +80,14 @@ pub fn parse_jrnl_json(json: &str) -> Result<Vec<DiaryEntry>, String> {
     Ok(diary_entries)
 }
 
-/// Validate date format is YYYY-MM-DD with calendar accuracy
-fn is_valid_date_format(date_str: &str) -> bool {
-    // Use chrono to validate the date is both well-formed and calendar-accurate
-    // This correctly rejects dates like "2024-02-31" or "2023-02-29" (non-leap year)
-    // Chrono's %Y-%m-%d format:
-    //   - Requires 4-digit year (%Y) - rejects "24-01-15"
-    //   - Accepts lenient month/day (accepts both "01" and "1")
-    //   - Validates calendar accuracy (rejects Feb 31, non-leap year Feb 29, etc.)
-    match chrono::NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
-        Ok(date) => {
-            // Additional check: year must be >= 1000 to ensure 4-digit years
-            // This rejects dates like "0024-01-15" which chrono accepts
-            date.year() >= 1000
-        }
-        Err(_) => false,
+/// Adds the missing zeros to a date such as `2024-1-5`. Any other text stays as it is, and
+/// `import::prepare_entries` refuses it when it is not a date.
+fn pad_date(date: String) -> String {
+    // chrono also accepts a sign and spaces before a number.
+    let plain = date.chars().all(|c| c.is_ascii_digit() || c == '-');
+    match chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d") {
+        Ok(parsed) if plain => parsed.format("%Y-%m-%d").to_string(),
+        _ => date,
     }
 }
 
@@ -264,7 +247,7 @@ mod tests {
             "entries": [
                 {
                     "title": "Invalid Date",
-                    "body": "This should be skipped.",
+                    "body": "The import must refuse this.",
                     "date": "2024/01/15",
                     "time": "10:00",
                     "tags": [],
@@ -284,11 +267,10 @@ mod tests {
         let result = parse_jrnl_json(json);
         assert!(result.is_ok());
 
+        // The entry stays in the list, so the shared check refuses the file.
         let entries = result.unwrap();
-        // Only the valid entry should be imported
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].date, "2024-01-16");
-        assert_eq!(entries[0].title, "Valid Entry");
+        assert_eq!(entries.len(), 2);
+        assert!(crate::import::prepare_entries(entries).is_err());
     }
 
     #[test]
@@ -339,39 +321,16 @@ mod tests {
     }
 
     #[test]
-    fn test_is_valid_date_format() {
-        // Valid dates - standard format
-        assert!(is_valid_date_format("2024-01-15"));
-        assert!(is_valid_date_format("2023-12-31"));
-        assert!(is_valid_date_format("2024-02-29")); // Leap year - valid
-        assert!(is_valid_date_format("2000-02-29")); // Leap year (divisible by 400)
-        assert!(is_valid_date_format("2024-01-01")); // First day of year
-        assert!(is_valid_date_format("2024-12-31")); // Last day of year
-
-        // Valid dates - chrono accepts lenient formatting (single digits)
-        assert!(is_valid_date_format("2024-1-15")); // Single digit month (chrono accepts this)
-        assert!(is_valid_date_format("2024-01-5")); // Single digit day (chrono accepts this)
-        assert!(is_valid_date_format("2024-1-5")); // Both single digit (chrono accepts this)
-
-        // Invalid dates - format issues
-        assert!(!is_valid_date_format("2024/01/15")); // Wrong separator
-        assert!(!is_valid_date_format("24-01-15")); // 2-digit year
-        assert!(!is_valid_date_format("")); // Empty string
-        assert!(!is_valid_date_format("not-a-date")); // Garbage
-
-        // Invalid dates - calendar accuracy (chrono validates these!)
-        assert!(!is_valid_date_format("2024-13-01")); // Invalid month
-        assert!(!is_valid_date_format("2024-01-32")); // Invalid day
-        assert!(!is_valid_date_format("2024-00-15")); // Invalid month (0)
-        assert!(!is_valid_date_format("2024-01-00")); // Invalid day (0)
-        assert!(!is_valid_date_format("2024-02-30")); // February 30th doesn't exist
-        assert!(!is_valid_date_format("2024-02-31")); // February 31st doesn't exist
-        assert!(!is_valid_date_format("2023-02-29")); // Not a leap year
-        assert!(!is_valid_date_format("1900-02-29")); // Not a leap year (divisible by 100 but not 400)
-        assert!(!is_valid_date_format("2024-04-31")); // April only has 30 days
-        assert!(!is_valid_date_format("2024-06-31")); // June only has 30 days
-        assert!(!is_valid_date_format("2024-09-31")); // September only has 30 days
-        assert!(!is_valid_date_format("2024-11-31")); // November only has 30 days
+    fn test_pad_date() {
+        for (date, expected) in [
+            ("2024-01-15", "2024-01-15"),
+            ("2024-1-5", "2024-01-05"),
+            ("2024-2-31", "2024-2-31"),
+            ("not-a-date", "not-a-date"),
+            ("+2024-1-5", "+2024-1-5"),
+        ] {
+            assert_eq!(pad_date(date.to_string()), expected);
+        }
     }
 
     #[test]

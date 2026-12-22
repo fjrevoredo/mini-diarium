@@ -3,7 +3,7 @@ title: Importing Data
 slug: import
 description: Import journal entries from Mini Diary, Day One, jrnl, or plain text files. Fenmark includes built-in importers and supports custom Rhai import plugins.
 order: 5
-updated: 2026-11-01
+updated: 2026-12-22
 tags: import, migration, Mini Diary, Day One, jrnl
 ---
 
@@ -31,6 +31,10 @@ Imports are **additive**. If an imported entry falls on a date that already has 
 This means you can safely import without worrying about overwriting your existing writing.
 
 Images embedded in the import file as `data:` images are stored in your journal's encrypted image store. Two kinds of reference are removed on import, because they name files in a different journal: inline attachment references and stored image references (`image-id://` links). The rest of the entry is imported.
+
+Fenmark keeps the formatting that its editor supports and removes all other HTML, such as scripts, style sheets and images that point to the internet. This applies to every import format, to plugins and to Markdown files.
+
+Every entry needs a real date. If one entry in the file has an invalid date, Fenmark tells you which entry it is and imports nothing. Correct the date in the file and start the import again.
 
 ## Migrating from Mini Diary
 

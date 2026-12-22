@@ -74,8 +74,9 @@ pub fn parse_dayone_json(json_str: &str) -> Result<Vec<DiaryEntry>, String> {
             continue;
         }
 
-        // Parse ISO 8601 timestamp to extract date (YYYY-MM-DD)
-        let date = parse_iso8601_to_date(&entry.creation_date)?;
+        // Without a valid timestamp the date stays empty, and `import::prepare_entries`
+        // refuses the import.
+        let date = parse_iso8601_to_date(&entry.creation_date).unwrap_or_default();
 
         // Extract title and text from content
         let (title, text) = extract_title_and_text(&entry.text);
@@ -84,13 +85,13 @@ pub fn parse_dayone_json(json_str: &str) -> Result<Vec<DiaryEntry>, String> {
         let word_count = text.split_whitespace().count() as i32;
 
         // Parse full timestamp for date_created and date_updated
-        let timestamp = parse_iso8601_to_timestamp(&entry.creation_date)?;
+        let timestamp = parse_iso8601_to_timestamp(&entry.creation_date).unwrap_or_default();
 
         entries.push(DiaryEntry {
             id: 0,
             date,
             title,
-            text,
+            text: super::escape_plain_text(&text),
             word_count,
             date_created: timestamp.clone(),
             date_updated: timestamp,
@@ -110,30 +111,26 @@ pub fn parse_dayone_json(json_str: &str) -> Result<Vec<DiaryEntry>, String> {
 /// - 2024-01-15T14:30:00.123Z (with milliseconds)
 ///
 /// Converts to local date based on timezone offset.
-fn parse_iso8601_to_date(iso_str: &str) -> Result<String, String> {
+fn parse_iso8601_to_date(iso_str: &str) -> Option<String> {
     // Parse using chrono
     use chrono::{DateTime, Utc};
 
-    let dt = iso_str
-        .parse::<DateTime<Utc>>()
-        .map_err(|e| format!("Invalid ISO 8601 date '{}': {}", iso_str, e))?;
+    let dt = iso_str.parse::<DateTime<Utc>>().ok()?;
 
     // Format as YYYY-MM-DD
-    Ok(dt.format("%Y-%m-%d").to_string())
+    Some(dt.format("%Y-%m-%d").to_string())
 }
 
 /// Parse ISO 8601 timestamp to standard timestamp format
 ///
 /// Converts ISO 8601 to our standard format: YYYY-MM-DD HH:MM:SS
-fn parse_iso8601_to_timestamp(iso_str: &str) -> Result<String, String> {
+fn parse_iso8601_to_timestamp(iso_str: &str) -> Option<String> {
     use chrono::{DateTime, Utc};
 
-    let dt = iso_str
-        .parse::<DateTime<Utc>>()
-        .map_err(|e| format!("Invalid ISO 8601 timestamp '{}': {}", iso_str, e))?;
+    let dt = iso_str.parse::<DateTime<Utc>>().ok()?;
 
     // Format as YYYY-MM-DD HH:MM:SS (UTC)
-    Ok(dt.format("%Y-%m-%d %H:%M:%S").to_string())
+    Some(dt.format("%Y-%m-%d %H:%M:%S").to_string())
 }
 
 /// Extract title and text from Day One entry content
@@ -294,28 +291,25 @@ mod tests {
     #[test]
     fn test_parse_iso8601_utc() {
         let result = parse_iso8601_to_date("2024-01-15T14:30:00Z");
-        assert!(result.is_ok());
         assert_eq!(result.unwrap(), "2024-01-15");
     }
 
     #[test]
     fn test_parse_iso8601_with_offset() {
         let result = parse_iso8601_to_date("2024-01-15T14:30:00+05:00");
-        assert!(result.is_ok());
         assert_eq!(result.unwrap(), "2024-01-15");
     }
 
     #[test]
     fn test_parse_iso8601_with_milliseconds() {
         let result = parse_iso8601_to_date("2024-01-15T14:30:00.123Z");
-        assert!(result.is_ok());
         assert_eq!(result.unwrap(), "2024-01-15");
     }
 
     #[test]
     fn test_parse_iso8601_invalid() {
         let result = parse_iso8601_to_date("not-a-date");
-        assert!(result.is_err());
+        assert!(result.is_none());
     }
 
     #[test]

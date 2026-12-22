@@ -87,7 +87,20 @@ Scripts run in a sandbox:
 
 1. No filesystem access from Rhai script code.
 2. No network access from Rhai script code.
-3. Operation limits are enforced to prevent runaway scripts.
+3. Fenmark does not load a script that uses `import` or `eval`. Put all code in one file.
+4. `sleep` stops the script with an error.
+5. `print` and `debug` do nothing. To find a mistake, return the value in the output of the script.
+6. Limits stop a script that runs too long or uses too much memory:
+   - Script file: 1 MiB
+   - Operations, callbacks of functions such as `map` and `sort` included: 1,000,000
+   - Text in one value, nested values included: 100 MB
+   - Array items or map fields in one value, nested values included: 1,000,000
+
+Fenmark checks the result of an import script before it stores the first entry:
+
+1. Each `date` must be a real date in the format `YYYY-MM-DD`. One bad date stops the import, and nothing is stored.
+2. HTML that the editor does not support is removed from `text`. This includes scripts, style elements, event handlers and links to images on the internet. Embed images as `data:` URIs (PNG, JPEG, GIF, WebP or BMP).
+3. Escape `&`, `<` and `>` in plain text that you put into `text`, or parts of it can be removed as HTML.
 
 Important:
 

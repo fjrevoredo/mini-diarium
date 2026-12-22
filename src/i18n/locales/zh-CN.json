@@ -909,6 +909,7 @@
     "attachmentExtensionMismatch": "请使用与附件相同的文件扩展名保存副本。",
     "attachmentProtectedDestination": "此位置属于日记，无法覆盖。请选择其他位置。",
     "exportJournalChanged": "导出期间日记发生了变化。请重新运行导出。",
+    "importInvalidDate": "文件中的第 {{ entry }} 个条目的日期无效。日期必须是 YYYY-MM-DD 格式的真实日期。未导入任何内容。",
     "cannotRemoveLastAuth": "无法删除最后一种认证方式。",
     "cannotReadKeyFile": "无法读取密钥文件。请检查文件是否存在且具有读取权限。",
     "cannotSaveKeyFile": "无法保存密钥文件。请检查文件夹权限。",

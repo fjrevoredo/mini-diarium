@@ -51,6 +51,8 @@ Template:
 
 ### Fixed
 
+- **An invalid date stops an import before it starts** (TODO-0185): Fenmark now tells you which entry of the file has the invalid date and imports nothing. Before, the Mini Diary and jrnl imports left out such entries without a message, and a plugin could store them under a date that does not exist.
+- **Text with angle brackets in Day One and jrnl imports** (TODO-0185): Text such as `<name@example.com>` was read as HTML and disappeared. It is now imported as text.
 - **Restore and delete of a backup wait for your answer**: The Backups panel started a restore or a delete before you answered the question, so Cancel had no effect. Fenmark now starts only after you confirm.
 - **Atomic configuration writes** (TODO-0182): Saving `config.json` now writes and syncs a private temporary file in the same directory before replacing the destination atomically while preserving restrictive permissions. Failed writes leave existing journal configuration and local-only device keys intact and remove temporary files.
 - **Pending edits saved before OS session lock** (TODO-0170): When the operating system locks the screen, logs off, or suspends, Fenmark now freezes editor input and waits up to 1 second for the active edit to finish saving before closing the journal. If the frontend does not confirm the save in time, the journal still locks unconditionally and notifies the user on the unlock screen.
@@ -63,6 +65,8 @@ Template:
 
 ### Security
 
+- **Stricter sandbox for user plugins** (TODO-0184): A plugin script could read other `.rhai` files through `import`, also from a network share, and could freeze the app with `sleep`. **Check your own scripts:** Fenmark no longer loads a script that uses `import` or `eval`, `sleep` stops the script with an error, and `print` and `debug` do nothing. The limit of 1,000,000 operations now also counts the callbacks of functions such as `map` and `sort`. A script file can now have up to 1 MiB, and one value can hold up to 1,000,000 array items or map fields.
+- **Imported entries are cleaned** (TODO-0185): All imports, plugins and Markdown files included, now remove HTML that the editor does not support, such as style sheets, scripts, event handlers and images on the internet. Formatting that the editor supports stays. PDF export cleans entries in the same way, so entries that you imported earlier are covered.
 - **What a selected backup folder shows** (TODO-0174): Backups in a folder that you select are encrypted. A person who can open the folder can see an ID of the journal, when backups were made and how large they are. The backup files also show what every journal file shows without a password, such as entry dates and word counts. See `SECURITY.md`.
 
 ## [0.10.1] - 17-12-2026

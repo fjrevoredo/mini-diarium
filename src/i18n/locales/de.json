@@ -909,6 +909,7 @@
     "attachmentExtensionMismatch": "Speichern Sie die Kopie mit derselben Dateiendung wie der Anhang.",
     "attachmentProtectedDestination": "Dieser Speicherort gehört zum Tagebuch und kann nicht überschrieben werden. Wählen Sie einen anderen Ort.",
     "exportJournalChanged": "Das Tagebuch wurde während des Exports gewechselt. Starten Sie den Export erneut.",
+    "importInvalidDate": "Der Eintrag {{ entry }} der Datei hat ein ungültiges Datum. Jedes Datum muss ein echtes Datum im Format JJJJ-MM-TT sein. Es wurde nichts importiert.",
     "cannotRemoveLastAuth": "Das letzte Authentifizierungsverfahren kann nicht entfernt werden.",
     "cannotReadKeyFile": "Die Schlüsseldatei konnte nicht gelesen werden. Überprüfe, ob die Datei existiert und du Leseberechtigung hast.",
     "cannotSaveKeyFile": "Die Schlüsseldatei konnte nicht gespeichert werden. Überprüfe die Berechtigungen des Ordners.",

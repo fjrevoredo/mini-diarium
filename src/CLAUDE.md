@@ -315,6 +315,8 @@ These are used by E2E tests — **do not remove** from components.
 
 14. **Use `onSettled` for one-shot DOM effects such as initial focus**: a reactive effect can refocus the title during entry-list updates and steal keystrokes from the body. `TitleEditor.test.tsx` covers this regression (TODO-0089). Return cleanup from `onSettled` when needed.
 
+15. **A new editor element, attribute or style needs both HTML allowlists**: `src/lib/sanitize-html.ts` (Markdown import, print layer) and `crates/mini-diarium-core/src/import/sanitize.rs` (file imports) remove everything that is not on their lists. If you add a TipTap extension and change only the editor, its markup disappears from PDF exports and from imported journals.
+
 ## Common Task Checklists
 
 ### Adding an Alignable Editor Block Node

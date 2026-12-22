@@ -3,6 +3,7 @@ import { Dialog } from '../ui/Dialog';
 import { save as saveDialog } from '../../lib/dialog';
 import { createLogger } from '../../lib/logger';
 import { generatePdfFromElement } from '../../lib/pdf';
+import { sanitizeEntryHtml } from '../../lib/sanitize-html';
 import {
   listExportPlugins,
   runExportPlugin,
@@ -178,7 +179,8 @@ export default function ExportOverlay(props: ExportOverlayProps) {
       layer.style.zIndex = '0';
       layer.style.visibility = 'hidden';
       layer.style.pointerEvents = 'none';
-      layer.innerHTML = printResult.html;
+      // This layer has no editor schema, and older entries may hold any markup.
+      layer.innerHTML = sanitizeEntryHtml(printResult.html);
       document.body.appendChild(layer);
 
       try {

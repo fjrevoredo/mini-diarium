@@ -140,6 +140,8 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
   if (/^the journal changed during the export$/i.test(raw)) {
     return t('errors.exportJournalChanged');
   }
+  const badDate = /^entry (\d+) of the import has an invalid date/i.exec(raw);
+  if (badDate) return t('errors.importInvalidDate', { entry: badDate[1] });
   if (/^attachment not found$/i.test(raw)) {
     return t('errors.attachmentNotFound');
   }

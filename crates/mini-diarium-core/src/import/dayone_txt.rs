@@ -67,8 +67,8 @@ pub fn parse_dayone_txt(txt: &str) -> Result<Vec<DiaryEntry>, String> {
             continue;
         }
 
-        // Parse the date
-        let date = parse_day_one_date(date_str)?;
+        // Without a valid date it stays empty, and `import::prepare_entries` refuses the import.
+        let date = parse_day_one_date(date_str).unwrap_or_default();
 
         // Calculate word count
         let word_count = text.split_whitespace().count() as i32;
@@ -77,7 +77,7 @@ pub fn parse_dayone_txt(txt: &str) -> Result<Vec<DiaryEntry>, String> {
             id: 0,
             date,
             title,
-            text,
+            text: super::escape_plain_text(&text),
             word_count,
             date_created: now.clone(),
             date_updated: now.clone(),
@@ -99,15 +99,15 @@ pub fn parse_dayone_txt(txt: &str) -> Result<Vec<DiaryEntry>, String> {
 ///
 /// Older/legacy exports have been seen using `"DD MMMM YYYY"` (e.g.
 /// `"15 January 2024"`, no time-of-day), which is tried as a fallback.
-fn parse_day_one_date(date_str: &str) -> Result<String, String> {
+fn parse_day_one_date(date_str: &str) -> Option<String> {
     let date_only = date_str.split(" at ").next().unwrap_or(date_str).trim();
 
     let parsed_date = NaiveDate::parse_from_str(date_only, "%B %d, %Y")
         .or_else(|_| NaiveDate::parse_from_str(date_only, "%d %B %Y"))
-        .map_err(|e| format!("Invalid Day One date format '{}': {}", date_str, e))?;
+        .ok()?;
 
     // Convert to YYYY-MM-DD format
-    Ok(format!(
+    Some(format!(
         "{:04}-{:02}-{:02}",
         parsed_date.year(),
         parsed_date.month(),
@@ -191,17 +191,17 @@ mod tests {
 
     #[test]
     fn test_parse_day_one_date_invalid() {
-        assert!(parse_day_one_date("2024-01-15").is_err()); // Wrong format
-        assert!(parse_day_one_date("32 January 2024").is_err()); // Invalid day
-        assert!(parse_day_one_date("15/January/2024").is_err()); // Wrong separator
-        assert!(parse_day_one_date("January 15 2024").is_err()); // Wrong order
+        assert!(parse_day_one_date("2024-01-15").is_none()); // Wrong format
+        assert!(parse_day_one_date("32 January 2024").is_none()); // Invalid day
+        assert!(parse_day_one_date("15/January/2024").is_none()); // Wrong separator
+        assert!(parse_day_one_date("January 15 2024").is_none()); // Wrong order
     }
 
     #[test]
     fn test_parse_day_one_date_still_rejects_wrong_order() {
         // Neither the modern ("Month D, YYYY") nor legacy ("D Month YYYY") format
         // accepts month-day-year without a comma.
-        assert!(parse_day_one_date("January 15 2024").is_err());
+        assert!(parse_day_one_date("January 15 2024").is_none());
     }
 
     #[test]
@@ -352,8 +352,7 @@ mod tests {
     fn test_parse_dayone_txt_invalid_date() {
         let txt = "\tDate:\t32 January 2024\n\nThis should fail.";
         let result = parse_dayone_txt(txt);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("Invalid Day One date format"));
+        assert_eq!(result.unwrap()[0].date, "");
     }
 
     #[test]
@@ -370,7 +369,7 @@ mod tests {
     fn test_parse_dayone_txt_non_leap_year() {
         let txt = "\tDate:\t29 February 2023\n\nThis should fail.";
         let result = parse_dayone_txt(txt);
-        assert!(result.is_err());
+        assert_eq!(result.unwrap()[0].date, "");
     }
 
     #[test]

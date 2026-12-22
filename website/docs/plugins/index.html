@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/plugins/#article",
       "headline": "Plugins",
       "description": "Extend Fenmark with Rhai script plugins for custom import and export formats. Covers the plugins folder, writing your first plugin, and API helpers.",
-      "dateModified": "2026-11-01T00:00:00Z",
+      "dateModified": "2026-12-22T00:00:00Z",
       "keywords": "plugins, Rhai, import, export, customization",
       "publisher": {
         "@type": "Organization",
@@ -608,10 +608,12 @@
         <ul>
         <li>Import scripts must define <code>fn parse(content)</code> returning an array of entry maps.</li>
         <li>Export scripts must define <code>fn format_entries(entries)</code> returning a string. (<code>export</code> is a reserved word in Rhai, so the function is named <code>format_entries</code>.)</li>
-        <li>The <code>date</code> field must be in <code>YYYY-MM-DD</code> format.</li>
-        <li>The <code>text</code> field should contain HTML (the editor uses HTML internally).</li>
+        <li>The <code>date</code> field must be a real date in <code>YYYY-MM-DD</code> format. One bad date stops the import before anything is stored.</li>
+        <li>The <code>text</code> field should contain HTML (the editor uses HTML internally). HTML that the editor does not support is removed, and so are images that are not embedded as <code>data:</code> URIs.</li>
         <li>Scripts run in a sandbox: no file system access, no network access.</li>
+        <li>Fenmark does not load a script that uses <code>import</code> or <code>eval</code>. <code>sleep</code> stops the script with an error, and <code>print</code> and <code>debug</code> do nothing.</li>
         <li>Scripts are limited to 1,000,000 operations to prevent infinite loops.</li>
+        <li>A script file can have up to 1 MiB, and one value can hold up to 100 MB of text and 1,000,000 array items or map fields, nested values included.</li>
         <li><strong>Tags are not currently passed to Rhai export scripts.</strong> Each entry map contains <code>date</code>, <code>title</code>, <code>text</code>, <code>word_count</code>, <code>date_created</code>, and <code>date_updated</code>. Tag support for Rhai plugins will be added in a future release.</li>
         </ul>
         <h2 id="official-example">Official Example</h2><p>An official example plugin is included in the repository at <code>docs/user-plugins/plain-text-timeline.rhai</code>.</p>

@@ -32,7 +32,7 @@ Load when work touches any of:
 - CSP: `src-tauri/tauri.conf.json` (`security.csp`, `dangerousDisableAssetCspModification`)
 - Network isolation: `src-tauri/src/lib.rs` (init script, `on_navigation`, `on_new_window`, Windows COM handler, macOS WKContentRuleList handler); `src/lib/network-isolation-script.ts` (TS copy — must stay in sync with Rust)
 - E2E env-var isolation: `src-tauri/src/lib.rs` (`MINI_DIARIUM_E2E*`)
-- Sanitization of imported HTML/Markdown: `src/lib/markdown.ts` (DOMPurify)
+- Sanitization of imported HTML/Markdown and of the print layer: `crates/mini-diarium-core/src/import/sanitize.rs` (ammonia), `src/lib/sanitize-html.ts` and `src/lib/markdown.ts` (DOMPurify)
 - Anything involving passwords, keys, nonces, zeroization, or persistence of entry content
 
 **Examples**
@@ -251,9 +251,15 @@ FTS was removed in v0.2.0 (schema v4) because the plaintext `entries_fts` table 
 
 ## 10. Plugin / Rhai sandbox
 
-- User scripts live in `{diary_dir}/plugins/*.rhai`. No filesystem access, no network access, Rhai `set_max_operations` and other safety limits applied (`plugin/rhai_loader/runtime.rs:13-15`, inside `create_sandboxed_engine`).
+- User scripts live in `{app_data_dir}/plugins/*.rhai`. No filesystem access and no network access. The defaults of `Engine::new()` are **not** a sandbox; `create_sandboxed_engine` (`plugin/rhai_loader/runtime.rs`) and the crate features close it:
+  - `import`: removed by the `no_module` feature of `rhai` in `crates/mini-diarium-core/Cargo.toml`. Without it a script can read files by a computed path, network shares included. Never drop this feature.
+  - `eval`: disabled symbol, so the script does not compile. `sleep`: overridden to return an error, because it blocks the thread and escapes the operation limit. `print`/`debug`: silent, because journal text must not reach the standard output.
+  - Limits: 1,000,000 operations, 32 call levels, 100 MB of text and 1,000,000 array items or map fields per value (nested values included, `parse_json` results too), 1 MiB per script file (`MAX_SCRIPT_BYTES` in `mod.rs`).
+  - `on_progress` holds one operation budget for the whole run, because Rhai gives each callback of `map`, `filter` or `sort` a copy of the counter. Never remove it and never reuse an engine for a second run.
+  - Rhai checks sizes after a call returns. `replace` and `parse_json` check first, because one call could end the process. Total memory has no limit: a callback that returns a large array for each item can still use it up. A plugin can therefore crash the app, but it cannot read files or send data.
+  - After each `rhai` upgrade, look for new default packages, keywords or features that reach files, time or output.
 - Built-ins and Rhai plugins share the same `ImportPlugin`/`ExportPlugin` traits (`plugin/mod.rs`). There is **no privileged built-in path** — built-ins implement the same interface as user-provided extensions (see `PHILOSOPHY.md:204`).
-- The `unsafe impl Send for RhaiImportPlugin {}` / `unsafe impl Sync` (and the matching pair on `RhaiExportPlugin`) at `plugin/rhai_loader/runtime.rs:126-127,150-151` is **justified** because the AST is immutable after compilation and the Engine is created fresh per invocation. **Adding cached mutable engines, plugin state, or shared mutable AST invalidates the justification** — flag for redesign and update or remove the `unsafe` blocks accordingly. See `src-tauri/CLAUDE.md` Gotcha #7.
+- The `unsafe impl Send for RhaiImportPlugin {}` / `unsafe impl Sync` (and the matching pair on `RhaiExportPlugin`) at `plugin/rhai_loader/runtime.rs` is **justified** because the AST is immutable after compilation and the Engine is created fresh per invocation. **Adding cached mutable engines, plugin state, or shared mutable AST invalidates the justification** — flag for redesign and update or remove the `unsafe` blocks accordingly. See `src-tauri/CLAUDE.md` Gotcha #7.
 - Rhai's `export` is a reserved keyword → export scripts must define `fn format_entries(entries)` (not `fn export`). The `RhaiExportPlugin` wrapper calls `"format_entries"` internally. See `src-tauri/CLAUDE.md` Gotcha #6.
 - The plugin registry is built **once at startup**; diary-directory changes require app restart. Do not add hot-reload without threat modelling — it opens a path for the plugin dir to swap underneath a running unlock. See `src-tauri/CLAUDE.md` Gotcha #5.
 - `unsafe impl Send + Sync` should only ever appear on Rhai wrappers. Any new `unsafe impl` on a plugin type requires explicit review.
@@ -270,7 +276,8 @@ FTS was removed in v0.2.0 (schema v4) because the plaintext `entries_fts` table 
   - `read_file_bytes` accepts only `jpg`, `jpeg`, `png`, `gif`, `webp`, `bmp` (`commands/files.rs:7`).
   - `read_text_file` accepts only `.md` (`commands/files.rs:27`).
   - **Any new file-read command must add an explicit extension allowlist and a size cap.** No exceptions.
-- **HTML/Markdown sanitization on import:** Markdown imports go through DOMPurify in `src/lib/markdown.ts:18-21` before TipTap. **Do not bypass.** TipTap's own sanitization is not sufficient for untrusted markdown.
+- **HTML sanitization uses one allowlist in two places.** Every file import, built-in or Rhai, goes through `import::prepare_entries` (core, `import/sanitize.rs`) before the first insert. Markdown import and the print layer go through `sanitizeEntryHtml` (`src/lib/sanitize-html.ts`); the print layer needs it because it has no editor schema and older entries were stored without a cleanup. **Do not bypass either**, and change both lists together when the editor gets a new element, attribute or style. Images must be embedded `data:` URIs of the types in the image store.
+- **Dates:** `import::prepare_entries` refuses the whole import when one date is not a real `YYYY-MM-DD` date. The message names the position of the entry and never the value, because it reaches the plaintext log. Importers must pass a bad date through, not skip the entry silently.
 - **Export side:** JSON and Markdown are intentionally plaintext (Principle 4). Adding an "encrypted export" format requires explicit design review — it conflicts with Easy In, Easy Out (Principle 4 in `PHILOSOPHY.md:67-88`).
 - The reindex hook in `commands/import.rs::import_entries` (`// Search index hook:`) must be preserved when refactoring imports — see Section 9.
 
@@ -333,7 +340,7 @@ window-state:default
 - **Mutex poisoning must not panic.** Commands must propagate a string error rather than letting a panic escape the Tauri boundary. A panic in a synchronous command can abort the process, because it unwinds into the WebView callback. A panic on a background thread (an `async` command, `run_blocking`) does not abort: it poisons every mutex the panicking thread held, and later `.unwrap()` calls on those mutexes panic too. A panic inside `commands::run_blocking` auto-locks the journal (reason `background-task-failed`), and every lock path recovers poisoned guards so the connection is always dropped (TODO-0147). For DB-only commands, use `with_unlocked_db` (canonical errors: `"Journal state lock failed"` / `"Journal must be unlocked"`). For commands that must open-code the preamble, use `.map_err(|_| "Journal state lock failed".to_string())`. **Do not** use `.unwrap()` on a Mutex — that converts a poisoned lock into a process abort.
 - **Schema migrations** (`db/schema/migrations/`) must be idempotent and wrapped in a transaction. Historical v3→v4 and v4→v5 followed this; new migrations must too. Bump `SCHEMA_VERSION` (`db/schema/mod.rs`) and document the migration step inline. Every bump must also decide the forward-compatibility marker `db_settings.min_reader_version` (set it in both the migration step and `create_schema`, or delete it) and update the tripwire in `db/schema/compat.rs` — see the checklist there and `docs/decisions/2026-09-schema-forward-compatibility.md`. Any new open path must call the compat guard before its first write.
 - New commands must be registered in **two** places: `src-tauri/src/commands/mod.rs` (module) and `lib.rs` `generate_handler![]`. Missing either causes silent failure or compile error. Add the typed wrapper in the matching command-category sub-file under `src/lib/tauri/`. See `src-tauri/CLAUDE.md` "Adding a New Tauri Command".
-- `unsafe` blocks outside crypto crates appear in four places: `screen_lock.rs` (Win32 subclass / WTS APIs), the two Rhai wrapper `Send + Sync` impls in `rhai_loader/runtime.rs:126-151`, and the two network-isolation platform handlers in `lib.rs` — `install_webresource_requested_handler` (Windows COM, `lib.rs:373+`) and `install_content_rule_list` (macOS ObjC2, `lib.rs:448+`). Each `unsafe` block has a `// SAFETY:` comment justifying it. **Any new `unsafe` block elsewhere requires explicit security review and a `SAFETY:` block matching that pattern.**
+- `unsafe` blocks outside crypto crates appear in four places: `screen_lock.rs` (Win32 subclass / WTS APIs), the two Rhai wrapper `Send + Sync` impls in `rhai_loader/runtime.rs`, and the two network-isolation platform handlers in `lib.rs` — `install_webresource_requested_handler` (Windows COM, `lib.rs:373+`) and `install_content_rule_list` (macOS ObjC2, `lib.rs:448+`). Each `unsafe` block has a `// SAFETY:` comment justifying it. **Any new `unsafe` block elsewhere requires explicit security review and a `SAFETY:` block matching that pattern.**
 
 ---
 
@@ -373,7 +380,7 @@ Run through this list when modifying anything in Section 1's load-trigger surfac
 - [ ] Does this add a Tauri capability? Is it strictly necessary, scoped, and documented in `SECURITY.md`?
 - [ ] Does this read `MINI_DIARIUM_E2E*` env vars **outside** `src-tauri/src/lib.rs` setup? Move the read to `lib.rs`.
 - [ ] Does this add a new file-read command? Explicit extension allowlist + size cap?
-- [ ] Does this touch import? Is DOMPurify still on the path for HTML/Markdown ingestion?
+- [ ] Does this touch import or print? Do file imports still go through `import::prepare_entries`, and Markdown import and the print layer through `sanitizeEntryHtml`?
 - [ ] Does this touch `remove_auth_method`? Is the last-slot guard still intact?
 - [ ] Does this touch `require_all_auth` enforcement? Are **all** single-method unlock paths still guarded?
 - [ ] Does this expand the threat model (sync, share, cloud feature)? **Update `SECURITY.md` *before* shipping.**

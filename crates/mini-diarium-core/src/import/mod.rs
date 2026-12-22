@@ -1,10 +1,60 @@
 // Import parsers + their serde structs are sealed to the crate (open-core M2 / TODO-0077):
-// the only public import path is through the plugin registry (`plugin::register_all` wires
-// the builtin importers). Nothing beyond that is part of the stable façade.
+// the only public path to them is the plugin registry (`plugin::register_all` wires the
+// builtin importers). The façade adds `prepare_entries`, which every import must call.
 pub(crate) mod dayone;
 pub(crate) mod dayone_txt;
 pub(crate) mod jrnl;
 pub(crate) mod minidiary;
+mod sanitize;
+
+use chrono::Datelike;
+
+use crate::db::{count_words, strip_attachment_refs, strip_image_id_refs, DiaryEntry};
+
+/// Checks and cleans the entries of an importer, built-in or plugin, before they are stored.
+///
+/// Fails when any entry has a date that is not a real `YYYY-MM-DD` date, so a caller that
+/// stores the result never stores a part of a bad file. The message names the position only:
+/// it reaches the log file, and the value comes from the imported content. The position does
+/// not count blank entries that the importer left out.
+pub fn prepare_entries(entries: Vec<DiaryEntry>) -> Result<Vec<DiaryEntry>, String> {
+    if let Some(index) = entries.iter().position(|e| !is_iso_date(&e.date)) {
+        return Err(format!(
+            "Entry {} of the import has an invalid date. Dates must be real dates in the format \
+             YYYY-MM-DD. Nothing was imported.",
+            index + 1
+        ));
+    }
+    Ok(entries
+        .into_iter()
+        .map(|mut entry| {
+            // Attachment and stored-image refs of a Mini Diarium JSON export hold ids of the
+            // exporting journal; here the same id can name an unrelated file. Exported images
+            // travel as `data:` URIs and are kept.
+            let text = strip_image_id_refs(&strip_attachment_refs(&entry.text));
+            entry.text = sanitize::sanitize_entry_html(&text);
+            entry.word_count = count_words(&entry.text);
+            entry
+        })
+        .collect())
+}
+
+/// Whether `date` is a real calendar date, written exactly as `YYYY-MM-DD`.
+fn is_iso_date(date: &str) -> bool {
+    // chrono also accepts `2024-1-5`, so compare with the canonical form. A year below 1000 is
+    // a two-digit year with padding, and a year above 9999 has more than four digits.
+    chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok_and(|d| {
+        (1000..=9999).contains(&d.year()) && d.format("%Y-%m-%d").to_string() == date
+    })
+}
+
+/// Turns the plain text of an import file into entry HTML, so that `<name@example.com>` or
+/// `a<b` stays text and is not read as a tag.
+fn escape_plain_text(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
 
 // Import → image-normalization round-trip tests. These live here (rather than in the app
 // crate's `commands/import.rs`) because they reach the image-store internals through
@@ -33,6 +83,122 @@ mod roundtrip_tests {
             metadata: None,
             locked: false,
         }
+    }
+
+    #[test]
+    fn prepare_entries_refuses_the_whole_import_for_one_bad_date() {
+        for date in [
+            "",
+            "2024-02-30",
+            "2023-02-29",
+            "2024-13-01",
+            "2024-1-5",
+            "24-01-05",
+            "0024-01-05",
+            "2024/01/05",
+            "05-01-2024",
+            " 2024-01-05",
+            "2024-01-05T10:00:00Z",
+            "+2024-01-05",
+            "+10000-01-01",
+            "secret words",
+        ] {
+            let entries = vec![entry("2024-02-29", "ok", "a"), entry(date, "bad", "b")];
+            let error = super::prepare_entries(entries).expect_err(date);
+            assert!(
+                error.starts_with("Entry 2 of the import has an invalid date"),
+                "{error}"
+            );
+            assert!(date.is_empty() || !error.contains(date), "{error}");
+        }
+    }
+
+    #[test]
+    fn day_one_imports_report_a_bad_date_by_position_only() {
+        let json = r#"{"entries": [
+            {"creationDate": "2024-01-05T10:00:00Z", "text": "a"},
+            {"creationDate": "secret words", "text": "b"}
+        ]}"#;
+        let txt = "\tDate:\t05 January 2024\n\na\n\tDate:\tsecret words\n\nb\n";
+        for parsed in [
+            super::dayone::parse_dayone_json(json),
+            super::dayone_txt::parse_dayone_txt(txt),
+        ] {
+            let error = parsed.and_then(super::prepare_entries).unwrap_err();
+            assert!(
+                error.starts_with("Entry 2 of the import has an invalid date"),
+                "{error}"
+            );
+            assert!(!error.contains("secret"), "{error}");
+        }
+    }
+
+    #[test]
+    fn prepare_entries_recounts_words_after_the_cleanup() {
+        let text = "<style>p { color: red }</style><p>two words</p>";
+        let entries = super::prepare_entries(vec![entry("2024-01-05", "t", text)]).unwrap();
+        assert_eq!(entries[0].text, "<p>two words</p>");
+        assert_eq!(entries[0].word_count, 2);
+    }
+
+    #[test]
+    fn json_export_of_editor_formatting_survives_the_import() {
+        let text = concat!(
+            r##"<h2 dir="rtl">Day</h2><p style="text-align:center"><strong>a</strong> <em>b</em> "##,
+            r##"<u>c</u> <s>d</s> <mark data-color="#faf594" style="background-color:#faf594">e</mark> "##,
+            r##"<span style="color:#ff0000;font-size:18px">f</span> &amp; &lt;g&gt;</p>"##,
+            r##"<ul><li><p>h</p></li></ul><blockquote><p>i</p></blockquote><hr>"##,
+        );
+        let exported = vec![entry("2024-01-05", "t", text)];
+        let json = crate::export::export_entries_to_json(
+            exported,
+            &std::collections::HashMap::new(),
+            &std::collections::HashMap::new(),
+        );
+        let parsed = super::minidiary::parse_minidiary_json(&json.unwrap()).unwrap();
+        assert_eq!(super::prepare_entries(parsed).unwrap()[0].text, text);
+    }
+
+    #[test]
+    fn plain_text_formats_keep_text_that_looks_like_markup() {
+        let body = "Mail <john@example.com> if a < b && b > c <script>x</script>";
+        let escaped =
+            "Mail &lt;john@example.com&gt; if a &lt; b &amp;&amp; b &gt; c &lt;script&gt;x&lt;/script&gt;";
+        let dayone = serde_json::json!({
+            "metadata": { "version": "1.0" },
+            "entries": [{
+                "creationDate": "2024-01-05T10:00:00Z", "modifiedDate": "2024-01-05T10:00:00Z",
+                "timeZone": "UTC", "text": format!("Title\n\n{body}"),
+            }],
+        });
+        let jrnl = serde_json::json!({
+            "tags": {},
+            "entries": [{
+                "title": "Title", "body": body, "date": "2024-01-05", "time": "10:00",
+                "tags": [], "starred": false,
+            }],
+        });
+        let txt = format!("\tDate:\t05 January 2024\n\nTitle\n\n{body}\n");
+        for (name, parsed) in [
+            (
+                "dayone",
+                super::dayone::parse_dayone_json(&dayone.to_string()),
+            ),
+            ("jrnl", super::jrnl::parse_jrnl_json(&jrnl.to_string())),
+            ("txt", super::dayone_txt::parse_dayone_txt(&txt)),
+        ] {
+            let entries = super::prepare_entries(parsed.unwrap()).unwrap();
+            assert_eq!(entries.len(), 1, "{name}");
+            assert_eq!(entries[0].text.trim(), escaped, "{name}");
+        }
+    }
+
+    /// The markup that the toolittle Tagebuch plugin script writes.
+    #[test]
+    fn markup_of_the_toolittle_script_survives_the_import() {
+        let text = "<h2>10:30</h2><p>Gr\u{fc}\u{df}e &amp; <strong>a</strong><em>b</em><u>c</u><s>d</s><br>e</p><p></p>";
+        let entries = super::prepare_entries(vec![entry("2024-01-05", "t", text)]).unwrap();
+        assert_eq!(entries[0].text, text);
     }
 
     fn tiny_png_html() -> String {

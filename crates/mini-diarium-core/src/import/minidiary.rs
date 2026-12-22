@@ -1,14 +1,15 @@
 use crate::db::queries::{DiaryEntry, EntryMetadata};
-use log::{debug, warn};
+use log::debug;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// Mini Diary JSON export format schema (actual format from Mini Diary app)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MiniDiaryJson {
     pub metadata: Metadata,
-    /// Entries stored as a map with date (YYYY-MM-DD) as key
-    pub entries: HashMap<String, Entry>,
+    /// Entries stored as a map with date (YYYY-MM-DD) as key. Sorted, so an error that names
+    /// the position of an entry names the same one each time.
+    pub entries: BTreeMap<String, Entry>,
 }
 
 /// Metadata section of the JSON export
@@ -87,10 +88,6 @@ fn parse_minidiary_array_format(json_str: &str) -> Result<Vec<DiaryEntry>, Strin
     let mut diary_entries = Vec::with_capacity(doc.entries.len());
 
     for entry in doc.entries {
-        if !is_valid_date_format(&entry.date) {
-            warn!("Invalid date format '{}', skipping", entry.date);
-            continue;
-        }
         let word_count = crate::db::queries::count_words(&entry.text);
         let date_updated = if entry.date_updated.is_empty() {
             now.clone()
@@ -110,7 +107,7 @@ fn parse_minidiary_array_format(json_str: &str) -> Result<Vec<DiaryEntry>, Strin
         });
     }
 
-    debug!("Successfully parsed {} valid entries", diary_entries.len());
+    debug!("Successfully parsed {} entries", diary_entries.len());
     Ok(diary_entries)
 }
 
@@ -125,11 +122,6 @@ fn parse_mini_diary_object_format(mini_diary: MiniDiaryJson) -> Result<Vec<Diary
     let mut diary_entries: Vec<DiaryEntry> = Vec::new();
 
     for (date, entry) in mini_diary.entries {
-        if !is_valid_date_format(&date) {
-            warn!("Invalid date format '{}', skipping", date);
-            continue;
-        }
-
         let word_count = crate::db::queries::count_words(&entry.text);
         let date_updated = parse_timestamp(&entry.date_updated).unwrap_or_else(|| now.clone());
 
@@ -146,7 +138,7 @@ fn parse_mini_diary_object_format(mini_diary: MiniDiaryJson) -> Result<Vec<Diary
         });
     }
 
-    debug!("Successfully parsed {} valid entries", diary_entries.len());
+    debug!("Successfully parsed {} entries", diary_entries.len());
     Ok(diary_entries)
 }
 
@@ -171,13 +163,6 @@ fn parse_timestamp(timestamp: &str) -> Option<String> {
     }
 
     None
-}
-
-/// Validates date format (YYYY-MM-DD) with strict 4-digit year
-fn is_valid_date_format(date: &str) -> bool {
-    use chrono::NaiveDate;
-    // Require exactly YYYY-MM-DD (10 chars) to reject 2-digit years
-    date.len() == 10 && NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok()
 }
 
 #[cfg(test)]
@@ -259,9 +244,9 @@ mod tests {
         }"#;
 
         let result = parse_minidiary_json(json);
-        // Should succeed but skip the invalid entry
+        // The entry stays in the list, so the shared check refuses the file.
         assert!(result.is_ok());
-        assert_eq!(result.unwrap().len(), 0); // Invalid entry skipped
+        assert!(crate::import::prepare_entries(result.unwrap()).is_err());
     }
 
     #[test]
@@ -271,19 +256,6 @@ mod tests {
         let result = parse_minidiary_json(json);
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("Failed to parse JSON"));
-    }
-
-    #[test]
-    fn test_is_valid_date_format() {
-        assert!(is_valid_date_format("2024-01-01"));
-        assert!(is_valid_date_format("2024-12-31"));
-        assert!(is_valid_date_format("2024-02-29")); // Leap year
-
-        assert!(!is_valid_date_format("2024-13-01")); // Invalid month
-        assert!(!is_valid_date_format("2024-01-32")); // Invalid day
-        assert!(!is_valid_date_format("01-01-2024")); // Wrong format
-        assert!(!is_valid_date_format("2024/01/01")); // Wrong separator
-        assert!(!is_valid_date_format("24-01-01")); // 2-digit year
     }
 
     #[test]

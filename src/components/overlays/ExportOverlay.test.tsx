@@ -334,7 +334,7 @@ describe('ExportOverlay', () => {
 
       vi.spyOn(tauri, 'printEntries').mockResolvedValueOnce({
         entries_exported: 1,
-        html: '<img src="one.png" /><img src="two.png" />',
+        html: '<img src="data:image/png;base64,AAAA" /><img src="data:image/png;base64,BBBB" />',
       });
       vi.mocked(saveDialog).mockResolvedValueOnce('/test/export.pdf');
 
@@ -351,12 +351,32 @@ describe('ExportOverlay', () => {
       await waitFor(() => expect(pdfLib.generatePdfFromElement).toHaveBeenCalled());
     });
 
+    it('puts no active markup or remote image of an older entry into the page', async () => {
+      vi.spyOn(tauri, 'printEntries').mockResolvedValueOnce({
+        entries_exported: 1,
+        html:
+          '<div class="md-print-entry"><style>* { display: none }</style>' +
+          '<p onclick="x()">Text<img src="https://e.example/a.png"></p></div>',
+      });
+      vi.mocked(saveDialog).mockResolvedValueOnce('/test/export.pdf');
+
+      renderWithI18n(() => <ExportOverlay isOpen={true} onClose={vi.fn()} />);
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /^Print$/ })).toBeInTheDocument(),
+      );
+      fireEvent.click(screen.getByRole('button', { name: /^Print$/ }));
+
+      await waitFor(() => expect(pdfLib.generatePdfFromElement).toHaveBeenCalled());
+      const layer = vi.mocked(pdfLib.generatePdfFromElement).mock.lastCall![0];
+      expect(layer.innerHTML).toBe('<div class="md-print-entry"><p>Text</p></div>');
+    });
+
     it('still generates the PDF when decode() rejects for a broken image', async () => {
       decodeMock.mockRejectedValue(new Error('decode failed'));
 
       vi.spyOn(tauri, 'printEntries').mockResolvedValueOnce({
         entries_exported: 1,
-        html: '<img src="broken.png" />',
+        html: '<img src="data:image/png;base64,AAAA" />',
       });
       vi.mocked(saveDialog).mockResolvedValueOnce('/test/export.pdf');
 
