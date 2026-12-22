@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797907261975,
+  "lastUpdate": 1797963927549,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42068,6 +42068,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 538000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "d72a9a6d12e093be0c49e1a8d5c0046e98bbb274",
+          "message": "docs(todo): plan the plugin catalog and archive TODO-0184 and TODO-0185",
+          "timestamp": "2026-12-22T19:16:07+01:00",
+          "tree_id": "5b30ac351c42e8e3977808a2cb6ddcfeddc4ba54",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/d72a9a6d12e093be0c49e1a8d5c0046e98bbb274"
+        },
+        "date": 1797963925878,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 542000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
