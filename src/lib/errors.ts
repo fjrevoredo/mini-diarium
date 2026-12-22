@@ -27,7 +27,7 @@ const EXACT_MESSAGES: Readonly<Record<string, Parameters<T>[0] | undefined>> = {
   'This file is not a journal backup': 'errors.recovery.notABackup',
   'This file is too large for a journal backup': 'errors.recovery.tooLarge',
   'This backup file is damaged': 'errors.recovery.damaged',
-  'This backup has no password and no key file': 'errors.recovery.noSignIn',
+  'This backup has no sign-in method': 'errors.recovery.noSignIn',
   'This backup opens only on the device that made it, and this device has no key for it':
     'errors.recovery.otherDevice',
   'A file with this name already exists in the folder': 'errors.recovery.targetExists',

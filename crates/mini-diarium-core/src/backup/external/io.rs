@@ -310,10 +310,11 @@ pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
 #[cfg(not(windows))]
 fn reserve_and_rename(from: &Path, to: &Path) -> io::Result<()> {
     drop(OpenOptions::new().write(true).create_new(true).open(to)?);
-    fs::rename(from, to).map_err(|e| {
+    let renamed = fs::rename(from, to);
+    if renamed.is_err() {
         let _ = fs::remove_file(to);
-        e
-    })
+    }
+    renamed
 }
 
 /// Writes `bytes` to `dir/name` through a random temporary name. Replaces an old version.

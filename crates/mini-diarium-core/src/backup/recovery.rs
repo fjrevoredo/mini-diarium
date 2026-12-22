@@ -26,7 +26,7 @@ const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
 pub const ERR_NOT_A_BACKUP: &str = "This file is not a journal backup";
 pub const ERR_BACKUP_TOO_LARGE: &str = "This file is too large for a journal backup";
 pub const ERR_BACKUP_DAMAGED: &str = "This backup file is damaged";
-pub const ERR_NO_WAY_IN: &str = "This backup has no password and no key file";
+pub const ERR_NO_WAY_IN: &str = "This backup has no sign-in method";
 pub const ERR_OTHER_DEVICE: &str =
     "This backup opens only on the device that made it, and this device has no key for it";
 pub const ERR_TARGET_EXISTS: &str = "A file with this name already exists in the folder";
