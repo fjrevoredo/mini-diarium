@@ -7,6 +7,8 @@ import { SevereServiceError } from 'webdriverio';
 type E2eMode = 'clean' | 'stateful';
 const e2eMode: E2eMode = process.env['E2E_MODE'] === 'stateful' ? 'stateful' : 'clean';
 const isCleanMode = e2eMode === 'clean';
+// The app generates 16 hexadecimal digits, and a selected backup folder refuses an ID with a hyphen.
+const statefulJournalId = 'e2e57a7ef0e2e57a';
 const statefulRoot = process.env['E2E_STATEFUL_ROOT'] ?? join(process.cwd(), '.e2e-stateful');
 
 // temp dirs for clean-room E2E isolation
@@ -269,9 +271,9 @@ export const config: WebdriverIO.Config = {
             statefulConfigPath,
             JSON.stringify({
               journals: [
-                { id: 'e2e-stateful', name: 'E2E Stateful Journal', path: statefulDataDir },
+                { id: statefulJournalId, name: 'E2E Stateful Journal', path: statefulDataDir },
               ],
-              active_journal_id: 'e2e-stateful',
+              active_journal_id: statefulJournalId,
             }),
           );
         }
