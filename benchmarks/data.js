@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797963927549,
+  "lastUpdate": 1797977895358,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42098,6 +42098,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 542000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "fd50b108dfcb971c874dda5cb7f74e93eb946cf5",
+          "message": "docs(explorations): assess a UI migration to Rune",
+          "timestamp": "2026-12-22T23:09:06+01:00",
+          "tree_id": "9519a2df9258ef90845927b6c66dc9d6bf0f8919",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/fd50b108dfcb971c874dda5cb7f74e93eb946cf5"
+        },
+        "date": 1797977893959,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 532000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
