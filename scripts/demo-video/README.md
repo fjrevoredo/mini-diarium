@@ -13,6 +13,8 @@ The hex view shows the real bytes of the captured journal file. Gold marks the e
 
 ## Make a new version
 
+You need Node 22.5 or later (`node:sqlite`), Microsoft Edge, and `ffmpeg` with `libx264`, `libsvtav1` and `libwebp` on `PATH`.
+
 The work folder is `.agent-dev/demo-video/` (ignored by Git). Download the variable font [Plus Jakarta Sans](https://github.com/google/fonts/tree/main/ofl/plusjakartasans) to `.agent-dev/demo-video/pjs.ttf` first. The repository holds no copy of the brand font.
 
 ```powershell
@@ -23,7 +25,7 @@ node scripts/demo-video/render.mjs stills 0.5,7,13,31
 node scripts/demo-video/render.mjs video
 ```
 
-Copy `web.av1.mp4`, `web.mp4` and `poster.webp` to `website/assets/` under a new version number, because the site caches assets by name. Update the preload link, the poster and the sources in `website/index.html`. Browsers with AV1 support use the smaller AV1 file. Other browsers use H.264.
+Copy `web.av1.mp4`, `web.mp4` and `poster.webp` to `website/assets/` under a new version number, because the site caches assets by name. In `website/index.html`, update the preload link, the poster, the two sources and the fallback `<img>`. If you change the AV1 settings, compare the `codecs` value of the source with the profile and level that `ffprobe` shows. Set `HOMEPAGE_UPDATED` in `scripts/generate-website-blog.mjs` to the current date, then run `bun run website:build-static`. Browsers with AV1 support use the smaller AV1 file. Other browsers use H.264.
 
 `master.mp4` is the high-quality original. Do not commit it: the site does not use it, and it makes each clone larger. The maintainer keeps the originals outside this repository, with the name `demo-vN-master.mp4`. Use the original for uploads to other sites, or to encode the web files again without a new capture:
 

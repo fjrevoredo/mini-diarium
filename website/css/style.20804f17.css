@@ -385,7 +385,7 @@ section {
 
 /* ===== Demo ===== */
 .demo {
-  padding: clamp(3rem, 8vw, 6rem) 0;
+  padding: 0 0 clamp(3rem, 8vw, 6rem);
 }
 
 .demo-window {

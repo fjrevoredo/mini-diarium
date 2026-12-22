@@ -90,7 +90,7 @@
   // Camera inside the app window: focus point (app px) and zoom.
   const cam = track([
     [0, [522, 250, 6]], [3.65, [519, 250, 6.15]],
-    [5.3, [742, 270, 1.9]], [7.0, [742, 270, 1.9]], [8.2, [640, 360, 1.1]], [8.85, [640, 360, 1.1]], [10.1, [596, 272, 3.1]],
+    [5.3, [781, 296, 1.72]], [7.0, [781, 296, 1.72]], [8.2, [640, 360, 1.1]], [8.85, [640, 360, 1.1]], [10.1, [596, 272, 3.1]],
     [14.4, [596, 272, 3.1]], [14.45, [640, 360, 1.42]], [16.9, [640, 360, 1.5]],
     [16.95, [774, 296, 1.75]], [17.7, [781, 296, 1.72]], [18.2, [640, 360, 1.1]], [18.5, [640, 360, 1.1]], [19.2, [640, 351, 1.46]], [21.9, [640, 351, 1.5]],
     [22.0, [640, 360, 1.1]], [25.4, [772, 452, 1.72]],
@@ -119,7 +119,6 @@
   // Real bytes of the database file. Gold marks the encrypted text of the entry on screen.
   $('hexhead').innerHTML = `diary.db<span style="float:right;color:#6b675e">${C.size.toLocaleString('en-US')} bytes on disk</span>`;
   const bytes = C.hex.match(/../g).map((h) => parseInt(h, 16));
-  const base = C.off & ~15;
   const lines = [];
   for (let r = -3; r < 11; r++) {
     const row = r + 3;

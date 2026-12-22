@@ -5,10 +5,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dataDir, readState } from '../agent-dev/session.mjs';
+import { inspect, validateSandbox } from '../agent-dev/lifecycle.mjs';
+import { claim, dataDir, readState } from '../agent-dev/session.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const work = resolve(here, '../../.agent-dev/demo-video');
+const work = resolve(process.env.DEMO_WORK ?? resolve(here, '../../.agent-dev/demo-video'));
 const cap = resolve(work, 'cap');
 const PASSWORD = 'correct horse battery';
 const LINE_1 = "I haven't told anyone this yet.";
@@ -37,6 +38,11 @@ const pad = (n, width) => String(n).padStart(width, '0');
 
 const state = readState();
 if (state?.mode !== 'sandbox') throw new Error('start an agent-dev sandbox first');
+// A stale state file can name a port that another app uses now, with a real journal.
+const release = await claim();
+validateSandbox();
+const info = await inspect(state);
+if (!info.running) throw new Error(`the sandbox is not ready: ${info.phase}`);
 mkdirSync(cap, { recursive: true });
 
 const edge = await chromium.launch({ channel: 'msedge' });
@@ -48,7 +54,8 @@ await edge.close();
 const browser = await chromium.connectOverCDP(`http://127.0.0.1:${state.port}`);
 try {
   const context = browser.contexts()[0];
-  const page = context.pages()[0];
+  const page = context.pages().find((p) => p.url() === info.page_url);
+  if (!page) throw new Error('the sandbox page was not found');
   page.setDefaultTimeout(8000);
   const cdp = await context.newCDPSession(page);
   // Three times the size, so the camera in compose.html can move in without blur.
@@ -73,6 +80,7 @@ try {
     });
 
   // Seed
+  if (resolve(await invoke('get_diary_path')) !== resolve(dataDir, 'diary.db')) throw new Error('not the sandbox journal');
   await invoke('rename_journal', { id: await invoke('get_active_journal_id'), name: 'Personal' });
   await page.evaluate(() => {
     localStorage.setItem('theme-preference', 'dark');
@@ -154,7 +162,7 @@ try {
   sqlite.close();
   const off = bytes.indexOf(text);
   if (off < 0) throw new Error('encrypted entry not found in the file');
-  const start = (off & ~15) - 32;
+  const start = Math.max(0, Math.min((off & ~15) - 32, (bytes.length - 16 * 14) & ~15));
   writeFileSync(
     resolve(cap, 'cipher.json'),
     JSON.stringify({ off, len: text.length, start, size: bytes.length, hex: bytes.subarray(start, start + 16 * 14).toString('hex') }),
@@ -203,4 +211,5 @@ try {
   console.log(`captured to ${cap}`);
 } finally {
   await browser.close();
+  release();
 }

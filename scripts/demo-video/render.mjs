@@ -88,10 +88,11 @@ try {
     await Promise.all(pages.map(run));
     const master = resolve(work, 'master.mp4');
     // Fast scaling rounds the near-black background to a visible green tint.
-    const convert = 'format=gbrp,scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p';
+    // The screenshots carry an ICC profile, which would replace the BT.709 tags in the file.
+    const convert = 'sidedata=mode=delete:type=ICC_PROFILE,format=gbrp,scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709';
     ffmpeg('-framerate', String(FPS), '-i', resolve(frames, '%05d.jpg'), '-vf', convert, '-c:v', 'libx264', '-crf', '12', ...color, master);
     encodeWeb(master);
-    ffmpeg('-i', resolve(frames, String(POSTER * FPS).padStart(5, '0') + '.jpg'), '-quality', '86', resolve(work, 'poster.webp'));
+    ffmpeg('-i', resolve(frames, String(POSTER * FPS).padStart(5, '0') + '.jpg'), '-c:v', 'libwebp', '-q:v', '86', resolve(work, 'poster.webp'));
     console.log(`${total} frames -> ${work}`);
   }
 } finally {
