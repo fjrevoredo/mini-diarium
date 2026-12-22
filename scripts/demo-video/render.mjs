@@ -19,7 +19,7 @@ const POSTER = 7;
 const [mode = 'video', list = ''] = process.argv.slice(2);
 
 function ffmpeg(...args) {
-  const { status } = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'inherit' });
+  const { status } = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'inherit' }); // NOSONAR — developer-controlled PATH: known toolchain executable
   if (status !== 0) throw new Error('ffmpeg failed');
 }
 const color = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'];

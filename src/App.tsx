@@ -129,7 +129,7 @@ function App() {
   });
 
   onSettled(() => {
-    initializeAuth();
+    void initializeAuth();
     initializeTheme();
     void loadNotifications();
 
