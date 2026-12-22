@@ -13,13 +13,15 @@ TODO entry format:
 - After creating a new TODO, update the `Latest TODO ID` marker to reflect the new highest ID
 - Use the `todo-manager` skill (`.agents/skills/todo-manager/`) for creation, tracking, archival, and validation
 
-**Latest TODO ID: TODO-0183** — next new TODO should be TODO-0184
+**Latest TODO ID: TODO-0184** — next new TODO should be TODO-0185
 
 ---
 
 ## High Priority
 
 ---
+
+- [ ] **TODO-0184: Close the module-import gap in the Rhai plugin sandbox** — the docs say that plugins have no file system or network access, but `create_sandboxed_engine` (`crates/mini-diarium-core/src/plugin/rhai_loader/runtime.rs`) keeps the default `FileModuleResolver` of `Engine::new()`, so a script can `import` other `.rhai` files by a path computed at run time. On Windows that path can be a network share (`\\server\share\x`), so an export plugin could put journal text into it. Found by source review of rhai 1.27.0, not run; evidence: [exploration](../explorations/2026-12-22-plugin-catalog-and-in-app-plugin-management.md) (F3). Acceptance: every `import` in a plugin fails, for relative, absolute and network paths, and no file is opened; tests cover import and export plugins; array and map sizes have limits that the official scripts and a large journal export stay under; the plugin guides say that `import` is not available; the CHANGELOG has a `### Security` entry that also warns users whose own scripts use `import`. Must ship before the plugin catalog opens.
 
 - [ ] **TODO-0155: Rename the display name to Fenmark (Stage 1 + store titles)** — Every name users see changes to **Fenmark** and the website moves to `fenmark.app`; internal identifiers (`com.minidiarium`, MSIX identity, Store ID, Flatpak/WinGet IDs, crate names) stay. Work runs on the branch `rebrand/fenmark` and follows the plan `docs/plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md` (Milestones 1-7); background in `docs/explorations/2026-09-20-rebrand-name-shortlist.md` and `docs/explorations/2026-10-13-rebrand-identifiers-round-2.md`. Acceptance: the app UI (all locales), `productName`, installers (NSIS hook removes the old install, deb/rpm replace `mini-diarium`), Linux metadata, website, README and store listing titles show Fenmark; `mini-diarium.com` 301-redirects to `fenmark.app`; existing users keep their journals and preferences with no migration. Install-identifier renames (binary, cask, WinGet ID, Flatpak ID) and the repo rename are a separate follow-up plan. **Status 2026-11-16:** 0.8.0 shipped as Fenmark on every channel (GitHub, website, Flathub, WinGet, Homebrew, Microsoft Store package). Left: the Microsoft Store listing name (listing-only submission 12 waits for certification; it must publish before the 0.8.1 release, or CI deletes it), the SourceForge title (Task 5.4), CHANGELOG lines per store listing (Task 7.3), cleanup and final verification (Tasks 7.4-7.5). Task-level status is in the plan file, which is local only (`.git/info/exclude`).
 
