@@ -12,6 +12,13 @@ if (rebrandBanner && rebrandBannerClose) {
   });
 }
 
+// Demo video: visitors who prefer reduced motion start it themselves
+const demoVideo = document.getElementById('demo-video');
+if (demoVideo && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  demoVideo.autoplay = false;
+  demoVideo.pause();
+}
+
 // Mobile nav toggle
 const navToggle = document.getElementById('nav-toggle');
 const navLinks = document.getElementById('nav-links');

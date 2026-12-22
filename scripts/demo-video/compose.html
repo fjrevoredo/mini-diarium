@@ -1,0 +1,219 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  @font-face { font-family: Jakarta; src: url(/work/pjs.ttf); font-weight: 200 800; }
+  @font-face { font-family: Mono; src: url(/repo/fonts/JetBrainsMono-Regular.ttf); }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1920px; height: 1080px; overflow: hidden; background: #0e0e0e; font-family: Jakarta; color: #f0ede6; }
+  .abs { position: absolute; left: 0; top: 0; }
+  #glow { width: 1920px; height: 1080px; background: radial-gradient(1100px 620px at 50% 58%, #f5c94d1f, #0e0e0e00 70%); }
+  #frame { overflow: hidden; background: #191d24; }
+  #cam { transform-origin: 0 0; width: 1280px; height: 720px; }
+  #cam img { width: 1280px; height: 720px; display: block; }
+  #cover { left: 395px; top: 226px; width: 785px; height: 100px; background: #191d24; }
+  .g { position: absolute; white-space: pre; font: 18px/24px 'Segoe UI'; color: #f9fafb; }
+  #caret { width: 1.4px; height: 24px; background: #f5c94d; }
+  .cap { width: 1920px; top: 78px; text-align: center; font-size: 76px; line-height: 96px; font-weight: 700; letter-spacing: -0.025em; }
+  b { color: #f5c94d; font-weight: inherit; }
+  #hex { background: #131313; font: 28px/40px Mono; color: #6b675e; }
+  #hexhead { position: absolute; left: 0; right: 0; top: 0; height: 76px; padding: 0 40px; line-height: 76px; background: #1f1f1f; color: #f0ede6; border-bottom: 1px solid #2a2a2a; }
+  #rows { position: absolute; left: 40px; top: 100px; white-space: pre; }
+  #rows i { font-style: normal; color: #f5c94d; }
+  #find { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; padding: 0 40px; line-height: 128px; background: #1f1f1f; border-top: 1px solid #2a2a2a; font-size: 40px; color: #f0ede6; }
+  #find span { position: absolute; }
+  .no { width: 1920px; text-align: center; font-size: 150px; line-height: 180px; font-weight: 750; letter-spacing: -0.035em; }
+  #end { width: 1920px; height: 1080px; text-align: center; }
+  #end > * { position: absolute; width: 1920px; left: 0; }
+</style>
+<div id="glow" class="abs"></div>
+<div id="frame" class="abs">
+  <div id="cam" class="abs">
+    <img id="a" class="abs" /><img id="b" class="abs" />
+    <div id="cover" class="abs"></div>
+    <div id="glyphs"></div>
+    <div id="caret" class="abs"></div>
+  </div>
+  <div id="hex" class="abs">
+    <div id="hexhead">diary.db</div>
+    <div id="rows"></div>
+    <div id="find"><span id="q" style="left: 40px"></span><span id="res" style="right: 40px; color: #f5c94d">0 matches</span></div>
+  </div>
+</div>
+<svg id="cursor" class="abs" width="44" height="60" viewBox="0 0 22 30"><path d="M2 2V23L7.4 18.2L11 26.6L15 24.9L11.4 16.7H18.6Z" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round" /></svg>
+<div id="caps"></div>
+<div id="nos"></div>
+<div id="end" class="abs">
+  <img src="/repo/docs/brand/fenmark-lockup-light.svg" style="width: 760px; left: 580px; top: 296px" />
+  <div style="top: 512px; font-size: 64px; font-weight: 650; letter-spacing: -0.02em">The journal only you can open.</div>
+  <div style="top: 640px; font-size: 38px; font-weight: 500; color: #a8a49b">Free and open source for Windows, macOS, and Linux</div>
+  <div style="top: 742px; font-size: 60px; font-weight: 700; color: #f5c94d">fenmark.app</div>
+</div>
+<div id="black" class="abs" style="width: 1920px; height: 1080px; background: #0e0e0e"></div>
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const M = await (await fetch('/work/cap/meta.json')).json();
+  const C = await (await fetch('/work/cap/cipher.json')).json();
+
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const ease = (x) => { x = clamp(x); return x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2; };
+  const out = (x) => 1 - (1 - clamp(x)) ** 4;
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+  // Fades in at `a`, out before `b`.
+  const vis = (t, a, b, d = 0.35) => Math.min(seg(t, a, a + d), 1 - seg(t, b - d, b));
+  // Keyframes: [time, value-array]; each move ends at its time and starts at the previous one.
+  const track = (keys) => (t) => {
+    let i = keys.findIndex((k) => k[0] > t);
+    if (i === 0) return keys[0][1];
+    if (i < 0) return keys.at(-1)[1];
+    const e = ease(seg(t, keys[i - 1][0], keys[i][0]));
+    return keys[i][1].map((v, n) => keys[i - 1][1][n] + (v - keys[i - 1][1][n]) * e);
+  };
+  // Stable pseudo-random number, so each frame renders the same on every run.
+  const rnd = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+  const REST = [256, 236, 1408, 792];
+  const FULL = [0, 0, 1920, 1080];
+  const text = M.L1 + '\n' + M.L2;
+
+  // Key times: human rhythm, slower after spaces and punctuation.
+  const keyAt = [];
+  let at = 0.75;
+  for (let i = 0; i < text.length; i++) {
+    keyAt.push(at);
+    at += 0.036 + rnd(i) * 0.04 + (text[i] === ' ' ? 0.018 : 0);
+    if (text[i] === '.') at += 0.75;
+    if (text[i] === '\n') at += 0.15;
+  }
+
+  const T = { ui: 3.65, lock: 8.6, scramble: 8.75, hex: 10.15, find: 11.9, pw: 14.5, unlock: 16.75, search: 18.35, hit: 21.85, no: 25.2, end: 28.0, stop: 32.4 };
+
+  // Camera inside the app window: focus point (app px) and zoom.
+  const cam = track([
+    [0, [522, 250, 6]], [3.65, [519, 250, 6.15]],
+    [5.3, [742, 270, 1.9]], [7.0, [742, 270, 1.9]], [8.2, [640, 360, 1.1]], [8.85, [640, 360, 1.1]], [10.1, [596, 272, 3.1]],
+    [14.4, [596, 272, 3.1]], [14.45, [640, 360, 1.42]], [16.9, [640, 360, 1.5]],
+    [16.95, [774, 296, 1.75]], [17.7, [781, 296, 1.72]], [18.2, [640, 360, 1.1]], [18.5, [640, 360, 1.1]], [19.2, [640, 351, 1.46]], [21.9, [640, 351, 1.5]],
+    [22.0, [640, 360, 1.1]], [25.4, [772, 452, 1.72]],
+  ]);
+  const left = track([[0, [363]], [3.65, [363]], [5.3, [372]]]);
+  const frameRect = track([[0, FULL], [3.65, FULL], [5.1, REST]]);
+  // Pointer path in app px.
+  const pointer = track([
+    [7.2, [900, 520]], [8.35, [1204, 34]], [16.0, [700, 640]], [16.6, [668, 506]], [17.5, [760, 330]], [18.25, [1044, 34]],
+    [18.8, [1044, 34]], [19.0, [980, 560]], [20.9, [980, 560]], [21.7, [640, 426]], [23, [640, 426]],
+  ]);
+  const clicks = [T.lock, T.unlock, T.search, T.hit];
+
+  const caps = [
+    [5.5, 8.5, "Write what you <b>can't say out loud</b>."],
+    [10.5, 14.3, 'This is all <b>anyone else</b> sees.'],
+    [14.6, 17.9, 'Your password brings it back.'],
+    [18.6, 21.9, 'Find the day <b>it got real</b>.'],
+    [22.3, 25.1, 'Words, images, files. <b>All encrypted.</b>'],
+  ].map(([a, b, h]) => { const e = document.createElement('div'); e.className = 'abs cap'; e.innerHTML = h; $('caps').append(e); return { a, b, e }; });
+  const nos = ['No account.', 'No cloud.', 'No tracking.'].map((s, i) => { const e = document.createElement('div'); e.className = 'abs no'; e.textContent = s; e.style.top = 270 + i * 180 + 'px'; $('nos').append(e); return e; });
+
+  let order = 0;
+  const glyphs = M.glyphs.o.map(([ch, x, y, w]) => { const e = document.createElement('span'); e.className = 'g'; e.textContent = ch; e.style.left = x + 'px'; e.style.top = y + 'px'; $('glyphs').append(e); return { e, ch, x, y, w, i: order++ }; });
+
+  // Real bytes of the database file. Gold marks the encrypted text of the entry on screen.
+  $('hexhead').innerHTML = `diary.db<span style="float:right;color:#6b675e">${C.size.toLocaleString('en-US')} bytes on disk</span>`;
+  const bytes = C.hex.match(/../g).map((h) => parseInt(h, 16));
+  const base = C.off & ~15;
+  const lines = [];
+  for (let r = -3; r < 11; r++) {
+    const row = r + 3;
+    let h = '', s = '';
+    for (let c = 0; c < 16; c++) {
+      const p = row * 16 + c, v = bytes[p], abs = C.start + p, on = abs >= C.off && abs < C.off + C.len;
+      const wrap = (z) => (on ? `<i>${z}</i>` : z);
+      h += wrap(v.toString(16).padStart(2, '0')) + (c === 7 ? '  ' : ' ');
+      const ch = v > 32 && v < 127 ? String.fromCharCode(v) : '.';
+      s += wrap(ch.replace('&', '&amp;').replace('<', '&lt;'));
+    }
+    lines.push(`${(C.start + row * 16).toString(16).padStart(8, '0')}  ${h} ${s}`);
+  }
+  $('rows').innerHTML = lines.join('\n');
+
+  const pad = (n, k) => String(n).padStart(k, '0');
+  // Which capture is on screen, and the one it fades from.
+  function source(t) {
+    if (t < T.pw) { const n = keyAt.filter((k) => k <= t).length; return ['t' + pad(n, 3)]; }
+    if (t < T.unlock + 0.12) { const n = Math.round(seg(t, 14.95, 16.2) * M.pwN); return ['pw' + pad(n, 2)]; }
+    if (t < T.search) return ['back', 'pw' + M.pwN, seg(t, T.unlock + 0.12, T.unlock + 0.5)];
+    if (t < T.hit) {
+      const n = Math.min(6, Math.floor(seg(t, 19.25, 20.15) * 6.99));
+      if (t < T.search + 0.3) return ['s0', 'back', seg(t, T.search + 0.03, T.search + 0.28)];
+      return [t > 21.55 ? 'shover' : 's' + n];
+    }
+    return ['sketch', 'shover', seg(t, T.hit + 0.05, T.hit + 0.35)];
+  }
+  const load = async (img, name) => { const u = `/work/cap/${name}.jpg`; if (img.dataset.u !== u) { img.dataset.u = u; img.src = u; await img.decode(); } };
+
+  window.DURATION = T.stop;
+  window.seek = async (t) => {
+    const [top, under, mix = 1] = source(t);
+    if (under && mix < 1) { await load($('a'), under); }
+    await load($('b'), top);
+    $('a').style.opacity = under && mix < 1 ? 1 : 0;
+
+    const [fx, fy, fw, fh] = frameRect(t);
+    let [cx, cy, z] = cam(t);
+    // During the pull-back the left margin of the text stays in view.
+    if (t < 7) cx = left(t)[0] + fw / 2 / z;
+    const lift = (1 - out(seg(t, T.no - 0.3, T.no))) ;
+    const f = $('frame').style;
+    const round = seg(fx, 0, 256);
+    f.left = fx + 'px'; f.top = fy + 'px'; f.width = fw + 'px'; f.height = fh + 'px';
+    f.borderRadius = 18 * round + 'px'; f.boxShadow = `0 0 0 ${1.5 * round}px #34373d, 0 40px 120px #000c`;
+    f.opacity = t < T.no ? lift : 0;
+    const tx = fw / 2 - cx * z, ty = fh / 2 - cy * z;
+    $('cam').style.transform = `translate(${tx}px,${ty}px) scale(${z})`;
+
+    const typing = t < T.pw;
+    const ui = ease(seg(t, T.ui, T.ui + 1.1));
+    $('b').style.opacity = typing ? ui : mix;
+    $('cover').style.display = typing ? '' : 'none';
+    $('cover').style.opacity = 1;
+    $('glyphs').style.display = typing ? '' : 'none';
+    if (typing) for (const g of glyphs) {
+      const key = g.i + (g.i >= M.L1.length ? 1 : 0);
+      g.e.style.opacity = t >= keyAt[key] ? 1 : 0;
+      const s = T.scramble + 0.35 + rnd(g.i) * 0.75;
+      if (t > s) { g.e.textContent = '0123456789abcdef'[Math.floor(rnd(g.i * 31 + Math.floor(t * 18)) * 16)]; g.e.style.font = "13.33px/24px Mono"; g.e.style.color = '#f5c94d'; }
+      else { g.e.textContent = g.ch; g.e.style.font = ''; g.e.style.color = ''; }
+      // Letters slide to an even grid while they turn into hex digits.
+      const grid = 402 + 8 * (g.i < M.L1.length ? g.i : g.i - M.L1.length);
+      g.e.style.left = g.x + (grid - g.x) * ease(seg(t, T.scramble + 0.3, T.scramble + 1)) + 'px';
+      if (g.ch === ' ' && t < s) g.e.textContent = ' ';
+    }
+
+    const n = keyAt.filter((k) => k <= t).length;
+    const [kx, ky] = M.carets[Math.min(n, M.carets.length - 1)];
+    const line2 = n > M.L1.length;
+    const idle = t - (keyAt[n - 1] ?? 0) > 0.4 || n === 0;
+    $('caret').style.transform = `translate(${n === M.L1.length + 1 ? 402 : kx}px,${line2 ? 288 : 237}px)`;
+    $('caret').style.opacity = t < T.scramble && (!idle || (t % 1.06) < 0.62) ? 1 : 0;
+
+    const hx = vis(t, T.hex, T.pw + 0.1, 0.4);
+    Object.assign($('hex').style, { width: fw + 'px', height: fh + 'px', opacity: hx });
+    const q = 'bakery'.slice(0, Math.floor(seg(t, T.find, T.find + 0.6) * 6.99));
+    $('q').innerHTML = `<span style="position:static;color:#8d887d">Find in file: </span>${q}`;
+    const r = out(seg(t, T.find + 0.8, T.find + 1.15));
+    $('res').style.opacity = r; $('res').style.transform = `scale(${1.25 - 0.25 * r})`; $('res').style.transformOrigin = '100% 50%';
+
+    const [px, py] = pointer(t);
+    const press = Math.max(...clicks.map((k) => 1 - Math.min(1, Math.abs(t - k) / 0.12)));
+    const cv = Math.max(vis(t, 7.3, 8.95, 0.25), vis(t, 16.0, 19.0, 0.25), vis(t, 20.9, 22.4, 0.25));
+    $('cursor').style.opacity = cv;
+    $('cursor').style.transform = `translate(${fx + px * z + tx - 4}px,${fy + py * z + ty - 4}px) scale(${1 - 0.18 * press})`;
+
+    for (const { a, b, e } of caps) { const v = vis(t, a, b, 0.3); e.style.opacity = v; e.style.transform = `translateY(${(1 - out(seg(t, a, a + 0.6))) * 34}px)`; }
+    nos.forEach((e, i) => { const s = T.no + 0.05 + i * 0.6, k = out(seg(t, s, s + 0.45)); e.style.opacity = k * (1 - seg(t, T.end - 0.3, T.end)); e.style.transform = `translateY(${(1 - k) * 46}px)`; e.style.color = i === 2 || t < s + 0.6 ? '#f0ede6' : '#6f6b63'; });
+    [...$('end').children].forEach((e, i) => { const s = T.end + [0.05, 0.4, 0.8, 1.05][i], k = out(seg(t, s, s + 0.7)); e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * 28}px)`; });
+    $('glow').style.opacity = 0.5 * round * (t < T.no ? 1 : 0) + out(seg(t, T.end, T.end + 1.2));
+    $('black').style.opacity = Math.max(1 - seg(t, 0, 0.25), seg(t, T.stop - 0.4, T.stop));
+  };
+  await document.fonts.load('700 76px Jakarta'); await document.fonts.load('25px Mono');
+  window.ready = true;
+</script>

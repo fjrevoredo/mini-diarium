@@ -394,42 +394,16 @@ section {
   border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
-  max-width: 900px;
+  max-width: 1100px;
   margin: 0 auto;
-}
-
-.demo-titlebar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  background: var(--bg-raised);
-  border-bottom: 1px solid var(--border);
-}
-
-.demo-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-}
-
-.demo-dot-close { background: #ff5f57; }
-.demo-dot-min   { background: #febc2e; }
-.demo-dot-max   { background: #28c840; }
-
-.demo-title {
-  flex: 1;
-  text-align: center;
-  font-size: 0.75rem;
-  color: var(--text-muted);
 }
 
 .demo-media {
   width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
+  aspect-ratio: 16 / 9;
+  height: auto;
   display: block;
-  background: #111;
+  background: var(--bg);
 }
 
 /* ===== Section Headings ===== */

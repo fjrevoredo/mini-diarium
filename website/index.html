@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <link rel="preload" as="image" href="/assets/demo-v2-poster.png" fetchpriority="high" />
+  <link rel="preload" as="image" href="/assets/demo-v3-poster.webp" fetchpriority="high" />
   <link rel="preconnect" href="https://a.fsdn.com" crossorigin />
   <link rel="dns-prefetch" href="https://a.fsdn.com" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -85,16 +85,12 @@
     .hero-sourceforge,.hero-msstore{display:inline-block;margin:.1rem auto 1rem}
     .hero-source{font-size:.8rem;color:var(--text-muted)}
     .demo{padding:0 0 clamp(3rem,8vw,6rem)}
-    .demo-window{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,.6);max-width:900px;margin:0 auto}
-    .demo-titlebar{display:flex;align-items:center;gap:.5rem;padding:.75rem 1rem;background:var(--bg-raised);border-bottom:1px solid var(--border)}
-    .demo-dot{width:12px;height:12px;border-radius:50%}
-    .demo-dot-close{background:#ff5f57}.demo-dot-min{background:#febc2e}.demo-dot-max{background:#28c840}
-    .demo-title{flex:1;text-align:center;font-size:.75rem;color:var(--text-muted)}
-    .demo-media{width:100%;aspect-ratio:4/3;object-fit:cover;background:#111}
+    .demo-window{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,.6);max-width:1100px;margin:0 auto}
+    .demo-media{width:100%;aspect-ratio:16/9;height:auto;background:var(--bg)}
     @media (max-width:900px){.hero-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media (max-width:768px){.nav-links{display:none}.nav-toggle{display:block;background:none;border:none;cursor:pointer;padding:.5rem;color:var(--text);margin-left:auto}.hero-facts{grid-template-columns:1fr}.rebrand-banner-inner{padding:.9rem 0}.rebrand-banner-message{gap:.6rem}.rebrand-banner-icon{width:22px;height:22px}.rebrand-banner-text{gap:.45rem}.rebrand-banner-inner p{font-size:.85rem}}
   </style>
-  <link rel="stylesheet" href="/css/style.53d7a9cb.css" />
+  <link rel="stylesheet" href="/css/style.f3fff8e2.css" />
 
   <script type="application/ld+json">
   {
@@ -361,6 +357,19 @@
   </div>
 </section>
 
+<!-- ========== DEMO ========== -->
+<section class="demo" id="demo">
+  <div class="container">
+    <div class="demo-window">
+      <video class="demo-media" id="demo-video" autoplay loop muted playsinline controls preload="metadata" poster="assets/demo-v3-poster.webp" width="1920" height="1080" aria-label="Fenmark demo: a private diary entry is written, turns into unreadable bytes on disk, and returns with the password">
+        <source src="assets/demo-v3.av1.mp4" type='video/mp4; codecs="av01.0.09M.08"' />
+        <source src="assets/demo-v3.mp4" type="video/mp4" />
+        <img src="assets/demo-v3-poster.webp" alt="Fenmark demo: a private diary entry is written, turns into unreadable bytes on disk, and returns with the password" width="1920" height="1080" />
+      </video>
+    </div>
+  </div>
+</section>
+
 <!-- ========== NEWSLETTER ========== -->
 <section class="newsletter-cta" id="newsletter">
   <div class="container">
@@ -376,25 +385,6 @@
       <input type="submit" value="Subscribe" />
       <span class="newsletter-powered">Powered by <a href="https://buttondown.com/refer/mini_diarium" target="_blank" rel="noopener noreferrer">Buttondown</a></span>
     </form>
-  </div>
-</section>
-
-<!-- ========== DEMO ========== -->
-<section class="demo" id="demo">
-  <div class="container">
-    <div class="demo-window" role="img" aria-label="Fenmark app screenshot">
-      <div class="demo-titlebar" aria-hidden="true">
-        <div class="demo-dot demo-dot-close"></div>
-        <div class="demo-dot demo-dot-min"></div>
-        <div class="demo-dot demo-dot-max"></div>
-        <div class="demo-title">Fenmark</div>
-      </div>
-      <video class="demo-media" autoplay loop muted playsinline preload="metadata" poster="assets/demo-v2-poster.png" width="1024" height="768" aria-label="Fenmark in action: unlock a journal, browse the calendar, write a formatted entry, and lock it again">
-        <source src="assets/demo-v2.mp4" type="video/mp4" />
-        <source src="assets/demo-v2.webm" type="video/webm" />
-        <img src="assets/demo-v2-poster.png" alt="Fenmark in action: unlock a journal, browse the calendar, write a formatted entry, and lock it again" width="1024" height="768" />
-      </video>
-    </div>
   </div>
 </section>
 
@@ -972,7 +962,7 @@
   </div>
 </footer>
 
-<script src="/js/main.2b6a819c.js"></script>
+<script src="/js/main.ce5e1d3a.js"></script>
 <!--/email_off-->
 </body>
 </html>

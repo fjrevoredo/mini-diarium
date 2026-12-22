@@ -30,8 +30,8 @@ ping -n 2 127.0.0.1 >nul
 goto waitog
 :ogdone
 
-rem The homepage demo (demo-v2.mp4/.webm/-poster.png) and docs/archive/assets/demo.gif are encoded
-rem straight from a 1024x768 recording of the app's web view, not derived from a GIF,
-rem so this script does not generate them. A new recording gets new file names.
+rem This script does not generate the homepage demo (demo-v3.*):
+rem see scripts/demo-video/README.md. docs/archive/assets/demo.gif is an older recording of the app.
+rem A new recording gets new file names.
 
 echo Done.
