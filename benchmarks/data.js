@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797977895358,
+  "lastUpdate": 1797980089289,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42128,6 +42128,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 532000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "8adbf506c005f6a5274999e30be32e7b534c0c8e",
+          "message": "docs(agents): trim agent instructions and remove unused skills\n\nMove the schema version history to docs/SCHEMA_HISTORY.md and remove the tauri-v2, tiptap and exploration-mode skills.",
+          "timestamp": "2026-12-22T23:46:50+01:00",
+          "tree_id": "35a57515521673ed5378587669b7400d07b86216",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/8adbf506c005f6a5274999e30be32e7b534c0c8e"
+        },
+        "date": 1797980088059,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 461000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
