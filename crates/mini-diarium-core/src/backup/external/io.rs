@@ -308,7 +308,7 @@ pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
 /// For file systems without hard links (exFAT, many SMB mounts): `create_new` reserves the
 /// name, and the rename then replaces only that empty reservation.
 #[cfg(not(windows))]
-fn reserve_and_rename(from: &Path, to: &Path) -> io::Result<()> {
+pub(super) fn reserve_and_rename(from: &Path, to: &Path) -> io::Result<()> {
     drop(OpenOptions::new().write(true).create_new(true).open(to)?);
     let renamed = fs::rename(from, to);
     if renamed.is_err() {

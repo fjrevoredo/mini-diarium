@@ -222,6 +222,42 @@ fn unlink_dir(link: &Path) {
     fs::remove_file(link).unwrap();
 }
 
+// ── Rename without hard links ─────────────────────────────────────────────────────────
+
+#[test]
+#[cfg(not(windows))]
+fn reserve_and_rename_moves_the_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (from, to) = (tmp.path().join("from"), tmp.path().join("to"));
+    fs::write(&from, b"new").unwrap();
+    super::io::reserve_and_rename(&from, &to).unwrap();
+    assert_eq!(fs::read(&to).unwrap(), b"new");
+    assert!(!from.exists());
+}
+
+#[test]
+#[cfg(not(windows))]
+fn reserve_and_rename_keeps_an_existing_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (from, to) = (tmp.path().join("from"), tmp.path().join("to"));
+    fs::write(&from, b"new").unwrap();
+    fs::write(&to, b"old").unwrap();
+    let error = super::io::reserve_and_rename(&from, &to).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&to).unwrap(), b"old");
+    assert_eq!(fs::read(&from).unwrap(), b"new");
+}
+
+#[test]
+#[cfg(not(windows))]
+fn reserve_and_rename_removes_the_reservation_when_the_rename_fails() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (missing, to) = (tmp.path().join("missing"), tmp.path().join("to"));
+    let error = super::io::reserve_and_rename(&missing, &to).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert!(!to.exists());
+}
+
 // ── Store identity and location guards ────────────────────────────────────────────────
 
 #[test]
