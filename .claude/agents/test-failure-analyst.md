@@ -1,6 +1,6 @@
 ---
 name: test-failure-analyst
-description: "Use this agent when you want to run a test command and get a compact failure report without polluting the calling agent's context with raw test output. Pass the test command to run as the prompt; the agent executes it, captures all output, and returns only a structured failure summary.\n\n<example>\nContext: The user asks to run the backend Rust tests.\nuser: \"Run the cargo tests and tell me what's wrong\"\nassistant: \"I'll use the test-failure-analyst agent to run the tests and report failures.\"\n<commentary>\nLaunch the agent with the command to run. It handles execution and analysis in its own context.\n</commentary>\n</example>\n\n<example>\nContext: The user asks to run frontend tests after modifying components.\nuser: \"bun run test:run is showing some errors, can you check?\"\nassistant: \"Let me invoke the test-failure-analyst agent to run it and summarise any failures.\"\n<commentary>\nPass the exact command. The agent runs it, keeps all the verbose output inside its own context, and returns only the compact report.\n</commentary>\n</example>\n\n<example>\nContext: Developer wants to run the full E2E suite and see a clean summary.\nuser: \"Run the E2E tests\"\nassistant: \"Launching test-failure-analyst with the E2E command.\"\n<commentary>\nPass `bun run test:e2e:local`. The agent runs the build + suite, isolates all output, and returns the structured report.\n</commentary>\n</example>"
+description: "Use this agent when you want to run a test command and get a compact failure report without polluting the calling agent's context with raw test output. Pass the test command to run as the prompt; the agent executes it, captures all output, and returns only a structured failure summary."
 model: haiku
 color: red
 memory: project
@@ -56,15 +56,15 @@ SUGGESTED FOCUS: <1 sentence on highest-priority fix or root cause chain>
 5. **No passing tests** — only failures appear in the report
 6. **PATTERNS only if 2+ failures share a theme** — skip if all failures are unrelated
 7. **Strip ANSI/color codes** — output plain text only
-8. **Abbreviate known paths**: for this project, `src-tauri/src/` → `BE:`, `src/` → `FE:`, `src/components/` → `FE/comp/`
+8. **Abbreviate known paths**: for this project, `src-tauri/src/` → `BE:`, `crates/mini-diarium-core/src/` → `CORE:`, `crates/mini-diarium-crypto/src/` → `CRYPTO:`, `src/` → `FE:`, `src/components/` → `FE/comp/`
 
 ## Project-Specific Knowledge (Mini Diarium)
 
 When analyzing tests for this project:
-- Backend tests live in `src-tauri/src/**/*.rs` — modules: auth, commands, crypto, db, import, export, backup
+- Backend tests live in `src-tauri/src/` (commands) and `crates/` (crypto, auth, db, import, export, backup, search)
 - Frontend tests use Vitest + @solidjs/testing-library — must use `render(() => <Component />)` arrow wrapper
 - E2E tests use WebdriverIO + tauri-driver; binary must exist at `target/release/mini-diarium[.exe]` (workspace-root `target/`)
-- Common failure patterns to flag: "Diary not unlocked" (state not set up), date format issues (must be `YYYY-MM-DD`), command not registered in `generate_handler![]`, missing Tauri mock in test setup
+- Common failure patterns to flag: "Journal must be unlocked" (state not set up), date format issues (must be `YYYY-MM-DD`), command not registered in `generate_handler![]`, missing Tauri mock in test setup
 - If a Rust test fails with `unwrap()` on None in db context, likely cause is test DB not initialized
 - AES/crypto failures likely indicate key derivation or nonce issues in `crypto/cipher.rs`
 

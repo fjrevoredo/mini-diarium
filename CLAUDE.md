@@ -26,7 +26,7 @@ Operational rule for agents in this environment:
 
 - Prefer `cmd.exe /c ...` for project commands unless you have explicitly verified a Linux-native setup.
 - Do not start with bare `bun`, `vite`, `vitest`, or `tauri` from WSL in this repo. (`cargo` is fine bare.)
-- **Workspace layout:** the backend is a Cargo **workspace** (root `Cargo.toml`) with three members, layered bottom-up: (1) `crates/mini-diarium-crypto/` (`mini-diarium-crypto`: the `rusqlite`-free cryptographic base — cipher/password-hashing/master-key-wrapping); (2) `crates/mini-diarium-core/` (`mini-diarium-core`: the Tauri-free SQLite business layer — db/import/export/plugin/backup/config/search — which **depends on and re-exports** `crypto`/`auth` from the crypto crate); (3) the app crate at `src-tauri/` (`mini-diarium`: `commands/*`, OS shell), which depends on core. `Cargo.lock` and `target/` live at the repo root.
+- **Workspace layout:** a Cargo workspace with three crates, bottom-up: `crates/mini-diarium-crypto/` (cryptographic base, no `rusqlite`), `crates/mini-diarium-core/` (Tauri-free SQLite business layer; depends on the crypto crate and re-exports its `crypto`/`auth`), and the app crate `src-tauri/` (`mini-diarium`: commands and OS shell). `Cargo.lock` and `target/` are at the repo root.
 - For Rust commands, run `cargo` bare from the repo root. `--manifest-path src-tauri/Cargo.toml` targets **only the app crate**; `--workspace` targets **all three crates** (required for "run all backend tests" — without it the core and crypto module tests silently stop running):
   - `cargo test --workspace` — all backend tests (all three crates)
   - `cargo test --manifest-path crates/mini-diarium-core/Cargo.toml` — core crate only
@@ -73,16 +73,16 @@ Commands with side effects:
 
 Static marketing site — plain HTML/CSS/JS. Deploy via Coolify using `website/docker-compose.yml`.
 **Version sync:** `bump-version.sh` updates `<span class="app-version">` in `website/index.html`. Always commit it alongside version files.
-**Blog posts:** Write `posts-src/YYYY-MM-DD-slug.md`, then run `cmd.exe /c bun run website:blog`. Never hand-craft HTML in `blog/`. See [website/CLAUDE.md](website/CLAUDE.md) for the full workflow.
-**Docs pages:** Edit `docs-src/NN-slug.md`, then run `cmd.exe /c bun run website:build-static`. Never hand-craft HTML in `docs/` — all files there are generated output.
+**Blog posts:** Write `posts-src/YYYY-MM-DD-slug.md`, then run `bun run website:build-static` (PowerShell tool). Never hand-craft HTML in `blog/`. See [website/CLAUDE.md](website/CLAUDE.md) for the full workflow.
+**Docs pages:** Edit `docs-src/NN-slug.md`, then run `bun run website:build-static` (PowerShell tool). Never hand-craft HTML in `docs/` — all files there are generated output.
 **Docs are the authoritative user reference:** `website/docs-src/` is the primary source of truth for how every user-facing feature works — for both users and agents auditing feature behavior. After adding, changing, or removing any user-facing feature, update the relevant `docs-src/` file in the same task. Stale docs are a bug.
 **SEO/GEO + growth:** strategy, keyword map, status, action plan, and growth/distribution material live in `docs/seo/` (start at [docs/seo/README.md](docs/seo/README.md)).
 
 ## Command Registry
 
-All Tauri commands are registered in `src-tauri/src/lib.rs` (`generate_handler![]`). The command handlers live in the app crate (`src-tauri/src/commands/*`) and delegate to the Tauri-free business layer in the `mini-diarium-core` crate (`crates/mini-diarium-core/`); `lib.rs` re-exports the core modules (`pub use mini_diarium_core::{auth, backup, config, crypto, db, export, import, plugin, search};`) so `crate::db::…`-style paths in commands resolve. As of open-core **M2 (TODO-0077)** the commands reach core only through its **curated façade** — each module root re-exports the stable API and seals its internals (`db::queries`/`db::schema` and the `auth`/`export`/`import`/`plugin` sub-modules are `pub(crate)`; `DatabaseConnection::conn()`/`key()` never leave the crate). The contract is [`crates/mini-diarium-core/API.md`](crates/mini-diarium-core/API.md). Frontend wrappers with typed signatures live in `src/lib/tauri/` (one sub-file per command category, re-exported from the barrel `index.ts`). Rust names use `snake_case`; wrappers use `camelCase`.
+Tauri commands are registered in `src-tauri/src/lib.rs` (`generate_handler![]`). Handlers in `src-tauri/src/commands/*` delegate to `mini-diarium-core`, whose modules `lib.rs` re-exports so that `crate::db::…` paths resolve. Commands reach core only through its **curated façade**: `db::queries`, `db::schema` and the other sub-modules are `pub(crate)`, and `DatabaseConnection::conn()`/`key()` never leave the crate. The contract is [`crates/mini-diarium-core/API.md`](crates/mini-diarium-core/API.md). Typed frontend wrappers are in `src/lib/tauri/` (one file per command category, re-exported from `index.ts`). Rust names use `snake_case`; wrappers use `camelCase`.
 
-Command groups: `auth` (journal lifecycle, auth slots, multi-auth), `entries`, `files`, `search` (stub — see Gotcha #1), `nav`, `stats`, `export`, `plugin`, `backup` (snapshot listing, health, manual snapshot, verify/delete, reveal folder, read-only snapshot inspection in `commands/backup_inspect.rs`, the selected folder in `commands/backup_folder.rs`), `journal_recovery` (a backup file becomes a new journal), `debug`, `menu`, `spellcheck`, `fonts`, `tags`, `images`, `attachments`, `templates` (daily headings).
+Command groups: `auth` (journal lifecycle, auth slots, multi-auth), `entries`, `files`, `search` (in-memory scan — see Gotcha #1), `nav`, `stats`, `export`, `plugin`, `backup` (snapshot listing, health, manual snapshot, verify/delete, reveal folder, read-only snapshot inspection in `commands/backup_inspect.rs`, the selected folder in `commands/backup_folder.rs`), `journal_recovery` (a backup file becomes a new journal), `debug`, `menu`, `platform`, `spellcheck`, `fonts`, `tags`, `images`, `attachments`, `templates` (daily headings).
 
 ## Conventions
 
@@ -90,23 +90,6 @@ Command groups: `auth` (journal lifecycle, auth slots, multi-auth), `entries`, `
 
 - Backend returns `Result<T, String>`; frontend wraps `invoke()` calls with `try/catch` and sets error signals.
 - User-facing frontend errors must be sanitized with `mapTauriError()`; backend commands must validate IPC input and security invariants themselves. See [Tauri best practices](docs/best-practices/TAURI_BEST_PRACTICES.md) and [Frontend best practices](docs/best-practices/FRONTEND_BEST_PRACTICES.md).
-
-### Naming
-
-| Context | Convention | Example |
-|---------|-----------|---------|
-| TS signals | `camelCase` + `set` prefix | `isLoading` / `setIsLoading` |
-| CSS | UnoCSS utility classes | `class="flex items-center gap-2"` |
-| Dates | `YYYY-MM-DD` string | `"2024-01-15"` |
-
-### Menu Event Pattern
-
-Rust emits → frontend listens (cross-layer coordination):
-```
-menu.rs:        app.emit("menu-preferences", ())
-MainLayout.tsx: listen("menu-preferences", handler)
-```
-Menu event names are prefixed `menu-`. TODO-0065 reduced the native menu to Preferences + Quit, so this is now the **only** such event; keyboard shortcuts other than `CmdOrCtrl+,` are JS `keydown` handlers in `src/lib/keyboard-shortcuts.ts`, not OS accelerators.
 
 ## Verification Commands
 
@@ -132,7 +115,7 @@ node scripts/check-crap-gate.mjs --self-test # CRAP policy self-test
 
 1. **Search interface preserved**: `SearchResult`, `search_entries` (Rust), `searchEntries` (TS), `SearchBar.tsx`, `SearchResults.tsx`, and `src/state/search.ts` are all kept intact as the interface contract for search — do not remove them. Search is now wired into the app shell via `SearchOverlay.tsx` (triggered by the Header search button and Cmd/Ctrl+F); the backend decrypts entries in memory per query and never persists a plaintext index.
 
-2. **JSON export format (breaking change in v0.5.0)**: JSON export now outputs an array under the `"entries"` key with each entry including its `id` field, instead of a date-keyed object. Example: `{ "entries": [{ "id": 1, "date": "2024-01-15", "title": "...", "text": "...", "word_count": 0, "date_created": "...", "date_updated": "..." }] }`.
+2. **JSON export format**: an array under the `"entries"` key, and each entry has its `id`; not a date-keyed object. Fields: [website/docs-src/05-export.md](website/docs-src/05-export.md) and `crates/mini-diarium-core/src/export/json.rs`.
 
 3. **`.claude/skills/` and `.pi/skills/` are generated mirrors — never edit or commit them**: Canonical skill sources live in `.agents/skills/`. Both mirrors are gitignored and regenerated as links by `cmd.exe /c bun run sync-skills` (auto-run by `bun install` via postinstall); `.pi/skills/` receives the full set (the pi runtime has no plugin system, so `PLUGIN_SKILLS` exclusion applies only to `.claude/skills/`). If a mirror entry exists as a real directory (e.g. materialized by an old checkout), sync repairs it into a link when contents match the canonical source and **fails loudly with a `DRIFT` error** when they differ — reconcile into `.agents/skills/`, delete the `.claude` copy, and re-run. Skills already provided by a Claude Code plugin must be listed in `PLUGIN_SKILLS` inside `scripts/sync-skills.js` — otherwise duplicates appear and trigger ambiguity arises. **When installing a new plugin that ships skills, check its skill names and add them to that list.**
    Low-frequency manual workflows live under the `runbooks` dispatcher (`.agents/skills/runbooks`); its nested library entries load from `ENTRY.md` and are not top-level skills.
@@ -140,7 +123,7 @@ node scripts/check-crap-gate.mjs --self-test # CRAP policy self-test
 4. **Auto-lock fires from three independent paths** — any change to the lock/unlock flow must account for all three. See the `security-stance` skill (Section 6) for full detail on event names, the dialog-guard, and platform specifics:
    - **Frontend idle timer** (`App.tsx`): user-activity-based, controlled by `autoLockEnabled`/`autoLockTimeout`.
    - **Backend OS events** (`screen_lock.rs`): OS session lock/logoff/suspend; fires even while the app is in the background.
-   - **Frontend focus-loss lock** (`src/lib/focus-lock.ts` + `src-tauri/src/window_focus.rs`): debounced lock (`FOCUS_LOSS_DEBOUNCE_MS`, default 3s) on OS-level focus loss (minimize, alt-tab, Cmd+H), controlled by `autoLockOnFocusLoss`. Any code that opens a native dialog must import `open`/`save`/`confirm` from `src/lib/dialog.ts`, never `@tauri-apps/plugin-dialog` directly — see `src/CLAUDE.md` gotcha #10.
+   - **Frontend focus-loss lock** (`src/lib/focus-lock.ts` + `src-tauri/src/window_focus.rs`): debounced lock (`FOCUS_LOSS_DEBOUNCE_MS`, default 3s) on OS-level focus loss (minimize, alt-tab, Cmd+H), controlled by `autoLockOnFocusLoss`. Any code that opens a native dialog must import `open`/`save`/`confirm` from `src/lib/dialog.ts`, never `@tauri-apps/plugin-dialog` directly — see `src/CLAUDE.md` gotcha #12.
 
 5. **SonarCloud PR comments only summarize — they never name the offending files.** When the "SonarCloud Code Analysis" check fails, query the public SonarCloud API for the per-file breakdown instead of guessing. Recipes: `ci-gate-diagnosis` skill.
 
@@ -184,7 +167,7 @@ See [Backend guide](src-tauri/CLAUDE.md) for the full auth architecture and per-
 6. **Keep implementation commits scoped.** Each commit should contain one logical change. If a task touches unrelated files (e.g. an opportunistic refactor during a feature task), put those changes in a separate commit.
 7. **Follow [`docs/best-practices/CONTEXT_FILES_BEST_PRACTICES.md`](docs/best-practices/CONTEXT_FILES_BEST_PRACTICES.md) when editing any CLAUDE.md.** Prefer pointers over copies; update gotchas, security rules, and conventions when behavior changes; do not reintroduce file trees or command tables. Specific triggers:
    - New `data-testid` used by E2E tests → add to the canonical table in `src/CLAUDE.md`.
-   - New schema migration → bump schema version description in `src-tauri/CLAUDE.md` Gotcha #1, update the migration range comment, and follow the forward-compatibility checklist in `crates/mini-diarium-core/src/db/schema/compat.rs` (Gotcha #13: decide `min_reader_version`).
+   - New schema migration → update the schema version and any new active rule in `src-tauri/CLAUDE.md` Gotcha #1, add the version to [docs/SCHEMA_HISTORY.md](docs/SCHEMA_HISTORY.md), update the migration range comment, and follow the forward-compatibility checklist in `crates/mini-diarium-core/src/db/schema/compat.rs` (Gotcha #13: decide `min_reader_version`).
    - New Tauri command group → add the group name to the Command Registry paragraph in root `CLAUDE.md`.
 
 ## Common Task Checklists
@@ -208,7 +191,7 @@ For an explicitly requested agent-run release, use `$runbooks release` ([entry](
 
 Use `$runbooks pre-release` in Codex or `/runbooks pre-release` in Claude Code, then follow [docs/releasing/RELEASING.md](docs/releasing/RELEASING.md) for the full process. From this shell, route project commands through `cmd.exe /c ...`. Version bump script: `./bump-version.sh X.Y.Z`.
 
-**Distribution channels** on each tagged release: GitHub Releases (installers) plus WinGet, Homebrew, Flathub, and the **Microsoft Store** (MSIX, Store-signed). The Store pipeline lives in [`msix/`](msix/README.md) + [`scripts/build-msix.ps1`](scripts/build-msix.ps1) + [`.github/workflows/msstore-publish.yml`](.github/workflows/msstore-publish.yml); the first Store submission is manual, updates are CI-dispatched (non-blocking) from `release.yml`. See [docs/releasing/RELEASING.md](docs/releasing/RELEASING.md) → "Microsoft Store (MSIX)". **Windows release artifacts are code-signed via SignPath** (Foundation OSS tier, test certificate) — see [docs/releasing/RELEASING.md](docs/releasing/RELEASING.md) → "Windows Code Signing (SignPath)" and [docs/releasing/SIGNPATH_FIRST_TIME_SETUP.md](docs/releasing/SIGNPATH_FIRST_TIME_SETUP.md) for the from-scratch dashboard walkthrough.
+**Distribution channels** on each tagged release: GitHub Releases, WinGet, Homebrew, Flathub, and the Microsoft Store (MSIX, [`msix/`](msix/README.md)). Windows artifacts are signed through SignPath. Details for each channel and for signing: [docs/releasing/RELEASING.md](docs/releasing/RELEASING.md).
 
 ## Docs Maintenance
 

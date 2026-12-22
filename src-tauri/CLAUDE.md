@@ -108,7 +108,7 @@ Menu event names are prefixed `menu-`. Since TODO-0065 reduced the native menu t
 Preferences + Quit, **`menu-preferences` is the only event emitted** — every other action
 lives in the WebView (Header controls, the `⋮` overflow menu, and the JS keyboard
 shortcuts in `src/lib/keyboard-shortcuts.ts`). Preferences is also the only remaining
-OS-level accelerator (`CmdOrCtrl+,`). See root CLAUDE.md for the full cross-layer pattern.
+OS-level accelerator (`CmdOrCtrl+,`).
 
 ### Import Parser Pattern (Built-in)
 
@@ -117,7 +117,7 @@ To add a new **built-in** import format (compiled Rust):
 2. Add `pub(crate) mod FORMAT;` to `crates/mini-diarium-core/src/import/mod.rs` (import parsers are sealed to the crate as of open-core M2; the only public import path is via the plugin registry)
 3. Add a builtin wrapper struct in `crates/mini-diarium-core/src/plugin/builtins.rs` implementing `ImportPlugin`, and register it in `register_all()`
 
-The plugin system (`run_import_plugin`) is the single entry point; no per-format Tauri command is needed. The search reindex hook lives in `commands::import::import_entries` (see `// Search index hook:` comment).
+The plugin system (`run_import_plugin`) is the single entry point; no per-format Tauri command is needed. The search reindex hook lives in `src-tauri/src/commands/plugin.rs` (see `// Search index hook:` comment).
 
 For **user-scriptable** formats, users drop a `.rhai` file in `{app_data_dir}/plugins/`. See `crates/mini-diarium-core/src/plugin/rhai_loader/` for the Rhai script contract (`metadata.rs` parses the `// @name`/`// @type` header, `runtime.rs` holds the sandboxed engine) and `docs/user-plugins/USER_PLUGIN_GUIDE.md` for the end-user plugin guide and templates.
 
@@ -139,7 +139,7 @@ cargo bench --manifest-path src-tauri/Cargo.toml --bench cipher_bench   # Specif
 - **Never** send data over the network — no analytics, no telemetry, no update checks
 - Auth: A random master key is wrapped per auth slot in `auth_slots` (schema v3). Password slots use Argon2id + AES-256-GCM wrapping; keypair slots use X25519 ECIES. The master key is never stored in plaintext.
 - The `DiaryState` holds `Mutex<Option<DatabaseConnection>>` — `None` when locked, `Some` when unlocked
-- All commands that access entries must check `db_state.as_ref().ok_or("Diary not unlocked")?`
+- All commands that access entries must use `with_unlocked_db` (error: `"Journal must be unlocked"`)
 - **`unlock_diary_auto` intentionally bypasses `require_all_auth`**: Local-only journals use a device-bound key stored in `config.json` and have no user credential to combine with a second factor. The multi-auth guard only applies to password/keypair journals. Applying it to auto-key journals would always fail and is not the intended policy. See `commands/auth/auth_core.rs` `unlock_diary_auto` doc comment and `docs/decisions/2026-04-passwordless-journal.md` for the full rationale (P20, 2026-05-21 Position A decision).
 
 ### Network Isolation Defense-in-Depth Stack (v0.5.0)
@@ -150,15 +150,21 @@ The following layers prevent the embedded WebView from making outbound network r
 2. **CSP** (`tauri.conf.json`) — explicit `connect-src 'self' ipc: http://ipc.localhost`; `worker-src 'none'`; `child-src 'none'`; `frame-src 'none'`; `object-src 'none'`; `form-action 'none'`; `manifest-src 'none'`.
 3. **Init script** (`lib.rs` — `initialization_script_for_all_frames`) — nulls `RTCPeerConnection`, `WebTransport`, `Worker`, `SharedWorker`, `navigator.serviceWorker`, `navigator.sendBeacon`, `navigator.connection`, and `window.open` in all frames before any page script runs. `fetch`/`XMLHttpRequest`/`WebSocket`/`EventSource` stay available because Tauri IPC and the dev server depend on them; external network requests are blocked by CSP and platform WebView handlers. Source of truth: `src/lib/network-isolation-script.ts` — **keep the two copies in sync**.
 4. **`on_new_window(Deny)`** (`lib.rs`) — blocks `window.open()` and `target="_blank"` popup creation on all platforms.
-5. **Windows `WebResourceRequested`** (`lib.rs` `#[cfg(target_os = "windows")]`) — COM event handler that returns a synthetic `403 Forbidden` response (`SetResponse`) for external HTTP(S) requests (non-localhost).
-6. **macOS `WKContentRuleList`** (`lib.rs` `#[cfg(target_os = "macos")]`) — compiled content-blocking rule that blocks all `https?://.*` requests to non-localhost domains at the WebKit engine level.
+5. **Windows `WebResourceRequested`** (`webview_security/windows.rs`) — COM event handler that returns a synthetic `403 Forbidden` response (`SetResponse`) for external HTTP(S) requests (non-localhost).
+6. **macOS `WKContentRuleList`** (`webview_security/macos.rs`) — compiled content-blocking rule that blocks all `https?://.*` requests to non-localhost domains at the WebKit engine level.
 7. **Linux Flatpak** (`flatpak/io.github.fjrevoredo.mini-diarium.yml`) — no `--share=network` in `finish-args` → kernel namespace blocks all outbound sockets.
 
 **Opener exception**: `tauri_plugin_opener` is retained. User-clicked help/docs links open in the system browser. This is documented in `PHILOSOPHY.md` and `SECURITY.md`.
 
 ## Gotchas and Pitfalls
 
-1. **Current schema is v16**: `entries_fts` was removed in v4 for security (it stored plaintext). v5 added `id INTEGER PRIMARY KEY AUTOINCREMENT` for multi-entry-per-date support. v6 added the `db_settings` table (`require_all_auth` flag + HKDF-SHA256 MAC) to bind multi-auth requirement to the encrypted database rather than `config.json`. v7 added `tags` (AES-256-GCM encrypted name, HKDF-SHA256 keyed fingerprint for dedup) and `entry_tags` (association table with `ON DELETE CASCADE` on both sides). v8 added `custom_fonts` (unencrypted BLOB storage for user-uploaded font files; `UNIQUE(family, weight)` constraint; Regular weight required before Bold). v9 added `entry_metadata_encrypted` (nullable BLOB on the `entries` table, encrypted with the journal master key, context "entry_metadata") to store per-entry metadata such as font family and font size. v10 added `images` (content-addressed encrypted image store; HKDF-SHA256 fingerprint for dedup; AES-256-GCM encrypted `data` BLOB) and `entry_images` (junction table with `ON DELETE CASCADE` on `entry_id`, `ON DELETE RESTRICT` on `image_id`). v11 added `thumbnail_data`, `thumbnail_mime_type`, `width`, `height`, `byte_size`, `thumbnail_version` columns to `images` (nullable; backfilled lazily). v12 added `preview_enc BLOB` (nullable; AES-256-GCM encrypted 200-char plaintext preview; context `"entry_preview"`; populated by `insert_entry`/`update_entry` on every save; NULL for entries not yet saved since v12 upgrade; `get_entries_for_timeline` falls back to full-text decryption when NULL). v13 added `locked INTEGER NOT NULL DEFAULT 0` (plaintext, non-sensitive per-entry "lock against accidental edits" flag, TODO-0071; **not** a security boundary — never routed through the content-save path). It is toggled by the dedicated `set_entry_locked` command (targeted UPDATE, no re-encryption); `get_locked_entry_dates` feeds the calendar indicator. **Core owns the lock rule**, not the commands: `update_entry_with_images`, `delete_entry_by_id`, `add_tag_to_entry`, `remove_tag_from_entry`, `add_attachment_to_entry`, and `remove_attachment_from_entry` check it inside their write unit and return `db::ERR_ENTRY_LOCKED` (exactly `"entry is locked"`). Commands must pass that error through unwrapped (`mapTauriError` matches it exactly) and must not add their own pre-check; `delete_entry_if_empty` maps it to `Ok(false)` because its auto-lock and app-close callers cannot show an error. The raw primitives `insert_entry` / `update_entry` skip the lock and the image links, so the façade exports them only with `test-support` (fixtures and benches); production code uses the `*_with_images` writes. See `crates/mini-diarium-core/API.md` ("Entry lock"). `recalculate_all_word_counts` (TODO-0111, manual bulk word-count rescan) takes the opposite stance on a locked row: it *skips* it (counted in `skipped_locked`) rather than rejecting the whole command, since the operation's purpose is to fix as many entries as it safely can in one pass. v14 added `attachments` (content-addressed encrypted file store, TODO-0114: HKDF-SHA256 fingerprint for dedup via `image_fingerprint` — safe to reuse because it is a separate table; AES-256-GCM encrypted `data`; plaintext `mime_type` + `byte_size`) and `entry_attachments` (link table; the per-entry file **name** is encrypted on the link row; `ON DELETE RESTRICT` on both `entry_id` and `attachment_id` — TODO-0123: `entry_id` must not cascade, so an older app that treats an attachment-only entry as empty fails to delete it instead of dropping its links; `delete_entry_by_id` removes the links explicitly before the entry). Ownership is explicit: the links change only through `add_entry_attachment`/`remove_entry_attachment`, per-entry backup restore (crate-private `link_attachment`), and `delete_entry_by_id` — the entry save path never scans HTML for attachments. Per-entry restore is atomic per entry: blobs, row, links, and tags of one entry commit together or not at all. Orphan blobs are removed by `cleanup_orphaned_attachments` on remove and in `delete_entry_by_id`. An entry with attachments is never "empty": `delete_entry_if_empty` refuses it and `entry_has_content` reports true. v15 deletes the v1/v2 `metadata` password rows (`password_hash`, `salt`) and the `min_reader_version` marker, so older apps refuse a v15 journal; every connection also sets `PRAGMA secure_delete = ON`. Password slots move to password-slot format v2 lazily on the next password unlock (`auth/upgrade.rs`, called from `perform_unlock` after every policy check). `db_settings.master_key_generation` counts master-key rotations (`auth/rotate.rs`); whole-journal restore refuses a snapshot with a lower generation or with an original-layout password slot. v16 added `entry_templates` (AES-256-GCM encrypted `body_encrypted`, nullable `name_encrypted`; one `heading_list` row holds the daily headings as versioned JSON) and deletes the `min_reader_version` marker again, because a v15 app could rotate the master key without re-encrypting the table. Migrations run v3→v4 … v15→v16 via `apply_pending`. Every bump must also decide the forward-compatibility marker — see Gotcha #13. `insert_entry`, `update_entry`, `delete_entry`, and all import commands have `// Search index hook:` comments marking where a future search module should be plugged in.
+1. **Current schema is v16** (`SCHEMA_VERSION` in `db/schema/mod.rs`; migrations run through `apply_pending`). What each version changed and why: [docs/SCHEMA_HISTORY.md](../docs/SCHEMA_HISTORY.md). Every bump must also decide the forward-compatibility marker (Gotcha #13). Rules that are active now:
+   - **No plaintext index.** The FTS table was removed in v4 because it stored plaintext. `// Search index hook:` comments mark where a future index can attach (see Search below).
+   - **Entry lock** (`entries.locked`) prevents accidental edits; it is **not** a security boundary and never goes through the content-save path. Only `set_entry_locked` toggles it. **Core owns the rule**: the entry, tag and attachment writes check it inside their write unit and return `db::ERR_ENTRY_LOCKED` (exactly `"entry is locked"`). Commands pass that error through unwrapped (`mapTauriError` matches it exactly) and add no pre-check. `delete_entry_if_empty` maps it to `Ok(false)`, because its auto-lock and app-close callers cannot show an error. `recalculate_all_word_counts` skips a locked row and counts it in `skipped_locked`. See `crates/mini-diarium-core/API.md` ("Entry lock").
+   - **Raw writes are for tests only.** `insert_entry` / `update_entry` skip the lock and the image links, so the façade exports them only with `test-support`. Production code uses the `*_with_images` writes.
+   - **Attachments:** links change only through `add_entry_attachment`/`remove_entry_attachment`, per-entry backup restore, and `delete_entry_by_id`; the entry save path never scans HTML for them. `entry_attachments.entry_id` is `ON DELETE RESTRICT` and must not cascade, so an older app cannot drop the links of an attachment-only entry; `delete_entry_by_id` removes the links first. An entry with attachments is never "empty" (`delete_entry_if_empty`, `entry_has_content`). `cleanup_orphaned_attachments` removes orphan blobs. Per-entry restore is atomic per entry.
+   - **`preview_enc` can be NULL** for entries not saved since v12; `get_entries_for_timeline` then decrypts the full text.
+   - **Connections and keys:** every connection sets `PRAGMA secure_delete = ON`. Password slots upgrade to format v2 on the next password unlock (`auth/upgrade.rs`, after every policy check). Whole-journal restore refuses a snapshot with a lower `db_settings.master_key_generation` or with an original-layout password slot.
 
 2. **Always use `open_connection` / `open_connection_in_memory` — never `Connection::open` directly**: `PRAGMA foreign_keys` is a per-connection setting that SQLite resets on every new connection. Forgetting to set it means `ON DELETE CASCADE` / `ON DELETE RESTRICT` declarations on `entry_tags`, `entry_images`, and any future tables are silently inert. The helpers in `db/schema/create.rs` (`open_connection(path)` for file DBs, `open_connection_in_memory()` for test DBs) apply the pragma automatically. In tests that construct `DatabaseConnection` by hand, call `open_connection_in_memory()` rather than `Connection::open_in_memory()`. **Never bypass this with a direct `Connection::open` call.**
 
@@ -238,15 +244,13 @@ Activate during development: `cargo build --features experimental`. See `docs/de
 
 **Option A: Built-in (compiled Rust)**
 
-1. Create `crates/mini-diarium-core/src/import/FORMAT.rs` with a `parse_FORMAT(content: &str) -> Result<Vec<DiaryEntry>, String>` function
-2. Add `pub(crate) mod FORMAT;` to `crates/mini-diarium-core/src/import/mod.rs` (parsers stay sealed to the crate; the plugin registry is the only public path)
-3. Add a builtin wrapper struct in `crates/mini-diarium-core/src/plugin/builtins.rs` implementing `ImportPlugin` (or `ExportPlugin`), register in `register_all()`
+Import: follow the three steps in "Import Parser Pattern (Built-in)" above. Export: add the writer in `crates/mini-diarium-core/src/export/`, implement `ExportPlugin` in `plugin/builtins.rs`, and register it in `register_all()`.
 
 The plugin runner (`run_import_plugin` / `run_export_plugin`) dispatches to the builtin. No per-format Tauri command is required — the frontend discovers available formats via `list_import_plugins()` / `list_export_plugins()`.
 
 **Option B: User-scriptable (Rhai)**
 
-Users drop a `.rhai` file in `{diary_dir}/plugins/`. The file must have a `// @name`, `// @type`, and optionally `// @extensions` comment header. Import scripts define `fn parse(content)` returning an array of entry maps; export scripts define `fn format_entries(entries)` returning a string. See `docs/user-plugins/USER_PLUGIN_GUIDE.md` for templates and `crates/mini-diarium-core/src/plugin/rhai_loader/runtime.rs` for the runtime.
+Users drop a `.rhai` file in `{app_data_dir}/plugins/`. The file must have a `// @name`, `// @type`, and optionally `// @extensions` comment header. Import scripts define `fn parse(content)` returning an array of entry maps; export scripts define `fn format_entries(entries)` returning a string. See `docs/user-plugins/USER_PLUGIN_GUIDE.md` for templates and `crates/mini-diarium-core/src/plugin/rhai_loader/runtime.rs` for the runtime.
 
 ### Search
 
@@ -258,22 +262,14 @@ path used by export/stats), matches case- and accent-folded terms with AND seman
 builds HTML-escaped `<mark>` snippets, and discards everything — nothing searchable is
 ever written to disk.
 
-| Layer | File | What it provides |
-|-------|------|-----------------|
-| Core scan | `crates/mini-diarium-core/src/search/` | `mod.rs`: `SearchResult` + `SearchResponse` structs + `search_entries(db, query)` DB orchestration (open-core M2 façade). `text.rs`: DB-free, crypto-free term folding, matching, and snippet building |
-| Rust command | `src-tauri/src/commands/search.rs` | Thin `#[tauri::command] search_entries` wrapper over `mini_diarium_core::search::search_entries`; re-exports `SearchResult`/`SearchResponse` |
-| Frontend wrapper | `src/lib/tauri/search.ts` | `SearchResult` interface + `searchEntries(query)` async function returning `SearchResponse` |
-| Frontend state | `src/state/search.ts` | `searchQuery`, `searchResults`, `isSearching` signals |
-| Frontend components | `src/components/search/SearchOverlay.tsx` | Palette-style dialog mounting `SearchBar` + `SearchResults` (in `MainLayout`) |
-| | `src/components/search/SearchBar.tsx` | Debounced input with a monotonic latest-wins guard |
-| | `src/components/search/SearchResults.tsx` | Results list; click deep-links the entry via `setSelectedEntryId` |
+The scan is in `crates/mini-diarium-core/src/search/`; `text.rs` has no DB or crypto code. `SearchBar.tsx` uses a monotonic latest-wins guard, so keep it when you change the debounce.
 
 **Trigger:** Header search button + Cmd/Ctrl+F (`MainLayout` keydown handler). A result
 click sets the entry deep-link before the date so the editor opens the exact entry (a day
 can hold multiple entries), then switches `mainView` to `editor` and closes the overlay.
 
 **Indexing hook points** (`// Search index hook:` comments) remain in
-`db/queries/entries/{insert,update,delete}.rs` and `commands/import.rs`. They are unused
+`db/queries/entries/{insert,update,delete}.rs` and `src-tauri/src/commands/plugin.rs`. They are unused
 today because the in-memory scan needs no persistent index, but mark where a future index
 would plug in.
 

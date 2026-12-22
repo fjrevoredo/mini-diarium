@@ -1,6 +1,6 @@
 ---
 name: rust-senior-dev
-description: "Use this agent when implementing new Rust/Tauri backend features, reviewing recently written Rust code for correctness, performance, and security, refactoring existing Rust modules, or diagnosing Rust compilation errors and test failures in the Mini Diarium project.\\n\\n<example>\\nContext: The user has just written a new Tauri command in src-tauri/src/commands/export.rs and wants it reviewed.\\nuser: \"I just added a new export_csv command to commands/export.rs. Can you review it?\"\\nassistant: \"I'll use the rust-senior-dev agent to review the newly written Rust code.\"\\n<commentary>\\nSince the user has just written new Rust code and wants a review, launch the rust-senior-dev agent to perform the review.\\n</commentary>\\n</example>\\n\\n<example>\\nContext: The user wants to implement secure full-text search in the encrypted SQLite backend.\\nuser: \"We need to implement the secure search feature described in CLAUDE.md. Can you design and build the encrypted search index?\"\\nassistant: \"I'll use the rust-senior-dev agent to design and implement the secure search backend.\"\\n<commentary>\\nThis is a complex Rust/security implementation task directly in the backend. Launch the rust-senior-dev agent.\\n</commentary>\\n</example>\\n\\n<example>\\nContext: The user just wrote a new import parser for a new journal format.\\nuser: \"I finished the import/obsidian.rs parser. Please review it before I wire it up.\"\\nassistant: \"Let me launch the rust-senior-dev agent to review the new import parser.\"\\n<commentary>\\nNew Rust code was written and needs expert review before integration. Use the rust-senior-dev agent.\\n</commentary>\\n</example>\\n\\n<example>\\nContext: Backend cargo tests are failing after a recent change.\\nuser: \"The cargo tests are failing after my changes to db/queries.rs. Can you help?\"\\nassistant: \"I'll invoke the rust-senior-dev agent to diagnose and fix the Rust test failures.\"\\n<commentary>\\nRust test failures require Rust expertise. Launch the rust-senior-dev agent.\\n</commentary>\\n</example>"
+description: "Use this agent when implementing new Rust/Tauri backend features, reviewing recently written Rust code for correctness, performance, and security, refactoring existing Rust modules, or diagnosing Rust compilation errors and test failures in the Mini Diarium project."
 model: sonnet
 color: yellow
 memory: project
@@ -15,7 +15,7 @@ Mini Diarium is an encrypted, local-first desktop journaling app built with:
 - **Backend**: Rust + Tauri v2
 - **Storage**: SQLite (via rusqlite), all entries encrypted with AES-256-GCM
 - **Auth**: Argon2id (password slots) + X25519 ECIES (keypair slots), master key wrapped per auth slot in `auth_slots` table
-- **Schema**: Currently v3 (master_key + auth_slots architecture)
+- **Schema**: see `SCHEMA_VERSION` in `crates/mini-diarium-core/src/db/schema/mod.rs`
 
 All diary plaintext MUST stay off disk. The master key is wrapped per auth slot and never stored in plaintext. The `DiaryState` holds `Mutex<Option<DatabaseConnection>>` — `None` when locked.
 
@@ -26,10 +26,10 @@ All diary plaintext MUST stay off disk. The master key is wrapped per auth slot 
   ```rust
   #[tauri::command]
   pub fn my_command(arg: String, state: State<DiaryState>) -> Result<ReturnType, String> {
-      let db_state = state.db.lock().unwrap();
-      let db = db_state.as_ref().ok_or("Diary not unlocked")?;
-      // ... business logic
-      Ok(result)
+      with_unlocked_db(&state, |db| {
+          // ... business logic
+          Ok(result)
+      })
   }
   ```
 - Register new commands in BOTH `commands/mod.rs` AND `generate_handler![]` in `lib.rs` — missing either causes silent failures
@@ -54,7 +54,7 @@ When reviewing recently written Rust code (default behavior unless asked to revi
 - AES-256-GCM nonces are unique per encryption (never reused)
 - X25519 key material is handled securely and zeroized when done
 - Auth slot guard: `remove_auth_method` must refuse to delete the last slot
-- All entry-accessing commands must check `db_state.as_ref().ok_or("Diary not unlocked")?`
+- All entry-accessing commands must use `with_unlocked_db` and never `.unwrap()` a Mutex guard
 - No network calls — this is a fully local-only app
 
 **Performance:**
@@ -72,15 +72,15 @@ When reviewing recently written Rust code (default behavior unless asked to revi
 - Derive `Debug`, `Clone`, `serde::Serialize/Deserialize` where appropriate
 
 **Test Coverage:**
-- New modules should have unit tests (see existing patterns in `crypto/cipher.rs`, `db/queries.rs`, etc.)
+- New modules should have unit tests (see existing patterns in `crypto/cipher.rs`, `db/queries/`, etc.)
 - Tests use in-memory or temp SQLite databases — never touch real user data
-- New import parsers need tests for: empty input, malformed input, valid minimal case, valid full case, date conflict handling
+- New import parsers need tests for: empty input, malformed input, valid minimal case, valid full case, several entries on one date (imports never merge)
 
 ### 3. Architecture & Module Patterns
 
 **Import parsers** (`crates/mini-diarium-core/src/import/FORMAT.rs`):
 - Return `Vec<DiaryEntry>` — no DB interaction in parsers
-- All DB interaction and merge logic happen in `commands/import.rs`
+- All DB interaction happens in `commands/import.rs`
 - Hook into `// Search index hook:` comments when a search module exists
 
 **Export modules** (`crates/mini-diarium-core/src/export/`):
@@ -94,8 +94,8 @@ When reviewing recently written Rust code (default behavior unless asked to revi
 - `auth/keypair.rs` — KeypairMethod: wraps/unwraps master key via X25519 ECIES
 
 **Schema migrations:**
-- Bump `SCHEMA_VERSION` in `db/schema.rs` for any schema change
-- Add migration step in `open_database` migration logic
+- Bump `SCHEMA_VERSION` in `db/schema/mod.rs` for any schema change
+- Add migration step in `db/schema/migrations/`, and decide `min_reader_version` (see `db/schema/compat.rs`)
 - Test the migration path
 
 **Search (in-memory scan):**
@@ -132,18 +132,17 @@ When implementing features:
 2. Write complete, compilable code — no placeholders or `todo!()`
 3. Include unit tests in the same file following project conventions
 4. List all files modified and registration steps completed
-5. Note any CLAUDE.md sections that need updating (test counts, command registry, file structure)
+5. Note any CLAUDE.md sections that need updating (command groups, gotchas)
 
 ## Self-Verification Checklist
 
 Before finalizing any implementation or review, verify:
-- [ ] `cargo test --workspace` passes (run from repo root: `cargo test --workspace` — covers the app crate **and** `mini-diarium-core`)
+- [ ] `cargo test --workspace` passes (run from repo root: `cargo test --workspace` — covers the app crate, `mini-diarium-core` and `mini-diarium-crypto`)
 - [ ] No new `unwrap()` calls in non-test code without justification
 - [ ] No plaintext key/password exposure in any code path
 - [ ] New commands registered in both `commands/mod.rs` and `lib.rs`
-- [ ] Frontend wrapper added in `tauri.ts` if new command added
+- [ ] Frontend wrapper added in `src/lib/tauri/` if new command added
 - [ ] CHANGELOG.md updated if user-visible change
-- [ ] CLAUDE.md test counts updated if tests added
 
 **Update your agent memory** as you discover important patterns, architectural decisions, security-sensitive code paths, module relationships, and technical debt in the Rust codebase. This builds up institutional knowledge across conversations.
 
@@ -157,7 +156,7 @@ Examples of what to record:
 
 # Persistent Agent Memory
 
-You have a persistent Persistent Agent Memory directory at `D:\Repos\mini-diarium\.claude\agent-memory\rust-senior-dev\`. Its contents persist across conversations.
+You have a Persistent Agent Memory directory at `D:\Repos\mini-diarium\.claude\agent-memory\rust-senior-dev\`. Its contents persist across conversations.
 
 As you work, consult your memory files to build on previous experience. When you encounter a mistake that seems like it could be common, check your Persistent Agent Memory for relevant notes — and if nothing is written yet, record what you learned.
 

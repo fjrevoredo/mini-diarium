@@ -130,14 +130,13 @@ At the end, present using this template:
 No improvements identified.
 ```
 
-If a plan was created, add: `**Plan:** docs/plan-name.md — awaiting approval.`
+If a plan was created, add: `**Plan:** docs/plans/YYYY-MM-DD-<name>-plan.md — awaiting approval.`
 
 ## Gotchas
 
 - **Don't over-improve.** If the session went smoothly and no concrete gaps were found, say so and stop. Inventing minor tweaks dilutes the skill.
 - **One session, one reflection.** Don't chain multiple reflection cycles. If the user wants another, they'll ask.
 - **Obvious fix ≠ trivial preference.** "I'd word this differently" is a preference, not a fix. Only apply direct edits when the current text is objectively wrong or missing.
-- **Respect the user's override.** If the user says "just fix it" for something structural, apply directly. If they say "make a plan" for something small, create one. Their call always wins.
 
 ## Integration with Other Skills
 

@@ -46,7 +46,7 @@ For each PR, classify it by ecosystem using the **first** signal that matches:
    gh pr view <N> --json files --jq '.files[].path'
    ```
    - `package.json` / `package-lock.json` / `bun.lock` → npm
-   - `src-tauri/Cargo.toml` / `crates/mini-diarium-core/Cargo.toml` / `Cargo.lock` (repo root) → cargo
+   - `src-tauri/Cargo.toml` / `crates/*/Cargo.toml` / `Cargo.lock` (repo root) → cargo
    - `.github/workflows/*.yml` → actions
 
 If a PR matches multiple ecosystems (unusual but possible for grouped
@@ -57,7 +57,7 @@ Dependabot PRs), apply each procedure in order: npm → cargo → actions.
 | Ecosystem   | Procedure File          | Primary Validation                                 |
 |-------------|-------------------------|----------------------------------------------------|
 | npm         | `procedures/npm.md`     | `cmd.exe /c bun run type-check`                    |
-| cargo       | `procedures/cargo.md`   | `cmd.exe /c cargo test --workspace`                |
+| cargo       | `procedures/cargo.md`   | `cargo test --workspace`                |
 | actions     | `procedures/actions.md` | `actionlint` on the changed workflows              |
 
 ## Cross-Cutting Gotchas
@@ -70,13 +70,13 @@ Dependabot PRs), apply each procedure in order: npm → cargo → actions.
   versions won't unify). If a cargo PR touches these crates, **reject the
   PR and let the Tauri upgrade dictate the new version**. See
   `procedures/cargo.md` for the full gotcha and the abort condition.
-- **All project commands need `cmd.exe /c`.** This repo is worked on from
-  WSL over a Windows checkout. Bare `bun`/`npm`/`cargo` from WSL may fail.
+- **`bun` and `npm` commands need `cmd.exe /c`.** This repo is worked on from
+  WSL over a Windows checkout. Bare `bun`/`npm` from WSL may fail; `cargo` is fine bare.
 
 ## Scope Boundaries
 
 - **Covers:** npm (`package.json` + `bun.lock` + `package-lock.json`),
-  Cargo (`src-tauri/Cargo.toml` + `crates/mini-diarium-core/Cargo.toml` +
+  Cargo (`src-tauri/Cargo.toml` + `crates/*/Cargo.toml` +
   repo-root `Cargo.lock`), and GitHub Actions (`.github/workflows/*.yml`).
 - **Out of scope for this skill:** direct edits to other ecosystem files
   (e.g., `flake.nix`, `nix/package.nix`). The npm procedure includes an

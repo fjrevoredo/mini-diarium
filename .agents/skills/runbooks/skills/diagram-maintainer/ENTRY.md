@@ -100,7 +100,7 @@ bun run diagrams
 
 This renders all Mermaid and D2 sources back into `docs/diagrams/*.svg`.
 
-### 5. Check that expected outputs exist
+### 5. Check that the diagrams are current
 
 Run:
 
@@ -108,7 +108,7 @@ Run:
 bun run diagrams:check
 ```
 
-This is only a presence check. It does not prove semantic accuracy or visual quality.
+This compares source hashes: it finds sources that changed without a new render. It does not prove semantic accuracy or visual quality.
 
 ### 6. Review semantics
 
@@ -204,7 +204,7 @@ For most diagram tasks, use this loop:
 # 3. Regenerate
 bun run diagrams
 
-# 4. Check outputs exist
+# 4. Check that the diagrams are current
 bun run diagrams:check
 
 # 5. Visually review the changed diagrams
