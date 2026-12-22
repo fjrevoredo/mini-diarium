@@ -1,6 +1,6 @@
 # PHILOSOPHY.md
 
-_Last updated: 2026-07-21, applies to v0.4.0+_
+_Last updated: 2026-12-22, applies to v0.4.0+_
 
 This document defines the guiding principles for Fenmark. Every feature decision, architectural choice, and contribution must align with these values. When in doubt, refer back here.
 
@@ -105,7 +105,7 @@ Fenmark serves one purpose exceptionally well: **private, encrypted journaling**
 - Cloud sync (by design; offline only, but you can put the `.db` or the backup folder in any cloud-synced folder)
 - Task management, habit tracking, goal setting
 - Media galleries beyond basic embedded images
-- Plugin marketplaces or distribution platforms
+- No in-app store, open uploads, accounts, payments, ratings or download tracking. A curated catalog of free, open-source journaling plugins on the website is allowed: every version is reviewed as source code, each plugin is a local file that works without the catalog, and the app never connects to it.
 
 **When evaluating feature requests:**
 - Does this serve the core journaling use case?
@@ -162,7 +162,7 @@ If any principle is violated without strong justification, the proposal should b
 
 Some principles are absolute:
 
-- **No network access.** Fenmark never initiates any network connection; no telemetry, no update checks, no sync, no analytics. When you click a help or documentation link (About screen, Onboarding), the OS opener hands the URL to your system browser; Fenmark makes no network call itself. The browser's subsequent connection is entirely independent of this app. You can select a backup folder that is on a network drive, a mounted share or a cloud-synced folder. Fenmark then reads and writes files through the operating system, as it does for a local folder. It opens no network connection itself, asks for no server address and stores no network credentials. The operating system or your sync software moves the data, and only the backups, in which your writing is encrypted, and a small file that describes them (dates, triggers, sizes, checksums and a random journal identifier) go to that folder.
+- **No network access.** Fenmark never initiates any network connection; no telemetry, no update checks, no sync, no analytics. When you click a help, documentation or plugin catalog link, the OS opener hands the URL to your system browser; Fenmark makes no network call itself. The browser's subsequent connection is entirely independent of this app. You can select a backup folder that is on a network drive, a mounted share or a cloud-synced folder. Fenmark then reads and writes files through the operating system, as it does for a local folder. It opens no network connection itself, asks for no server address and stores no network credentials. The operating system or your sync software moves the data, and only the backups, in which your writing is encrypted, and a small file that describes them (dates, triggers, sizes, checksums and a random journal identifier) go to that folder.
 - **No custom cryptography.** Use standard algorithms and established libraries only.
 - **No password recovery.** Password recovery requires either storing the master key in recoverable form (weakening the encryption guarantee) or trusting a third-party service (violating the no-network principle). Neither is acceptable. If you lose all credentials, your data is inaccessible; this is the correct security outcome. To mitigate accidental lockout, register a second authentication method as a backup.
 - **No vendor lock-in.** Users must be able to export and migrate their data freely at any time.
@@ -203,7 +203,7 @@ pub trait ExportPlugin: Send + Sync {
 
 Any extension that fails returns `Err(String)`; it cannot panic the core. Built-in formats (Mini Diary, Day One JSON/TXT, jrnl, JSON export, Markdown export) all implement the same traits as user-provided extensions, so there is no privileged "built-in" path.
 
-User Rhai scripts placed in `<diary_dir>/plugins/` are auto-discovered at startup by `crates/mini-diarium-core/src/plugin/rhai_loader/` and registered alongside built-in plugins. This is the concrete mechanism behind "allow users to script their own export pipelines" (Principle 4).
+User Rhai scripts placed in `<app_data_dir>/plugins/` (one folder for all journals) are auto-discovered at startup by `crates/mini-diarium-core/src/plugin/rhai_loader/` and registered alongside built-in plugins. This is the concrete mechanism behind "allow users to script their own export pipelines" (Principle 4).
 
 Both `ImportOverlay.tsx` and `ExportOverlay.tsx` are wired to the plugin registry via `listImportPlugins`/`runImportPlugin` and `listExportPlugins`/`runExportPlugin`. Adding a new built-in or user-provided format requires no UI changes.
 
@@ -269,7 +269,7 @@ Imports preserve source entries as separate records. If imported data lands on a
 
 The current component set across `src/components/` covers auth, calendar, editor, layout, overlays, and the preserved search interface. Nothing outside journaling scope exists. Features shipped through v0.4.3, including multiple journals, multiple entries per day, richer editing, and local plugin-based import/export, still pass the six Decision Framework questions.
 
-The "no plugin marketplaces" rule means no distribution, discovery, or hosting of plugins. Local Rhai scripts in `<diary_dir>/plugins/` are supported because they are user-controlled, offline, and scope-neutral.
+The plugin rule in Part I keeps distribution outside the app: the website can list reviewed plugins, the user's browser downloads the file, and the app only reads local files. Rhai scripts in `<app_data_dir>/plugins/` are user-controlled and offline, whether they come from the catalog or not. See [the decision record](docs/decisions/2026-12-plugin-catalog.md).
 
 ---
 

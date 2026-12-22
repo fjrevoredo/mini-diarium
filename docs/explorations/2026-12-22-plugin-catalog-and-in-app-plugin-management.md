@@ -8,7 +8,8 @@
 
 - Where we stopped: D1-D5 decided, one external review done (Gemini 4 Neon), findings folded in, TODO-0184 to TODO-0190 created. TODO-0184 and TODO-0185 are implemented (2026-12-22); F3 and F8 describe the state before them.
 - Open decisions: none.
-- Next step: plan TODO-0186 to TODO-0190 with `manual-planning`.
+- TODO-0186 is done (2026-12-22): see the [decision record](../decisions/2026-12-plugin-catalog.md).
+- Next step: plan TODO-0187 to TODO-0190 with `manual-planning`.
 
 ## Summary
 

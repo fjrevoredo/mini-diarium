@@ -34,7 +34,7 @@ Use this file as your starting point for export plugins. It demonstrates:
 User plugins should stay aligned with Mini Diarium's philosophy:
 
 1. **Local-only by design**: no network behavior.
-2. **No marketplace model**: plugins are local files you control.
+2. **Local files**: a plugin is one file that you control. It works without a website, and Mini Diarium never connects to a plugin catalog.
 3. **Easy in, easy out**: prefer open/portable formats.
 4. **Focused scope**: journaling import/export, not unrelated app behavior.
 5. **Simple is good**: small, explicit scripts are easier to audit.

@@ -39,7 +39,7 @@ Validate against `PHILOSOPHY.md` before merging:
 2. **Boring Security**: use existing audited crates/patterns; no custom crypto.
 3. **Testing Pyramid**: add unit tests and command-level assertions.
 4. **Easy In, Easy Out**: ensure format helps migration and data ownership.
-5. **Focused Scope**: journaling-oriented only; no marketplace or unrelated features.
+5. **Focused Scope**: journaling-oriented only; no in-app store or unrelated features.
 6. **Simple is Good**: minimal API surface, explicit code, low dependency overhead.
 
 ## Implementation Requirements (Rust)
