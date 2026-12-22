@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797899750437,
+  "lastUpdate": 1797907261975,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42038,6 +42038,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 475000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "d1ead5e8f0e6aa5d6788f226815bd5ddaa018aa4",
+          "message": "chore: clear the SonarCloud bugs and the PATH finding",
+          "timestamp": "2026-12-22T03:31:42+01:00",
+          "tree_id": "9334b882b3c943b732029a851ede345a696cd350",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/d1ead5e8f0e6aa5d6788f226815bd5ddaa018aa4"
+        },
+        "date": 1797907260195,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 538000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
