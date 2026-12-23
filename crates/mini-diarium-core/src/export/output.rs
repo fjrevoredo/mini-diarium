@@ -50,6 +50,9 @@ pub(super) struct Output {
     assets_folder: PathBuf,
     journal: Arc<dyn ExportJournal>,
     watch_disk: WatchDisk,
+    /// Of the file that the export replaces.
+    #[cfg(unix)]
+    old_permissions: Option<fs::Permissions>,
 }
 
 struct Assets {
@@ -88,12 +91,6 @@ impl Output {
         let temporary = Temporary::new(parent(&target));
         journal.check_destination(&temporary.0)?;
         let opened = create_private(&temporary.0).map_err(write_error)?;
-        #[cfg(unix)]
-        if let Some(old) = &old {
-            opened
-                .set_permissions(old.permissions())
-                .map_err(write_error)?;
-        }
         Ok(Self {
             file: BufWriter::with_capacity(BUFFER_BYTES, opened),
             disk: watch_disk(&temporary.0),
@@ -103,6 +100,8 @@ impl Output {
             assets_folder: parent(file).join("assets"),
             journal,
             watch_disk,
+            #[cfg(unix)]
+            old_permissions: old.map(|m| m.permissions()),
         })
     }
 
@@ -146,9 +145,16 @@ impl Output {
             assets,
             assets_folder,
             journal,
+            #[cfg(unix)]
+            old_permissions,
             ..
         } = self;
         let file = file.into_inner().map_err(|e| write_error(e.into_error()))?;
+        // Only now, so that no other user can read an export that is not finished.
+        #[cfg(unix)]
+        if let Some(old) = old_permissions {
+            file.set_permissions(old).map_err(write_error)?;
+        }
         flush(&file).map_err(write_error)?;
         drop(file);
 
