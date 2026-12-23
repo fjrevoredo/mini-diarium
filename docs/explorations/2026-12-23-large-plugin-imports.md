@@ -9,7 +9,7 @@
 - Where we stopped: all import and export paths read, built-in paths measured, one common design tested in a prototype.
 - Decided: D1 (no operation limit), D2 (store while reading), D3 (PDF as a separate task).
 - Also decided: D4 (pictures that cannot be read) and D5 (no edits during an export).
-- Next step: write the implementation plan. It must start with the lock and cancel design (see "Import and lock").
+- Next step: run the [autonomous plan](../plans/2026-12-23-imports-and-exports-of-any-size-autonomous-plan.md). It starts with the lock and cancel design (see "Import and lock"). PDF is TODO-0195.
 
 ## Summary
 

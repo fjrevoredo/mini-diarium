@@ -148,6 +148,7 @@ See [Backend guide](src-tauri/CLAUDE.md) for the full auth architecture and per-
 
 - [Safety and user backups](docs/decisions/2026-12-safety-backup-store.md) — store identity, retention and failure boundaries.
 - [User backup folder](docs/decisions/2026-12-user-backup-folder.md) — external store ownership, catalog and outbox, offline rules, reduced manifest, journal recovery.
+- [Imports and exports of any size](docs/decisions/2026-12-imports-exports-any-size.md) — one job at a time, cancel before lock, two-thread import, temporary export file, all limits.
 - [Plugin catalog](docs/decisions/2026-12-plugin-catalog.md) — curated catalog on the website, no connection from the app, separate repository, review of every version.
 
 - [`docs/decisions/2026-04-passwordless-journal.md`](docs/decisions/2026-04-passwordless-journal.md) — Local-only (passwordless) journals: why Option B-prime (device-bound key in `config.json`) shipped over Option C (OS keychain), threat model, and the migration path if keychain support is ever built.
