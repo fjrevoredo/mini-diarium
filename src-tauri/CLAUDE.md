@@ -154,7 +154,7 @@ The following layers prevent the embedded WebView from making outbound network r
 6. **macOS `WKContentRuleList`** (`webview_security/macos.rs`) — compiled content-blocking rule that blocks all `https?://.*` requests to non-localhost domains at the WebKit engine level.
 7. **Linux Flatpak** (`flatpak/io.github.fjrevoredo.mini-diarium.yml`) — no `--share=network` in `finish-args` → kernel namespace blocks all outbound sockets.
 
-**Opener exception**: `tauri_plugin_opener` is retained. User-clicked help/docs links open in the system browser. This is documented in `PHILOSOPHY.md` and `SECURITY.md`.
+**Opener exception**: `tauri_plugin_opener` is retained. User-clicked help/docs links open in the system browser. This is documented in `PHILOSOPHY.md` and `SECURITY.md`. To show a file or folder, call `reveal_in_file_manager` (`commands/platform.rs`), not the plugin: the plugin does not work in the Flatpak sandbox.
 
 ## Gotchas and Pitfalls
 

@@ -9,6 +9,8 @@ pub mod commands;
 mod exit;
 pub mod log_capture;
 pub mod menu;
+#[cfg(target_os = "linux")]
+mod portal;
 pub mod screen_lock;
 pub mod spellcheck;
 pub mod sync_detect;

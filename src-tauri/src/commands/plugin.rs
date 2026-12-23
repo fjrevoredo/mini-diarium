@@ -1,6 +1,7 @@
 use crate::commands::auth::{with_same_session, with_unlocked_db, DiaryState};
 use crate::commands::export::ExportResult;
 use crate::commands::import::ImportResult;
+use crate::commands::platform::reveal_in_file_manager;
 use crate::commands::run_blocking;
 use crate::db::DiaryEntry;
 use crate::export::AttachmentAsset;
@@ -99,7 +100,7 @@ impl PluginStore {
     }
 
     /// The file that [`reveal_plugins_folder`] selects. It is always inside the folder, because
-    /// `reveal_item_in_dir` opens the parent of its argument.
+    /// [`reveal_in_file_manager`] opens the parent of its argument.
     fn reveal_target(&self) -> Result<PathBuf, String> {
         // A change can write the README at the same time.
         let _changes = self.lock_changes();
@@ -200,7 +201,7 @@ pub async fn reload_plugins(app: AppHandle) -> Result<PluginOverview, String> {
 pub async fn reveal_plugins_folder(app: AppHandle) -> Result<(), String> {
     run_blocking(app, |app| {
         let target = app.state::<PluginStore>().reveal_target()?;
-        tauri_plugin_opener::reveal_item_in_dir(target).map_err(|e| {
+        reveal_in_file_manager(&target).map_err(|e| {
             warn!("The plugins folder was not opened: {}", e);
             FOLDER_NOT_OPENED.to_string()
         })

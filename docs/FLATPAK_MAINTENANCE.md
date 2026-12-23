@@ -76,6 +76,8 @@ Do not add `--share=network`, `--filesystem=home`, or any broad filesystem permi
 
 Flathub reviewers expect a portal-first app. Mini Diarium currently passes review with no broad filesystem permission and no network permission.
 
+The sandbox lets the app call `org.freedesktop.portal.*`, but not `org.freedesktop.FileManager1`. For this reason `src-tauri/src/portal.rs` opens folders through the `OpenDirectory` method of the OpenURI portal. It needs no `--talk-name`.
+
 ### Metadata
 
 These IDs must stay aligned:
@@ -297,6 +299,10 @@ flatpak run io.github.fjrevoredo.mini-diarium
   stops resolving later, which is why a Flathub user's journal became unopenable (see
   KI-10 in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)). `add_journal` refuses such paths as of
   v0.6.6; verify that refusal shows its own message rather than a generic permissions error
+- **Open plugins folder** (Preferences → Plugins) and **Open backups folder** (Preferences →
+  Backups, with at least one backup) open the file manager with the file selected, and the panel
+  shows no error. Not yet run on a real Flatpak build (TODO-0177)
+- **Install from file** (Preferences → Plugins) installs a `.rhai` file from `~/Downloads`
 - metainfo validation passes
 
 ### Journal-location smoke test (v0.6.6) — NOT YET RUN

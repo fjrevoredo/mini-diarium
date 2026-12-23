@@ -53,6 +53,7 @@ Template:
 
 ### Fixed
 
+- **Open the backups folder and the plugins folder on Flatpak** (TODO-0177): The sandbox blocked the call to the file manager. Fenmark now asks the desktop portal to open the folder, which needs no new permission. Not yet tested on a real Flatpak build.
 - **An invalid date stops an import before it starts** (TODO-0185): Fenmark now tells you which entry of the file has the invalid date and imports nothing. Before, the Mini Diary and jrnl imports left out such entries without a message, and a plugin could store them under a date that does not exist.
 - **Text with angle brackets in Day One and jrnl imports** (TODO-0185): Text such as `<name@example.com>` was read as HTML and disappeared. It is now imported as text.
 - **Restore and delete of a backup wait for your answer**: The Backups panel started a restore or a delete before you answered the question, so Cancel had no effect. Fenmark now starts only after you confirm.

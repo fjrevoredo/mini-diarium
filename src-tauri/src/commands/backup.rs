@@ -26,6 +26,7 @@ use tauri::{AppHandle, Emitter, Manager, State, Wry};
 
 use super::backup_inspect::require_unlocked;
 use super::external_backups::FolderOp;
+use super::platform::reveal_in_file_manager;
 use super::run_blocking;
 use crate::backup::external::{self, CatalogSnapshot, CopyStatus, StagedSnapshot};
 use crate::backup::{self, BackupHealth, ExternalStore, SnapshotMeta, SnapshotTrigger, StoreKind};
@@ -566,7 +567,7 @@ pub async fn reveal_backups_folder(
 ) -> Result<(), String> {
     run_blocking(app, move |app| {
         reveal_store(store, &journal_key, &app.state::<DiaryState>(), |target| {
-            tauri_plugin_opener::reveal_item_in_dir(target)
+            reveal_in_file_manager(target)
                 .map_err(|e| format!("Failed to open the backups folder: {e}"))
         })
     })
@@ -609,7 +610,7 @@ fn external_reveal_target(
 /// Picks the item [`reveal_backups_folder`] selects, which is always a file **inside**
 /// `backups_dir`: the newest snapshot, else the manifest.
 ///
-/// `reveal_item_in_dir` opens the *parent* of what it is given. Revealing `backups_dir`
+/// [`reveal_in_file_manager`] opens the *parent* of what it is given. Revealing `backups_dir`
 /// itself would open `backups/`, and when several journals share one folder that directory
 /// also holds the other journals' `backups/{name}` folders (TODO-0113). So this never falls
 /// back to the directory. With nothing inside to select, it returns an error. Both error
