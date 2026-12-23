@@ -15,7 +15,7 @@ The rule is a scope rule, not a non-negotiable. "No network access" is a non-neg
 | ID | Question | Decision |
 |---|---|---|
 | D1 | Rule on marketplaces | No in-app store, open uploads, accounts, payments, ratings or download tracking. A curated catalog of free, open-source journaling plugins on the website is allowed: every version is reviewed as source code, each plugin is a local file that works without the catalog, and the app never connects to it. |
-| D2 | Where the plugins are | A separate public repository |
+| D2 | Where the plugins are | A separate public repository: [fenmark-plugins](https://github.com/fjrevoredo/fenmark-plugins) |
 | D3 | Which plugin types | All types. Each new plugin and each update goes through a pull request with passing checks and the maintainer's approval |
 | D4 | Sandbox gaps | Fix them first, as a separate task (TODO-0184) |
 | D5 | Plugins from outside the catalog | Allowed, with the same confirmation screen |

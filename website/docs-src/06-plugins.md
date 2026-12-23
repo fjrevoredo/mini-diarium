@@ -142,6 +142,12 @@ The other plugins still load. **Preferences → Plugins** shows each script that
 - A script file can have up to 1 MiB, and one value can hold up to 100 MB of text and 1,000,000 array items or map fields, nested values included.
 - **Tags are not currently passed to Rhai export scripts.** Each entry map contains `date`, `title`, `text`, `word_count`, `date_created`, and `date_updated`. Tag support for Rhai plugins will be added in a future release.
 
+## Reviewed Plugins
+
+The [plugin repository](https://github.com/fjrevoredo/fenmark-plugins) holds free plugins for Fenmark 0.11.0 or later. Every version is reviewed as source code, which lowers the risk but is not a guarantee. Download a `.rhai` file there and install it in **Preferences → Plugins**. Fenmark itself never connects to the repository.
+
+To submit your own plugin, read its [contribution guide](https://github.com/fjrevoredo/fenmark-plugins/blob/main/CONTRIBUTING.md).
+
 ## Official Example
 
 An official example plugin is included in the repository at `docs/user-plugins/plain-text-timeline.rhai`.

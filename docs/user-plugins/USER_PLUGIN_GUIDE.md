@@ -29,6 +29,8 @@ Use this file as your starting point for export plugins. It demonstrates:
 3. Safe use of helper functions (`html_to_markdown`)
 4. Deterministic, portable output formatting
 
+To share a plugin, or to find reviewed plugins of other people, see the [plugin repository](https://github.com/fjrevoredo/fenmark-plugins).
+
 ## Philosophy Alignment (Required)
 
 User plugins should stay aligned with Mini Diarium's philosophy:

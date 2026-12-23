@@ -128,7 +128,7 @@ JSON is the structural export format and preserves entry IDs. Markdown is a read
 
 You can add custom import and export formats as Rhai scripts. Open **Preferences → Plugins** (or **Plugins** on the unlock screen) and click **Install from file…**. The same screen removes and reloads plugins. A restart is not necessary.
 
-An official example script is included in the repository at `docs/user-plugins/plain-text-timeline.rhai`.
+An official example script is included in the repository at `docs/user-plugins/plain-text-timeline.rhai`. Reviewed plugins are in the [plugin repository](https://github.com/fjrevoredo/fenmark-plugins).
 
 ### Where is the plugins folder?
 

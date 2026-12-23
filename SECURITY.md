@@ -99,7 +99,7 @@ Import and export plugins are Rhai scripts in the `plugins/` folder of the app d
 - **A script can put text into its error message.** Fenmark shows that message on the screen, and it can contain journal or import text, so check a screenshot before you share it. The application log and the debug dump contain only the ID of the plugin and that it failed, or a fixed code for the reason why a script was not loaded. The ID comes from the script header or the file name.
 - **The script header is a claim of the file.** This includes the name, the ID, the version, the author and the homepage. Fenmark does not verify who wrote a plugin.
 
-Install only plugins that you trust, and read the script of an export plugin before you use it. A plugin from the planned website catalog is reviewed as source code, which lowers the risk but is not a guarantee.
+Install only plugins that you trust, and read the script of an export plugin before you use it. A plugin from the [plugin repository](https://github.com/fjrevoredo/fenmark-plugins) is reviewed as source code, which lowers the risk but is not a guarantee.
 
 ---
 

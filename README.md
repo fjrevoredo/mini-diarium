@@ -204,7 +204,7 @@ For the full list of known limitations, deliberate tradeoffs, and technical debt
 ## Extending Fenmark
 
 You can add local import/export extensions as Rhai scripts. Install and remove them in **Preferences → Plugins**; all journals on the device share them.
-See [docs/user-plugins/USER_PLUGIN_GUIDE.md](docs/user-plugins/USER_PLUGIN_GUIDE.md) for requirements, best practices, and a complete example plugin.
+See [docs/user-plugins/USER_PLUGIN_GUIDE.md](docs/user-plugins/USER_PLUGIN_GUIDE.md) for requirements, best practices, and a complete example plugin. Reviewed plugins, and the way to submit your own, are in the [plugin repository](https://github.com/fjrevoredo/fenmark-plugins).
 
 ## Performance Benchmarks
 
