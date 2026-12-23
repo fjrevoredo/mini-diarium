@@ -2638,6 +2638,7 @@ dependencies = [
  "rand_core 0.6.4",
  "rhai",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

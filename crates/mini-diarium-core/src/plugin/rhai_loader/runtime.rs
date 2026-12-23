@@ -1,17 +1,17 @@
-//! Sandboxed Rhai engine, entry ↔ Rhai marshalling, and the plugin wrapper structs.
+//! Sandboxed Rhai engine and the wrapper of an export script. [`super::import_script`] has the
+//! import scripts.
 
-use crate::db::queries::{DiaryEntry, EntryMetadata};
-use crate::plugin::{ExportOutput, ExportPlugin, ImportPlugin, PluginInfo};
+use crate::db::queries::DiaryEntry;
+use crate::plugin::{ExportOutput, ExportPlugin, PluginInfo};
 use rhai::{Array, Dynamic, Engine, EvalAltResult, ImmutableString, Map, Position, Scope, AST};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// Steps of one run of an export script.
 const MAX_OPERATIONS: u64 = 1_000_000;
 
 /// Largest number of array items, and of map fields, in one value. Rhai adds up nested
-/// values, so a list of 5,000 entries with 8 fields counts as 40,000 fields. A script needs
-/// at least one operation for each entry it handles, so a journal reaches `MAX_OPERATIONS`
-/// before this limit.
+/// values, so a list of 5,000 entries with 8 fields counts as 40,000 fields.
 const MAX_COLLECTION_SIZE: usize = 1_000_000;
 
 /// Largest number of bytes of text in one value, nested values added up.
@@ -22,24 +22,20 @@ const MAX_STRING_SIZE: usize = 100 * 1024 * 1024;
 /// The `import` statement does not exist here: the `no_module` feature of the crate
 /// (see `Cargo.toml`) removes it, together with the module resolver that reads files.
 ///
-/// The engine holds the operation budget of one run, so create a new engine for each run.
-pub(super) fn create_sandboxed_engine() -> Engine {
+/// Rhai calls `stop` before each step, also inside callbacks. A value ends the script, and `try`
+/// cannot catch that. There is no other limit for an endless loop.
+pub(super) fn create_sandboxed_engine(
+    stop: impl Fn() -> Option<Dynamic> + Send + Sync + 'static,
+) -> Engine {
     let mut engine = Engine::new();
 
     // Safety limits
-    engine.set_max_operations(MAX_OPERATIONS);
     engine.set_max_call_levels(32);
     engine.set_max_string_size(MAX_STRING_SIZE);
     engine.set_max_array_size(MAX_COLLECTION_SIZE);
     engine.set_max_map_size(MAX_COLLECTION_SIZE);
 
-    // Rhai gives each callback of `map`, `filter`, `sort` and similar functions its own copy of
-    // the operation counter, so `set_max_operations` alone does not limit them together.
-    let operations = AtomicU64::new(0);
-    engine.on_progress(move |_| {
-        (operations.fetch_add(1, Ordering::Relaxed) >= MAX_OPERATIONS)
-            .then(|| "too many operations".into())
-    });
+    engine.on_progress(move |_| stop());
 
     // `eval` runs text as code, which hides behavior from a person who reads the script.
     // Disabled as a symbol, so the script does not compile.
@@ -93,6 +89,18 @@ pub(super) fn create_sandboxed_engine() -> Engine {
     });
 
     engine
+}
+
+/// Stops one run after [`MAX_OPERATIONS`] steps, so use it for one engine and one run.
+///
+/// Rhai gives each callback of `map`, `filter`, `sort` and similar functions its own copy of its
+/// operation counter, so `Engine::set_max_operations` does not limit them together.
+fn operation_limit() -> impl Fn() -> Option<Dynamic> + Send + Sync + 'static {
+    let operations = AtomicU64::new(0);
+    move || {
+        (operations.fetch_add(1, Ordering::Relaxed) >= MAX_OPERATIONS)
+            .then(|| "too many operations".into())
+    }
 }
 
 fn sleep_refused() -> Result<(), Box<EvalAltResult>> {
@@ -160,57 +168,6 @@ fn check_json_size(json: &str) -> Result<(), Box<EvalAltResult>> {
     Ok(())
 }
 
-/// Convert a Rhai array of maps into `Vec<DiaryEntry>`.
-fn convert_to_entries(arr: Array) -> Result<Vec<DiaryEntry>, String> {
-    let now = chrono::Utc::now().to_rfc3339();
-    let mut entries = Vec::with_capacity(arr.len());
-    for (i, item) in arr.into_iter().enumerate() {
-        let map: Map = item
-            .try_cast::<Map>()
-            .ok_or_else(|| format!("Entry at index {} is not a map", i))?;
-
-        let date = map
-            .get("date")
-            .and_then(|v| v.clone().into_string().ok())
-            .ok_or_else(|| format!("Entry at index {} missing 'date' string field", i))?;
-        let title = map
-            .get("title")
-            .and_then(|v| v.clone().into_string().ok())
-            .unwrap_or_default();
-        let text = map
-            .get("text")
-            .and_then(|v| v.clone().into_string().ok())
-            .unwrap_or_default();
-        let font_family = map
-            .get("font_family")
-            .and_then(|v| v.clone().into_string().ok());
-        let font_size = map
-            .get("font_size")
-            .and_then(|v| v.clone().try_cast::<f64>());
-        let metadata = if font_family.is_some() || font_size.is_some() {
-            Some(EntryMetadata {
-                font_family,
-                font_size,
-            })
-        } else {
-            None
-        };
-
-        entries.push(DiaryEntry {
-            id: 0,
-            word_count: crate::db::queries::count_words(&text),
-            date_created: now.clone(),
-            date_updated: now.clone(),
-            date,
-            title,
-            text,
-            metadata,
-            locked: false,
-        });
-    }
-    Ok(entries)
-}
-
 /// Convert `Vec<DiaryEntry>` into a Rhai-compatible array of maps.
 fn entries_to_rhai_array(entries: Vec<DiaryEntry>) -> Array {
     entries
@@ -242,26 +199,6 @@ fn entries_to_rhai_array(entries: Vec<DiaryEntry>) -> Array {
 // compilation, each run has its own engine, and the `sync` feature of the crate
 // (see `Cargo.toml`) makes the reference counters inside the AST atomic.
 
-pub(super) struct RhaiImportPlugin {
-    pub(super) info: PluginInfo,
-    pub(super) script: AST,
-}
-
-impl ImportPlugin for RhaiImportPlugin {
-    fn info(&self) -> PluginInfo {
-        self.info.clone()
-    }
-
-    fn parse(&self, content: &str) -> Result<Vec<DiaryEntry>, String> {
-        let engine = create_sandboxed_engine();
-        let mut scope = Scope::new();
-        let result: Array = engine
-            .call_fn(&mut scope, &self.script, "parse", (content.to_string(),))
-            .map_err(|e| format!("Rhai script error: {}", e))?;
-        convert_to_entries(result)
-    }
-}
-
 pub(super) struct RhaiExportPlugin {
     pub(super) info: PluginInfo,
     pub(super) script: AST,
@@ -279,7 +216,7 @@ impl ExportPlugin for RhaiExportPlugin {
         // User scripts do not receive attachments yet; they see raw ref spans in `text`.
         _attachments: &crate::export::AttachmentsMap,
     ) -> Result<ExportOutput, String> {
-        let engine = create_sandboxed_engine();
+        let engine = create_sandboxed_engine(operation_limit());
         let mut scope = Scope::new();
         let arr = entries_to_rhai_array(entries);
         // "export" is a reserved keyword in Rhai, so scripts use "format_entries" instead
@@ -298,43 +235,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_rhai_import_plugin_basic() {
-        let source = r#"
-// @name: Test
-// @type: import
-// @extensions: json
-
-fn parse(content) {
-    let entries = [];
-    entries += #{
-        date: "2024-01-01",
-        title: "Hello",
-        text: "<p>World</p>",
-    };
-    entries
-}
-"#;
-        let engine = create_sandboxed_engine();
-        let ast = engine.compile(source).unwrap();
-        let plugin = RhaiImportPlugin {
-            info: PluginInfo {
-                id: "test:rhai".into(),
-                name: "Test".into(),
-                file_extensions: vec!["json".into()],
-                builtin: false,
-                ..Default::default()
-            },
-            script: ast,
-        };
-
-        let entries = plugin.parse("ignored").unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].date, "2024-01-01");
-        assert_eq!(entries[0].title, "Hello");
-        assert_eq!(entries[0].text, "<p>World</p>");
-    }
-
-    #[test]
     fn test_rhai_export_plugin_basic() {
         let source = r#"
 // @name: Test Export
@@ -349,7 +249,7 @@ fn format_entries(entries) {
     out
 }
 "#;
-        let engine = create_sandboxed_engine();
+        let engine = create_sandboxed_engine(operation_limit());
         let ast = engine.compile(source).unwrap();
         let plugin = RhaiExportPlugin {
             info: PluginInfo {
@@ -381,45 +281,6 @@ fn format_entries(entries) {
     }
 
     #[test]
-    fn test_rhai_parse_json_host_function() {
-        let source = r#"
-// @name: JSON Test
-// @type: import
-// @extensions: json
-
-fn parse(content) {
-    let data = parse_json(content);
-    let entries = [];
-    for item in data {
-        entries += #{
-            date: item.date,
-            title: item.title,
-            text: item.text,
-        };
-    }
-    entries
-}
-"#;
-        let engine = create_sandboxed_engine();
-        let ast = engine.compile(source).unwrap();
-        let plugin = RhaiImportPlugin {
-            info: PluginInfo {
-                id: "test:json-parse".into(),
-                name: "JSON Test".into(),
-                file_extensions: vec!["json".into()],
-                builtin: false,
-                ..Default::default()
-            },
-            script: ast,
-        };
-
-        let input = r#"[{"date":"2024-03-01","title":"Test","text":"<p>Hi</p>"}]"#;
-        let entries = plugin.parse(input).unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].date, "2024-03-01");
-    }
-
-    #[test]
     fn test_rhai_export_plugin_html_to_markdown_with_link() {
         // Any Rhai export plugin that calls the `html_to_markdown` host function
         // automatically gets the named-link → `[label](url)` conversion for free
@@ -438,7 +299,7 @@ fn format_entries(entries) {
     out
 }
 "#;
-        let engine = create_sandboxed_engine();
+        let engine = create_sandboxed_engine(operation_limit());
         let ast = engine.compile(source).unwrap();
         let plugin = RhaiExportPlugin {
             info: PluginInfo {
@@ -504,38 +365,8 @@ fn format_entries(entries) {
         );
     }
 
-    #[test]
-    fn test_convert_to_entries_reads_metadata_fields() {
-        let mut map = Map::new();
-        map.insert("date".into(), Dynamic::from("2024-01-01".to_string()));
-        map.insert("title".into(), Dynamic::from("T".to_string()));
-        map.insert("text".into(), Dynamic::from("<p>X</p>".to_string()));
-        map.insert(
-            "font_family".into(),
-            Dynamic::from("Times New Roman".to_string()),
-        );
-        map.insert("font_size".into(), Dynamic::from(14.0f64));
-        let arr: Array = vec![Dynamic::from(map)];
-
-        let entries = convert_to_entries(arr).unwrap();
-        let meta = entries[0].metadata.as_ref().unwrap();
-        assert_eq!(meta.font_family.as_deref(), Some("Times New Roman"));
-        assert_eq!(meta.font_size, Some(14.0));
-    }
-
-    #[test]
-    fn test_convert_to_entries_without_metadata_is_none() {
-        let mut map = Map::new();
-        map.insert("date".into(), Dynamic::from("2024-01-01".to_string()));
-        map.insert("text".into(), Dynamic::from("<p>X</p>".to_string()));
-        let arr: Array = vec![Dynamic::from(map)];
-
-        let entries = convert_to_entries(arr).unwrap();
-        assert!(entries[0].metadata.is_none());
-    }
-
     fn eval_error(script: &str) -> String {
-        create_sandboxed_engine()
+        create_sandboxed_engine(operation_limit())
             .eval::<Dynamic>(script)
             .expect_err("the script must fail")
             .to_string()
@@ -577,7 +408,7 @@ fn format_entries(entries) {
         // be observed from outside the process that runs it.
         if std::env::var_os(PROBE).is_some() {
             println!("probe-control");
-            create_sandboxed_engine()
+            create_sandboxed_engine(operation_limit())
                 .run(r#"print("probe-print"); debug("probe-debug");"#)
                 .unwrap();
             return;
@@ -605,7 +436,7 @@ fn format_entries(entries) {
         let error = eval_error("let a = []; a.pad(1_000_001, 0); a");
         assert!(error.contains("Size of array"), "{error}");
 
-        let engine = create_sandboxed_engine();
+        let engine = create_sandboxed_engine(operation_limit());
         let parse = |json: String| {
             let mut scope = Scope::new();
             scope.push("json", json);
@@ -674,44 +505,10 @@ fn format_entries(entries) {
             (r#"s.replace("z", "y")"#, "hello"),
         ] {
             let script = format!(r#"let s = "hello"; {call}; s"#);
-            let result = create_sandboxed_engine().eval::<String>(&script).unwrap();
+            let result = create_sandboxed_engine(operation_limit())
+                .eval::<String>(&script)
+                .unwrap();
             assert_eq!(result, expected, "{call}");
         }
-    }
-
-    #[test]
-    fn test_import_of_5000_entries_fits_the_limits() {
-        let source = r#"
-fn parse(content) {
-    let entries = [];
-    for item in parse_json(content).entries {
-        entries += #{ date: item.date, title: item.title, text: item.text };
-    }
-    entries
-}
-"#;
-        let items: Vec<_> = (0..5_000)
-            .map(|i| {
-                serde_json::json!({
-                    "id": i, "date": "2024-01-01", "title": format!("Entry {i}"),
-                    "text": "<p>Some text of a normal day.</p>", "word_count": 6,
-                    "date_created": "2024-01-01T00:00:00Z", "date_updated": "2024-01-01T00:00:00Z",
-                })
-            })
-            .collect();
-        let plugin = RhaiImportPlugin {
-            info: PluginInfo {
-                id: "test:large".into(),
-                name: "Large".into(),
-                file_extensions: vec!["json".into()],
-                builtin: false,
-                ..Default::default()
-            },
-            script: create_sandboxed_engine().compile(source).unwrap(),
-        };
-        let json = serde_json::json!({ "entries": items }).to_string();
-        let entries = plugin.parse(&json).unwrap();
-        assert_eq!(entries.len(), 5_000);
-        assert_eq!(entries[4_999].title, "Entry 4999");
     }
 }

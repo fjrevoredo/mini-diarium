@@ -4,18 +4,20 @@ use crate::commands::export::ExportResult;
 use crate::commands::import::ImportResult;
 use crate::commands::platform::reveal_in_file_manager;
 use crate::commands::run_blocking;
-use crate::db::DiaryEntry;
 use crate::export::AttachmentAsset;
 use crate::plugin::rhai_loader::{self, ScriptPreview};
 use crate::plugin::{PluginDetails, PluginError, PluginFailure, PluginInfo, PluginRegistry};
 use log::{debug, error, info, warn};
-use mini_diarium_core::job::JobControl;
+use mini_diarium_core::import::{ImportRun, Unreadable};
+use mini_diarium_core::job::{JobControl, ERR_CANCELLED};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
 
 const ERR_IMPORT_JOURNAL_CHANGED: &str = "The journal changed during the import";
+/// The translated note is one sentence.
+const MAX_PICTURE_NOTE_CHARS: usize = 300;
 const ERR_EXPORT_JOURNAL_CHANGED: &str = "The journal changed during the export";
 
 /// Locks the plugin registry, recovering it when a panic poisoned the mutex.
@@ -261,14 +263,25 @@ pub async fn run_import_plugin(
     file_path: String,
     job_id: String,
     session: EditorSession,
+    picture_note: Option<String>,
     app: AppHandle,
 ) -> Result<ImportResult, String> {
+    if picture_note
+        .as_ref()
+        .is_some_and(|note| note.trim().is_empty() || note.chars().count() > MAX_PICTURE_NOTE_CHARS)
+    {
+        return Err("The note for a picture is not valid".to_string());
+    }
     let job = app.state::<DiaryState>().jobs.begin(job_id)?;
     run_blocking(app, move |app| {
         run_import_plugin_inner(
             &plugin_id,
             &file_path,
             session.id(),
+            match &picture_note {
+                Some(note) => Unreadable::LeaveOut { note },
+                None => Unreadable::Refuse,
+            },
             &job.control,
             &app.state::<DiaryState>(),
             &app.state::<Mutex<PluginRegistry>>(),
@@ -281,40 +294,38 @@ fn run_import_plugin_inner(
     plugin_id: &str,
     file_path: &str,
     session: u64,
-    job: &JobControl,
+    unreadable: Unreadable,
+    job: &Arc<JobControl>,
     state: &DiaryState,
     registry: &Mutex<PluginRegistry>,
 ) -> Result<ImportResult, String> {
     job.check()?;
-    info!(
-        "Running import plugin '{}' on file: {}",
-        plugin_id, file_path
-    );
+    info!("Running import plugin '{}'", plugin_id);
 
     // The user can lock or switch the journal while the plugin runs. The session makes sure
     // that the entries go only into the journal that was open at the start.
     with_same_session(state, session, ERR_IMPORT_JOURNAL_CHANGED, |_| Ok(()))?;
 
-    // An import writes an unbounded number of entries and has no undo. Snapshot before
-    // parsing so a malformed file that half-imports is recoverable.
+    // An import writes an unbounded number of entries and has no undo.
     crate::commands::backup_triggers::snapshot_before_destructive(state, "run_import_plugin");
 
-    debug!("Reading file...");
-    let content = super::import::read_import_file(file_path)?;
-
-    // Parse without any lock
-    let entries = parse_with_plugin(registry, plugin_id, &content)?;
-    debug!("Parsed {} entries", entries.len());
-
-    job.check()?;
-    // Import with DB lock only
-    debug!("Importing entries...");
+    // The guard is dropped at the end of this statement, before the plugin runs.
+    let plugin = lock_registry(registry)
+        .find_importer(plugin_id)
+        .ok_or_else(|| format!("Import plugin '{}' not found", plugin_id))?;
+    let run = ImportRun::start(plugin, Path::new(file_path), Arc::clone(job))?;
     let result = with_same_session(state, session, ERR_IMPORT_JOURNAL_CHANGED, |db| {
-        super::import::import_entries(db, entries)
+        run.store(db, unreadable)
     })
     // A lock closes the journal, and that is not the reason that the user must see.
-    .map_err(|error| job.check().err().unwrap_or(error))
-    .inspect_err(|e| error!("Import error: {}", e))?;
+    .map_err(|error| job.check().err().unwrap_or(error));
+    // Can wait for the reading thread, so only after the journal is free again.
+    drop(run);
+    let result = result.inspect_err(|error| {
+        if error != ERR_CANCELLED {
+            log_plugin_failure(plugin_id);
+        }
+    })?;
 
     // Search index hook: call search module's bulk_reindex() here when implemented.
 
@@ -323,21 +334,6 @@ fn run_import_plugin_inner(
         result.entries_imported, result.entries_skipped
     );
     Ok(result)
-}
-
-fn parse_with_plugin(
-    registry: &Mutex<PluginRegistry>,
-    plugin_id: &str,
-    content: &str,
-) -> Result<Vec<DiaryEntry>, String> {
-    // The guard is dropped at the end of this statement, before the plugin runs.
-    let plugin = lock_registry(registry)
-        .find_importer(plugin_id)
-        .ok_or_else(|| format!("Import plugin '{}' not found", plugin_id))?;
-    debug!("Parsing with plugin '{}'...", plugin_id);
-    plugin
-        .parse(content)
-        .inspect_err(|_| log_plugin_failure(plugin_id))
 }
 
 /// Logs that a plugin failed, without its message: a script can put journal text into the
@@ -456,8 +452,8 @@ fn run_export_plugin_inner(
     )?;
 
     info!(
-        "Plugin export complete: {} entries exported to {}",
-        entries_exported, file_path
+        "Plugin export complete: {} entries exported",
+        entries_exported
     );
     Ok(ExportResult {
         entries_exported,
@@ -468,6 +464,8 @@ fn run_export_plugin_inner(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::DiaryEntry;
+    use crate::import::{EntrySink, ImportReader};
     use crate::plugin::register_all;
 
     #[test]
@@ -644,7 +642,8 @@ mod tests {
 
         let plugin = registry.find_importer("builtin:minidiary-json").unwrap();
         let json = r#"{"metadata":{"version":"3.3.0"},"entries":{"2024-01-01":{"title":"Test","text":"Hello","dateUpdated":"2024-01-01T00:00:00Z"}}}"#;
-        let entries = plugin.parse(json).unwrap();
+        let input = ImportReader::from_bytes(json.as_bytes().to_vec());
+        let entries = crate::import::collect_entries(plugin.as_ref(), input).unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].title, "Test");
     }
@@ -731,15 +730,23 @@ mod tests {
     #[test]
     fn test_unknown_plugin_is_refused() {
         let registry = Mutex::new(PluginRegistry::new());
-        assert_eq!(
-            parse_with_plugin(&registry, "nope", "").unwrap_err(),
-            "Import plugin 'nope' not found"
-        );
-
         let (_fixture, state, db_path, _backups) =
             crate::commands::auth::test_helpers::make_state("plugin_export_unknown");
         *state.db.lock().unwrap() =
             Some(crate::db::create_database(&db_path, "test".to_string()).unwrap());
+        let session = state.db.lock().unwrap().as_ref().unwrap().session_id();
+        let job = Arc::default();
+        let result = run_import_plugin_inner(
+            "nope",
+            "unused",
+            session,
+            Unreadable::Refuse,
+            &job,
+            &state,
+            &registry,
+        );
+        assert_eq!(result.unwrap_err(), "Import plugin 'nope' not found");
+
         let result = run_export_plugin_inner(
             "nope".to_string(),
             "unused".to_string(),
@@ -751,23 +758,19 @@ mod tests {
         assert_eq!(result.unwrap_err(), "Export plugin 'nope' not found");
     }
 
-    /// An importer that changes the open journal while it runs.
-    struct SwitchingImporter {
-        state: std::sync::Arc<DiaryState>,
-        switch: Box<dyn Fn(&DiaryState) + Send + Sync>,
-    }
+    /// Gives one entry, and then runs `then` before it ends.
+    struct OneEntryImporter(Box<dyn Fn() + Send + Sync>);
 
-    impl crate::plugin::ImportPlugin for SwitchingImporter {
+    impl crate::plugin::ImportPlugin for OneEntryImporter {
         fn info(&self) -> PluginInfo {
             PluginInfo {
-                id: "test:switching".into(),
+                id: "test:one".into(),
                 ..Default::default()
             }
         }
 
-        fn parse(&self, _content: &str) -> Result<Vec<DiaryEntry>, String> {
-            (self.switch)(&self.state);
-            Ok(vec![DiaryEntry {
+        fn import(&self, _input: ImportReader, sink: EntrySink) -> Result<(), String> {
+            sink.add(DiaryEntry {
                 id: 0,
                 date: "2024-02-02".into(),
                 title: "Imported".into(),
@@ -777,75 +780,86 @@ mod tests {
                 date_updated: "2024-02-02T00:00:00Z".into(),
                 metadata: None,
                 locked: false,
-            }])
+            })?;
+            (self.0)();
+            Ok(())
         }
     }
 
-    /// Imports one entry into journal A, while `switch` runs with the paths of A and B. Returns
-    /// the result and the number of entries in A and B.
-    fn import_while(
-        switch: impl Fn(&DiaryState, &Path, &Path, &Path) + Send + Sync + 'static,
-    ) -> (Result<ImportResult, String>, usize, usize) {
+    /// Imports one entry into a journal that has one entry. `before` runs after the frontend
+    /// read the session, and `during` after the entry was read. Returns the result and the
+    /// number of entries then.
+    fn import_with(
+        before: impl FnOnce(&DiaryState, &Path, &Path),
+        during: impl Fn(&DiaryState) + Send + Sync + 'static,
+    ) -> (Result<ImportResult, String>, usize) {
         let (_fixture, state, _db_path, backups) =
             crate::commands::auth::test_helpers::make_state("import_session");
-        let state = std::sync::Arc::new(state);
-        let (a, _) = journal_with_attachment(b"A");
-        let (b, _) = journal_with_attachment(b"B");
-        *state.db.lock().unwrap() = Some(open(a.path(), &backups));
-        let file = tempfile::NamedTempFile::new().unwrap();
-        std::fs::write(file.path(), "text").unwrap();
+        let state = Arc::new(state);
+        let (journal, _) = journal_with_attachment(b"A");
+        *state.db.lock().unwrap() = Some(open(journal.path(), &backups));
         let session = state.db.lock().unwrap().as_ref().unwrap().session_id();
-
-        let paths = (a.path().to_owned(), b.path().to_owned(), backups.clone());
+        let job = state.jobs.begin("1".into()).unwrap();
+        before(&state, journal.path(), &backups);
+        let file = tempfile::NamedTempFile::new().unwrap();
         let mut registry = PluginRegistry::new();
-        registry.register_importer(Box::new(SwitchingImporter {
-            state: state.clone(),
-            switch: Box::new(move |state| switch(state, &paths.0, &paths.1, &paths.2)),
-        }));
+        let shared = Arc::clone(&state);
+        registry.register_importer(Box::new(OneEntryImporter(Box::new(move || {
+            during(&shared)
+        }))));
         let result = run_import_plugin_inner(
-            "test:switching",
+            "test:one",
             file.path().to_str().unwrap(),
             session,
-            &JobControl::default(),
+            Unreadable::Refuse,
+            &job.control,
             &state,
             &Mutex::new(registry),
         );
-
         *state.db.lock().unwrap() = None;
-        let count = |path: &Path| {
-            let db = open(path, &backups);
-            crate::db::get_all_entries(&db).unwrap().len()
-        };
-        (result, count(a.path()), count(b.path()))
+        let db = open(journal.path(), &backups);
+        (result, crate::db::get_all_entries(&db).unwrap().len())
     }
 
     #[test]
     fn test_import_stores_the_entries_in_the_open_journal() {
-        let (result, a, b) = import_while(|_, _, _, _| {});
+        let (result, count) = import_with(|_, _, _| {}, |_| {});
         assert_eq!(result.unwrap().entries_imported, 1);
-        assert_eq!((a, b), (2, 1));
+        assert_eq!(count, 2);
     }
 
     #[test]
-    fn test_import_refuses_when_the_journal_changes() {
-        let changed = "The journal changed during the import";
-        let (result, a, b) = import_while(|state, _, b, backups| {
-            *state.db.lock().unwrap() = Some(open(b, backups));
-        });
-        assert_eq!(result.unwrap_err(), changed);
-        assert_eq!((a, b), (1, 1));
-
+    fn test_import_refuses_another_session() {
         // The same file again is also another session.
-        let (result, a, b) = import_while(|state, a, _, backups| {
-            *state.db.lock().unwrap() = None;
-            *state.db.lock().unwrap() = Some(open(a, backups));
-        });
-        assert_eq!(result.unwrap_err(), changed);
-        assert_eq!((a, b), (1, 1));
+        let (result, count) = import_with(
+            |state, journal, backups| {
+                *state.db.lock().unwrap() = None;
+                *state.db.lock().unwrap() = Some(open(journal, backups));
+            },
+            |_| {},
+        );
+        assert_eq!(result.unwrap_err(), ERR_IMPORT_JOURNAL_CHANGED);
+        assert_eq!(count, 1);
 
-        let (result, a, b) = import_while(|state, _, _, _| *state.db.lock().unwrap() = None);
+        let locked = |state: &DiaryState, _: &Path, _: &Path| *state.db.lock().unwrap() = None;
+        let (result, count) = import_with(locked, |_| {});
         assert_eq!(result.unwrap_err(), "Journal must be unlocked");
-        assert_eq!((a, b), (1, 1));
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn test_a_lock_before_or_during_an_import_stores_nothing() {
+        let lock = |state: &DiaryState| {
+            assert!(crate::commands::auth::lock_diary_inner(state).unwrap());
+        };
+        let (result, count) = import_with(|state, _, _| lock(state), |_| {});
+        assert_eq!(result.unwrap_err(), ERR_CANCELLED);
+        assert_eq!(count, 1);
+
+        // Waits until the storing thread gave the journal back.
+        let (result, count) = import_with(|_, _, _| {}, lock);
+        assert_eq!(result.unwrap_err(), ERR_CANCELLED);
+        assert_eq!(count, 1);
     }
 
     fn import_script(version: &str) -> String {
@@ -968,11 +982,11 @@ mod tests {
             }
         }
 
-        fn parse(&self, _content: &str) -> Result<Vec<DiaryEntry>, String> {
+        fn import(&self, _input: ImportReader, _sink: EntrySink) -> Result<(), String> {
             self.started.send(()).unwrap();
             let wait = std::time::Duration::from_secs(20);
             let finish = self.finish.lock().unwrap().recv_timeout(wait);
-            finish.map(|()| Vec::new()).map_err(|e| e.to_string())
+            finish.map_err(|e| e.to_string())
         }
     }
 
@@ -987,9 +1001,27 @@ mod tests {
             finish: Mutex::new(may_finish),
         }));
         let registry = Mutex::new(registry);
+        let (_fixture, state, db_path, _backups) =
+            crate::commands::auth::test_helpers::make_state("plugin_reload");
+        let db = crate::db::create_database(&db_path, "test".to_string()).unwrap();
+        let session = db.session_id();
+        *state.db.lock().unwrap() = Some(db);
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let path = file.path().to_str().unwrap();
 
         std::thread::scope(|scope| {
-            let run = scope.spawn(|| parse_with_plugin(&registry, "test:slow", ""));
+            let run = scope.spawn(|| {
+                let job = Arc::default();
+                run_import_plugin_inner(
+                    "test:slow",
+                    path,
+                    session,
+                    Unreadable::Refuse,
+                    &job,
+                    &state,
+                    &registry,
+                )
+            });
             has_started.recv().unwrap();
 
             // With the registry lock held during the run, this waits until the run fails.
@@ -999,7 +1031,7 @@ mod tests {
                 .is_none());
 
             finish.send(()).unwrap();
-            assert!(run.join().unwrap().unwrap().is_empty());
+            assert_eq!(run.join().unwrap().unwrap(), ImportResult::default());
         });
     }
 }

@@ -4,6 +4,14 @@ import { invoke } from '@tauri-apps/api/core';
 export interface ImportResult {
   entries_imported: number;
   entries_skipped: number;
+  pictures_skipped: SkippedPicture[];
+}
+
+/** A picture that an import left out. The numbers start at 1. */
+export interface SkippedPicture {
+  entry: number;
+  date: string;
+  picture: number;
 }
 
 // Export commands

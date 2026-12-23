@@ -85,12 +85,17 @@ export async function listExportPlugins(): Promise<PluginInfo[]> {
   return await invoke('list_export_plugins');
 }
 
+/**
+ * With `pictureNote`, the import leaves out pictures that it cannot read and puts this note at
+ * their place. Without it, such a picture is an error.
+ */
 export async function runImportPlugin(
   pluginId: string,
   filePath: string,
   job: JobRef,
+  pictureNote?: string,
 ): Promise<ImportResult> {
-  return await invoke('run_import_plugin', { pluginId, filePath, ...job });
+  return await invoke('run_import_plugin', { pluginId, filePath, ...job, pictureNote });
 }
 
 export async function runExportPlugin(

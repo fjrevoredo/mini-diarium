@@ -11,6 +11,7 @@ pub use rhai_loader::PluginError;
 
 use crate::db::DiaryEntry;
 use crate::export::{AttachmentAsset, AttachmentsMap};
+use crate::import::{EntrySink, ImportReader};
 use std::collections::HashMap;
 
 /// Metadata about a plugin, returned to the frontend.
@@ -62,7 +63,10 @@ pub struct PluginFailure {
 /// A plugin that can parse file content into diary entries for import.
 pub trait ImportPlugin: Send + Sync {
     fn info(&self) -> PluginInfo;
-    fn parse(&self, content: &str) -> Result<Vec<DiaryEntry>, String>;
+    /// Reads `input` and gives each entry to `sink`. Runs without the key and the journal.
+    ///
+    /// `Ok` means that the input was complete: the entries are stored only then.
+    fn import(&self, input: ImportReader, sink: EntrySink) -> Result<(), String>;
 }
 
 /// Output from an export plugin: the formatted text content plus optional binary asset files.

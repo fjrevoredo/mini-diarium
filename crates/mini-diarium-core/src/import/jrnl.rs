@@ -1,34 +1,14 @@
+use super::json_stream::{only_once, parse_error, read_object, EntryList, Root, UnusedText};
+use super::{AddEntry, ImportReader};
 use crate::db::queries::DiaryEntry;
 use chrono::Utc;
+use serde::de::{IgnoredAny, MapAccess};
 use serde::Deserialize;
 
-/// Root structure of a jrnl JSON export
-#[derive(Debug, Deserialize)]
-struct JrnlJson {
-    entries: Vec<JrnlEntry>,
-    #[allow(dead_code)] // jrnl JSON schema field; the tags summary is not used by Mini Diarium
-    tags: serde_json::Value,
-}
+const FORMAT: &str = "jrnl JSON";
 
-/// Individual jrnl entry
-#[derive(Debug, Deserialize)]
-struct JrnlEntry {
-    title: String,
-    body: String,
-    date: String, // Format: "YYYY-MM-DD"
-    #[allow(dead_code)] // jrnl JSON schema field; format "HH:MM" — only the date is imported
-    time: String,
-    #[allow(dead_code)]
-    // jrnl JSON schema field; required for Serde deserialization but tags are not imported
-    tags: Vec<String>,
-    #[allow(dead_code)]
-    // jrnl JSON schema field; required for Serde deserialization but starred status is not imported
-    starred: bool,
-}
-
-/// Parse a jrnl JSON export file into a list of DiaryEntry objects.
+/// One entry of a jrnl JSON export:
 ///
-/// jrnl format:
 /// ```json
 /// {
 ///   "tags": { "@tag": 1 },
@@ -45,43 +25,76 @@ struct JrnlEntry {
 /// }
 /// ```
 ///
-/// # Arguments
-///
-/// * `json` - JSON string from jrnl export
-///
-/// # Returns
-///
-/// * `Ok(Vec<DiaryEntry>)` - Successfully parsed entries
-/// * `Err(String)` - Parse error message
-pub fn parse_jrnl_json(json: &str) -> Result<Vec<DiaryEntry>, String> {
-    let jrnl_data: JrnlJson =
-        serde_json::from_str(json).map_err(|e| format!("Failed to parse jrnl JSON: {}", e))?;
+/// jrnl writes every field, so a file without one of them is not a jrnl export.
+#[derive(Deserialize)]
+struct JrnlEntry {
+    title: String,
+    body: String,
+    date: String,
+    #[serde(rename = "time")]
+    _time: UnusedText,
+    #[serde(rename = "tags")]
+    _tags: Vec<UnusedText>,
+    #[serde(rename = "starred")]
+    _starred: bool,
+}
 
-    let mut diary_entries = Vec::new();
-    let now = Utc::now().to_rfc3339();
+struct JrnlFile<'a, 'b> {
+    add: &'a mut AddEntry<'b>,
+    entries: bool,
+    tags: bool,
+}
 
-    for entry in jrnl_data.entries {
-        // Calculate word count from body only (title is separate)
-        let word_count = entry.body.split_whitespace().count() as i32;
-
-        diary_entries.push(DiaryEntry {
-            id: 0,
-            date: pad_date(entry.date),
-            title: entry.title,
-            text: super::escape_plain_text(&entry.body),
-            word_count,
-            date_created: now.clone(),
-            date_updated: now.clone(),
-            metadata: None,
-            locked: false,
-        });
+impl Root for JrnlFile<'_, '_> {
+    fn member<'de, A: MapAccess<'de>>(&mut self, key: &str, map: &mut A) -> Result<bool, A::Error> {
+        match key {
+            "entries" => {
+                only_once(&mut self.entries, "entries")?;
+                map.next_value_seed(EntryList::new(self.add, to_entry))?;
+            }
+            "tags" => {
+                only_once(&mut self.tags, "tags")?;
+                map.next_value::<IgnoredAny>()?;
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
     }
+}
 
-    Ok(diary_entries)
+/// Reads a jrnl JSON export and gives each entry to `add`.
+pub(crate) fn read_jrnl_json(input: ImportReader, add: &mut AddEntry) -> Result<(), String> {
+    let mut file = JrnlFile {
+        add,
+        entries: false,
+        tags: false,
+    };
+    read_object(input, FORMAT, &mut file)?;
+    for (found, name) in [(file.entries, "entries"), (file.tags, "tags")] {
+        if !found {
+            return Err(parse_error(FORMAT, format!("missing field `{name}`")));
+        }
+    }
+    Ok(())
+}
+
+fn to_entry(entry: JrnlEntry) -> Option<DiaryEntry> {
+    let now = Utc::now().to_rfc3339();
+    Some(DiaryEntry {
+        id: 0,
+        date: pad_date(entry.date),
+        title: entry.title,
+        word_count: entry.body.split_whitespace().count() as i32,
+        text: super::escape_plain_text(&entry.body),
+        date_created: now.clone(),
+        date_updated: now,
+        metadata: None,
+        locked: false,
+    })
 }
 
 /// Adds the missing zeros to a date such as `2024-1-5`. Any other text stays as it is, and
-/// `import::prepare_entries` refuses it when it is not a date.
+/// `import::prepare_entry` refuses it when it is not a date.
 fn pad_date(date: String) -> String {
     // chrono also accepts a sign and spaces before a number.
     let plain = date.chars().all(|c| c.is_ascii_digit() || c == '-');
@@ -94,6 +107,10 @@ fn pad_date(date: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(json: &str) -> Result<Vec<DiaryEntry>, String> {
+        super::super::parse(read_jrnl_json, json)
+    }
 
     #[test]
     fn test_parse_jrnl_json_basic() {
@@ -111,7 +128,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -151,7 +168,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -182,7 +199,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -207,7 +224,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -233,7 +250,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -264,7 +281,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         // The entry stays in the list, so the shared check refuses the file.
@@ -280,7 +297,7 @@ mod tests {
             "entries": []
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -296,7 +313,7 @@ mod tests {
                     "title": "Incomplete
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("Failed to parse jrnl JSON"));
     }
@@ -316,7 +333,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_err());
     }
 
@@ -352,7 +369,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -366,7 +383,7 @@ mod tests {
     fn test_parse_jrnl_sample_fixture() {
         // Test with the actual fixture file to ensure real-world format works
         let json = include_str!("../../test-fixtures/jrnl-sample.json");
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
 
         assert!(result.is_ok(), "Failed to parse jrnl-sample.json");
 

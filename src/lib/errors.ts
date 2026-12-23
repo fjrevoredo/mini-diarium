@@ -43,6 +43,14 @@ const EXACT_MESSAGES: Readonly<Record<string, Parameters<T>[0] | undefined>> = {
   'Journal session changed': 'errors.sessionChanged',
 };
 
+const UNREADABLE_PICTURE =
+  /^picture (\d+) of entry (\d+) \((\d{4}-\d{2}-\d{2})\) of the import cannot be read/i;
+
+/** Whether an import stopped only because it could not read a picture. */
+export function isUnreadablePicture(err: unknown): boolean {
+  return UNREADABLE_PICTURE.test(err instanceof Error ? err.message : String(err));
+}
+
 /** Whether a folder change failed only because the list of backups in the folder is damaged. */
 export function isDamagedBackupList(err: unknown): boolean {
   return (
@@ -81,6 +89,12 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
 
   const exact = EXACT_MESSAGES[raw];
   if (exact) return t(exact);
+
+  const picture = UNREADABLE_PICTURE.exec(raw);
+  if (picture) {
+    const [, number, entry, date] = picture;
+    return t('errors.importPicture', { picture: number, entry, date });
+  }
 
   // Before the patterns below: the message of a script that does not compile can hold any text,
   // also slashes and words such as "schema". It shows as it is, because the user needs it.

@@ -750,7 +750,11 @@
     "importCancelled": "A importação foi cancelada. Nada foi importado.",
     "exportCancelled": "A exportação foi cancelada. Nenhum arquivo foi salvo.",
     "importInterrupted": "A importação parou porque o diário foi bloqueado ou fechado. Nada foi importado.",
-    "exportInterrupted": "A exportação parou porque o diário foi bloqueado ou fechado. Nenhum arquivo foi salvo."
+    "exportInterrupted": "A exportação parou porque o diário foi bloqueado ou fechado. Nenhum arquivo foi salvo.",
+    "skipPictures": "Importar sem as imagens ilegíveis",
+    "picturesSkipped": "Imagens omitidas: {{ count }}",
+    "pictureSkippedItem": "Entrada {{ entry }}, {{ date }}, imagem {{ picture }}",
+    "pictureNote": "Uma imagem foi omitida durante a importação porque o Fenmark não conseguiu lê-la."
   },
   "plugins": {
     "title": "Plugins",
@@ -970,6 +974,7 @@
     "jobRunning": "Outra importação ou exportação ainda está em andamento. Tente novamente quando ela terminar.",
     "diskSpace": "Não há espaço livre suficiente no disco. Libere espaço e tente novamente.",
     "sessionChanged": "O diário foi bloqueado ou mudou nesse meio-tempo. Tente novamente.",
+    "importPicture": "O Fenmark não consegue ler a imagem {{ picture }} da entrada {{ entry }} ({{ date }}). Nada foi importado.",
     "exportJournalChanged": "O diário mudou durante a exportação. Inicie a exportação novamente.",
     "importJournalChanged": "O diário mudou durante a importação. Nada foi importado. Inicie a importação novamente.",
     "importInvalidDate": "A entrada {{ entry }} do arquivo tem uma data inválida. Cada data deve ser uma data real no formato AAAA-MM-DD. Nada foi importado.",
@@ -1039,7 +1044,7 @@
       "invalidMinAppVersion": "O @min_app_version do plugin não é uma versão com três números.",
       "needsNewerApp": "O plugin precisa do Fenmark {{ detail }} ou mais recente.",
       "doesNotCompile": "O script tem um erro: {{ detail }}",
-      "missingEntryPoint": "O script não tem uma função “{{ detail }}” com um parâmetro.",
+      "missingEntryPoint": "O script não tem uma função “{{ detail }}” com no máximo um parâmetro.",
       "duplicateId": "O arquivo “{{ detail }}” tem o mesmo ID e está carregado no lugar dele.",
       "notAScriptFile": "Um plugin deve ser um arquivo .rhai.",
       "invalidFileName": "O nome do arquivo do plugin não é válido em todos os sistemas. Renomeie o arquivo.",

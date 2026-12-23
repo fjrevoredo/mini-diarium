@@ -43,7 +43,7 @@ const PLUGIN_ERRORS: Readonly<Record<string, { key: Key; message: RegExp } | und
   },
   missing_entry_point: {
     key: 'errors.plugin.missingEntryPoint',
-    message: /^The plugin has no function '(.*)' with one parameter$/s,
+    message: /^The plugin has no function '(.*)' with at most one parameter$/s,
   },
   duplicate_id: {
     key: 'errors.plugin.duplicateId',

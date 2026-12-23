@@ -1,0 +1,402 @@
+use super::*;
+use crate::db::{create_database, get_all_entries, insert_entry_with_images};
+use crate::plugin::PluginInfo;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+/// More than the poll interval, for a busy test machine.
+const BOUND: Duration = Duration::from_secs(5);
+const PNG: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+type Body = dyn Fn(EntrySink) -> Result<(), String> + Send + Sync;
+
+struct TestImporter(Box<Body>);
+
+impl ImportPlugin for TestImporter {
+    fn info(&self) -> PluginInfo {
+        PluginInfo::default()
+    }
+
+    fn import(&self, _input: ImportReader, sink: EntrySink) -> Result<(), String> {
+        (self.0)(sink)
+    }
+}
+
+fn entry(title: &str, text: &str) -> DiaryEntry {
+    DiaryEntry {
+        id: 0,
+        date: "2024-01-05".into(),
+        title: title.into(),
+        text: text.into(),
+        word_count: 0,
+        date_created: "2024-01-05T00:00:00Z".into(),
+        date_updated: "2024-01-05T00:00:00Z".into(),
+        metadata: None,
+        locked: false,
+    }
+}
+
+fn picture(data: &str) -> DiaryEntry {
+    entry(
+        "Picture",
+        &format!(r#"<p><img src="data:image/png;base64,{data}" alt=""></p>"#),
+    )
+}
+
+struct Fixture {
+    db: DatabaseConnection,
+    job: Arc<JobControl>,
+    file: tempfile::NamedTempFile,
+}
+
+impl Fixture {
+    /// A journal with one entry and one picture.
+    fn new() -> Self {
+        let db = create_database(":memory:", "test".to_string()).unwrap();
+        insert_entry_with_images(&db, &picture(PNG)).unwrap();
+        Self {
+            db,
+            job: Arc::default(),
+            file: tempfile::NamedTempFile::new().unwrap(),
+        }
+    }
+
+    fn start(
+        &self,
+        body: impl Fn(EntrySink) -> Result<(), String> + Send + Sync + 'static,
+    ) -> ImportRun {
+        let plugin = Arc::new(TestImporter(Box::new(body)));
+        ImportRun::start(plugin, self.file.path(), Arc::clone(&self.job)).unwrap()
+    }
+
+    fn counts(&self) -> [i64; 4] {
+        ["entries", "images", "entry_images", "tags"].map(|table| {
+            let sql = format!("SELECT COUNT(*) FROM {table}");
+            self.db.conn().query_row(&sql, [], |r| r.get(0)).unwrap()
+        })
+    }
+
+    /// Runs an import that must fail, and checks that it changed nothing, that its thread ended
+    /// and that the journal can be written at once.
+    fn fails(
+        self,
+        body: impl Fn(EntrySink) -> Result<(), String> + Send + Sync + 'static,
+    ) -> String {
+        self.fails_with(body, |run, db| run.store(db, Unreadable::Refuse))
+    }
+
+    fn fails_with(
+        self,
+        body: impl Fn(EntrySink) -> Result<(), String> + Send + Sync + 'static,
+        store: impl FnOnce(&ImportRun, &DatabaseConnection) -> Result<ImportResult, String>,
+    ) -> String {
+        let before = self.counts();
+        let run = self.start(body);
+        let error = store(&run, &self.db).unwrap_err();
+        assert!(self.db.conn().is_autocommit());
+        assert_eq!(self.counts(), before);
+        assert_eq!(
+            run.reader_ended.recv_timeout(BOUND),
+            Err(mpsc::RecvTimeoutError::Disconnected),
+            "the reading thread must end"
+        );
+        insert_entry_with_images(&self.db, &entry("After", "text")).unwrap();
+        error
+    }
+}
+
+#[test]
+fn entries_are_stored_in_order_and_blank_ones_are_counted() {
+    let f = Fixture::new();
+    let run = f.start(|sink| {
+        for i in 0..50 {
+            sink.add(entry(&format!("E{i}"), "<p>a</p>"))?;
+            sink.add(entry(" ", "<script>x</script>"))?;
+        }
+        Ok(())
+    });
+    let expected = ImportResult {
+        entries_imported: 50,
+        entries_skipped: 50,
+        pictures_skipped: Vec::new(),
+    };
+    assert_eq!(run.store(&f.db, Unreadable::Refuse).unwrap(), expected);
+    assert_eq!(f.job.progress().entries_done, 50);
+    let titles: Vec<_> = (0..50).map(|i| format!("E{i}")).collect();
+    let mut stored = get_all_entries(&f.db).unwrap();
+    stored.sort_by_key(|e| e.id);
+    let stored: Vec<_> = stored.into_iter().skip(1).map(|e| e.title).collect();
+    assert_eq!(stored, titles);
+}
+
+#[test]
+fn a_disk_that_becomes_full_changes_nothing() {
+    let mut reads = 0;
+    let source = move |_: &Path| {
+        reads += 1;
+        Some(if reads < 3 { u64::MAX } else { 0 })
+    };
+    let error = Fixture::new().fails_with(
+        |sink| loop {
+            sink.add(entry("E", &"a".repeat(5_000_000)))?;
+        },
+        |run, db| {
+            let disk = DiskGuard::with_source(Path::new("a/b"), Box::new(source));
+            run.store_with(db, Unreadable::Refuse, disk)
+        },
+    );
+    assert_eq!(error, crate::disk::ERR_DISK_SPACE);
+}
+
+#[test]
+fn an_importer_error_after_stored_entries_changes_nothing() {
+    let error = Fixture::new().fails(|sink| {
+        sink.add(picture(PNG))?;
+        sink.add(entry("Good", "text"))?;
+        Err("The file is broken".into())
+    });
+    assert_eq!(error, "The file is broken");
+}
+
+#[test]
+fn a_panic_of_the_importer_changes_nothing() {
+    let error = Fixture::new().fails(|sink| {
+        sink.add(entry("Good", "text"))?;
+        panic!("deliberately panicking in an importer for a test");
+    });
+    assert_eq!(error, ERR_READER_FAILED);
+}
+
+#[test]
+fn a_refused_entry_ends_the_import_also_when_the_importer_ignores_it() {
+    let error = Fixture::new().fails(|sink| {
+        sink.add(entry("Good", "text"))?;
+        let bad = DiaryEntry {
+            date: "secret".into(),
+            ..entry("Bad", "text")
+        };
+        let _ = sink.add(bad);
+        let _ = sink.add(entry("Good", "text"));
+        Ok(())
+    });
+    assert!(error.starts_with("Entry 2 of the import has an invalid date"));
+}
+
+#[test]
+fn an_entry_over_the_limit_is_refused() {
+    let error = Fixture::new().fails(|sink| sink.add(entry("", &"a".repeat(MAX_ENTRY_BYTES + 1))));
+    assert!(error.starts_with("Entry 1 of the import is too large"));
+}
+
+#[test]
+fn a_store_error_frees_an_importer_that_waits_for_the_full_queue() {
+    // Valid Base64, but not a picture: storing it fails.
+    let error = Fixture::new().fails(|sink| {
+        sink.add(picture("bm90IGFuIGltYWdl"))?;
+        let large = "a".repeat(QUEUE_BYTES);
+        loop {
+            sink.add(entry("Large", &large))?;
+        }
+    });
+    assert!(!error.is_empty() && error != ERR_CANCELLED, "{error}");
+}
+
+#[test]
+fn a_cancel_stops_an_importer_that_never_ends() {
+    let f = Fixture::new();
+    let job = Arc::clone(&f.job);
+    let start = Instant::now();
+    let error = f.fails(move |sink| {
+        for i in 0.. {
+            if i == 20 {
+                job.cancel();
+            }
+            sink.add(entry("Endless", "text"))?;
+        }
+        Ok(())
+    });
+    assert_eq!(error, ERR_CANCELLED);
+    assert!(start.elapsed() < BOUND);
+}
+
+#[test]
+fn a_reader_that_hangs_does_not_hold_the_journal() {
+    let f = Fixture::new();
+    let release = Arc::new(AtomicBool::new(false));
+    let hang = Arc::clone(&release);
+    let run = f.start(move |sink| {
+        sink.add(entry("Good", "text"))?;
+        while !hang.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    });
+    let job = Arc::clone(&f.job);
+    let cancel = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        job.cancel();
+        Instant::now()
+    });
+    assert_eq!(
+        run.store(&f.db, Unreadable::Refuse).unwrap_err(),
+        ERR_CANCELLED
+    );
+    let waited = cancel.join().unwrap().elapsed();
+    assert!(waited < POLL * 10, "the journal was held for {waited:?}");
+    let start = Instant::now();
+    drop(run);
+    assert!(start.elapsed() < READER_GRACE + BOUND);
+    release.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn a_cancel_after_the_commit_began_is_too_late() {
+    let f = Fixture::new();
+    let run = f.start(|sink| sink.add(entry("Good", "text")));
+    assert_eq!(
+        run.store(&f.db, Unreadable::Refuse)
+            .unwrap()
+            .entries_imported,
+        1
+    );
+    assert!(!f.job.cancel());
+}
+
+#[test]
+fn a_missing_file_is_an_error() {
+    let f = Fixture::new();
+    let plugin = Arc::new(TestImporter(Box::new(|_| Ok(()))));
+    let missing = f.file.path().with_extension("missing");
+    let run = ImportRun::start(plugin, &missing, Arc::default()).unwrap();
+    let error = run.store(&f.db, Unreadable::Refuse).unwrap_err();
+    assert!(error.starts_with("Cannot access file"), "{error}");
+}
+
+#[test]
+fn a_large_entry_passes_the_queue_alone() {
+    let f = Fixture::new();
+    let run = f.start(|sink| {
+        for _ in 0..3 {
+            sink.add(entry("Large", &"a ".repeat(QUEUE_BYTES)))?;
+        }
+        Ok(())
+    });
+    assert_eq!(
+        run.store(&f.db, Unreadable::Refuse)
+            .unwrap()
+            .entries_imported,
+        3
+    );
+}
+
+/// Each cannot be stored, for another reason.
+fn unreadable_pictures() -> Vec<String> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    // A BMP header that declares 60,000 x 60,000 pixels.
+    let mut huge = b"BM\0\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0".to_vec();
+    huge.extend(60_000u32.to_le_bytes());
+    huge.extend(60_000u32.to_le_bytes());
+    huge.extend([1, 0, 24, 0]);
+    huge.extend([0; 24]);
+    let mut damaged = STANDARD.decode(PNG).unwrap();
+    damaged.truncate(45);
+    [
+        ("png", "%%%".to_string()),
+        ("jpeg", PNG.to_string()),
+        ("png", STANDARD.encode(damaged)),
+        ("bmp", STANDARD.encode(huge)),
+    ]
+    .map(|(kind, data)| format!(r#"<img src="data:image/{kind};base64,{data}">"#))
+    .into()
+}
+
+fn import_with_picture(bad: String) -> impl Fn(EntrySink) -> Result<(), String> {
+    move |sink| {
+        sink.add(entry("One", "text"))?;
+        sink.add(entry(" ", ""))?;
+        sink.add(entry(
+            "Three",
+            &format!(
+                r#"<p>a</p><p><img src="data:image/png;base64,{PNG}"></p><p>b{bad}c</p><p>secret</p>"#
+            ),
+        ))?;
+        sink.add(picture(PNG))
+    }
+}
+
+#[test]
+fn an_unreadable_picture_stops_the_import_and_names_its_position() {
+    for bad in unreadable_pictures() {
+        let error = Fixture::new().fails(import_with_picture(bad));
+        let position = "Picture 2 of entry 3 (2024-01-05) of the import cannot be read. ";
+        assert!(error.starts_with(position), "{error}");
+        assert!(
+            !error.contains("secret") && !error.contains("base64,"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn unreadable_pictures_can_be_left_out_with_a_note() {
+    for bad in unreadable_pictures() {
+        let f = Fixture::new();
+        let run = f.start(import_with_picture(bad));
+        let note = "Not <read>";
+        let result = run.store(&f.db, Unreadable::LeaveOut { note }).unwrap();
+        let expected = ImportResult {
+            entries_imported: 3,
+            entries_skipped: 1,
+            pictures_skipped: vec![SkippedPicture {
+                entry: 3,
+                date: "2024-01-05".into(),
+                picture: 2,
+            }],
+        };
+        assert_eq!(result, expected);
+        let stored = get_all_entries(&f.db).unwrap();
+        let text = &stored.iter().find(|e| e.title == "Three").unwrap().text;
+        assert_eq!(
+            text,
+            r#"<p>a</p><p><img src="image-id://1"></p><p>b<em>[Not &lt;read&gt;]</em>c</p><p>secret</p>"#
+        );
+        // The note is markup that the import itself also lets through.
+        let cleaned = super::super::sanitize::sanitize_entry_html(text);
+        assert!(
+            cleaned.contains("<p>b<em>[Not &lt;read&gt;]</em>c</p>"),
+            "{cleaned}"
+        );
+    }
+}
+
+#[test]
+fn a_database_error_ends_an_import_that_leaves_out_pictures() {
+    let f = Fixture::new();
+    f.db.conn()
+        .execute_batch(
+            "CREATE TRIGGER fail_images BEFORE INSERT ON images
+             BEGIN SELECT RAISE(ABORT, 'deliberate failure'); END;",
+        )
+        .unwrap();
+    // Not the picture that is already stored.
+    let new = {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(2, 2)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        STANDARD.encode(png.into_inner())
+    };
+    let bad = unreadable_pictures().remove(0);
+    let before = f.counts();
+    let run = f.start(move |sink| {
+        sink.add(entry("Bad", &bad))?;
+        sink.add(picture(&new))
+    });
+    let error = run
+        .store(&f.db, Unreadable::LeaveOut { note: "x" })
+        .unwrap_err();
+    assert!(error.contains("deliberate failure"), "{error}");
+    assert_eq!(f.counts(), before);
+}

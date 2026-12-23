@@ -902,6 +902,10 @@ const en = {
       'The import stopped because the journal was locked or closed. Nothing was imported.',
     exportInterrupted:
       'The export stopped because the journal was locked or closed. No file was saved.',
+    skipPictures: 'Import without the unreadable pictures',
+    picturesSkipped: 'Pictures left out: {{ count }}',
+    pictureSkippedItem: 'Entry {{ entry }}, {{ date }}, picture {{ picture }}',
+    pictureNote: 'A picture was left out during the import because Fenmark could not read it.',
   },
 
   /** PluginsPanel and InstallPluginDialog */
@@ -1166,6 +1170,8 @@ const en = {
     jobRunning: 'Another import or export is still running. Try again when it is finished.',
     diskSpace: 'There is not enough free disk space. Free some space, then try again.',
     sessionChanged: 'The journal was locked or changed in the meantime. Try again.',
+    importPicture:
+      'Fenmark cannot read picture {{ picture }} of entry {{ entry }} ({{ date }}). Nothing was imported.',
     exportJournalChanged: 'The journal changed during the export. Start the export again.',
     importJournalChanged:
       'The journal changed during the import. Nothing was imported. Start the import again.',
@@ -1252,7 +1258,7 @@ const en = {
         'The @min_app_version of the plugin is not a version with three numbers.',
       needsNewerApp: 'The plugin needs Fenmark {{ detail }} or newer.',
       doesNotCompile: 'The script has an error: {{ detail }}',
-      missingEntryPoint: 'The script has no function “{{ detail }}” with one parameter.',
+      missingEntryPoint: 'The script has no function “{{ detail }}” with at most one parameter.',
       duplicateId: 'The file “{{ detail }}” has the same plugin ID and is loaded instead.',
       notAScriptFile: 'A plugin must be a .rhai file.',
       invalidFileName: 'The name of the plugin file is not valid on all systems. Rename the file.',

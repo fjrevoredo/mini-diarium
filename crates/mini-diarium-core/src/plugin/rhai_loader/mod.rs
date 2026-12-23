@@ -1,18 +1,20 @@
 //! Discovery, loading, installation and removal of user-authored `.rhai` plugins.
 //!
 //! Split by responsibility: [`metadata`] (script header parsing), [`validate`] (the checks of a
-//! script), [`install`] (changes to the plugins folder) and [`runtime`] (sandboxed engine +
-//! plugin wrapper structs). The directory lifecycle and the loader stay here.
+//! script), [`install`] (changes to the plugins folder), [`runtime`] (sandboxed engine and export
+//! scripts) and [`import_script`]. The directory lifecycle and the loader stay here.
 
 use super::builtins::register_all;
 use super::registry::PluginRegistry;
 use super::{PluginFailure, PluginKind};
+use import_script::RhaiImportPlugin;
 use log::{info, warn};
-use runtime::{RhaiExportPlugin, RhaiImportPlugin};
+use runtime::RhaiExportPlugin;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+mod import_script;
 mod install;
 mod metadata;
 mod runtime;
@@ -468,6 +470,7 @@ mod tests {
 
     #[test]
     fn test_two_threads_can_run_the_same_script() {
+        use crate::import::{collect_entries, ImportReader};
         let registry = load_script(&import_script(
             r#"let parts = []; for i in 0..200 { parts += "text" + i; }"#,
         ));
@@ -478,7 +481,8 @@ mod tests {
             for _ in 0..4 {
                 scope.spawn(|| {
                     for _ in 0..20 {
-                        plugin.parse("content").unwrap();
+                        let input = ImportReader::from_bytes("content");
+                        collect_entries(plugin.as_ref(), input).unwrap();
                     }
                 });
             }

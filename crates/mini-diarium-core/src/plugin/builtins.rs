@@ -2,6 +2,7 @@ use super::{ExportOutput, ExportPlugin, ImportPlugin, PluginInfo};
 use crate::db::queries::DiaryEntry;
 use crate::export::{json, markdown, AttachmentsMap};
 use crate::import::{dayone, dayone_txt, jrnl, minidiary};
+use crate::import::{EntrySink, ImportReader};
 use crate::plugin::registry::PluginRegistry;
 use std::collections::HashMap;
 
@@ -20,8 +21,8 @@ impl ImportPlugin for MiniDiaryImporter {
         }
     }
 
-    fn parse(&self, content: &str) -> Result<Vec<DiaryEntry>, String> {
-        minidiary::parse_minidiary_json(content)
+    fn import(&self, input: ImportReader, sink: EntrySink) -> Result<(), String> {
+        minidiary::read_minidiary_json(input, &mut |entry| sink.add(entry))
     }
 }
 
@@ -38,8 +39,8 @@ impl ImportPlugin for DayOneJsonImporter {
         }
     }
 
-    fn parse(&self, content: &str) -> Result<Vec<DiaryEntry>, String> {
-        dayone::parse_dayone_json(content)
+    fn import(&self, input: ImportReader, sink: EntrySink) -> Result<(), String> {
+        dayone::read_dayone_json(input, &mut |entry| sink.add(entry))
     }
 }
 
@@ -56,8 +57,8 @@ impl ImportPlugin for DayOneTxtImporter {
         }
     }
 
-    fn parse(&self, content: &str) -> Result<Vec<DiaryEntry>, String> {
-        dayone_txt::parse_dayone_txt(content)
+    fn import(&self, input: ImportReader, sink: EntrySink) -> Result<(), String> {
+        dayone_txt::read_dayone_txt(input, &mut |entry| sink.add(entry))
     }
 }
 
@@ -74,8 +75,8 @@ impl ImportPlugin for JrnlImporter {
         }
     }
 
-    fn parse(&self, content: &str) -> Result<Vec<DiaryEntry>, String> {
-        jrnl::parse_jrnl_json(content)
+    fn import(&self, input: ImportReader, sink: EntrySink) -> Result<(), String> {
+        jrnl::read_jrnl_json(input, &mut |entry| sink.add(entry))
     }
 }
 

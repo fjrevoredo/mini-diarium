@@ -1,6 +1,8 @@
-use super::extract_title_and_text;
+use super::json_stream::{only_once, parse_error, read_object, EntryList, Root};
+use super::{extract_title_and_text, AddEntry, ImportReader};
 use crate::db::queries::DiaryEntry;
-use serde::{Deserialize, Serialize};
+use serde::de::MapAccess;
+use serde::Deserialize;
 
 /// Day One JSON export format
 ///
@@ -22,86 +24,71 @@ use serde::{Deserialize, Serialize};
 ///   ]
 /// }
 /// ```
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DayOneJson {
-    pub entries: Vec<DayOneEntry>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DayOneEntry {
+struct DayOneEntry {
     /// ISO 8601 timestamp with timezone
-    pub creation_date: String,
+    creation_date: String,
 
     /// Full entry text (may include title in first line/paragraph).
     /// Day One omits this key entirely for entries with no text content
     /// (e.g. a blank entry), so it must default rather than fail parsing.
     #[serde(default)]
-    pub text: String,
-
-    /// Optional timezone identifier
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub time_zone: Option<String>,
+    text: String,
 }
 
-/// Parse Day One JSON export file
-///
-/// Extracts entries from Day One JSON format and converts them to DiaryEntry format.
-/// - Parses ISO 8601 timestamps with timezone handling
-/// - Splits text on first "\n\n" to extract title from body
-/// - If no "\n\n" found, uses first line as title
-/// - Auto-calculates word count
-/// - Sets date_created and date_updated from creation timestamp
-///
-/// # Arguments
-/// * `json_str` - Day One JSON export as string
-///
-/// # Returns
-/// * `Result<Vec<DiaryEntry>>` - Parsed entries or error
-///
-/// # Errors
-/// * JSON parse error
-/// * Invalid date format
-pub fn parse_dayone_json(json_str: &str) -> Result<Vec<DiaryEntry>, String> {
-    // Parse JSON
-    let dayone: DayOneJson = serde_json::from_str(json_str)
-        .map_err(|e| format!("Failed to parse Day One JSON: {}", e))?;
+const FORMAT: &str = "Day One JSON";
 
-    let mut entries = Vec::new();
+struct DayOneFile<'a, 'b> {
+    add: &'a mut AddEntry<'b>,
+    entries: bool,
+}
 
-    for entry in dayone.entries {
-        // Day One omits "text" for blank entries; skip rather than importing an empty entry.
-        if entry.text.trim().is_empty() {
-            continue;
+impl Root for DayOneFile<'_, '_> {
+    fn member<'de, A: MapAccess<'de>>(&mut self, key: &str, map: &mut A) -> Result<bool, A::Error> {
+        if key != "entries" {
+            return Ok(false);
         }
-
-        // Without a valid timestamp the date stays empty, and `import::prepare_entries`
-        // refuses the import.
-        let date = parse_iso8601_to_date(&entry.creation_date).unwrap_or_default();
-
-        // Extract title and text from content
-        let (title, text) = extract_title_and_text(&entry.text);
-
-        // Calculate word count
-        let word_count = text.split_whitespace().count() as i32;
-
-        // Parse full timestamp for date_created and date_updated
-        let timestamp = parse_iso8601_to_timestamp(&entry.creation_date).unwrap_or_default();
-
-        entries.push(DiaryEntry {
-            id: 0,
-            date,
-            title,
-            text: super::escape_plain_text(&text),
-            word_count,
-            date_created: timestamp.clone(),
-            date_updated: timestamp,
-            metadata: None,
-            locked: false,
-        });
+        only_once(&mut self.entries, "entries")?;
+        map.next_value_seed(EntryList::new(self.add, to_entry))?;
+        Ok(true)
     }
+}
 
-    Ok(entries)
+/// Reads a Day One JSON export and gives each entry to `add`.
+pub(crate) fn read_dayone_json(input: ImportReader, add: &mut AddEntry) -> Result<(), String> {
+    let mut file = DayOneFile {
+        add,
+        entries: false,
+    };
+    read_object(input, FORMAT, &mut file)?;
+    if !file.entries {
+        return Err(parse_error(FORMAT, "missing field `entries`"));
+    }
+    Ok(())
+}
+
+/// Splits the content into title and text, and takes the date from the creation timestamp.
+fn to_entry(entry: DayOneEntry) -> Option<DiaryEntry> {
+    // Day One omits "text" for blank entries; skip rather than importing an empty entry.
+    if entry.text.trim().is_empty() {
+        return None;
+    }
+    let (title, text) = extract_title_and_text(&entry.text);
+    let timestamp = parse_iso8601_to_timestamp(&entry.creation_date).unwrap_or_default();
+    Some(DiaryEntry {
+        id: 0,
+        // Without a valid timestamp the date stays empty, and `import::prepare_entry` refuses
+        // the import.
+        date: parse_iso8601_to_date(&entry.creation_date).unwrap_or_default(),
+        title,
+        word_count: text.split_whitespace().count() as i32,
+        text: super::escape_plain_text(&text),
+        date_created: timestamp.clone(),
+        date_updated: timestamp,
+        metadata: None,
+        locked: false,
+    })
 }
 
 /// Parse ISO 8601 timestamp to YYYY-MM-DD date string
@@ -138,6 +125,10 @@ fn parse_iso8601_to_timestamp(iso_str: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    fn parse(json: &str) -> Result<Vec<DiaryEntry>, String> {
+        super::super::parse(read_dayone_json, json)
+    }
+
     #[test]
     fn test_parse_basic_dayone_json() {
         let json = r#"{
@@ -149,7 +140,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_dayone_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -178,7 +169,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_dayone_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -201,7 +192,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_dayone_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -272,7 +263,7 @@ mod tests {
 
     #[test]
     fn test_parse_invalid_json() {
-        let result = parse_dayone_json("not valid json");
+        let result = parse("not valid json");
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("Failed to parse Day One JSON"));
     }
@@ -292,7 +283,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_dayone_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -312,7 +303,7 @@ mod tests {
             ]
         }"#;
 
-        let entries = parse_dayone_json(json).unwrap();
+        let entries = parse(json).unwrap();
         assert_eq!(entries.len(), 0);
     }
 
@@ -323,7 +314,7 @@ mod tests {
         // text, plus fields Day One includes that we don't import (timeZone,
         // starred, tags) to prove they're safely ignored.
         let json = include_str!("../../test-fixtures/dayone-sample.json");
-        let result = parse_dayone_json(json);
+        let result = parse(json);
 
         assert!(result.is_ok(), "Failed to parse dayone-sample.json");
 
@@ -354,7 +345,7 @@ mod tests {
             ]
         }"#;
 
-        let entries = parse_dayone_json(json).unwrap();
+        let entries = parse(json).unwrap();
         assert_eq!(entries[0].word_count, 6);
     }
 }

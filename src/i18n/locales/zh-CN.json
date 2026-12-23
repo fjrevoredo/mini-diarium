@@ -750,7 +750,11 @@
     "importCancelled": "导入已取消。未导入任何内容。",
     "exportCancelled": "导出已取消。未保存任何文件。",
     "importInterrupted": "由于日记被锁定或关闭，导入已停止。未导入任何内容。",
-    "exportInterrupted": "由于日记被锁定或关闭，导出已停止。未保存任何文件。"
+    "exportInterrupted": "由于日记被锁定或关闭，导出已停止。未保存任何文件。",
+    "skipPictures": "不包含无法读取的图片并导入",
+    "picturesSkipped": "已略过的图片：{{ count }}",
+    "pictureSkippedItem": "条目 {{ entry }}，{{ date }}，图片 {{ picture }}",
+    "pictureNote": "导入时略过了一张图片，因为 Fenmark 无法读取它。"
   },
   "plugins": {
     "title": "插件",
@@ -970,6 +974,7 @@
     "jobRunning": "另一个导入或导出仍在进行。请在其完成后重试。",
     "diskSpace": "磁盘可用空间不足。请释放一些空间，然后重试。",
     "sessionChanged": "日记在此期间已锁定或已更改。请重试。",
+    "importPicture": "Fenmark 无法读取条目 {{ entry }}（{{ date }}）的图片 {{ picture }}。未导入任何内容。",
     "exportJournalChanged": "导出期间日记发生了变化。请重新运行导出。",
     "importJournalChanged": "导入期间日记发生了变化。未导入任何内容。请重新运行导入。",
     "importInvalidDate": "文件中的第 {{ entry }} 个条目的日期无效。日期必须是 YYYY-MM-DD 格式的真实日期。未导入任何内容。",
@@ -1039,7 +1044,7 @@
       "invalidMinAppVersion": "插件的 @min_app_version 不是由三个数字组成的版本号。",
       "needsNewerApp": "该插件需要 Fenmark {{ detail }} 或更高版本。",
       "doesNotCompile": "脚本有错误：{{ detail }}",
-      "missingEntryPoint": "脚本中没有带一个参数的函数“{{ detail }}”。",
+      "missingEntryPoint": "脚本中没有最多带一个参数的函数“{{ detail }}”。",
       "duplicateId": "文件“{{ detail }}”具有相同的插件 ID，已改为加载该文件。",
       "notAScriptFile": "插件必须是 .rhai 文件。",
       "invalidFileName": "插件文件的名称并非在所有系统上都有效。请重命名该文件。",

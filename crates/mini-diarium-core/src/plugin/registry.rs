@@ -72,6 +72,7 @@ impl PluginRegistry {
 mod tests {
     use super::*;
     use crate::db::queries::DiaryEntry;
+    use crate::import::{EntrySink, ImportReader};
     use std::collections::HashMap;
 
     struct DummyImporter;
@@ -85,8 +86,8 @@ mod tests {
                 ..Default::default()
             }
         }
-        fn parse(&self, _content: &str) -> Result<Vec<DiaryEntry>, String> {
-            Ok(vec![])
+        fn import(&self, _input: ImportReader, _sink: EntrySink) -> Result<(), String> {
+            Ok(())
         }
     }
 

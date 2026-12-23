@@ -750,7 +750,11 @@
     "importCancelled": "L'import a été annulé. Rien n'a été importé.",
     "exportCancelled": "L'export a été annulé. Aucun fichier n'a été enregistré.",
     "importInterrupted": "L'import s'est arrêté car le journal a été verrouillé ou fermé. Rien n'a été importé.",
-    "exportInterrupted": "L'export s'est arrêté car le journal a été verrouillé ou fermé. Aucun fichier n'a été enregistré."
+    "exportInterrupted": "L'export s'est arrêté car le journal a été verrouillé ou fermé. Aucun fichier n'a été enregistré.",
+    "skipPictures": "Importer sans les images illisibles",
+    "picturesSkipped": "Images omises : {{ count }}",
+    "pictureSkippedItem": "Entrée {{ entry }}, {{ date }}, image {{ picture }}",
+    "pictureNote": "Une image a été omise pendant l'import car Fenmark n'a pas pu la lire."
   },
   "plugins": {
     "title": "Plugins",
@@ -970,6 +974,7 @@
     "jobRunning": "Un autre import ou export est encore en cours. Réessayez lorsqu'il sera terminé.",
     "diskSpace": "L'espace disque libre est insuffisant. Libérez de l'espace, puis réessayez.",
     "sessionChanged": "Le journal a été verrouillé ou changé entre-temps. Réessayez.",
+    "importPicture": "Fenmark ne peut pas lire l'image {{ picture }} de l'entrée {{ entry }} ({{ date }}). Rien n'a été importé.",
     "exportJournalChanged": "Le journal a changé pendant l'export. Relancez l'export.",
     "importJournalChanged": "Le journal a changé pendant l'import. Rien n'a été importé. Relancez l'import.",
     "importInvalidDate": "L'entrée {{ entry }} du fichier a une date non valide. Chaque date doit être une date réelle au format AAAA-MM-JJ. Rien n'a été importé.",
@@ -1039,7 +1044,7 @@
       "invalidMinAppVersion": "Le @min_app_version du plugin n’est pas une version à trois nombres.",
       "needsNewerApp": "Le plugin nécessite Fenmark {{ detail }} ou plus récent.",
       "doesNotCompile": "Le script contient une erreur : {{ detail }}",
-      "missingEntryPoint": "Le script n’a pas de fonction « {{ detail }} » avec un paramètre.",
+      "missingEntryPoint": "Le script n’a pas de fonction « {{ detail }} » avec un paramètre au maximum.",
       "duplicateId": "Le fichier « {{ detail }} » a le même ID et est chargé à sa place.",
       "notAScriptFile": "Un plugin doit être un fichier .rhai.",
       "invalidFileName": "Le nom du fichier du plugin n’est pas valide sur tous les systèmes. Renommez le fichier.",

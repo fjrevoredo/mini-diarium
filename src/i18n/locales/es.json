@@ -750,7 +750,11 @@
     "importCancelled": "La importación se canceló. No se importó nada.",
     "exportCancelled": "La exportación se canceló. No se guardó ningún archivo.",
     "importInterrupted": "La importación se detuvo porque el diario se bloqueó o se cerró. No se importó nada.",
-    "exportInterrupted": "La exportación se detuvo porque el diario se bloqueó o se cerró. No se guardó ningún archivo."
+    "exportInterrupted": "La exportación se detuvo porque el diario se bloqueó o se cerró. No se guardó ningún archivo.",
+    "skipPictures": "Importar sin las imágenes ilegibles",
+    "picturesSkipped": "Imágenes omitidas: {{ count }}",
+    "pictureSkippedItem": "Entrada {{ entry }}, {{ date }}, imagen {{ picture }}",
+    "pictureNote": "Se omitió una imagen durante la importación porque Fenmark no pudo leerla."
   },
   "plugins": {
     "title": "Complementos",
@@ -970,6 +974,7 @@
     "jobRunning": "Otra importación o exportación sigue en curso. Vuelve a intentarlo cuando termine.",
     "diskSpace": "No hay suficiente espacio libre en el disco. Libera espacio y vuelve a intentarlo.",
     "sessionChanged": "El diario se bloqueó o cambió mientras tanto. Vuelve a intentarlo.",
+    "importPicture": "Fenmark no puede leer la imagen {{ picture }} de la entrada {{ entry }} ({{ date }}). No se importó nada.",
     "exportJournalChanged": "El diario cambió durante la exportación. Vuelve a iniciar la exportación.",
     "importJournalChanged": "El diario cambió durante la importación. No se importó nada. Vuelve a iniciar la importación.",
     "importInvalidDate": "La entrada {{ entry }} del archivo tiene una fecha no válida. Cada fecha debe ser una fecha real con el formato AAAA-MM-DD. No se importó nada.",
@@ -1039,7 +1044,7 @@
       "invalidMinAppVersion": "El @min_app_version del complemento no es una versión con tres números.",
       "needsNewerApp": "El complemento necesita Fenmark {{ detail }} o posterior.",
       "doesNotCompile": "El script tiene un error: {{ detail }}",
-      "missingEntryPoint": "El script no tiene una función «{{ detail }}» con un parámetro.",
+      "missingEntryPoint": "El script no tiene una función «{{ detail }}» con un parámetro como máximo.",
       "duplicateId": "El archivo «{{ detail }}» tiene el mismo ID y está cargado en su lugar.",
       "notAScriptFile": "Un complemento debe ser un archivo .rhai.",
       "invalidFileName": "El nombre del archivo del complemento no es válido en todos los sistemas. Cambia el nombre del archivo.",

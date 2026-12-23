@@ -1,42 +1,84 @@
 // Import parsers + their serde structs are sealed to the crate (open-core M2 / TODO-0077):
 // the only public path to them is the plugin registry (`plugin::register_all` wires the
-// builtin importers). The façade adds `prepare_entries`, which every import must call.
+// builtin importers). `ImportRun` is the only way to store what they read.
 pub(crate) mod dayone;
 pub(crate) mod dayone_txt;
 pub(crate) mod jrnl;
+mod json_stream;
 pub(crate) mod minidiary;
+mod pipeline;
+mod reader;
 mod sanitize;
 
 use chrono::Datelike;
 
 use crate::db::{count_words, strip_attachment_refs, strip_image_id_refs, DiaryEntry};
 
-/// Checks and cleans the entries of an importer, built-in or plugin, before they are stored.
+pub use pipeline::{EntrySink, ImportResult, ImportRun, SkippedPicture, Unreadable};
+pub use reader::ImportReader;
+pub(crate) use reader::MAX_READ_CHARS;
+
+#[cfg(any(test, feature = "test-support"))]
+pub use pipeline::collect_entries;
+
+/// The longest text that a built-in parser reads as one piece. No larger entry can be stored.
+/// Tests use a small limit, because reading the real one takes long in a debug build.
+const MAX_TEXT_BYTES: usize = if cfg!(test) {
+    1024 * 1024
+} else {
+    pipeline::MAX_ENTRY_BYTES
+};
+
+fn text_too_large() -> String {
+    format!(
+        "A text in the file is too large. Maximum supported size is {} MB. Nothing was imported.",
+        MAX_TEXT_BYTES / 1_048_576
+    )
+}
+
+/// Takes one entry of a parser. An error ends the import.
+pub(crate) type AddEntry<'a> = dyn FnMut(DiaryEntry) -> Result<(), String> + 'a;
+
+/// A parser reads a file and gives each entry to its second parameter.
+#[cfg(test)]
+type Parser = fn(ImportReader, &mut AddEntry) -> Result<(), String>;
+
+/// Runs a parser on a text and collects the entries as the parser gives them.
+#[cfg(test)]
+fn parse(parser: Parser, text: &str) -> Result<Vec<DiaryEntry>, String> {
+    let mut entries = Vec::new();
+    parser(ImportReader::from_bytes(text), &mut |entry| {
+        entries.push(entry);
+        Ok(())
+    })?;
+    Ok(entries)
+}
+
+/// Checks and cleans one entry of an importer, built-in or plugin, before it is stored.
 ///
-/// Fails when any entry has a date that is not a real `YYYY-MM-DD` date, so a caller that
-/// stores the result never stores a part of a bad file. The message names the position only:
+/// Fails when the date is not a real `YYYY-MM-DD` date. The message names the position only:
 /// it reaches the log file, and the value comes from the imported content. The position does
 /// not count blank entries that the importer left out.
-pub fn prepare_entries(entries: Vec<DiaryEntry>) -> Result<Vec<DiaryEntry>, String> {
-    if let Some(index) = entries.iter().position(|e| !is_iso_date(&e.date)) {
+fn prepare_entry(mut entry: DiaryEntry, position: usize) -> Result<DiaryEntry, String> {
+    if !is_iso_date(&entry.date) {
         return Err(format!(
-            "Entry {} of the import has an invalid date. Dates must be real dates in the format \
-             YYYY-MM-DD. Nothing was imported.",
-            index + 1
+            "Entry {position} of the import has an invalid date. Dates must be real dates in the \
+             format YYYY-MM-DD. Nothing was imported."
         ));
     }
-    Ok(entries
-        .into_iter()
-        .map(|mut entry| {
-            // Attachment and stored-image refs of a Mini Diarium JSON export hold ids of the
-            // exporting journal; here the same id can name an unrelated file. Exported images
-            // travel as `data:` URIs and are kept.
-            let text = strip_image_id_refs(&strip_attachment_refs(&entry.text));
-            entry.text = sanitize::sanitize_entry_html(&text);
-            entry.word_count = count_words(&entry.text);
-            entry
-        })
-        .collect())
+    // Attachment and stored-image refs of a Mini Diarium JSON export hold ids of the
+    // exporting journal; here the same id can name an unrelated file. Exported images
+    // travel as `data:` URIs and are kept.
+    let text = strip_image_id_refs(&strip_attachment_refs(&entry.text));
+    entry.text = sanitize::sanitize_entry_html(&text);
+    entry.word_count = count_words(&entry.text);
+    Ok(entry)
+}
+
+#[cfg(test)]
+fn prepare_entries(entries: Vec<DiaryEntry>) -> Result<Vec<DiaryEntry>, String> {
+    let numbered = entries.into_iter().zip(1..);
+    numbered.map(|(e, n)| prepare_entry(e, n)).collect()
 }
 
 /// Whether `date` is a real calendar date, written exactly as `YYYY-MM-DD`.
@@ -142,8 +184,8 @@ mod roundtrip_tests {
         ]}"#;
         let txt = "\tDate:\t05 January 2024\n\na\n\tDate:\tsecret words\n\nb\n";
         for parsed in [
-            super::dayone::parse_dayone_json(json),
-            super::dayone_txt::parse_dayone_txt(txt),
+            super::parse(super::dayone::read_dayone_json, json),
+            super::parse(super::dayone_txt::read_dayone_txt, txt),
         ] {
             let error = parsed.and_then(super::prepare_entries).unwrap_err();
             assert!(
@@ -163,8 +205,8 @@ mod roundtrip_tests {
             });
             let txt = format!("\tDate:\t05 January 2024\n\n{title}rest\n");
             for parsed in [
-                super::dayone::parse_dayone_json(&json.to_string()),
-                super::dayone_txt::parse_dayone_txt(&txt),
+                super::parse(super::dayone::read_dayone_json, &json.to_string()),
+                super::parse(super::dayone_txt::read_dayone_txt, &txt),
             ] {
                 let entries = parsed.unwrap();
                 assert_eq!(entries[0].title, title);
@@ -201,7 +243,7 @@ mod roundtrip_tests {
             &std::collections::HashMap::new(),
             &std::collections::HashMap::new(),
         );
-        let parsed = super::minidiary::parse_minidiary_json(&json.unwrap()).unwrap();
+        let parsed = super::parse(super::minidiary::read_minidiary_json, &json.unwrap()).unwrap();
         assert_eq!(super::prepare_entries(parsed).unwrap()[0].text, text);
     }
 
@@ -228,10 +270,16 @@ mod roundtrip_tests {
         for (name, parsed) in [
             (
                 "dayone",
-                super::dayone::parse_dayone_json(&dayone.to_string()),
+                super::parse(super::dayone::read_dayone_json, &dayone.to_string()),
             ),
-            ("jrnl", super::jrnl::parse_jrnl_json(&jrnl.to_string())),
-            ("txt", super::dayone_txt::parse_dayone_txt(&txt)),
+            (
+                "jrnl",
+                super::parse(super::jrnl::read_jrnl_json, &jrnl.to_string()),
+            ),
+            (
+                "txt",
+                super::parse(super::dayone_txt::read_dayone_txt, &txt),
+            ),
         ] {
             let entries = super::prepare_entries(parsed.unwrap()).unwrap();
             assert_eq!(entries.len(), 1, "{name}");
@@ -310,7 +358,7 @@ mod roundtrip_tests {
         )
         .unwrap();
 
-        let parsed = super::minidiary::parse_minidiary_json(&json).unwrap();
+        let parsed = super::parse(super::minidiary::read_minidiary_json, &json).unwrap();
 
         let target_db = create_database(":memory:", "test".to_string()).unwrap();
         for e in parsed {

@@ -1,69 +1,35 @@
-use crate::db::{self, DatabaseConnection, DiaryEntry};
-use crate::import;
-use log::error;
-
-const MAX_IMPORT_FILE_SIZE: u64 = 100 * 1024 * 1024; // 100 MB
-
-pub(crate) fn read_import_file(file_path: &str) -> Result<String, String> {
-    let metadata = std::fs::metadata(file_path).map_err(|e| {
-        let err = format!("Cannot access file: {}", e);
-        error!("{}", err);
-        err
-    })?;
-    if metadata.len() > MAX_IMPORT_FILE_SIZE {
-        let err = format!(
-            "File is too large ({} MB). Maximum supported size is 100 MB.",
-            metadata.len() / 1_048_576
-        );
-        error!("{}", err);
-        return Err(err);
-    }
-    std::fs::read_to_string(file_path).map_err(|e| {
-        let err = format!("Failed to read file: {}", e);
-        error!("{}", err);
-        err
-    })
-}
-
-/// Import result containing the number of entries imported
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct ImportResult {
-    pub entries_imported: usize,
-    pub entries_skipped: usize,
-}
-
-/// Imports a list of entries into the database
-///
-/// Each entry always creates a new row (AUTOINCREMENT id). No merge logic. Every date is
-/// checked before the first insert, and markup that the editor cannot store is removed.
-/// All entries are stored in one transaction: after an error the journal is unchanged, so a
-/// second try makes no duplicates.
-pub(crate) fn import_entries(
-    db: &DatabaseConnection,
-    entries: Vec<DiaryEntry>,
-) -> Result<ImportResult, String> {
-    store_entries(db, import::prepare_entries(entries)?)
-}
-
-fn store_entries(
-    db: &DatabaseConnection,
-    mut entries: Vec<DiaryEntry>,
-) -> Result<ImportResult, String> {
-    let total = entries.len();
-    // Skip entries with no meaningful content
-    entries.retain(|entry| !entry.title.trim().is_empty() || !entry.text.trim().is_empty());
-    db::insert_entries_with_images(db, &entries)?;
-
-    Ok(ImportResult {
-        entries_imported: entries.len(),
-        entries_skipped: total - entries.len(),
-    })
-}
+// The import itself is `mini_diarium_core::import::ImportRun`. These tests run it on a journal
+// through the same façade as the app.
+pub use mini_diarium_core::import::ImportResult;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{create_database, DiaryEntry};
+    use crate::db::{self, create_database, DatabaseConnection, DiaryEntry};
+    use crate::import::{EntrySink, ImportReader, ImportRun, Unreadable};
+    use crate::plugin::{ImportPlugin, PluginInfo};
+    use std::sync::Arc;
+
+    struct ListImporter(Vec<DiaryEntry>);
+
+    impl ImportPlugin for ListImporter {
+        fn info(&self) -> PluginInfo {
+            PluginInfo::default()
+        }
+
+        fn import(&self, _input: ImportReader, sink: EntrySink) -> Result<(), String> {
+            self.0.iter().cloned().try_for_each(|e| sink.add(e))
+        }
+    }
+
+    fn import_entries(
+        db: &DatabaseConnection,
+        entries: Vec<DiaryEntry>,
+    ) -> Result<ImportResult, String> {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let plugin = Arc::new(ListImporter(entries));
+        ImportRun::start(plugin, file.path(), Arc::default())?.store(db, Unreadable::Refuse)
+    }
 
     fn create_test_entry(date: &str, title: &str, text: &str) -> DiaryEntry {
         let now = chrono::Utc::now().to_rfc3339();
@@ -217,45 +183,6 @@ mod tests {
         // Both entries should exist on the same date
         let all = db::get_entries_by_date(&db, "2024-01-01").unwrap();
         assert_eq!(all.len(), 2);
-    }
-
-    #[test]
-    fn test_import_file_at_size_limit() {
-        use std::io::{Seek, SeekFrom, Write};
-        let tmp = tempfile::Builder::new().suffix(".txt").tempfile().unwrap();
-        // Seek to exactly MAX_IMPORT_FILE_SIZE - 1, then write one newline byte.
-        // The file is MAX_IMPORT_FILE_SIZE bytes with a sparse null-padded interior
-        // (valid UTF-8). The size check is `> MAX_IMPORT_FILE_SIZE` (strict), so
-        // this file passes.
-        let mut f = tmp.reopen().unwrap();
-        f.seek(SeekFrom::Start(MAX_IMPORT_FILE_SIZE - 1)).unwrap();
-        f.write_all(b"\n").unwrap();
-        drop(f);
-        let result = read_import_file(tmp.path().to_str().unwrap());
-        assert!(
-            result.is_ok(),
-            "file at exactly the size limit should be accepted"
-        );
-    }
-
-    #[test]
-    fn test_import_file_over_size_limit() {
-        use std::io::{Seek, SeekFrom, Write};
-        let tmp = tempfile::Builder::new().suffix(".txt").tempfile().unwrap();
-        // One byte over the limit — read_import_file must reject it before reading.
-        let mut f = tmp.reopen().unwrap();
-        f.seek(SeekFrom::Start(MAX_IMPORT_FILE_SIZE)).unwrap();
-        f.write_all(b"\n").unwrap();
-        drop(f);
-        let result = read_import_file(tmp.path().to_str().unwrap());
-        assert!(
-            result.is_err(),
-            "file over the size limit should be rejected"
-        );
-        assert!(
-            result.unwrap_err().contains("too large"),
-            "error message should mention 'too large'"
-        );
     }
 
     #[test]

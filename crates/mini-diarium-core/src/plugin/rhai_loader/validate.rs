@@ -105,7 +105,10 @@ impl fmt::Display for PluginError {
             Self::NeedsNewerApp(version) => write!(f, "The plugin needs Fenmark {version}"),
             Self::DoesNotCompile(message) => write!(f, "The plugin has an error: {message}"),
             Self::MissingEntryPoint(name) => {
-                write!(f, "The plugin has no function '{name}' with one parameter")
+                write!(
+                    f,
+                    "The plugin has no function '{name}' with at most one parameter"
+                )
             }
             Self::DuplicateId(file) => write!(f, "The file '{file}' has the same plugin ID"),
             Self::NotAScriptFile => f.write_str("A plugin must be a .rhai file"),
@@ -176,14 +179,12 @@ pub fn validate_script(
     let header = parse_header(source);
     let has_declared_id = header.id.is_some();
     let plugin = check_header(header, file_stem, app_version)?;
-    let ast = create_sandboxed_engine()
+    let ast = create_sandboxed_engine(|| None)
         .compile(source)
         .map_err(|e| PluginError::DoesNotCompile(e.to_string()))?;
     let entry_point = plugin.kind.entry_point();
-    let found = ast
-        .iter_functions()
-        .any(|f| f.name == entry_point && f.params.len() == 1 && f.this_type.is_none());
-    if !found {
+    let streams = plugin.kind == PluginKind::Import && has_function(&ast, entry_point, 0);
+    if !streams && !has_function(&ast, entry_point, 1) {
         return Err(PluginError::MissingEntryPoint(entry_point.to_string()));
     }
     Ok(ValidatedScript {
@@ -191,6 +192,12 @@ pub fn validate_script(
         has_declared_id,
         ast,
     })
+}
+
+/// Whether Fenmark can call the function `name` with this number of parameters.
+pub(super) fn has_function(ast: &AST, name: &str, parameters: usize) -> bool {
+    ast.iter_functions()
+        .any(|f| f.name == name && f.params.len() == parameters && f.this_type.is_none())
 }
 
 fn check_header(
@@ -423,17 +430,24 @@ mod tests {
         let header = "// @name: A\n// @type: import\n";
         for body in [
             "",
-            "fn parse() { [] }",
             "fn parse(a, b) { [] }",
             "fn format_entries(e) { [] }",
             "let parse = |content| [];",
             "fn Map.parse(content) { [] }",
+            "fn Map.parse() { }",
         ] {
             assert_eq!(
                 error_of(&format!("{header}{body}")),
                 PluginError::MissingEntryPoint("parse".into()),
                 "{body}"
             );
+        }
+        for body in [
+            "fn parse() { }",
+            "fn parse(c) { [] }",
+            "fn parse() { } fn parse(c) { [] }",
+        ] {
+            assert!(validate_script(&format!("{header}{body}"), "a", "1.0.0").is_ok());
         }
         let export = "// @name: A\n// @type: export\nfn parse(c) { [] }";
         assert_eq!(
@@ -444,15 +458,17 @@ mod tests {
 
     #[test]
     fn test_a_private_entry_point_can_be_called() {
-        use crate::plugin::rhai_loader::runtime::RhaiImportPlugin;
-        use crate::plugin::ImportPlugin;
-        let source = "// @name: A\n// @type: import\nprivate fn parse(content) { [] }";
-        let valid = validate_script(source, "s", APP).unwrap();
-        let plugin = RhaiImportPlugin {
-            info: valid.plugin.info,
-            script: valid.ast,
-        };
-        assert!(plugin.parse("").is_ok());
+        use crate::import::{collect_entries, ImportReader};
+        use crate::plugin::rhai_loader::import_script::RhaiImportPlugin;
+        for parse in ["parse(content) { [] }", "parse() { }"] {
+            let source = format!("// @name: A\n// @type: import\nprivate fn {parse}");
+            let valid = validate_script(&source, "s", APP).unwrap();
+            let plugin = RhaiImportPlugin {
+                info: valid.plugin.info,
+                script: valid.ast,
+            };
+            assert!(collect_entries(&plugin, ImportReader::from_bytes("")).is_ok());
+        }
     }
 
     #[test]

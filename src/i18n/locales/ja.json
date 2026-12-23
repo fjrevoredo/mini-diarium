@@ -750,7 +750,11 @@
     "importCancelled": "インポートをキャンセルしました。何もインポートされていません。",
     "exportCancelled": "エクスポートをキャンセルしました。ファイルは保存されていません。",
     "importInterrupted": "ジャーナルがロックされたか閉じられたため、インポートを停止しました。何もインポートされていません。",
-    "exportInterrupted": "ジャーナルがロックされたか閉じられたため、エクスポートを停止しました。ファイルは保存されていません。"
+    "exportInterrupted": "ジャーナルがロックされたか閉じられたため、エクスポートを停止しました。ファイルは保存されていません。",
+    "skipPictures": "読み取れない画像を除いてインポート",
+    "picturesSkipped": "除外した画像: {{ count }}",
+    "pictureSkippedItem": "エントリ {{ entry }}、{{ date }}、画像 {{ picture }}",
+    "pictureNote": "Fenmark が読み取れなかったため、インポート時に画像を 1 つ除外しました。"
   },
   "plugins": {
     "title": "プラグイン",
@@ -970,6 +974,7 @@
     "jobRunning": "別のインポートまたはエクスポートがまだ実行中です。完了してからもう一度お試しください。",
     "diskSpace": "ディスクの空き容量が足りません。空き容量を増やしてから、もう一度お試しください。",
     "sessionChanged": "その間にジャーナルがロックされたか変更されました。もう一度お試しください。",
+    "importPicture": "Fenmark はエントリ {{ entry }}（{{ date }}）の画像 {{ picture }} を読み取れません。何もインポートされていません。",
     "exportJournalChanged": "エクスポート中にジャーナルが変更されました。もう一度エクスポートを開始してください。",
     "importJournalChanged": "インポート中にジャーナルが変更されました。何もインポートされていません。もう一度インポートを開始してください。",
     "importInvalidDate": "ファイル内の {{ entry }} 番目のエントリの日付が無効です。日付は YYYY-MM-DD 形式の実在する日付である必要があります。何もインポートされませんでした。",
@@ -1039,7 +1044,7 @@
       "invalidMinAppVersion": "プラグインの @min_app_version が 3 つの数字のバージョンではありません。",
       "needsNewerApp": "このプラグインには Fenmark {{ detail }} 以降が必要です。",
       "doesNotCompile": "スクリプトにエラーがあります: {{ detail }}",
-      "missingEntryPoint": "スクリプトに、引数が 1 つの関数「{{ detail }}」がありません。",
+      "missingEntryPoint": "スクリプトに、引数が 1 つ以下の関数「{{ detail }}」がありません。",
       "duplicateId": "ファイル「{{ detail }}」が同じプラグイン ID を持ち、代わりに読み込まれています。",
       "notAScriptFile": "プラグインは .rhai ファイルである必要があります。",
       "invalidFileName": "プラグインファイルの名前は、一部のシステムでは無効です。ファイル名を変更してください。",

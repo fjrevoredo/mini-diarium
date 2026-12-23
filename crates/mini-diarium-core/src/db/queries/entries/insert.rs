@@ -86,21 +86,6 @@ pub(crate) fn insert_entry_with_pictures(
     })
 }
 
-/// Inserts all entries as one write unit: after an error, none of them is stored.
-///
-/// One commit for the whole list is also much faster than one commit for each entry.
-pub fn insert_entries_with_images(
-    db: &DatabaseConnection,
-    entries: &[DiaryEntry],
-) -> Result<(), String> {
-    with_write_transaction(db, || {
-        for entry in entries {
-            insert_entry_with_images(db, entry)?;
-        }
-        Ok(())
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
