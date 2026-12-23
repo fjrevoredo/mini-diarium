@@ -3,6 +3,7 @@
 import { spawnSync } from 'child_process';
 import { existsSync, readFileSync } from 'fs';
 import path from 'path';
+import { removeCoverageObjects } from './clean-coverage-objects.mjs';
 
 const DEFAULT_FILES = ['coverage/lcov.info', 'src-tauri/lcov.info'];
 const DEFAULT_BASE = 'origin/master';
@@ -231,6 +232,7 @@ function generateCoverage() {
     console.log(paint('yellow', '  ⚠ cargo-llvm-cov not installed — skipping backend coverage.'));
     console.log(paint('dim', '    Install with: cargo install cargo-llvm-cov --locked'));
   } else {
+    removeCoverageObjects(process.cwd());
     const res = spawnSync(
       'cargo', // NOSONAR — developer-controlled PATH: known toolchain executable
       // --workspace so the mini-diarium-core crate (crypto/auth/db/import/export/

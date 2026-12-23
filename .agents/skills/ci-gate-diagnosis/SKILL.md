@@ -79,6 +79,8 @@ node scripts/check-crap-gate.mjs --self-test
 node scripts/normalize-crap-baseline.mjs --self-test
 ```
 
+Many local regressions in untouched functions can mean **stale binaries**: look in `lcov.info` for `FN:` names that the source no longer contains, then see [Local CRAP gate](../../../docs/best-practices/CI_BEST_PRACTICES.md#local-crap-gate-in-pre-commit).
+
 An all-0% table can mean **path mismatch**. Compare LCOV `SF:` paths, the recorded producer root, matched-file diagnostics, and analyzer scope. The committed baseline is relative; comparisons need an ignored root-aligned `crap-baseline-input.json` made with `--for-comparison`. Direct relative-versus-absolute comparison can mark repeated names as New. Preserve `--missing pessimistic`, `--exclude "**/tests.rs" --exclude "**/test_support.rs"`, and the baseline's pinned configuration. `skip` is for diagnosis only; do not use it to pass CI.
 
 Do not raise the baseline in a feature change. Baseline updates require a separate reviewed commit from probe-free master Linux CI, with exact production provenance. Reviewed improvements and identity updates are permitted; unexplained increases are not. See [CI Best Practices → Rust CRAP Gate](../../../docs/best-practices/CI_BEST_PRACTICES.md#rust-crap-gate) for the full policy and commands.
