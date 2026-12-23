@@ -1,15 +1,16 @@
 # Exploration: Imports and exports of any size
 
-- Status: v3 (2026-12-23). v1 (tell the user to split the file) was rejected. v2 covered import scripts only. v3 covers all imports and exports. The maintainer approved D1 to D5 on 2026-12-23. Reviews by Gemini Neon and GPT Astra 6.3 are processed (see "Review"). Steps 1 and 2 of the order of work are implemented.
+- Status: v3 (2026-12-23). v1 (tell the user to split the file) was rejected. v2 covered import scripts only. v3 covers all imports and exports. The maintainer approved D1 to D5 on 2026-12-23. Reviews by Gemini Neon and GPT Astra 6.3 are processed (see "Review"). Steps 1 to 6 of the order of work are implemented (TODO-0193). Step 7, PDF, is TODO-0195.
 - Question: How can Fenmark import and export a journal of any size, safely, with one design for the built-in formats and the plugins?
 - Origin: TODO-0192. The implementation is TODO-0193.
 
 ## Resume here
 
-- Where we stopped: all import and export paths read, built-in paths measured, one common design tested in a prototype.
+- Where we stopped: the design is implemented for all imports and for the JSON, Markdown and plugin exports. F13 has the measurements of the finished code.
 - Decided: D1 (no operation limit), D2 (store while reading), D3 (PDF as a separate task).
 - Also decided: D4 (pictures that cannot be read) and D5 (no edits during an export).
-- Next step: run the [autonomous plan](../plans/2026-12-23-imports-and-exports-of-any-size-autonomous-plan.md). It starts with the lock and cancel design (see "Import and lock"). PDF is TODO-0195.
+- The rules that apply now: [decision record](../decisions/2026-12-imports-exports-any-size.md). How it was made: [autonomous plan](../plans/2026-12-23-imports-and-exports-of-any-size-autonomous-plan.md).
+- Next step: PDF (TODO-0195).
 
 ## Summary
 
@@ -26,8 +27,6 @@ Recommended: **one entry at a time, everywhere**, with progress, Cancel, and all
 
 The import is faster because of the single transaction (F8). One entry at a time gives the constant memory and removes the file limit.
 
-"Today" is the state before step 2 of the order of work.
-
 Two problems need attention first:
 
 - **A journal export of more than 100 MB cannot be imported again**, because the import refuses the file (F9).
@@ -41,6 +40,8 @@ Two problems need attention first:
 - The fixtures are invented. Times are approximate.
 
 ## How it works today
+
+"Today" in this document is the state before TODO-0193.
 
 | Path | Complete content in memory | Other limits |
 |---|---|---|
@@ -314,10 +315,10 @@ Each step is useful alone:
 
 1. Day One crash (F12). **Done.**
 2. One transaction for each import (F3, F8). **Done.**
-3. Cancel, progress and the rules of "Import and lock", with the present import code.
-4. Built-in imports read one entry at a time (D2).
-5. New functions for import scripts. Only now the operation limit goes away (D1).
-6. Shared export path for JSON, Markdown and scripts (D5).
+3. Cancel, progress and the rules of "Import and lock", with the present import code. **Done.**
+4. Built-in imports read one entry at a time (D2). **Done.**
+5. New functions for import scripts. Only now the operation limit goes away (D1). **Done.**
+6. Shared export path for JSON, Markdown and scripts (D5). **Done.**
 7. PDF (D3).
 
 ### Rejected
@@ -392,11 +393,9 @@ Both reviews keep one transaction and two threads. Astra also compared a separat
 
 ## Not verified
 
-- The design with two threads. The prototype used one thread.
-
-- Real export files: none are in the repository, and the toolittle sample is private.
-- Streams for Day One JSON, Day One TXT, jrnl and Markdown. Day One JSON and jrnl also have a list of entries, so the tested method should fit.
-- The new export functions for scripts. Only the import functions were tested in the engine.
-- The PDF times, and the behavior of the window while an import holds the journal.
+- Real export files of other apps: none are in the repository, and the toolittle sample is private.
+- The PDF times.
+- macOS and Linux in the real app. The finished code ran on Windows only.
+- The lock after a change of window during an import, in the real app.
 - Attachments in the export measurements. The export already decrypts them one at a time.
 - "None found" means that the code that we read has no such limit. We did not test the other apps.
