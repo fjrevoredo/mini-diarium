@@ -13,7 +13,7 @@ TODO entry format:
 - After creating a new TODO, update the `Latest TODO ID` marker to reflect the new highest ID
 - Use the `todo-manager` skill (`.agents/skills/todo-manager/`) for creation, tracking, archival, and validation
 
-**Latest TODO ID: TODO-0191** — next new TODO should be TODO-0192
+**Latest TODO ID: TODO-0193** — next new TODO should be TODO-0194
 
 ---
 
@@ -37,6 +37,7 @@ TODO entry format:
 
 ## Medium Priority
 
+- [ ] **TODO-0193: Implement large-import handling for import plugins** — Findings and recommended design: [exploration](../explorations/2026-12-23-large-plugin-imports.md) (TODO-0192; decide D1 first). Apply the chosen design through the shared import flow. If preflight can identify likely failures, give actionable batch guidance before running the plugin. If a plugin hits its execution limit, explain what happened, whether anything was imported, and how to continue safely. Verify successful imports preserve entry counts, dates, and text, and that failures and retries avoid partial or duplicate entries. Keep the plugin safety limits in place.
 - [ ] **TODO-0191: Publish the toolittle Tagebuch importer in the plugin repository** — blocked: the person who requested the importer (TODO-0183) must first agree to a public plugin. The script is on the branch `feat/toolittle-tagebuch-import`; the local branch `prep/toolittle-catalog` adds the complete header and `catalog/toolittle-tagebuch-rtf/` (README, invented samples). If the answer is yes: copy that folder and the script to `plugins/toolittle-tagebuch-rtf/` in [fenmark-plugins](https://github.com/fjrevoredo/fenmark-plugins), open a pull request, and archive TODO-0183. If the answer is no: delete the branch on GitHub too, because the script is public there. The check with the real sample passed on 2026-12-23: 3 entries, with the same dates and text as an independent extraction. That sample was saved again with Word; direct toolittle exports are not verified, and the README says so.
 - [ ] **TODO-0175: Offer a short "Undo" after an entry is deleted** — deleting an entry asks for confirmation, then the entry is gone unless a backup holds it (`delete_entry_inner` in `src-tauri/src/commands/entries.rs` takes no snapshot). Show an "Undo" action for a short time that restores the entry with its tags, images and attachments. No trash folder. The deleted text must not reach the disk unencrypted, and the undo option ends when the journal locks.
 - [ ] **TODO-0176: Keep backups and configuration consistent when a journal move fails** — `relocate_backups` (`crates/mini-diarium-core/src/backup/relocate.rs`) removes the old backup folder before `auth_directory.rs` does the final rename and saves the new directory. If a later step fails, the backups are in the new folder while the app looks in the old one. It also returns `Ok` when the old folder is missing or unreachable, which looks like a move with nothing to move. Acceptance: a failed move leaves the backups where the app looks for them, and an unreachable source is reported.
