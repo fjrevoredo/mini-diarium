@@ -53,7 +53,7 @@ export default function JobProgress(props: JobProgressProps) {
         {(now) => (
           <p class="mt-2 flex justify-between text-xs text-tertiary">
             <span>{entries(now().entries_done, now().entries_total)}</span>
-            <Show when={now().bytes_total > 0}>
+            <Show when={now().bytes_read > 0}>
               <span>
                 {t('jobs.progressBytes', {
                   read: formatBytes(now().bytes_read),
