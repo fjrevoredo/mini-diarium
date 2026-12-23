@@ -430,7 +430,7 @@ mod tests {
     fn test_remove_auth_method_no_password_slot() {
         use crate::auth::generate_keypair;
 
-        let (_fixture, _, db_path, _backups_dir) = make_state("rm_no_pw");
+        let (_fixture, state, db_path, _backups_dir) = make_state("rm_no_pw");
 
         let db = create_database(&db_path, "password".to_string()).unwrap();
 
@@ -450,16 +450,47 @@ mod tests {
         let count_before = crate::db::count_auth_slots(&db).unwrap();
         assert_eq!(count_before, 2, "Should have two keypair slots");
 
-        // Simulate remove_auth_method with no password slot:
-        // no password check needed, count > 1, so removal is allowed.
-        let slots = crate::db::list_auth_slots(&db).unwrap();
-        let slot_to_remove = slots[0].id;
+        // Without a password slot no password is necessary, and one other slot stays.
+        let slot_to_remove = crate::db::list_auth_slots(&db).unwrap()[0].id;
+        *state.db.lock().unwrap() = Some(db);
+        super::remove_auth_method_inner(slot_to_remove, None, &state).unwrap();
 
-        let count = crate::db::count_auth_slots(&db).unwrap();
-        assert!(count > 1, "Guard: must not be the last slot");
-        crate::db::delete_auth_slot(&db, slot_to_remove).unwrap();
-
-        let count_after = crate::db::count_auth_slots(&db).unwrap();
+        let guard = state.db.lock().unwrap();
+        let count_after = crate::db::count_auth_slots(guard.as_ref().unwrap()).unwrap();
         assert_eq!(count_after, 1, "Should have one keypair slot remaining");
+    }
+
+    #[test]
+    fn remove_auth_method_checks_the_password_and_multi_auth() {
+        let (_fixture, state, db_path, _backups_dir) = make_state("rm_checks");
+        let db = create_database(&db_path, "password".to_string()).unwrap();
+        crate::auth::add_keypair_slot(&db, "Key", [7u8; 32]).unwrap();
+        crate::db::set_db_setting(&db, "require_all_auth", "true").unwrap();
+        let (password_slot, _) = crate::db::get_password_slot(&db).unwrap().unwrap();
+        let slots = crate::db::list_auth_slots(&db).unwrap();
+        let key = slots.iter().find(|s| s.id != password_slot).unwrap().id;
+        *state.db.lock().unwrap() = Some(db);
+        let remove = |slot, password: Option<&str>| {
+            super::remove_auth_method_inner(slot, password.map(str::to_string), &state)
+        };
+
+        assert!(remove(999, None).unwrap_err().contains("not found"));
+        assert!(remove(key, None).unwrap_err().contains("Password required"));
+        assert_eq!(
+            remove(key, Some("wrong")).unwrap_err(),
+            "Incorrect password"
+        );
+        let error = remove(key, Some("password")).unwrap_err();
+        assert!(error.contains("multi-auth"), "{error}");
+
+        let with_db = |work: &dyn Fn(&crate::db::DatabaseConnection)| {
+            work(state.db.lock().unwrap().as_ref().unwrap())
+        };
+        with_db(&|db| {
+            assert_eq!(crate::db::count_auth_slots(db).unwrap(), 2);
+            crate::db::set_db_setting(db, "require_all_auth", "false").unwrap();
+        });
+        remove(key, Some("password")).unwrap();
+        with_db(&|db| assert_eq!(crate::db::count_auth_slots(db).unwrap(), 1));
     }
 }

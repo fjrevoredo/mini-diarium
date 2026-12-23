@@ -254,6 +254,17 @@ fn list_export_plugins_inner(registry: &Mutex<PluginRegistry>) -> Result<Vec<Plu
     Ok(lock_registry(registry).list_exporters())
 }
 
+/// Runs an import or an export as the only job of the app, off the WebView event thread (see
+/// [`run_blocking`]).
+async fn run_job<T: Send + 'static>(
+    app: AppHandle,
+    job_id: String,
+    work: impl FnOnce(&AppHandle, &Arc<JobControl>) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let job = app.state::<DiaryState>().jobs.begin(job_id)?;
+    run_blocking(app, move |app| work(app, &job.control)).await
+}
+
 /// Imports the entries of `file_path` with an import plugin into the open journal.
 ///
 /// `async`: reading, parsing and storing the entries runs off the WebView event thread (see
@@ -273,8 +284,7 @@ pub async fn run_import_plugin(
     {
         return Err("The note for a picture is not valid".to_string());
     }
-    let job = app.state::<DiaryState>().jobs.begin(job_id)?;
-    run_blocking(app, move |app| {
+    run_job(app, job_id, move |app, job| {
         run_import_plugin_inner(
             &plugin_id,
             &file_path,
@@ -283,7 +293,7 @@ pub async fn run_import_plugin(
                 Some(note) => Unreadable::LeaveOut { note },
                 None => Unreadable::Refuse,
             },
-            &job.control,
+            job,
             &app.state::<DiaryState>(),
             &app.state::<Mutex<PluginRegistry>>(),
         )
@@ -358,8 +368,7 @@ pub async fn run_export_plugin(
     session: EditorSession,
     app: AppHandle,
 ) -> Result<ExportResult, String> {
-    let job = app.state::<DiaryState>().jobs.begin(job_id)?;
-    run_blocking(app, move |app| {
+    run_job(app, job_id, move |app, job| {
         let request = ExportRequest {
             file: Path::new(&file_path),
             date_from: date_from.as_deref(),
@@ -370,12 +379,12 @@ pub async fn run_export_plugin(
             session: session.id(),
         };
         let registry = app.state::<Mutex<PluginRegistry>>();
-        let entries_exported =
-            run_export_plugin_inner(&plugin_id, &request, journal, &job.control, &registry)?;
-        Ok(ExportResult {
-            entries_exported,
-            file_path,
-        })
+        run_export_plugin_inner(&plugin_id, &request, journal, job, &registry).map(
+            |entries_exported| ExportResult {
+                entries_exported,
+                file_path,
+            },
+        )
     })
     .await
 }

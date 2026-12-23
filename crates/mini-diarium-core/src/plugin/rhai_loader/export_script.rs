@@ -37,19 +37,23 @@ impl ExportPlugin for RhaiExportPlugin {
     }
 
     fn export(&self, handle: ExportHandle) -> Result<(), String> {
-        let mut engine = create_sandboxed_engine({
+        let engine = create_sandboxed_engine({
             let handle = handle.clone();
             move || handle.check().is_err().then_some(Dynamic::UNIT)
         });
-        if !has_function(&self.script, PluginKind::Export.entry_point(), 0) {
-            let returned = self.call(&engine, &handle, (all_entries(&handle)?,))?;
-            let text = returned
-                .into_string()
-                .map_err(|_| "Rhai script error: format_entries(entries) must return a text")?;
-            return handle.write(&text);
+        if has_function(&self.script, PluginKind::Export.entry_point(), 0) {
+            self.export_in_parts(engine, &handle)
+        } else {
+            self.export_list(&engine, &handle)
         }
-        register_functions(&mut engine, &handle);
-        let returned = self.call(&engine, &handle, ())?;
+    }
+}
+
+impl RhaiExportPlugin {
+    /// Runs `format_entries()`.
+    fn export_in_parts(&self, mut engine: Engine, handle: &ExportHandle) -> Result<(), String> {
+        register_functions(&mut engine, handle);
+        let returned = self.call(&engine, handle, ())?;
         if returned.is_string() {
             return Err(
                 "Rhai script error: format_entries() without a parameter must not return a text. \
@@ -59,9 +63,16 @@ impl ExportPlugin for RhaiExportPlugin {
         }
         Ok(())
     }
-}
 
-impl RhaiExportPlugin {
+    /// Runs `format_entries(entries)`.
+    fn export_list(&self, engine: &Engine, handle: &ExportHandle) -> Result<(), String> {
+        let returned = self.call(engine, handle, (all_entries(handle)?,))?;
+        let text = returned
+            .into_string()
+            .map_err(|_| "Rhai script error: format_entries(entries) must return a text")?;
+        handle.write(&text)
+    }
+
     fn call(
         &self,
         engine: &Engine,

@@ -65,7 +65,6 @@ fn lower(path: &Path) -> PathBuf {
 /// The spelling of the path and links in it make no difference, and the protected places do
 /// not have to exist.
 pub(super) fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result<(), String> {
-    let protected = || Err(ERR_PROTECTED.to_string());
     let app = &state.app_data_dir;
     let dest = absolute(dest).map_err(|_| ERR_UNRESOLVED)?;
     // On Windows, `diary.db:name` is a part of the file `diary.db`.
@@ -75,22 +74,25 @@ pub(super) fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result
     }
     // The selected backup folder comes first, because the other checks read the destination,
     // and that folder can be a disconnected share.
-    if crate::backup::is_external_location(app, &dest)
-        || crate::backup::is_safety_location(app, &dest)
-        || is_sqlite_file(&dest)
-    {
-        return protected();
+    if is_backup_store(app, &dest) || is_sqlite_file(&dest) {
+        return Err(ERR_PROTECTED.to_string());
     }
     let dest = names(&dest)?;
-    if dest.iter().any(|name| {
-        crate::backup::is_external_location(app, name)
-            || crate::backup::is_safety_location(app, name)
-    }) {
-        return protected();
+    if dest.iter().any(|name| is_backup_store(app, name)) || is_journal_place(&dest, state)? {
+        return Err(ERR_PROTECTED.to_string());
     }
+    Ok(())
+}
 
+fn is_backup_store(app: &Path, path: &Path) -> bool {
+    crate::backup::is_external_location(app, path) || crate::backup::is_safety_location(app, path)
+}
+
+/// Whether one of the names is `config.json`, a file of the open journal, or in its backups
+/// folder.
+fn is_journal_place(dest: &[PathBuf], state: &DiaryState) -> Result<bool, String> {
     let paths = state.paths()?;
-    let mut files = protected_names(&app.join("config.json"));
+    let mut files = protected_names(&state.app_data_dir.join("config.json"));
     for journal in protected_names(&paths.db_path) {
         for suffix in ["-wal", "-shm", "-journal"] {
             let mut name = journal.clone().into_os_string();
@@ -101,13 +103,9 @@ pub(super) fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result
     }
     let folders = protected_names(&paths.user_backups);
     let dest: Vec<_> = dest.iter().map(|name| lower(name)).collect();
-    let is_protected = dest
+    Ok(dest
         .iter()
-        .any(|name| files.contains(name) || folders.iter().any(|folder| name.starts_with(folder)));
-    if is_protected {
-        return protected();
-    }
-    Ok(())
+        .any(|name| files.contains(name) || folders.iter().any(|folder| name.starts_with(folder))))
 }
 
 fn protected_names(path: &Path) -> Vec<PathBuf> {
