@@ -34,7 +34,7 @@ This protection starts with version 0.7.4. Versions before 0.7.4 cannot detect a
 
 ## I used Mini Diary before. Can I migrate?
 
-Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark from **Journal → Import...** using the Mini Diary JSON format. All entries are imported with their original dates.
+Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark with **Import...** in the `⋮` menu, using the Mini Diary JSON format. All entries are imported with their original dates.
 
 ## How does the encryption work?
 

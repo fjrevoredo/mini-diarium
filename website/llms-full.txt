@@ -468,6 +468,8 @@ This means you can safely import without worrying about overwriting your existin
 
 Images embedded in the import file as `data:` images are stored in your journal's encrypted image store. Two kinds of reference are removed on import, because they name files in a different journal: inline attachment references and stored image references (`image-id://` links). The rest of the entry is imported.
 
+Tags in the import file are not imported.
+
 Fenmark keeps the formatting that its editor supports and removes all other HTML, such as scripts, style sheets and images that point to the internet. This applies to every import format, to plugins and to Markdown files.
 
 Every entry needs a real date. If one entry in the file has an invalid date, Fenmark tells you which entry it is and imports nothing. Correct the date in the file and start the import again.
@@ -494,7 +496,7 @@ A picture in the file can be damaged, or larger than 20 MB, 32,768 pixels for ea
 Mini Diary users can migrate all their entries to Fenmark:
 
 1. Open Mini Diary and export your journal as JSON.
-2. Open Fenmark and go to **Journal → Import...**.
+2. Open Fenmark and select **Import...** in the `⋮` menu.
 3. Select **Mini Diary JSON** from the format dropdown.
 4. Choose the exported file.
 
@@ -552,7 +554,7 @@ The JSON format is the primary structural export. It outputs a `metadata` block 
 
 Every entry includes a `"tags"` array (empty `[]` if the entry has no tags; tags are listed in alphabetical order) and an `"attachments"` array of `{ "name", "mime_type", "byte_size" }` objects (empty `[]` when there are none). The JSON file lists attachments by name only; it does not contain the file contents. Entries with font metadata include a `"metadata"` object containing `fontFamily` and `fontSize`; entries without entry-level font defaults have no `metadata` field.
 
-This format preserves entry IDs, timestamps, tags, and font metadata. It can be re-imported into Fenmark. The JSON importer automatically handles both the old Mini Diary date-keyed format and the new array format with optional metadata for backward compatibility. If the JSON contains embedded `data:image/...` content, Fenmark normalizes those images into its encrypted image store during import while preserving the visible content of the entry. Inline attachment references are removed on import, because the attachment files are not part of the JSON file. Stored image references (`image-id://` links, which a normal export never writes) are removed the same way, because they name images in a different journal.
+This format preserves entry IDs, timestamps, tags, and font metadata. It can be re-imported into Fenmark, but the import does not read the tags. The JSON importer automatically handles both the old Mini Diary date-keyed format and the new array format with optional metadata for backward compatibility. If the JSON contains embedded `data:image/...` content, Fenmark normalizes those images into its encrypted image store during import while preserving the visible content of the entry. Inline attachment references are removed on import, because the attachment files are not part of the JSON file. Stored image references (`image-id://` links, which a normal export never writes) are removed the same way, because they name images in a different journal.
 
 ### Markdown Export
 
@@ -1320,7 +1322,7 @@ This protection starts with version 0.7.4. Versions before 0.7.4 cannot detect a
 
 ## I used Mini Diary before. Can I migrate?
 
-Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark from **Journal → Import...** using the Mini Diary JSON format. All entries are imported with their original dates.
+Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark with **Import...** in the `⋮` menu, using the Mini Diary JSON format. All entries are imported with their original dates.
 
 ## How does the encryption work?
 
