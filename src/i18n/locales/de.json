@@ -761,6 +761,7 @@
     "exportAccess": "Kann jeden Eintrag lesen, den du exportierst.",
     "installFromFile": "Aus Datei installieren…",
     "openFolder": "Plugin-Ordner öffnen",
+    "findMore": "Weitere Plugins finden",
     "reload": "Plugins neu laden",
     "reloadHint": "Wenn du Dateien im Plugin-Ordner selbst änderst, lade die Plugins neu.",
     "flatpakHint": "In der Flatpak-Version öffnet sich der Plugin-Ordner möglicherweise nicht. „Aus Datei installieren“ funktioniert auch ohne ihn.",

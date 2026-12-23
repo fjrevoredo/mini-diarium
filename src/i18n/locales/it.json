@@ -761,6 +761,7 @@
     "exportAccess": "Può leggere ogni voce che esporti.",
     "installFromFile": "Installa da file…",
     "openFolder": "Apri la cartella dei plugin",
+    "findMore": "Trova altri plugin",
     "reload": "Ricarica i plugin",
     "reloadHint": "Se modifichi tu stesso i file nella cartella dei plugin, ricarica i plugin.",
     "flatpakHint": "Nella versione Flatpak è possibile che la cartella dei plugin non si apra. “Installa da file” funziona anche senza.",

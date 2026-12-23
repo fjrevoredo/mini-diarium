@@ -761,6 +761,7 @@
     "exportAccess": "可以读取您导出的每条日记。",
     "installFromFile": "从文件安装…",
     "openFolder": "打开插件文件夹",
+    "findMore": "查找更多插件",
     "reload": "重新加载插件",
     "reloadHint": "如果您自行更改了插件文件夹中的文件，请重新加载插件。",
     "flatpakHint": "在 Flatpak 版本中，插件文件夹可能无法打开。“从文件安装”不需要打开该文件夹。",

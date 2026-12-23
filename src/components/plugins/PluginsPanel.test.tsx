@@ -5,7 +5,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { fireEvent } from '../../test/fire-event';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import * as tauri from '../../lib/tauri';
-import { isDialogOpen } from '../../lib/dialog';
+import * as dialog from '../../lib/dialog';
 import { clearRecentUiLogs, getRecentUiLogs } from '../../lib/logger';
 import { respondToConfirm, resetConfirmDialogState } from '../../state/confirm-dialog';
 import { pluginsVersion } from '../../state/plugins';
@@ -173,7 +173,7 @@ describe('PluginsPanel', () => {
     const inspect = vi.spyOn(tauri, 'inspectPluginFile');
     vi.mocked(openDialog).mockImplementation(async () => {
       // The guard of the focus-loss lock is active while the dialog is open.
-      expect(isDialogOpen()).toBe(true);
+      expect(dialog.isDialogOpen()).toBe(true);
       return null;
     });
     renderPanel();
@@ -276,13 +276,20 @@ describe('PluginsPanel', () => {
 
   it('opens the plugins folder without the focus-loss lock', async () => {
     const reveal = vi.spyOn(tauri, 'revealPluginsFolder').mockImplementation(async () => {
-      expect(isDialogOpen()).toBe(true);
+      expect(dialog.isDialogOpen()).toBe(true);
     });
     renderPanel();
     click('plugins-open-folder');
     await waitFor(() => expect(reveal).toHaveBeenCalled());
     expect(screen.queryByTestId('plugins-error')).not.toBeInTheDocument();
     expect(screen.queryByTestId('plugins-flatpak')).not.toBeInTheDocument();
+  });
+
+  it('opens the plugin catalog in the browser without the focus-loss lock', () => {
+    const openUrl = vi.spyOn(dialog, 'openUrlSuppressingFocusLoss').mockReturnValue(undefined);
+    renderPanel();
+    click('plugins-find-more');
+    expect(openUrl).toHaveBeenCalledExactlyOnceWith('https://fenmark.app/plugins/');
   });
 
   it('gives a hint on Flatpak', async () => {

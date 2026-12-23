@@ -1,7 +1,7 @@
 import { createEffect, createSignal, For, Show, type Accessor } from 'solid-js';
 import * as tauri from '../../lib/tauri';
 import type { PluginOverview, PluginPreview } from '../../lib/tauri';
-import { open, suppressFocusLossLock } from '../../lib/dialog';
+import { open, openUrlSuppressingFocusLoss, suppressFocusLossLock } from '../../lib/dialog';
 import { createImmediateBoolean } from '../../lib/createImmediateValue';
 import { mapTauriError } from '../../lib/errors';
 import { visibleText } from '../../lib/untrusted-text';
@@ -16,6 +16,8 @@ import { FailureRow, PluginRow } from './PluginRows';
 // back when it closes. `run` ignores a click while an action runs.
 const secondaryButton =
   'px-3 py-1.5 text-sm font-medium text-secondary bg-primary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 aria-[disabled=true]:opacity-50 aria-[disabled=true]:cursor-not-allowed';
+
+const CATALOG_URL = 'https://fenmark.app/plugins/';
 
 interface InstallRequest {
   filePath: string;
@@ -191,6 +193,15 @@ export default function PluginsPanel(props: { isVisible: Accessor<boolean> }) {
             data-testid="plugins-reload"
           >
             {t('plugins.reload')}
+          </button>
+          <button
+            type="button"
+            class={secondaryButton}
+            title={t('about.opensInBrowser')}
+            onClick={() => openUrlSuppressingFocusLoss(CATALOG_URL)}
+            data-testid="plugins-find-more"
+          >
+            {t('plugins.findMore')}
           </button>
         </div>
         <p class="text-xs text-tertiary">{t('plugins.reloadHint')}</p>

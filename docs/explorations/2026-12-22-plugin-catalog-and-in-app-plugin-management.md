@@ -12,7 +12,8 @@
 - TODO-0187 is done (2026-12-23). F9 and the App design section describe the state before it.
 - TODO-0188 is done (2026-12-23).
 - TODO-0189 is done (2026-12-23): [fenmark-plugins](https://github.com/fjrevoredo/fenmark-plugins). The toolittle importer is not in it: see TODO-0191.
-- Next step: TODO-0190.
+- TODO-0190 is done (2026-12-23): `/plugins/` on the website and the "Find more plugins" button. The website goes live with 0.11.0.
+- Next step: none for the catalog. TODO-0191 waits for the person who asked for the toolittle importer.
 
 ## Summary
 

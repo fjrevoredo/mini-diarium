@@ -908,6 +908,7 @@ const en = {
     exportAccess: 'Can read every entry that you export.',
     installFromFile: 'Install from file…',
     openFolder: 'Open plugins folder',
+    findMore: 'Find more plugins',
     reload: 'Reload plugins',
     reloadHint: 'If you change files in the plugins folder yourself, reload the plugins.',
     flatpakHint:

@@ -761,6 +761,7 @@
     "exportAccess": "Pode ler todas as entradas que você exportar.",
     "installFromFile": "Instalar de um arquivo…",
     "openFolder": "Abrir a pasta de plugins",
+    "findMore": "Encontrar mais plugins",
     "reload": "Recarregar plugins",
     "reloadHint": "Se você mudar arquivos na pasta de plugins por conta própria, recarregue os plugins.",
     "flatpakHint": "Na versão Flatpak, é possível que a pasta de plugins não abra. “Instalar de um arquivo” funciona sem ela.",

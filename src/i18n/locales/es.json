@@ -761,6 +761,7 @@
     "exportAccess": "Puede leer todas las entradas que exportes.",
     "installFromFile": "Instalar desde archivo…",
     "openFolder": "Abrir la carpeta de complementos",
+    "findMore": "Buscar más complementos",
     "reload": "Recargar complementos",
     "reloadHint": "Si cambias archivos de la carpeta de complementos por tu cuenta, recarga los complementos.",
     "flatpakHint": "En la versión Flatpak, es posible que la carpeta de complementos no se abra. «Instalar desde archivo» funciona sin ella.",
