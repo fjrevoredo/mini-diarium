@@ -129,12 +129,15 @@ describe('mapTauriError', () => {
       );
     });
 
-    it('maps the journal-protection and export-journal-changed errors', () => {
+    it('maps the journal-protection and journal-changed errors', () => {
       expect(mapTauriError('This location is used by the journal and cannot be overwritten')).toBe(
         en('errors.attachmentProtectedDestination'),
       );
       expect(mapTauriError('The journal changed during the export')).toBe(
         en('errors.exportJournalChanged'),
+      );
+      expect(mapTauriError('The journal changed during the import')).toBe(
+        en('errors.importJournalChanged'),
       );
     });
 

@@ -7,6 +7,7 @@ import { renderWithI18n } from '../../test/i18n-test-utils';
 
 import * as tauri from '../../lib/tauri';
 import * as pdfLib from '../../lib/pdf';
+import { clearRecentUiLogs, getRecentUiLogs } from '../../lib/logger';
 import ExportOverlay from './ExportOverlay';
 
 const mockPlugins = [
@@ -403,12 +404,17 @@ describe('ExportOverlay', () => {
   });
 
   it('shows error when export plugin fails', async () => {
-    vi.spyOn(tauri, 'runExportPlugin').mockRejectedValueOnce(new Error('Export failed'));
+    vi.spyOn(tauri, 'runExportPlugin').mockRejectedValueOnce(new Error('SECRET entry text'));
+    clearRecentUiLogs();
     renderOverlay();
     await waitForPlugins();
     await clickExport();
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    // The UI log goes into the debug dump, so it names the plugin only.
+    const logged = JSON.stringify(getRecentUiLogs());
+    expect(logged).toContain('Export failed, plugin:');
+    expect(logged).not.toContain('SECRET');
   });
 
   it('shows Print / PDF as first format option and defaults to it', async () => {

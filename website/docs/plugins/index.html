@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/plugins/#article",
       "headline": "Plugins",
       "description": "Extend Fenmark with Rhai script plugins for custom import and export formats. Covers the plugins folder, writing your first plugin, and API helpers.",
-      "dateModified": "2026-12-22T00:00:00Z",
+      "dateModified": "2026-12-23T00:00:00Z",
       "keywords": "plugins, Rhai, import, export, customization",
       "publisher": {
         "@type": "Organization",
@@ -548,7 +548,7 @@
         <li><strong>macOS</strong>: <code>~/Library/Application Support/com.minidiarium/plugins/</code></li>
         <li><strong>Linux</strong>: <code>~/.local/share/com.minidiarium/plugins/</code></li>
         </ul>
-        <p>A <code>README.md</code> file with templates and API documentation is auto-generated in the plugins folder on first launch. If you previously had <code>.rhai</code> scripts in a per-journal <code>plugins/</code> folder, they are automatically copied to this central location on first launch after upgrading.</p>
+        <p>A <code>README.md</code> file with templates and API documentation is auto-generated in the plugins folder on first launch. If you previously had <code>.rhai</code> scripts in a per-journal <code>plugins/</code> folder, they are copied to this central location one time, on first launch after upgrading. Fenmark does not look in the per-journal folder again.</p>
         <h2 id="writing-a-plugin">Writing a Plugin</h2><p>Each plugin is a single <code>.rhai</code> file with a metadata comment header and one entry-point function.</p>
         <h3 id="import-plugin">Import Plugin</h3><pre><code class="language-rhai">// @name: My Custom Format
         // @type: import
@@ -580,6 +580,71 @@
             output
         }
         </code></pre>
+        <h2 id="header-keys">Header Keys</h2><p>The header is the block of <code>//</code> comment lines at the top of the file. It ends at the first line of code.</p>
+        <table>
+        <thead>
+        <tr>
+        <th>Key</th>
+        <th>Required</th>
+        <th>Description</th>
+        </tr>
+        </thead>
+        <tbody><tr>
+        <td><code>@name</code></td>
+        <td>Yes</td>
+        <td>The name in the Import and Export dialogs</td>
+        </tr>
+        <tr>
+        <td><code>@type</code></td>
+        <td>Yes</td>
+        <td><code>import</code> or <code>export</code></td>
+        </tr>
+        <tr>
+        <td><code>@extensions</code></td>
+        <td>No</td>
+        <td>File extensions, separated by commas</td>
+        </tr>
+        <tr>
+        <td><code>@id</code></td>
+        <td>No</td>
+        <td>A fixed ID for the plugin: 1 to 64 lowercase letters, digits and hyphens. Without it, the file name is the ID</td>
+        </tr>
+        <tr>
+        <td><code>@version</code></td>
+        <td>No</td>
+        <td>The version of the plugin</td>
+        </tr>
+        <tr>
+        <td><code>@author</code></td>
+        <td>No</td>
+        <td>Who wrote the plugin</td>
+        </tr>
+        <tr>
+        <td><code>@description</code></td>
+        <td>No</td>
+        <td>One line about what the plugin does</td>
+        </tr>
+        <tr>
+        <td><code>@homepage</code></td>
+        <td>No</td>
+        <td>A web address that starts with <code>https://</code> or <code>http://</code>, without spaces</td>
+        </tr>
+        <tr>
+        <td><code>@min_app_version</code></td>
+        <td>No</td>
+        <td>The oldest Fenmark version that can run the plugin, for example <code>0.11.0</code></td>
+        </tr>
+        </tbody></table>
+        <p>Fenmark does not verify these values. They are claims of the file.</p>
+        <h2 id="when-a-plugin-does-not-load">When a Plugin Does Not Load</h2><p>Fenmark reads the plugins folder when it starts. It leaves out a script that:</p>
+        <ul>
+        <li>has no <code>@name</code> or <code>@type</code>, or has a key with a value that is not valid</li>
+        <li>has a syntax error, or does not define its entry-point function with one parameter</li>
+        <li>needs a newer version of Fenmark</li>
+        <li>has an <code>@id</code> that is the ID of a built-in plugin, for example <code>json</code>, or that starts with <code>builtin</code></li>
+        <li>has the same ID as another script. Fenmark then loads the file that is named after the ID (<code>my-plugin.rhai</code> for <code>my-plugin</code>), or else the first file by name</li>
+        </ul>
+        <p>The other plugins still load. The <a href="/docs/preferences/#debug-dump">debug dump</a> lists the ID of each script that did not load and a code for the reason.</p>
         <h2 id="available-helper-functions">Available Helper Functions</h2><table>
         <thead>
         <tr>
@@ -632,6 +697,8 @@
           <li class="docs-toc-h2"><a href="#writing-a-plugin">Writing a Plugin</a></li>
           <li class="docs-toc-h3"><a href="#import-plugin">Import Plugin</a></li>
           <li class="docs-toc-h3"><a href="#export-plugin">Export Plugin</a></li>
+          <li class="docs-toc-h2"><a href="#header-keys">Header Keys</a></li>
+          <li class="docs-toc-h2"><a href="#when-a-plugin-does-not-load">When a Plugin Does Not Load</a></li>
           <li class="docs-toc-h2"><a href="#available-helper-functions">Available Helper Functions</a></li>
           <li class="docs-toc-h2"><a href="#rules-and-limitations">Rules and Limitations</a></li>
           <li class="docs-toc-h2"><a href="#official-example">Official Example</a></li>

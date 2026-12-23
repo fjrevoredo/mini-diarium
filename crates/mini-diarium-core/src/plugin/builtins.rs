@@ -16,6 +16,7 @@ impl ImportPlugin for MiniDiaryImporter {
             name: "Mini Diary JSON".into(),
             file_extensions: vec!["json".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
@@ -33,6 +34,7 @@ impl ImportPlugin for DayOneJsonImporter {
             name: "Day One JSON".into(),
             file_extensions: vec!["json".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
@@ -50,6 +52,7 @@ impl ImportPlugin for DayOneTxtImporter {
             name: "Day One TXT".into(),
             file_extensions: vec!["txt".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
@@ -67,6 +70,7 @@ impl ImportPlugin for JrnlImporter {
             name: "jrnl JSON".into(),
             file_extensions: vec!["json".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
@@ -86,6 +90,7 @@ impl ExportPlugin for JsonExporter {
             name: "Mini Diary JSON".into(),
             file_extensions: vec!["json".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
@@ -112,6 +117,7 @@ impl ExportPlugin for MarkdownExporter {
             name: "Markdown".into(),
             file_extensions: vec!["md".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
@@ -140,6 +146,7 @@ impl ExportPlugin for MarkdownInlineExporter {
             name: "Markdown (inline images)".into(),
             file_extensions: vec!["md".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
@@ -165,6 +172,18 @@ pub fn register_all(registry: &mut PluginRegistry) {
     registry.register_exporter(Box::new(JsonExporter));
     registry.register_exporter(Box::new(MarkdownExporter));
     registry.register_exporter(Box::new(MarkdownInlineExporter));
+}
+
+/// Whether `name` is the ID of a built-in plugin without its `builtin:` prefix, or looks like an
+/// ID with that prefix. Ignores the case, because `JSON` and `json` look the same to a user.
+pub(crate) fn is_builtin_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    if name.starts_with("builtin") {
+        return true;
+    }
+    let mut registry = PluginRegistry::new();
+    register_all(&mut registry);
+    registry.find(&format!("builtin:{name}")).is_some()
 }
 
 #[cfg(test)]

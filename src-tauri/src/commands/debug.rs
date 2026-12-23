@@ -20,7 +20,7 @@
 use crate::commands::auth::DiaryState;
 use crate::db::{self, ContentCounts, DatabaseConnection, SCHEMA_VERSION};
 use crate::log_capture::{self, CapturedRecord};
-use crate::plugin::PluginRegistry;
+use crate::plugin::{PluginKind, PluginRegistry};
 use crate::spellcheck::SpellcheckStatus;
 use crate::sync_detect;
 use chrono::Utc;
@@ -69,15 +69,23 @@ struct JournalSummary {
 
 /// A registered import/export plugin.
 ///
-/// `id` is the only user-influenced string in the dump: for a Rhai user plugin it is
-/// derived from the script filename. A broken user plugin is a likely bug source and a
-/// deliberately installed script filename is not journal content, so it earns its place.
-/// The `// @name` header is user-authored prose and is deliberately omitted.
+/// `id` is the only user-influenced string in the dump: for a Rhai user plugin it is the
+/// `// @id` header or the script filename. A broken user plugin is a likely bug source and a
+/// deliberately installed script's ID is not journal content, so it earns its place.
+/// The other headers are prose of the script author and are deliberately omitted.
 #[derive(Debug, Serialize)]
 struct PluginSummary {
     id: String,
     kind: &'static str,
     builtin: bool,
+}
+
+/// A script that is not loaded. `reason` is the code only, never the message: the message can
+/// hold text of the script.
+#[derive(Debug, Serialize)]
+struct PluginFailureSummary {
+    id: String,
+    reason: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -127,6 +135,7 @@ struct DebugDumpContent {
     backups_total_bytes: u64,
     plugin_file_count: usize,
     plugins: Vec<PluginSummary>,
+    plugin_failures: Vec<PluginFailureSummary>,
     /// `None` on Windows and macOS, which delegate spell checking to the OS.
     spellcheck: Option<SpellcheckStatus>,
     preferences: Value,
@@ -215,6 +224,32 @@ impl DebugDumpContent {
     }
 }
 
+fn plugin_summaries(registry: &PluginRegistry) -> Vec<PluginSummary> {
+    registry
+        .list_all()
+        .into_iter()
+        .map(|p| PluginSummary {
+            id: p.info.id,
+            kind: match p.kind {
+                PluginKind::Import => "import",
+                PluginKind::Export => "export",
+            },
+            builtin: p.info.builtin,
+        })
+        .collect()
+}
+
+fn plugin_failure_summaries(registry: &PluginRegistry) -> Vec<PluginFailureSummary> {
+    registry
+        .failures()
+        .iter()
+        .map(|failure| PluginFailureSummary {
+            id: failure.id.clone(),
+            reason: failure.reason.code(),
+        })
+        .collect()
+}
+
 fn build_debug_dump(
     db: &DatabaseConnection,
     db_path: &Path,
@@ -293,31 +328,14 @@ fn build_debug_dump(
         .map(|entries| {
             entries
                 .filter_map(|e| e.ok())
-                .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("rhai"))
+                .filter(|e| {
+                    let path = e.path();
+                    path.extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("rhai"))
+                })
                 .count()
         })
         .unwrap_or(0);
-
-    // `PluginInfo` has no `kind` field — it comes from which list the entry was in.
-    let plugins: Vec<PluginSummary> = registry
-        .list_importers()
-        .into_iter()
-        .map(|p| PluginSummary {
-            id: p.id,
-            kind: "import",
-            builtin: p.builtin,
-        })
-        .chain(
-            registry
-                .list_exporters()
-                .into_iter()
-                .map(|p| PluginSummary {
-                    id: p.id,
-                    kind: "export",
-                    builtin: p.builtin,
-                }),
-        )
-        .collect();
 
     let ui_language = client
         .preferences
@@ -386,7 +404,8 @@ fn build_debug_dump(
         newest_backup: backups.newest,
         backups_total_bytes: backups.total_bytes,
         plugin_file_count,
-        plugins,
+        plugins: plugin_summaries(registry),
+        plugin_failures: plugin_failure_summaries(registry),
         spellcheck,
         preferences: client.preferences,
         theme_preference: client.theme_preference,
@@ -862,6 +881,43 @@ mod tests {
         assert!(result.plugins.iter().any(|p| p.kind == "import"));
         assert!(result.plugins.iter().any(|p| p.kind == "export"));
         assert!(result.plugins.iter().all(|p| p.builtin));
+
+        fs::remove_dir_all(&app_dir).unwrap();
+        fs::remove_dir_all(&backups).unwrap();
+    }
+
+    #[test]
+    fn test_plugin_failures_carry_no_text_of_the_script() {
+        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
+        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let app_dir = temp_dir("debug_plugin_failures");
+        let backups = temp_dir("debug_plugin_failures_bk");
+        let plugins_dir = app_dir.join("plugins");
+        fs::create_dir_all(&plugins_dir).unwrap();
+        fs::write(
+            plugins_dir.join("bad.rhai"),
+            "// @name: SECRETNAME\n// @type: SECRETTYPE\nfn parse(c) { [] }",
+        )
+        .unwrap();
+        let registry = crate::plugin::rhai_loader::build_registry(&plugins_dir, "0.11.0");
+
+        let result = build_debug_dump(
+            &db,
+            tmp.path(),
+            &backups,
+            &app_dir,
+            &registry,
+            ClientState::default(),
+        )
+        .unwrap();
+
+        let failures = serde_json::to_value(&result.plugin_failures).unwrap();
+        assert_eq!(
+            failures,
+            serde_json::json!([{ "id": "rhai:bad", "reason": "unknown_type" }])
+        );
+        let json = serde_json::to_string(&result).unwrap().to_uppercase();
+        assert!(!json.contains("SECRETNAME") && !json.contains("SECRETTYPE"));
 
         fs::remove_dir_all(&app_dir).unwrap();
         fs::remove_dir_all(&backups).unwrap();

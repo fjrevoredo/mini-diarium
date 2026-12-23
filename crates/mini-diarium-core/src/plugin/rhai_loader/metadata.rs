@@ -1,46 +1,55 @@
 //! Parsing of the `// @key: value` comment header at the top of a `.rhai` script.
 
-/// Metadata parsed from the comment header of a .rhai script.
-pub(super) struct ScriptMeta {
-    pub(super) name: String,
-    pub(super) plugin_type: String, // "import" or "export"
+/// The comment header of a script, not validated. An empty value counts as missing.
+#[derive(Debug, Default)]
+pub(super) struct ScriptHeader {
+    pub(super) id: Option<String>,
+    pub(super) name: Option<String>,
+    /// Lowercase.
+    pub(super) plugin_type: Option<String>,
     pub(super) extensions: Vec<String>,
+    pub(super) version: Option<String>,
+    pub(super) author: Option<String>,
+    pub(super) description: Option<String>,
+    pub(super) homepage: Option<String>,
+    pub(super) min_app_version: Option<String>,
 }
 
-/// Parse `// @key: value` lines from the top of a script.
-pub(super) fn parse_metadata(source: &str) -> Option<ScriptMeta> {
-    let mut name = None;
-    let mut plugin_type = None;
-    let mut extensions = None;
-
-    for line in source.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue; // skip blank lines in header
+/// Reads the `// @key: value` lines from the top of a script. Unknown keys are ignored, so a
+/// script that uses keys of a later version still loads.
+pub(super) fn parse_header(source: &str) -> ScriptHeader {
+    let mut header = ScriptHeader::default();
+    for line in source.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if !line.starts_with("//") {
+            break; // the header ends at the first line of code
         }
-        if !trimmed.starts_with("//") {
-            break; // stop at first non-comment, non-blank line
-        }
-        let comment = trimmed.trim_start_matches("//").trim();
-        if let Some(val) = comment.strip_prefix("@name:") {
-            name = Some(val.trim().to_string());
-        } else if let Some(val) = comment.strip_prefix("@type:") {
-            plugin_type = Some(val.trim().to_lowercase());
-        } else if let Some(val) = comment.strip_prefix("@extensions:") {
-            extensions = Some(
-                val.split(',')
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>(),
-            );
+        let comment = line.trim_start_matches('/').trim();
+        let Some((key, value)) = comment.strip_prefix('@').and_then(|c| c.split_once(':')) else {
+            continue;
+        };
+        let value = Some(value.trim().to_string()).filter(|v| !v.is_empty());
+        match key {
+            "id" => header.id = value,
+            "name" => header.name = value,
+            "type" => header.plugin_type = value.map(|v| v.to_lowercase()),
+            "extensions" => header.extensions = split_list(value.as_deref().unwrap_or_default()),
+            "version" => header.version = value,
+            "author" => header.author = value,
+            "description" => header.description = value,
+            "homepage" => header.homepage = value,
+            "min_app_version" => header.min_app_version = value,
+            _ => (),
         }
     }
+    header
+}
 
-    Some(ScriptMeta {
-        name: name?,
-        plugin_type: plugin_type?,
-        extensions: extensions.unwrap_or_default(),
-    })
+fn split_list(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
 }
 
 #[cfg(test)]
@@ -48,40 +57,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_parse_metadata_complete() {
-        let source =
-            "// @name: My Plugin\n// @type: import\n// @extensions: json, txt\nfn parse(c) { [] }";
-        let meta = parse_metadata(source).unwrap();
-        assert_eq!(meta.name, "My Plugin");
-        assert_eq!(meta.plugin_type, "import");
-        assert_eq!(meta.extensions, vec!["json", "txt"]);
+    fn test_parse_header_reads_every_key() {
+        let header = parse_header(
+            "// @id: my-plugin\n// @name: My Plugin\n\n// @type: Import\n\
+             // A normal comment: with a colon\n// @extensions: json, txt,\n// @version: 1.2\n\
+             // @author: Ada\n// @description: Reads: things\n\
+             // @homepage: https://example.com/x\n// @min_app_version: 0.11.0\n\
+             // @unknown: value\nfn parse(c) { [] }",
+        );
+        assert_eq!(header.id.as_deref(), Some("my-plugin"));
+        assert_eq!(header.name.as_deref(), Some("My Plugin"));
+        assert_eq!(header.plugin_type.as_deref(), Some("import"));
+        assert_eq!(header.extensions, vec!["json", "txt"]);
+        assert_eq!(header.version.as_deref(), Some("1.2"));
+        assert_eq!(header.author.as_deref(), Some("Ada"));
+        assert_eq!(header.description.as_deref(), Some("Reads: things"));
+        assert_eq!(header.homepage.as_deref(), Some("https://example.com/x"));
+        assert_eq!(header.min_app_version.as_deref(), Some("0.11.0"));
     }
 
     #[test]
-    fn test_parse_metadata_missing_name() {
-        let source = "// @type: import\nfn parse(c) { [] }";
-        assert!(parse_metadata(source).is_none());
+    fn test_parse_header_stops_at_the_first_line_of_code() {
+        let header = parse_header("// @name: Test\nfn parse(c) { [] }\n// @type: import");
+        assert_eq!(header.name.as_deref(), Some("Test"));
+        assert!(header.plugin_type.is_none());
     }
 
     #[test]
-    fn test_parse_metadata_missing_type() {
-        let source = "// @name: Test\nfn parse(c) { [] }";
-        assert!(parse_metadata(source).is_none());
-    }
-
-    #[test]
-    fn test_parse_metadata_no_extensions() {
-        let source = "// @name: Test\n// @type: export\nfn format_entries(e) { \"\" }";
-        let meta = parse_metadata(source).unwrap();
-        assert!(meta.extensions.is_empty());
-    }
-
-    #[test]
-    fn test_parse_metadata_with_blank_lines() {
-        let source = "// @name: Test\n\n// @type: import\n// @extensions: json\nfn parse(c) { [] }";
-        let meta = parse_metadata(source).unwrap();
-        assert_eq!(meta.name, "Test");
-        assert_eq!(meta.plugin_type, "import");
-        assert_eq!(meta.extensions, vec!["json"]);
+    fn test_parse_header_treats_empty_values_as_missing() {
+        let header = parse_header("// @name:\n// @id:  \n// @extensions:\n");
+        assert!(header.name.is_none());
+        assert!(header.id.is_none());
+        assert!(header.extensions.is_empty());
     }
 }

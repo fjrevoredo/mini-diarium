@@ -119,7 +119,7 @@ To add a new **built-in** import format (compiled Rust):
 
 The plugin system (`run_import_plugin`) is the single entry point; no per-format Tauri command is needed. The search reindex hook lives in `src-tauri/src/commands/plugin.rs` (see `// Search index hook:` comment).
 
-For **user-scriptable** formats, users drop a `.rhai` file in `{app_data_dir}/plugins/`. See `crates/mini-diarium-core/src/plugin/rhai_loader/` for the Rhai script contract (`metadata.rs` parses the `// @name`/`// @type` header, `runtime.rs` holds the sandboxed engine) and `docs/user-plugins/USER_PLUGIN_GUIDE.md` for the end-user plugin guide and templates.
+For **user-scriptable** formats, users drop a `.rhai` file in `{app_data_dir}/plugins/`. See `crates/mini-diarium-core/src/plugin/rhai_loader/` for the Rhai script contract (`metadata.rs` parses the header, `validate.rs` holds the checks, `install.rs` installs and removes, `runtime.rs` holds the sandboxed engine) and `docs/user-plugins/USER_PLUGIN_GUIDE.md` for the end-user plugin guide and templates.
 
 ## Verification Commands
 
@@ -174,11 +174,11 @@ The following layers prevent the embedded WebView from making outbound network r
 
 5. **Auth slots (v3 schema):** Each auth method stores its own wrapped copy of the master key in `auth_slots`. `remove_auth_method` refuses to delete the last slot (minimum one required). `change_password` re-wraps the master key in O(1) — no entry re-encryption needed. `verify_password` exists as a side-effect-free check used before multi-step operations. The `require_all_auth` flag (v6 schema) lives in the `db_settings` table inside `diary.db`, written together with an HKDF-SHA256 MAC derived from the master key. The MAC is written but not yet verified at read time, so it does not protect the policy against someone who can modify the journal file. Change the flag only through `db::set_require_all_auth_policy` (flag and MAC in one write unit). See [`docs/decisions/2026-05-settings-storage-taxonomy.md`](../docs/decisions/2026-05-settings-storage-taxonomy.md) for the full settings storage taxonomy and when to use `db_settings` vs. `config.json`.
 
-6. **Plugin registry is initialized once at startup** in `lib.rs` `.setup()`. It reads `{app_data_dir}/plugins/` for `.rhai` scripts (central location, shared across all journals). The registry is stored as `State<Mutex<PluginRegistry>>`. Lock it only through `commands::plugin::lock_registry`, which recovers the mutex after a plugin panic (TODO-0147).
+6. **Plugin registry is built at startup and replaced on install, remove or reload.** It holds the built-ins and the `.rhai` scripts of `{app_data_dir}/plugins/` (shared across all journals), and is stored as `State<Mutex<PluginRegistry>>`. Lock it only through `commands::plugin::lock_registry`, which recovers a poisoned mutex (TODO-0147), and never run a plugin while you hold the guard. Every change to the folder goes through `PluginStore::change`, which puts changes in sequence and swaps the registry. Log only the plugin ID and `PluginError::code()`, never the message of a script.
 
 7. **Rhai's `export` keyword is reserved**: Export plugin scripts must use `fn format_entries(entries)` instead of `fn export(entries)`. The `RhaiExportPlugin` wrapper calls `"format_entries"` internally.
 
-8. **Rhai AST requires `unsafe impl Send + Sync`**: The `rhai::AST` type does not implement `Send + Sync` in the current version. The `unsafe` impls on `RhaiImportPlugin` and `RhaiExportPlugin` are required and justified: AST is immutable after compilation, and Engine is created fresh per invocation.
+8. **Rhai needs its `sync` feature**: it makes `rhai::AST` `Send + Sync`, because plugins run outside the registry lock and on more than one thread. Do not replace it with `unsafe impl`. The Engine is created fresh per invocation.
 
 9. **WebView-level spell checking is a Linux-only concern** (TODO-0081, issue #227): WebView2 and WKWebView route the HTML `spellcheck` attribute to an OS-native text checker, so on Windows/macOS the frontend attribute is the whole feature. WebKitGTK runs no checker until `set_spell_checking_enabled(true)` is called on the `WebKitWebContext`, which defaults to off — so `spellcheck::apply` has a `#[cfg(target_os = "linux")]` body and is a deliberate no-op elsewhere. `webkit2gtk` is a direct dependency only under `[target.'cfg(target_os = "linux")'.dependencies]`; it must stay version-compatible with tauri's so `PlatformWebview::inner()` returns the same `webkit2gtk::WebView` type. Dictionaries are data, not code: the Flatpak manifest installs them to `/app/share/hunspell/`, other Linux packages rely on `/usr/share/hunspell`. `tauri dev` is not a Flatpak dictionary test: it uses host dictionaries, so install the active language's `hunspell-*` package before using it to validate spellcheck. Keep `DEFAULT_REGIONS` in `spellcheck.rs`, the `hunspell-dicts` module in `flatpak/io.github.fjrevoredo.mini-diarium.yml`, and the shipped locale list in `src/i18n/locales/` in sync — a UI language with no matching dictionary silently checks nothing. Chinese (Simplified) and Japanese are documented Flatpak dictionary exceptions; see the manifest and preferences documentation.
 
@@ -250,7 +250,7 @@ The plugin runner (`run_import_plugin` / `run_export_plugin`) dispatches to the 
 
 **Option B: User-scriptable (Rhai)**
 
-Users drop a `.rhai` file in `{app_data_dir}/plugins/`. The file must have a `// @name`, `// @type`, and optionally `// @extensions` comment header. Import scripts define `fn parse(content)` returning an array of entry maps; export scripts define `fn format_entries(entries)` returning a string. See `docs/user-plugins/USER_PLUGIN_GUIDE.md` for templates and `crates/mini-diarium-core/src/plugin/rhai_loader/runtime.rs` for the runtime.
+Users drop a `.rhai` file in `{app_data_dir}/plugins/`. The file must have a `// @name` and `// @type` comment header; the other keys are optional. Import scripts define `fn parse(content)` returning an array of entry maps; export scripts define `fn format_entries(entries)` returning a string. See `docs/user-plugins/USER_PLUGIN_GUIDE.md` for templates and `crates/mini-diarium-core/src/plugin/rhai_loader/runtime.rs` for the runtime.
 
 ### Search
 

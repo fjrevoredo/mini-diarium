@@ -1,19 +1,25 @@
-use crate::commands::auth::{with_same_session, DiaryState};
+use crate::commands::auth::{with_same_session, with_unlocked_db, DiaryState};
 use crate::commands::export::ExportResult;
 use crate::commands::import::ImportResult;
 use crate::commands::run_blocking;
+use crate::db::DiaryEntry;
 use crate::export::AttachmentAsset;
-use crate::plugin::{PluginInfo, PluginRegistry};
-use log::{debug, error, info};
+use crate::plugin::rhai_loader::{self, ScriptPreview};
+use crate::plugin::{PluginDetails, PluginError, PluginFailure, PluginInfo, PluginRegistry};
+use log::{debug, error, info, warn};
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
 
-/// Locks the plugin registry, recovering it when a plugin panicked while it was held.
+/// Locks the plugin registry, recovering it when a panic poisoned the mutex.
 ///
-/// The registry holds no journal data and a panic cannot leave it half-changed: plugins are
-/// registered once at startup, and parse/export only read it. A user Rhai script that panics
-/// must not disable every plugin command until restart, so the poison is cleared.
+/// The registry holds no journal data and a panic cannot leave it half-changed: a registry is
+/// built completely before it replaces the old one. A panic must not disable every plugin
+/// command until restart, so the poison is cleared.
+///
+/// Never run a plugin while the guard is held: a slow script would block every plugin command,
+/// and the synchronous ones run on the WebView event thread.
 pub(crate) fn lock_registry(registry: &Mutex<PluginRegistry>) -> MutexGuard<'_, PluginRegistry> {
     let guard = registry.lock().unwrap_or_else(|e| e.into_inner());
     // `clear_poison` is stable since Rust 1.77; the clippy MSRV setting (1.75) is older than
@@ -21,6 +27,165 @@ pub(crate) fn lock_registry(registry: &Mutex<PluginRegistry>) -> MutexGuard<'_, 
     #[allow(clippy::incompatible_msrv)]
     registry.clear_poison();
     guard
+}
+
+/// The plugins folder, and the lock that puts changes to it in sequence.
+pub struct PluginStore {
+    dir: PathBuf,
+    changes: Mutex<()>,
+}
+
+/// All plugins, and the scripts in the plugins folder that are not loaded.
+#[derive(Debug, serde::Serialize)]
+pub struct PluginOverview {
+    pub plugins: Vec<PluginDetails>,
+    pub failures: Vec<PluginFailure>,
+}
+
+impl PluginOverview {
+    fn of(registry: &PluginRegistry) -> Self {
+        Self {
+            plugins: registry.list_all(),
+            failures: registry.failures().to_vec(),
+        }
+    }
+}
+
+impl PluginStore {
+    pub fn new(dir: PathBuf) -> Self {
+        Self {
+            dir,
+            changes: Mutex::new(()),
+        }
+    }
+
+    /// Reads and compiles every script. Do not hold the registry lock.
+    pub fn build_registry(&self) -> PluginRegistry {
+        rhai_loader::build_registry(&self.dir, APP_VERSION)
+    }
+
+    fn inspect(&self, file: &Path) -> Result<ScriptPreview, String> {
+        rhai_loader::inspect_script(&self.dir, APP_VERSION, file).map_err(refused)
+    }
+
+    fn install(
+        &self,
+        registry: &Mutex<PluginRegistry>,
+        file: &Path,
+        fingerprint: &str,
+        replace: bool,
+    ) -> Result<PluginOverview, String> {
+        self.change(registry, |dir| {
+            let plugin = rhai_loader::install_script(dir, APP_VERSION, file, fingerprint, replace)?;
+            info!("Installed plugin '{}'", plugin.info.id);
+            Ok(())
+        })
+    }
+
+    fn remove(
+        &self,
+        registry: &Mutex<PluginRegistry>,
+        plugin_id: &str,
+    ) -> Result<PluginOverview, String> {
+        self.change(registry, |dir| {
+            rhai_loader::remove_script(dir, APP_VERSION, plugin_id)?;
+            info!("Removed plugin '{}'", plugin_id);
+            Ok(())
+        })
+    }
+
+    fn reload(&self, registry: &Mutex<PluginRegistry>) -> Result<PluginOverview, String> {
+        self.change(registry, |_| Ok(()))
+    }
+
+    /// Runs `change` on the plugins folder and replaces the registry with a new one.
+    ///
+    /// The registry is also replaced when `change` fails, because a failed change can have
+    /// changed a part of the folder. A plugin that runs keeps the version it started with.
+    fn change(
+        &self,
+        registry: &Mutex<PluginRegistry>,
+        change: impl FnOnce(&Path) -> Result<(), PluginError>,
+    ) -> Result<PluginOverview, String> {
+        // The lock protects no data, so a poisoned one is safe to use.
+        let _changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        let result = change(&self.dir);
+        let new = self.build_registry();
+        let overview = PluginOverview::of(&new);
+        let old = std::mem::replace(&mut *lock_registry(registry), new);
+        drop(old);
+        result.map(|()| overview).map_err(refused)
+    }
+}
+
+/// The version that a script's `@min_app_version` is compared with.
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Logs only the code: the message can hold text of the script, and the log goes into the
+/// debug dump. The message is for the screen.
+fn refused(error: PluginError) -> String {
+    warn!("Plugin change refused: {}", error.code());
+    error.to_string()
+}
+
+#[tauri::command]
+pub fn list_plugins(registry: State<Mutex<PluginRegistry>>) -> Result<PluginOverview, String> {
+    Ok(PluginOverview::of(&lock_registry(&registry)))
+}
+
+/// Checks a script file and returns what its installation would do. Changes nothing.
+#[tauri::command]
+pub async fn inspect_plugin_file(
+    file_path: String,
+    app: AppHandle,
+) -> Result<ScriptPreview, String> {
+    run_blocking(app, move |app| {
+        app.state::<PluginStore>().inspect(Path::new(&file_path))
+    })
+    .await
+}
+
+/// Installs the script file that [`inspect_plugin_file`] returned `fingerprint` for.
+#[tauri::command]
+pub async fn install_plugin(
+    file_path: String,
+    fingerprint: String,
+    replace: bool,
+    app: AppHandle,
+) -> Result<PluginOverview, String> {
+    with_store(app, move |store, registry| {
+        store.install(registry, Path::new(&file_path), &fingerprint, replace)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_plugin(plugin_id: String, app: AppHandle) -> Result<PluginOverview, String> {
+    with_store(app, move |store, registry| {
+        store.remove(registry, &plugin_id)
+    })
+    .await
+}
+
+/// Reads the plugins folder again, for scripts that the user copied or edited by hand.
+#[tauri::command]
+pub async fn reload_plugins(app: AppHandle) -> Result<PluginOverview, String> {
+    with_store(app, PluginStore::reload).await
+}
+
+async fn with_store(
+    app: AppHandle,
+    work: impl FnOnce(&PluginStore, &Mutex<PluginRegistry>) -> Result<PluginOverview, String>
+        + Send
+        + 'static,
+) -> Result<PluginOverview, String> {
+    run_blocking(app, move |app| {
+        work(
+            &app.state::<PluginStore>(),
+            &app.state::<Mutex<PluginRegistry>>(),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -45,56 +210,62 @@ fn list_export_plugins_inner(registry: &Mutex<PluginRegistry>) -> Result<Vec<Plu
     Ok(lock_registry(registry).list_exporters())
 }
 
+/// Imports the entries of `file_path` with an import plugin into the open journal.
+///
+/// `async`: reading, parsing and storing the entries runs off the WebView event thread (see
+/// [`run_blocking`]).
 #[tauri::command]
-pub fn run_import_plugin(
+pub async fn run_import_plugin(
     plugin_id: String,
     file_path: String,
-    state: State<DiaryState>,
-    registry: State<Mutex<PluginRegistry>>,
+    app: AppHandle,
+) -> Result<ImportResult, String> {
+    run_blocking(app, move |app| {
+        run_import_plugin_inner(
+            &plugin_id,
+            &file_path,
+            &app.state::<DiaryState>(),
+            &app.state::<Mutex<PluginRegistry>>(),
+        )
+    })
+    .await
+}
+
+fn run_import_plugin_inner(
+    plugin_id: &str,
+    file_path: &str,
+    state: &DiaryState,
+    registry: &Mutex<PluginRegistry>,
 ) -> Result<ImportResult, String> {
     info!(
         "Running import plugin '{}' on file: {}",
         plugin_id, file_path
     );
 
+    // The user can lock or switch the journal while the plugin runs. The session makes sure
+    // that the entries go only into the journal that was open at the start.
+    let session = with_unlocked_db(state, |db| Ok(db.session_id()))?;
+
     // An import writes an unbounded number of entries and has no undo. Snapshot before
     // parsing so a malformed file that half-imports is recoverable.
-    crate::commands::backup_triggers::snapshot_before_destructive(&state, "run_import_plugin");
+    crate::commands::backup_triggers::snapshot_before_destructive(state, "run_import_plugin");
 
     debug!("Reading file...");
-    let content = super::import::read_import_file(&file_path)?;
+    let content = super::import::read_import_file(file_path)?;
 
-    // Parse with registry lock only (no DB lock needed for parsing)
-    let entries = {
-        let reg = lock_registry(&registry);
-        let plugin = reg
-            .find_importer(&plugin_id)
-            .ok_or_else(|| format!("Import plugin '{}' not found", plugin_id))?;
-
-        debug!("Parsing with plugin '{}'...", plugin_id);
-        plugin.parse(&content).map_err(|e| {
-            error!("Plugin parse error: {}", e);
-            e
-        })?
-    };
+    // Parse without any lock
+    let entries = parse_with_plugin(registry, plugin_id, &content)?;
     debug!("Parsed {} entries", entries.len());
 
-    // Import with DB lock only (registry lock released)
-    let db_state = state
-        .db
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
-    let db = db_state.as_ref().ok_or_else(|| {
-        let err = "Journal must be unlocked to import entries";
-        error!("{}", err);
-        err.to_string()
-    })?;
-
+    // Import with DB lock only
     debug!("Importing entries...");
-    let result = super::import::import_entries(db, entries).map_err(|e| {
-        error!("Import error: {}", e);
-        e
-    })?;
+    let result = with_same_session(
+        state,
+        session,
+        "The journal changed during the import",
+        |db| super::import::import_entries(db, entries),
+    )
+    .inspect_err(|e| error!("Import error: {}", e))?;
 
     // Search index hook: call search module's bulk_reindex() here when implemented.
 
@@ -103,6 +274,27 @@ pub fn run_import_plugin(
         result.entries_imported, result.entries_skipped
     );
     Ok(result)
+}
+
+fn parse_with_plugin(
+    registry: &Mutex<PluginRegistry>,
+    plugin_id: &str,
+    content: &str,
+) -> Result<Vec<DiaryEntry>, String> {
+    // The guard is dropped at the end of this statement, before the plugin runs.
+    let plugin = lock_registry(registry)
+        .find_importer(plugin_id)
+        .ok_or_else(|| format!("Import plugin '{}' not found", plugin_id))?;
+    debug!("Parsing with plugin '{}'...", plugin_id);
+    plugin
+        .parse(content)
+        .inspect_err(|_| log_plugin_failure(plugin_id))
+}
+
+/// Logs that a plugin failed, without its message: a script can put journal text into the
+/// message, and the log goes into the debug dump.
+fn log_plugin_failure(plugin_id: &str) {
+    error!("Plugin '{}' failed", plugin_id);
 }
 
 /// Exports entries with an export plugin to `file_path`, plus a Markdown export's `assets/`.
@@ -187,18 +379,13 @@ fn run_export_plugin_inner(
         entries_exported, plugin_id
     );
 
-    // Format with registry lock only (DB lock released)
-    let output = {
-        let reg = lock_registry(registry);
-        let plugin = reg
-            .find_exporter(&plugin_id)
-            .ok_or_else(|| format!("Export plugin '{}' not found", plugin_id))?;
-
-        plugin.export(entries, &tags, &attachments).map_err(|e| {
-            error!("Plugin export error: {}", e);
-            e
-        })?
-    };
+    // Format without any lock. The registry guard is dropped at the end of this statement.
+    let plugin = lock_registry(registry)
+        .find_exporter(&plugin_id)
+        .ok_or_else(|| format!("Export plugin '{}' not found", plugin_id))?;
+    let output = plugin
+        .export(entries, &tags, &attachments)
+        .inspect_err(|_| log_plugin_failure(&plugin_id))?;
 
     std::fs::write(&file_path, &output.content).map_err(|e| {
         let err = format!("Failed to write file: {}", e);
@@ -226,7 +413,6 @@ fn run_export_plugin_inner(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::DiaryEntry;
     use crate::plugin::register_all;
 
     #[test]
@@ -247,22 +433,21 @@ mod tests {
         assert!(list.iter().all(|p| p.builtin));
     }
 
-    /// A registry whose mutex a plugin panic poisoned (a user Rhai script panics inside
-    /// `parse`/`export` while the registry guard is held).
+    /// A registry whose mutex a panic poisoned.
     fn poisoned_registry() -> Mutex<PluginRegistry> {
         let mut registry = PluginRegistry::new();
         register_all(&mut registry);
         let registry = Mutex::new(registry);
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _guard = registry.lock().unwrap();
-            panic!("plugin panicked while the registry was held");
+            panic!("deliberate panic while the registry was held");
         }));
         assert!(registry.is_poisoned());
         registry
     }
 
     #[test]
-    fn test_plugin_lists_recover_after_a_plugin_panic() {
+    fn test_plugin_lists_recover_after_a_panic() {
         let registry = poisoned_registry();
 
         assert_eq!(list_import_plugins_inner(&registry).unwrap().len(), 4);
@@ -271,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn test_export_plugin_runs_after_a_plugin_panic() {
+    fn test_export_plugin_runs_after_a_panic() {
         let (_fixture, state, db_path, _backups) =
             crate::commands::auth::test_helpers::make_state("plugin_export_poisoned");
         *state.db.lock().unwrap() =
@@ -489,38 +674,256 @@ mod tests {
     }
 
     #[test]
-    fn test_import_plugin_not_found() {
-        let mut registry = PluginRegistry::new();
-        register_all(&mut registry);
-
-        // Mirrors the ok_or_else in run_import_plugin; use .err().unwrap() because
-        // dyn ImportPlugin does not implement Debug (required by .unwrap_err())
-        let plugin_id = "nonexistent-importer";
-        let result = registry
-            .find_importer(plugin_id)
-            .ok_or_else(|| format!("Import plugin '{}' not found", plugin_id));
-        assert!(result.is_err());
+    fn test_unknown_plugin_is_refused() {
+        let registry = Mutex::new(PluginRegistry::new());
         assert_eq!(
-            result.err().unwrap(),
-            "Import plugin 'nonexistent-importer' not found"
+            parse_with_plugin(&registry, "nope", "").unwrap_err(),
+            "Import plugin 'nope' not found"
+        );
+
+        let (_fixture, state, db_path, _backups) =
+            crate::commands::auth::test_helpers::make_state("plugin_export_unknown");
+        *state.db.lock().unwrap() =
+            Some(crate::db::create_database(&db_path, "test".to_string()).unwrap());
+        let result = run_export_plugin_inner(
+            "nope".to_string(),
+            "unused".to_string(),
+            None,
+            None,
+            &state,
+            &registry,
+        );
+        assert_eq!(result.unwrap_err(), "Export plugin 'nope' not found");
+    }
+
+    /// An importer that changes the open journal while it runs.
+    struct SwitchingImporter {
+        state: std::sync::Arc<DiaryState>,
+        switch: Box<dyn Fn(&DiaryState) + Send + Sync>,
+    }
+
+    impl crate::plugin::ImportPlugin for SwitchingImporter {
+        fn info(&self) -> PluginInfo {
+            PluginInfo {
+                id: "test:switching".into(),
+                ..Default::default()
+            }
+        }
+
+        fn parse(&self, _content: &str) -> Result<Vec<DiaryEntry>, String> {
+            (self.switch)(&self.state);
+            Ok(vec![DiaryEntry {
+                id: 0,
+                date: "2024-02-02".into(),
+                title: "Imported".into(),
+                text: "<p>body</p>".into(),
+                word_count: 1,
+                date_created: "2024-02-02T00:00:00Z".into(),
+                date_updated: "2024-02-02T00:00:00Z".into(),
+                metadata: None,
+                locked: false,
+            }])
+        }
+    }
+
+    /// Imports one entry into journal A, while `switch` runs with the paths of A and B. Returns
+    /// the result and the number of entries in A and B.
+    fn import_while(
+        switch: impl Fn(&DiaryState, &Path, &Path, &Path) + Send + Sync + 'static,
+    ) -> (Result<ImportResult, String>, usize, usize) {
+        let (_fixture, state, _db_path, backups) =
+            crate::commands::auth::test_helpers::make_state("import_session");
+        let state = std::sync::Arc::new(state);
+        let (a, _) = journal_with_attachment(b"A");
+        let (b, _) = journal_with_attachment(b"B");
+        *state.db.lock().unwrap() = Some(open(a.path(), &backups));
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), "text").unwrap();
+
+        let paths = (a.path().to_owned(), b.path().to_owned(), backups.clone());
+        let mut registry = PluginRegistry::new();
+        registry.register_importer(Box::new(SwitchingImporter {
+            state: state.clone(),
+            switch: Box::new(move |state| switch(state, &paths.0, &paths.1, &paths.2)),
+        }));
+        let result = run_import_plugin_inner(
+            "test:switching",
+            file.path().to_str().unwrap(),
+            &state,
+            &Mutex::new(registry),
+        );
+
+        *state.db.lock().unwrap() = None;
+        let count = |path: &Path| {
+            let db = open(path, &backups);
+            crate::db::get_all_entries(&db).unwrap().len()
+        };
+        (result, count(a.path()), count(b.path()))
+    }
+
+    #[test]
+    fn test_import_stores_the_entries_in_the_open_journal() {
+        let (result, a, b) = import_while(|_, _, _, _| {});
+        assert_eq!(result.unwrap().entries_imported, 1);
+        assert_eq!((a, b), (2, 1));
+    }
+
+    #[test]
+    fn test_import_refuses_when_the_journal_changes() {
+        let changed = "The journal changed during the import";
+        let (result, a, b) = import_while(|state, _, b, backups| {
+            *state.db.lock().unwrap() = Some(open(b, backups));
+        });
+        assert_eq!(result.unwrap_err(), changed);
+        assert_eq!((a, b), (1, 1));
+
+        // The same file again is also another session.
+        let (result, a, b) = import_while(|state, a, _, backups| {
+            *state.db.lock().unwrap() = None;
+            *state.db.lock().unwrap() = Some(open(a, backups));
+        });
+        assert_eq!(result.unwrap_err(), changed);
+        assert_eq!((a, b), (1, 1));
+
+        let (result, a, b) = import_while(|state, _, _, _| *state.db.lock().unwrap() = None);
+        assert_eq!(result.unwrap_err(), "Journal must be unlocked");
+        assert_eq!((a, b), (1, 1));
+    }
+
+    fn import_script(version: &str) -> String {
+        format!(
+            "// @id: mine\n// @name: Mine\n// @type: import\n// @version: {version}\n\
+             fn parse(content) {{ [] }}"
+        )
+    }
+
+    /// An empty plugins folder with its store and registry.
+    fn empty_store() -> (tempfile::TempDir, PluginStore, Mutex<PluginRegistry>) {
+        let root = tempfile::tempdir().unwrap();
+        let store = PluginStore::new(root.path().join("plugins"));
+        let registry = Mutex::new(store.build_registry());
+        (root, store, registry)
+    }
+
+    fn version_of(registry: &Mutex<PluginRegistry>, id: &str) -> Option<String> {
+        let plugin = lock_registry(registry).find_importer(id)?;
+        plugin.info().version
+    }
+
+    #[test]
+    fn test_reload_install_and_remove_replace_the_registry() {
+        let (root, store, registry) = empty_store();
+        let file = store.dir.join("mine.rhai");
+
+        std::fs::write(&file, import_script("1")).unwrap();
+        assert_eq!(version_of(&registry, "rhai:mine"), None);
+        store.reload(&registry).unwrap();
+        assert_eq!(version_of(&registry, "rhai:mine").as_deref(), Some("1"));
+
+        let download = root.path().join("download.rhai");
+        std::fs::write(&download, import_script("2")).unwrap();
+        let print = store.inspect(&download).unwrap().fingerprint;
+        assert_eq!(
+            store
+                .install(&registry, &download, &print, false)
+                .unwrap_err(),
+            "A plugin with this ID is already installed"
+        );
+        store.install(&registry, &download, &print, true).unwrap();
+        assert_eq!(version_of(&registry, "rhai:mine").as_deref(), Some("2"));
+
+        let overview = store.remove(&registry, "rhai:mine").unwrap();
+        assert!(lock_registry(&registry)
+            .find_importer("rhai:mine")
+            .is_none());
+        assert!(overview.plugins.iter().all(|p| p.info.builtin));
+
+        assert_eq!(
+            store.remove(&registry, "builtin:json").unwrap_err(),
+            "Built-in plugins cannot be removed"
+        );
+        assert_eq!(
+            store.inspect(&root.path().join("notes.txt")).unwrap_err(),
+            "A plugin must be a .rhai file"
         );
     }
 
     #[test]
-    fn test_export_plugin_not_found() {
-        let mut registry = PluginRegistry::new();
-        register_all(&mut registry);
+    fn test_overview_reports_a_script_that_does_not_load() {
+        let (_root, store, registry) = empty_store();
+        std::fs::write(store.dir.join("bad.rhai"), "// @name: Bad").unwrap();
 
-        // Mirrors the ok_or_else in run_export_plugin; use .err().unwrap() because
-        // dyn ExportPlugin does not implement Debug (required by .unwrap_err())
-        let plugin_id = "nonexistent-exporter";
-        let result = registry
-            .find_exporter(plugin_id)
-            .ok_or_else(|| format!("Export plugin '{}' not found", plugin_id));
-        assert!(result.is_err());
+        let overview = store.reload(&registry).unwrap();
+
+        let json = serde_json::to_value(&overview).unwrap();
         assert_eq!(
-            result.err().unwrap(),
-            "Export plugin 'nonexistent-exporter' not found"
+            json["failures"],
+            serde_json::json!([{
+                "id": "rhai:bad",
+                "file_name": "bad.rhai",
+                "reason": { "code": "missing_type" }
+            }])
         );
+        assert_eq!(json["plugins"][0]["type"], "import");
+    }
+
+    #[test]
+    fn test_a_failed_change_still_loads_the_folder() {
+        let (_root, store, registry) = empty_store();
+        let result = store.change(&registry, |dir| {
+            std::fs::write(dir.join("mine.rhai"), import_script("1")).unwrap();
+            Err(PluginError::NotInstalled)
+        });
+        assert_eq!(result.unwrap_err(), "This plugin is not installed");
+        assert!(version_of(&registry, "rhai:mine").is_some());
+    }
+
+    /// An importer that reports its start and then waits for a permission to finish.
+    struct SlowImporter {
+        started: std::sync::mpsc::SyncSender<()>,
+        finish: Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+
+    impl crate::plugin::ImportPlugin for SlowImporter {
+        fn info(&self) -> PluginInfo {
+            PluginInfo {
+                id: "test:slow".into(),
+                ..Default::default()
+            }
+        }
+
+        fn parse(&self, _content: &str) -> Result<Vec<DiaryEntry>, String> {
+            self.started.send(()).unwrap();
+            let wait = std::time::Duration::from_secs(20);
+            let finish = self.finish.lock().unwrap().recv_timeout(wait);
+            finish.map(|()| Vec::new()).map_err(|e| e.to_string())
+        }
+    }
+
+    #[test]
+    fn test_a_running_plugin_does_not_block_a_reload() {
+        let (_root, store, _) = empty_store();
+        let (started, has_started) = std::sync::mpsc::sync_channel(1);
+        let (finish, may_finish) = std::sync::mpsc::sync_channel(1);
+        let mut registry = PluginRegistry::new();
+        registry.register_importer(Box::new(SlowImporter {
+            started,
+            finish: Mutex::new(may_finish),
+        }));
+        let registry = Mutex::new(registry);
+
+        std::thread::scope(|scope| {
+            let run = scope.spawn(|| parse_with_plugin(&registry, "test:slow", ""));
+            has_started.recv().unwrap();
+
+            // With the registry lock held during the run, this waits until the run fails.
+            store.reload(&registry).unwrap();
+            assert!(lock_registry(&registry)
+                .find_importer("test:slow")
+                .is_none());
+
+            finish.send(()).unwrap();
+            assert!(run.join().unwrap().unwrap().is_empty());
+        });
     }
 }

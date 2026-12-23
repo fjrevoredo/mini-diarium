@@ -234,7 +234,9 @@ export default function ExportOverlay(props: ExportOverlayProps) {
       const exportResult = await runExportPlugin(plugin.id, filePath, computedExportOptions());
       setResult(exportResult);
     } catch (err) {
-      log.error('Export failed:', err);
+      // Without the error: a script can put journal text into its message, and this log goes
+      // into the debug dump.
+      log.error('Export failed, plugin:', plugin.id);
       setError(mapTauriError(err, t) || t('export.exportFailed'));
     } finally {
       setExporting(false);

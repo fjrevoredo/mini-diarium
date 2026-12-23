@@ -126,19 +126,19 @@ JSON is the structural export format and preserves entry IDs. Markdown is a read
 
 ## Custom Import/Export Plugins
 
-You can add custom import and export formats by writing Rhai scripts and placing them in the `plugins/` folder inside your journal directory.
+You can add custom import and export formats by writing Rhai scripts and placing them in the `plugins/` folder of the app data directory.
 
 An official example script is included in the repository at `docs/user-plugins/plain-text-timeline.rhai`.
 
 ### Where is the plugins folder?
 
-The `plugins/` folder is created automatically next to your `diary.db` file:
+The `plugins/` folder is created automatically. All journals share it:
 
 - **Windows**: `%APPDATA%\com.minidiarium\plugins\`
 - **macOS**: `~/Library/Application Support/com.minidiarium/plugins/`
 - **Linux**: `~/.local/share/com.minidiarium/plugins/`
 
-If you have changed your journal location, the plugins folder is `{your chosen directory}/plugins/`.
+The folder does not move when you change your journal location.
 
 A `README.md` file with templates and API documentation is auto-generated in the plugins folder on first launch.
 
@@ -251,7 +251,7 @@ file describes is read from the open database.
 | Feature counts | Number of tags, tag links, images, image links, images without a thumbnail, custom font families and files, locked entries, entries with metadata, entries without a stored preview |
 | Unlock methods | For each: its type (password or key file), when it was created, when it was last used |
 | Backups | How many backups exist, the retention limit, the oldest and newest backup filenames, total size on disk |
-| Plugins | Number of `.rhai` script files, and each registered plugin's id, whether it imports or exports, and whether it is built in |
+| Plugins | Number of `.rhai` script files, and each registered plugin's id, whether it imports or exports, and whether it is built in. For a script that did not load: its id and a code for the reason |
 | Spell checking | On Linux only: the resolved dictionary language and whether it is installed |
 | Your settings | Your preferences, theme choice, theme overrides, and experimental flags |
 | Recent activity | The last 200 app log records and the last 200 in-app log records |

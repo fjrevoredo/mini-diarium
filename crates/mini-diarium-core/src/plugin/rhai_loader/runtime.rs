@@ -237,16 +237,15 @@ fn entries_to_rhai_array(entries: Vec<DiaryEntry>) -> Array {
 }
 
 // --- Wrapper structs ---
+//
+// Two threads can run the same script at the same time. The AST does not change after
+// compilation, each run has its own engine, and the `sync` feature of the crate
+// (see `Cargo.toml`) makes the reference counters inside the AST atomic.
 
 pub(super) struct RhaiImportPlugin {
     pub(super) info: PluginInfo,
     pub(super) script: AST,
 }
-
-// Safety: AST is immutable after compilation. Engine is created fresh per call_fn()
-// invocation, so no shared mutable state exists across threads.
-unsafe impl Send for RhaiImportPlugin {}
-unsafe impl Sync for RhaiImportPlugin {}
 
 impl ImportPlugin for RhaiImportPlugin {
     fn info(&self) -> PluginInfo {
@@ -267,10 +266,6 @@ pub(super) struct RhaiExportPlugin {
     pub(super) info: PluginInfo,
     pub(super) script: AST,
 }
-
-// Safety: Same rationale as RhaiImportPlugin above.
-unsafe impl Send for RhaiExportPlugin {}
-unsafe impl Sync for RhaiExportPlugin {}
 
 impl ExportPlugin for RhaiExportPlugin {
     fn info(&self) -> PluginInfo {
@@ -327,6 +322,7 @@ fn parse(content) {
                 name: "Test".into(),
                 file_extensions: vec!["json".into()],
                 builtin: false,
+                ..Default::default()
             },
             script: ast,
         };
@@ -361,6 +357,7 @@ fn format_entries(entries) {
                 name: "Test Export".into(),
                 file_extensions: vec!["txt".into()],
                 builtin: false,
+                ..Default::default()
             },
             script: ast,
         };
@@ -411,6 +408,7 @@ fn parse(content) {
                 name: "JSON Test".into(),
                 file_extensions: vec!["json".into()],
                 builtin: false,
+                ..Default::default()
             },
             script: ast,
         };
@@ -448,6 +446,7 @@ fn format_entries(entries) {
                 name: "Link Test Export".into(),
                 file_extensions: vec!["md".into()],
                 builtin: false,
+                ..Default::default()
             },
             script: ast,
         };
@@ -706,6 +705,7 @@ fn parse(content) {
                 name: "Large".into(),
                 file_extensions: vec!["json".into()],
                 builtin: false,
+                ..Default::default()
             },
             script: create_sandboxed_engine().compile(source).unwrap(),
         };

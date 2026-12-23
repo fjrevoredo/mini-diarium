@@ -24,7 +24,7 @@ Load when work touches any of:
 - Backups & rotation: `crates/mini-diarium-core/src/backup/`
 - Journal config: `crates/mini-diarium-core/src/config.rs` (`JournalConfig`, `auto_key`, `require_all_auth`)
 - Import / export: `src-tauri/src/commands/import.rs`, `commands/export.rs`, `import/*.rs`, `export/*.rs`
-- Plugin sandbox: `crates/mini-diarium-core/src/plugin/rhai_loader/` (`runtime.rs` = engine + limits, `metadata.rs`, `mod.rs` = loader), `plugin/registry.rs`, `plugin/builtins.rs`
+- Plugin sandbox: `crates/mini-diarium-core/src/plugin/rhai_loader/` (`runtime.rs` = engine + limits, `metadata.rs`, `validate.rs` = script checks, `install.rs` = install and remove, `mod.rs` = loader), `plugin/registry.rs`, `plugin/builtins.rs`
 - Search (in-memory scan): `crates/mini-diarium-core/src/search/`, `src-tauri/src/commands/search.rs`, `src/state/search.ts`, `src/components/search/`
 - Debug dump: `src-tauri/src/commands/debug.rs`
 - File-read commands & allowlists: `src-tauri/src/commands/files.rs`
@@ -259,10 +259,13 @@ FTS was removed in v0.2.0 (schema v4) because the plaintext `entries_fts` table 
   - Rhai checks sizes after a call returns. `replace` and `parse_json` check first, because one call could end the process. Total memory has no limit: a callback that returns a large array for each item can still use it up. A plugin can therefore crash the app, but it cannot read files or send data.
   - After each `rhai` upgrade, look for new default packages, keywords or features that reach files, time or output.
 - Built-ins and Rhai plugins share the same `ImportPlugin`/`ExportPlugin` traits (`plugin/mod.rs`). There is **no privileged built-in path** — built-ins implement the same interface as user-provided extensions (see `PHILOSOPHY.md:204`).
-- The `unsafe impl Send for RhaiImportPlugin {}` / `unsafe impl Sync` (and the matching pair on `RhaiExportPlugin`) at `plugin/rhai_loader/runtime.rs` is **justified** because the AST is immutable after compilation and the Engine is created fresh per invocation. **Adding cached mutable engines, plugin state, or shared mutable AST invalidates the justification** — flag for redesign and update or remove the `unsafe` blocks accordingly. See `src-tauri/CLAUDE.md` Gotcha #8.
+- Plugins run outside the registry lock, so two threads can run one script at the same time. The `sync` feature of `rhai` makes `AST` `Send + Sync` for this. **Never drop the feature and never add an `unsafe impl Send`/`Sync` in its place**: without it the AST counts references without atomics. The Engine is created for each run; do not cache one. See `src-tauri/CLAUDE.md` Gotcha #8.
 - Rhai's `export` is a reserved keyword → export scripts must define `fn format_entries(entries)` (not `fn export`). The `RhaiExportPlugin` wrapper calls `"format_entries"` internally. See `src-tauri/CLAUDE.md` Gotcha #7.
-- The plugin registry is built **once at startup**; diary-directory changes require app restart. Do not add hot-reload without threat modelling — it opens a path for the plugin dir to swap underneath a running unlock. See `src-tauri/CLAUDE.md` Gotcha #6.
-- `unsafe impl Send + Sync` should only ever appear on Rhai wrappers. Any new `unsafe impl` on a plugin type requires explicit review.
+- **Reload threat model.** The registry is built at startup and again after an explicit user action: install, remove or reload (`PluginStore` in `commands/plugin.rs`). A new registry is built completely and then replaces the old one; a run in progress keeps its version. Plugins have no access to the unlock path, the keys or the database, so a reload cannot change a running unlock. Rules that keep this true:
+  - Never watch the plugins folder and never reload without a user action. Another process that writes to the folder must not get code into a running app.
+  - Installation goes through `inspect_script`, then `install_script` with the fingerprint, so only the text that the user saw is installed. Never add an installation from a URL.
+  - `migrate_journal_plugins` runs once. Never copy scripts from a journal folder at each start: a shared or synced folder could then add a plugin.
+- **The message of a script never goes into a log**, backend or UI, because both go into the debug dump and a script can put journal text into the message. Log the plugin ID and `PluginError::code()`. The message can go to the screen.
 
 ---
 
@@ -340,7 +343,7 @@ window-state:default
 - **Mutex poisoning must not panic.** Commands must propagate a string error rather than letting a panic escape the Tauri boundary. A panic in a synchronous command can abort the process, because it unwinds into the WebView callback. A panic on a background thread (an `async` command, `run_blocking`) does not abort: it poisons every mutex the panicking thread held, and later `.unwrap()` calls on those mutexes panic too. A panic inside `commands::run_blocking` auto-locks the journal (reason `background-task-failed`), and every lock path recovers poisoned guards so the connection is always dropped (TODO-0147). For DB-only commands, use `with_unlocked_db` (canonical errors: `"Journal state lock failed"` / `"Journal must be unlocked"`). For commands that must open-code the preamble, use `.map_err(|_| "Journal state lock failed".to_string())`. **Do not** use `.unwrap()` on a Mutex — that converts a poisoned lock into a process abort.
 - **Schema migrations** (`db/schema/migrations/`) must be idempotent and wrapped in a transaction. Historical v3→v4 and v4→v5 followed this; new migrations must too. Bump `SCHEMA_VERSION` (`db/schema/mod.rs`) and document the migration step inline. Every bump must also decide the forward-compatibility marker `db_settings.min_reader_version` (set it in both the migration step and `create_schema`, or delete it) and update the tripwire in `db/schema/compat.rs` — see the checklist there and `docs/decisions/2026-09-schema-forward-compatibility.md`. Any new open path must call the compat guard before its first write.
 - New commands must be registered in **two** places: `src-tauri/src/commands/mod.rs` (module) and `lib.rs` `generate_handler![]`. Missing either causes silent failure or compile error. Add the typed wrapper in the matching command-category sub-file under `src/lib/tauri/`. See `src-tauri/CLAUDE.md` "Adding a New Tauri Command".
-- `unsafe` blocks outside crypto crates appear in: `screen_lock.rs` (Win32 subclass / WTS APIs), the Rhai wrapper `Send + Sync` impls in `rhai_loader/runtime.rs`, the network-isolation handlers in `webview_security/{windows,macos}.rs`, `spellcheck.rs`, `lib.rs` (startup), and core `config/win_atomic.rs`. Each `unsafe` block has a `// SAFETY:` comment justifying it. **Any new `unsafe` block elsewhere requires explicit security review and a `SAFETY:` block matching that pattern.**
+- `unsafe` blocks outside crypto crates appear in: `screen_lock.rs` (Win32 subclass / WTS APIs), the network-isolation handlers in `webview_security/{windows,macos}.rs`, `spellcheck.rs`, `lib.rs` (startup), and core `config/win_atomic.rs`. Each `unsafe` block has a `// SAFETY:` comment justifying it. **Any new `unsafe` block elsewhere requires explicit security review and a `SAFETY:` block matching that pattern.**
 
 ---
 
@@ -355,7 +358,7 @@ Run these before merging anything that touched a Section 1 surface. A surprising
 | `invoke()` call sites that may need `mapTauriError` review | `grep -rn "invoke(" src/lib/tauri/` and audit downstream callers |
 | `MINI_DIARIUM_E2E*` env vars leaking outside `lib.rs` | `grep -rn "MINI_DIARIUM_E2E\|MINI_DIARIUM_APP_DIR\|MINI_DIARIUM_DATA_DIR" src-tauri/src/` (code matches in `lib.rs` only; one doc comment in `auth_journals.rs`) |
 | `unwrap()` on the diary mutex (Mutex-poison panic risk) | `grep -rn "state.db.lock().unwrap" src-tauri/src/` (matches in test modules are expected) |
-| New `unsafe impl` blocks | `git grep -n "unsafe impl" -- src-tauri/src crates` (expect: 4 in `plugin/rhai_loader/runtime.rs` — `Send`/`Sync` for `RhaiImportPlugin` and `RhaiExportPlugin`; zero elsewhere — the platform handlers in `webview_security/` use `unsafe {}` blocks, not `unsafe impl`) |
+| New `unsafe impl` blocks | `git grep -n "unsafe impl" -- src-tauri/src crates` (expect: zero — the platform handlers in `webview_security/` use `unsafe {}` blocks, not `unsafe impl`) |
 | New file-read commands without allowlist | `grep -rn "std::fs::read" src-tauri/src/commands/` and confirm extension/size guards |
 | Plaintext logging of secret material | `grep -rnE "info!\|debug!\|println!\|eprintln!" crates/mini-diarium-core/src/auth/ crates/mini-diarium-crypto/src/auth/ crates/mini-diarium-crypto/src/crypto/` and confirm no secrets in format args |
 | FTS reintroduction | `grep -rn "fts5\|entries_fts" src-tauri/src/ crates/` (only `db/schema/legacy.rs` and `db/schema/migrations/`) |
@@ -428,7 +431,7 @@ Compact pointers — do not duplicate content from these.
 - `SECURITY.md` — threat model, crypto architecture, known limitations (authoritative)
 - `docs/decisions/2026-04-passwordless-journal.md` — Option B-prime rationale; threat-model shift; future migration to OS keychain
 - `CLAUDE.md` (root) — command registry, cross-cutting conventions, three-path auto-lock note (Gotcha #4)
-- `src-tauri/CLAUDE.md` — backend security rules; Tauri command pattern; FTS removal (Gotcha #1); auth slots (Gotcha #5); plugin registry init (Gotcha #6); Rhai reserved keyword (Gotcha #7); `unsafe impl Send + Sync` justification (Gotcha #8); search-implementation constraints
+- `src-tauri/CLAUDE.md` — backend security rules; Tauri command pattern; FTS removal (Gotcha #1); auth slots (Gotcha #5); plugin registry init (Gotcha #6); Rhai reserved keyword (Gotcha #7); Rhai `sync` feature (Gotcha #8); search-implementation constraints
 - `src/CLAUDE.md` — frontend error handling; `mapTauriError` pattern; base64 images in encrypted text field (Gotcha #6); three localStorage keys (Gotcha #7); `dangerousDisableAssetCspModification` (Gotcha #8)
 - `docs/diagrams/unlock.mmd`, `docs/diagrams/architecture.svg` — visual walkthroughs of unlock flow and layered architecture
 - `CHANGELOG.md` — `### Security` sections per release (v0.2.0 FTS removal; v0.3.0 zeroization; v0.4.19 mandatory multi-auth; etc.)

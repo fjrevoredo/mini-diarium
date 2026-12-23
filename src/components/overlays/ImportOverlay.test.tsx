@@ -3,6 +3,7 @@ import { screen, waitFor, fireEvent } from '@solidjs/testing-library';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import * as tauri from '../../lib/tauri';
+import { clearRecentUiLogs, getRecentUiLogs } from '../../lib/logger';
 import ImportOverlay from './ImportOverlay';
 
 const mockPlugins: tauri.PluginInfo[] = [
@@ -97,15 +98,41 @@ describe('ImportOverlay', () => {
     expect(onImportComplete).toHaveBeenCalledTimes(count > 0 ? 1 : 0);
   });
 
+  it('stays open while an import runs', async () => {
+    let finish!: (result: tauri.ImportResult) => void;
+    vi.mocked(tauri.runImportPlugin).mockReturnValueOnce(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    vi.mocked(openDialog).mockResolvedValue('/path/to/export.json');
+    const onClose = vi.fn();
+    renderOverlay(onClose);
+    await waitForPlugins();
+    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    await waitFor(() => expect(screen.getByText('export.json')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /Start Import/ }));
+    await waitFor(() => expect(tauri.runImportPlugin).toHaveBeenCalled());
+    fireEvent.keyDown(screen.getByTestId('import-overlay'), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    finish(mockImportResult);
+    await waitFor(() => expect(screen.getByText('Entries imported:')).toBeInTheDocument());
+    fireEvent.keyDown(screen.getByTestId('import-overlay'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it('failed import shows an error alert', async () => {
     vi.mocked(openDialog).mockResolvedValue('/path/to/export.json');
-    vi.spyOn(tauri, 'runImportPlugin').mockRejectedValue(new Error('Import failed'));
+    vi.spyOn(tauri, 'runImportPlugin').mockRejectedValue(new Error('SECRET entry text'));
+    clearRecentUiLogs();
     renderOverlay();
     await waitForPlugins();
     fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
     await waitFor(() => expect(screen.getByText('export.json')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /Start Import/ }));
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    // The UI log goes into the debug dump, so it names the plugin only.
+    const logged = JSON.stringify(getRecentUiLogs());
+    expect(logged).toContain('builtin:json');
+    expect(logged).not.toContain('SECRET');
   });
 
   it('sanitizes raw Tauri error — does not display rusqlite internals to user', async () => {

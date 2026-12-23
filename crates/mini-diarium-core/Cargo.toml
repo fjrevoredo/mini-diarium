@@ -52,7 +52,9 @@ base64 = "0.23"
 chrono = { version = "0.4", features = ["serde"] }
 # `no_module` removes the `import` statement and the resolver that reads script files from disk
 # (or from a network share), so a plugin that uses `import` does not compile.
-rhai = { version = "1", features = ["serde", "no_module"] }
+# `sync` makes a compiled script safe to share between threads: without it, two runs of the same
+# script at the same time change reference counters that are not atomic.
+rhai = { version = "1", features = ["serde", "no_module", "sync"] }
 # Allowlist HTML sanitizer for imported entries (import/sanitize.rs). Uses the html5ever,
 # cssparser and url versions that Tauri already brings into the lock file.
 ammonia = "4"

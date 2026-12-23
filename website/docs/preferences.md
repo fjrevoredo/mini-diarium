@@ -154,7 +154,7 @@ What it contains:
 | Feature counts | Number of tags, tag links, images, image links, images without a thumbnail, custom font families and files, locked entries, entries with metadata, entries without a stored preview |
 | Unlock methods | For each: its type (password or key file), when it was created, when it was last used |
 | Backups | How many backups exist, the retention limit, the oldest and newest backup filenames, total size on disk |
-| Plugins | Number of `.rhai` script files, and each registered plugin's id, whether it imports or exports, and whether it is built in |
+| Plugins | Number of `.rhai` script files, and each registered plugin's id, whether it imports or exports, and whether it is built in. For a script that did not load: its id and a code for the reason |
 | Spell checking | On Linux only: the resolved dictionary language and whether it is installed |
 | Your settings | Your preferences, theme choice, theme overrides, and experimental flags |
 | Recent activity | The last 200 app log records and the last 200 in-app log records |

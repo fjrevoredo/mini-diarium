@@ -398,7 +398,7 @@ const MAX_DB_FILENAME_BYTES_IN_USE: usize = 233;
 
 /// Windows device names. A path component matching one of these — with or without an
 /// extension — cannot be created on Windows at all.
-const RESERVED_DEVICE_NAMES: [&str; 22] = [
+pub(crate) const RESERVED_DEVICE_NAMES: [&str; 22] = [
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
     "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
@@ -436,6 +436,12 @@ enum FilenameCheck {
     /// A name already saved in `config.json`: [`MAX_DB_FILENAME_BYTES_IN_USE`].
     Use,
     Folder,
+}
+
+/// Whether `name` is one safe file name on every platform, so that joining it to a folder stays
+/// in that folder. A name such as `C:x.rhai` or `a:b.rhai` is not, because of Windows.
+pub(crate) fn is_portable_file_name(name: &str) -> bool {
+    is_valid_db_filename(name, true, FilenameCheck::Folder)
 }
 
 fn check_db_filename(name: &str, check: FilenameCheck) -> Result<(), String> {

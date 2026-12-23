@@ -49,7 +49,7 @@ export default function ImportOverlay(props: ImportOverlayProps) {
   const selectedPlugin = () => plugins().find((p) => p.id === selectedPluginId());
 
   const handleOpenChange = (open: boolean) => {
-    if (!open) {
+    if (!open && !importing()) {
       setSelectedFile(null);
       setError(null);
       setResult(null);
@@ -110,7 +110,9 @@ export default function ImportOverlay(props: ImportOverlayProps) {
       setResult(importResult);
       if (importResult.entries_imported > 0) props.onImportComplete?.();
     } catch (err) {
-      log.error('Import failed:', err);
+      // Without the error: a script can put journal text into its message, and this log goes
+      // into the debug dump.
+      log.error('Import failed, plugin:', pluginId);
       setError(mapTauriError(err, t) || t('import.importFailed'));
     } finally {
       setImporting(false);

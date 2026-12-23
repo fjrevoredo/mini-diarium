@@ -157,7 +157,11 @@ Field names of the IPC-visible types **are frozen**: the frontend's TypeScript i
 | `KeypairFiles` | `public_key_hex`, `private_key_hex` |
 | `JournalPeek` | `slots`, `require_all_auth` |
 | `AuthSlotPeek` | `id`, `slot_type`, `label` |
-| `PluginInfo` | `id`, `name`, `file_extensions`, `builtin` |
+| `PluginInfo` | `id`, `name`, `file_extensions`, `builtin`, `version`, `author`, `description`, `homepage`, `min_app_version` (last five omitted when `None`) |
+| `PluginDetails` | the fields of `PluginInfo`, plus `type` (`import` or `export`) |
+| `PluginFailure` | `id`, `file_name`, `reason` (a `PluginError`) |
+| `PluginError` | `code` (stable `snake_case` name), `detail` (string, only for some codes; can hold text of the script, so never log it) |
+| `ScriptPreview` | `plugin` (`PluginDetails`), `source`, `fingerprint`, `replaces` (`null` or `file_name` + `plugin`) |
 | `ExportOutput` | not serialized — a plain Rust struct (`Default`) with `content: String`, `assets: Vec<(String, Vec<u8>)>`, and `attachment_assets: Vec<AttachmentAsset>` (attachment files the caller must decrypt and write to `assets/`) |
 | `SearchResult` | `id`, `date`, `title`, `snippet` |
 | `SearchResponse` | **`camelCase`**: `results`, `totalMatches` |
@@ -743,5 +747,16 @@ builtin importers).
 - `ExportPlugin::export(entries, tags, attachments: &AttachmentsMap)` — the attachments map was
   added in TODO-0114; Rhai export scripts ignore it (they still see no attachment data).
 - `register_all` (re-export of `builtins::register_all`)
-- `rhai_loader::{load_plugins, migrate_journal_plugins, ensure_plugins_dir}`
+- `PluginDetails`, `PluginKind`, `PluginFailure`, `PluginError` (`code()` for logs, `Display` for the
+  screen only)
+- `PluginRegistry::{list_all, failures}`. A registry does not change after it is built. `find_*` returns
+  an `Arc`: release the lock on the registry before you run the plugin.
+- `rhai_loader::build_registry(plugins_dir, app_version)` — built-ins plus all valid scripts. A reload
+  builds a new registry and replaces the old one.
+- `rhai_loader::validate_script` (+ `ValidatedScript`) — the single check for load, inspection and
+  installation
+- `rhai_loader::{inspect_script, install_script, remove_script}` (+ `ScriptPreview`, `ReplacedPlugin`) —
+  changes to the plugins folder. The caller must put calls in sequence.
+- `rhai_loader::{migrate_journal_plugins, ensure_plugins_dir}` — the migration runs once for each app data
+  folder (marker file `journal-plugins-copied`)
 - (The 7 concrete builtin plugin structs are `pub(crate)`.)

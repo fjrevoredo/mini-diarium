@@ -20,7 +20,7 @@ The `plugins/` folder is shared across all journals and lives in the app data di
 - **macOS**: `~/Library/Application Support/com.minidiarium/plugins/`
 - **Linux**: `~/.local/share/com.minidiarium/plugins/`
 
-A `README.md` file with templates and API documentation is auto-generated in the plugins folder on first launch. If you previously had `.rhai` scripts in a per-journal `plugins/` folder, they are automatically copied to this central location on first launch after upgrading.
+A `README.md` file with templates and API documentation is auto-generated in the plugins folder on first launch. If you previously had `.rhai` scripts in a per-journal `plugins/` folder, they are copied to this central location one time, on first launch after upgrading. Fenmark does not look in the per-journal folder again.
 
 ## Writing a Plugin
 
@@ -63,6 +63,36 @@ fn format_entries(entries) {
     output
 }
 ```
+
+## Header Keys
+
+The header is the block of `//` comment lines at the top of the file. It ends at the first line of code.
+
+| Key | Required | Description |
+|-----|----------|-------------|
+| `@name` | Yes | The name in the Import and Export dialogs |
+| `@type` | Yes | `import` or `export` |
+| `@extensions` | No | File extensions, separated by commas |
+| `@id` | No | A fixed ID for the plugin: 1 to 64 lowercase letters, digits and hyphens. Without it, the file name is the ID |
+| `@version` | No | The version of the plugin |
+| `@author` | No | Who wrote the plugin |
+| `@description` | No | One line about what the plugin does |
+| `@homepage` | No | A web address that starts with `https://` or `http://`, without spaces |
+| `@min_app_version` | No | The oldest Fenmark version that can run the plugin, for example `0.11.0` |
+
+Fenmark does not verify these values. They are claims of the file.
+
+## When a Plugin Does Not Load
+
+Fenmark reads the plugins folder when it starts. It leaves out a script that:
+
+- has no `@name` or `@type`, or has a key with a value that is not valid
+- has a syntax error, or does not define its entry-point function with one parameter
+- needs a newer version of Fenmark
+- has an `@id` that is the ID of a built-in plugin, for example `json`, or that starts with `builtin`
+- has the same ID as another script. Fenmark then loads the file that is named after the ID (`my-plugin.rhai` for `my-plugin`), or else the first file by name
+
+The other plugins still load. The [debug dump](https://fenmark.app/docs/preferences/#debug-dump) lists the ID of each script that did not load and a code for the reason.
 
 ## Available Helper Functions
 

@@ -909,6 +909,7 @@
     "attachmentExtensionMismatch": "コピーは、添付ファイルと同じファイル拡張子で保存してください。",
     "attachmentProtectedDestination": "この場所はジャーナルが使用しているため、上書きできません。別の場所を選択してください。",
     "exportJournalChanged": "エクスポート中にジャーナルが変更されました。もう一度エクスポートを開始してください。",
+    "importJournalChanged": "インポート中にジャーナルが変更されました。何もインポートされていません。もう一度インポートを開始してください。",
     "importInvalidDate": "ファイル内の {{ entry }} 番目のエントリの日付が無効です。日付は YYYY-MM-DD 形式の実在する日付である必要があります。何もインポートされませんでした。",
     "cannotRemoveLastAuth": "最後の認証方法は削除できません。",
     "cannotReadKeyFile": "キーファイルを読み取れませんでした。ファイルが存在し、読み取り権限があることを確認してください。",

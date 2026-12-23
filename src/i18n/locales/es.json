@@ -909,6 +909,7 @@
     "attachmentExtensionMismatch": "Guarda la copia con la misma extensión de archivo que el adjunto.",
     "attachmentProtectedDestination": "Esta ubicación pertenece al diario y no se puede sobrescribir. Elige otra ubicación.",
     "exportJournalChanged": "El diario cambió durante la exportación. Vuelve a iniciar la exportación.",
+    "importJournalChanged": "El diario cambió durante la importación. No se importó nada. Vuelve a iniciar la importación.",
     "importInvalidDate": "La entrada {{ entry }} del archivo tiene una fecha no válida. Cada fecha debe ser una fecha real con el formato AAAA-MM-DD. No se importó nada.",
     "cannotRemoveLastAuth": "No se puede eliminar el último método de autenticación.",
     "cannotReadKeyFile": "No se pudo leer el archivo de clave. Verifica que el archivo exista y tengas permiso para leerlo.",

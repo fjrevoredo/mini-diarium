@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import {
+  listPlugins,
+  inspectPluginFile,
+  installPlugin,
+  removePlugin,
+  reloadPlugins,
   listImportPlugins,
   listExportPlugins,
   runImportPlugin,
@@ -22,6 +27,23 @@ describe('plugins command wrappers (IPC contract)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockInvoke.mockResolvedValue(undefined);
+  });
+
+  it.each([
+    ['list_plugins', () => listPlugins(), undefined],
+    ['reload_plugins', () => reloadPlugins(), undefined],
+    ['remove_plugin', () => removePlugin('rhai:mine'), { pluginId: 'rhai:mine' }],
+    ['inspect_plugin_file', () => inspectPluginFile('/a.rhai'), { filePath: '/a.rhai' }],
+    [
+      'install_plugin',
+      () => installPlugin('/a.rhai', 'abc', true),
+      { filePath: '/a.rhai', fingerprint: 'abc', replace: true },
+    ],
+  ])('%s gets its arguments and passes the result through', async (command, call, args) => {
+    const result = { plugins: [], failures: [] };
+    mockInvoke.mockResolvedValue(result);
+    await expect(call()).resolves.toEqual(result);
+    expect(mockInvoke).toHaveBeenCalledExactlyOnceWith(...(args ? [command, args] : [command]));
   });
 
   it('listImportPlugins → list_import_plugins and passes plugins through', async () => {

@@ -196,11 +196,8 @@ pub fn run() {
             });
             app.manage(state);
 
-            // Initialize plugin registry
-            let plugins_dir = app_dir.join("plugins");
-
             // One-time migration: copy any .rhai files from per-journal plugins/ dirs
-            // to the new central location. Non-destructive — originals stay in place.
+            // to the central location. Non-destructive — originals stay in place.
             {
                 let mut old_dirs: Vec<PathBuf> = vec![diary_dir.clone()];
                 for j in crate::config::load_journals(&app_dir) {
@@ -209,13 +206,12 @@ pub fn run() {
                 if let Some(legacy) = crate::config::load_diary_dir(&app_dir) {
                     old_dirs.push(legacy);
                 }
-                plugin::rhai_loader::migrate_journal_plugins(&old_dirs, &plugins_dir);
+                plugin::rhai_loader::migrate_journal_plugins(&app_dir, &old_dirs);
             }
 
-            let mut registry = plugin::PluginRegistry::new();
-            plugin::register_all(&mut registry);
-            plugin::rhai_loader::load_plugins(&plugins_dir, &mut registry);
-            app.manage(std::sync::Mutex::new(registry));
+            let plugin_store = commands::plugin::PluginStore::new(app_dir.join("plugins"));
+            app.manage(std::sync::Mutex::new(plugin_store.build_registry()));
+            app.manage(plugin_store);
 
             // Build and set application menu
             let translatable = menu::build_menu(app.handle())?;
@@ -378,6 +374,11 @@ pub fn run() {
             commands::export::export_markdown,
             commands::export::print_entries,
             // Plugins
+            commands::plugin::list_plugins,
+            commands::plugin::inspect_plugin_file,
+            commands::plugin::install_plugin,
+            commands::plugin::remove_plugin,
+            commands::plugin::reload_plugins,
             commands::plugin::list_import_plugins,
             commands::plugin::list_export_plugins,
             commands::plugin::run_import_plugin,

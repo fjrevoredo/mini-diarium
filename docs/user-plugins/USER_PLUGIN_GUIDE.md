@@ -47,7 +47,16 @@ Required metadata:
 
 1. `// @name: ...`
 2. `// @type: import` or `// @type: export`
-3. Optional: `// @extensions: json,txt,...`
+
+Optional metadata:
+
+1. `// @extensions: json,txt,...`
+2. `// @id: my-plugin`: a fixed ID of 1 to 64 lowercase letters, digits and hyphens. Without it, the file name is the ID. Two scripts cannot have the same ID, and `@id` cannot be the ID of a built-in plugin (for example `json`) or start with `builtin`.
+3. `// @version: 1.0.0`
+4. `// @author: ...`
+5. `// @description: ...`
+6. `// @homepage: https://...`
+7. `// @min_app_version: 0.11.0`: Fenmark does not load the script in an older version.
 
 Required entry points:
 

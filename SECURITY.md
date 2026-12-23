@@ -87,7 +87,7 @@ Derived wrapping keys are stored only in Rust stack or heap memory and are **zer
 
 ## Plugins
 
-Import and export plugins are Rhai scripts in the `plugins/` folder of the app data directory, and they run inside Fenmark. At each start, Fenmark also copies `.rhai` files from a `plugins/` folder next to a journal into that directory, unless a file with the same name is there, and then loads them. If you share or sync a journal folder, check it for scripts that you did not put there.
+Import and export plugins are Rhai scripts in the `plugins/` folder of the app data directory, and they run inside Fenmark. Older versions kept scripts in a `plugins/` folder next to a journal. Fenmark copies those scripts into that directory one time only, at the first start of a version that does this. After that, a shared or synced journal folder cannot add a plugin. Before you update from an older version, check such a folder for scripts that you did not put there.
 
 **What the sandbox stops.** A script has no way to read or write files or to use the network. The `import` statement and `eval` are not available, `sleep` stops the script with an error, and `print` and `debug` do nothing. Limits on operations, value sizes and script file size stop most scripts that run too long or grow too large.
 
@@ -96,8 +96,8 @@ Import and export plugins are Rhai scripts in the `plugins/` folder of the app d
 - **An export plugin reads every entry that you export**, and it decides what the output file contains. It can add content that sends your writing out when you open the file in another program, for example a link or a remote image that carries the text in its address.
 - **An import plugin reads the file that you select** and decides what becomes an entry. It can change or drop text, or add links. Fenmark removes HTML that the editor does not support, but it cannot tell if the text is correct.
 - **A script can use up memory and crash the app**, because the total memory has no limit.
-- **A script can put text into the log.** The message of a script error goes to the application log, and a debug dump contains recent log messages. A script can put journal or import text into that message, so read a debug dump before you share it.
-- **The name in a script header is a claim of the file.** Fenmark does not verify who wrote a plugin.
+- **A script can put text into its error message.** Fenmark shows that message on the screen, and it can contain journal or import text, so check a screenshot before you share it. The application log and the debug dump contain only the ID of the plugin and that it failed, or a fixed code for the reason why a script was not loaded. The ID comes from the script header or the file name.
+- **The script header is a claim of the file.** This includes the name, the ID, the version, the author and the homepage. Fenmark does not verify who wrote a plugin.
 
 Install only plugins that you trust, and read the script of an export plugin before you use it. A plugin from the planned website catalog is reviewed as source code, which lowers the risk but is not a guarantee.
 
