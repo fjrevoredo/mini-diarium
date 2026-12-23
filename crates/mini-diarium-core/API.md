@@ -90,7 +90,7 @@ Blanket rules, so individual entries below do not repeat them:
   under one lock (the app's `with_same_session`).
 - **Transactions.** Every composed write runs as one atomic write unit through the
   crate-private `with_write_transaction` (`db/queries/transaction.rs`):
-  `insert_entry_with_images`, `update_entry_with_images`, `save_editor_entry` (returns `SaveOutcome::Saved` or `ProtectedClear`), `delete_blank_entry`, `delete_entry_by_id`,
+  `insert_entry_with_images`, `import::ImportRun::store` (the whole import is one unit), `update_entry_with_images`, `save_editor_entry` (returns `SaveOutcome::Saved` or `ProtectedClear`), `delete_blank_entry`, `delete_entry_by_id`,
   `recalculate_all_word_counts`, `add_tag_to_entry`, `remove_tag_from_entry`,
   `add_attachment_to_entry`, `remove_attachment_from_entry`, and each entry of
   `backup::restore_entries_from_snapshot`. Called alone, a unit opens `BEGIN IMMEDIATE` and
@@ -157,13 +157,19 @@ Field names of the IPC-visible types **are frozen**: the frontend's TypeScript i
 | `KeypairFiles` | `public_key_hex`, `private_key_hex` |
 | `JournalPeek` | `slots`, `require_all_auth` |
 | `AuthSlotPeek` | `id`, `slot_type`, `label` |
-| `PluginInfo` | `id`, `name`, `file_extensions`, `builtin` |
-| `ExportOutput` | not serialized — a plain Rust struct (`Default`) with `content: String`, `assets: Vec<(String, Vec<u8>)>`, and `attachment_assets: Vec<AttachmentAsset>` (attachment files the caller must decrypt and write to `assets/`) |
+| `PluginInfo` | `id`, `name`, `file_extensions`, `builtin`, `version`, `author`, `description`, `homepage`, `min_app_version` (last five omitted when `None`) |
+| `PluginDetails` | the fields of `PluginInfo`, plus `type` (`import` or `export`) |
+| `PluginFailure` | `id`, `file_name`, `reason` (a `PluginError`) |
+| `PluginError` | `code` (stable `snake_case` name), `detail` (string, only for some codes; can hold text of the script, so never log it) |
+| `ScriptPreview` | `plugin` (`PluginDetails`), `source`, `fingerprint`, `replaces` (`null` or `file_name` + `plugin`) |
 | `SearchResult` | `id`, `date`, `title`, `snippet` |
 | `SearchResponse` | **`camelCase`**: `results`, `totalMatches` |
 | `JournalConfig` | `id`, `name`, `path`, `auto_key`, `db_filename`, `require_all_auth` (last three omitted when `None`) — this is the on-disk `config.json` shape, so it is also a **file-format** contract |
 | `JournalInfo` | `id`, `name`, `path`, `auto_protected`, `require_all_auth`, `db_filename` — the IPC-safe DTO; never carries the raw `auto_key` |
 | `PrintLabels` | **deserialize-only** input: `generated_label`, `tags_label`, `no_entries_label`, `months`, `attachments_label` (`#[serde(default)]` → `"Attachments:"`) |
+| `ImportResult` | `entries_imported`, `entries_skipped`, `pictures_skipped` (list of `SkippedPicture`) |
+| `SkippedPicture` | `entry`, `date`, `picture` |
+| `JobProgress` | `bytes_read`, `bytes_total`, `entries_done`, `entries_total` |
 
 ### Change rule
 
@@ -651,31 +657,109 @@ corrupt manifest is rebuilt from a directory scan rather than erroring.
 
 ---
 
-## `export` — export writers
+### User-selected folder (`backup::external`; `ExternalStore` and `is_external_location` are also at the `backup` root)
 
-The `export::{html, json, markdown}` sub-modules are sealed (`pub(crate)`).
+User backups in `<selected folder>/fenmark-<journal id>/`. Decisions and limits:
+[ADR](../../docs/decisions/2026-12-user-backup-folder.md). The caller must do every call that
+takes `&dyn StoreIo` without journal locks and with its own time limit, because the folder can hang.
 
-- `export_entries_to_json(entries, tags, attachments)`,
-  `export_entries_to_markdown_with_assets(entries, tags, attachments) -> MarkdownWithAssets`
-  (`(markdown, image_assets, attachment_assets)`),
-  `generate_print_html(entries, tags, attachments, generated_at, labels)`, `PrintLabels`
-- `AttachmentsMap` (= `HashMap<i64, Vec<AttachmentSummary>>`, from `db::get_attachments_map`),
-  `AttachmentAsset { entry_id, attachment_id, filename }`, `MarkdownWithAssets`
-- Exporters never receive attachment bytes. Inline `<span data-attachment-ref="N">` refs are
-  rewritten before HTML→Markdown conversion: to `[name](assets/attachment-<n>-<name>)` links
-  (Markdown with assets), `📎 name` (inline Markdown, print). JSON adds an additive
-  `attachments: [{name, mime_type, byte_size}]` array per entry.
-- (`export_entries_to_markdown_inline` / `html_to_markdown` remain `pub(crate)` — used only by
-  `plugin::builtins`.)
+- `ExternalStore::new(app, journal_id, selected) -> Result<Self, String>` — no I/O. A separate type
+  from `UserBackupsDir`, so an external path cannot reach the functions for local folders.
+  `dir()` is the folder in the external place, `outbox()` the local folder of the waiting backups.
+- `StoreIo`, `Step`, `RealIo` — progress, cancellation and the test seam. `CopyStatus` — result
+  category; `message()` is path-free and part of the `mapTauriError` contract.
+- `validate_folder` (returns `FolderWarning`s), `prepare_store(store, rebuild, io)` — setup. The only
+  functions that create or adopt a store. `ERR_STORE_NEEDS_REPAIR` asks the caller for `rebuild`.
+- `stage_snapshot(db, store, db_path, app_version, trigger)` — writes to the local outbox with the
+  same rules as `create_snapshot`. Local I/O only, so the caller may hold journal locks.
+- `list_catalog`, `catalog_overview`, `pending_count`, `catalog_reveal_name`, `catalog_health` —
+  local data only. The results carry no path.
+- `waiting_count(store) -> Result<usize, String>` — `pending_count` for a decision to delete: an
+  unreadable catalog or outbox is an error. `forget_local` deletes these backups, so its caller
+  must have the user's consent. `clean_unregistered` keeps them.
+- `publish_pending(store, db_path, retention, io) -> CopyStatus` — copies the outbox, matches the
+  catalog with the folder and applies retention.
+- `store_answers`, `delete_external`, `clear_external`, `forget_local`, `clean_unregistered` —
+  availability and removal. Only owned file names are deleted, never the store folder.
+- `stage_for_read(store, file_name, io) -> Result<StagedSnapshot, String>` — a hash-checked local
+  copy, removed on drop. Restore, inspection and verification open only this copy.
+  `verify_staged`, `record_details`, `clean_staging` belong to it.
+- `FolderChange::{begin, copy_new, commit, clean_old, roll_back}` with `BackupLocation`,
+  `ChangeOptions`, `ChangeReport` — a change of the location. `commit` saves the setting between the
+  copy and the cleanup, so a crash never loses a backup.
+
+The external `manifest.json` is a separate, reduced format: journal ID, and per file the name, date,
+trigger, size and SHA-256. It has no counts, date ranges, versions or sign-in types.
+
+Config: `config::set_user_backups_dir(dir, id, folder)`, `config::default_store_on_return(dir, id)`,
+`config::external_store(app, journal)`, `config::is_portal_path(path)`.
+
+### Journal recovery (`backup::recovery`)
+
+- `stage_recovery(app, source, io) -> Result<StagedRecovery, String>` — copies the source to app
+  data. The only step that reads the source; nothing writes to it.
+- `StagedRecovery::check(app) -> Result<PreparedRecovery, String>` — checks the copy. `info()` returns
+  `RecoveryInfo { created_at, sign_in_types, require_all_auth }`. `local_key()` returns the device key
+  for a journal without other sign-in methods: only for the new registration, never for IPC or a log.
+- `publish_recovery(&PreparedRecovery, folder, filename, io) -> Result<PathBuf, String>` — writes the
+  new journal and never replaces a file. The caller registers it.
+- The `ERR_*` constants are part of the `mapTauriError` contract.
 
 ---
 
-## `import` — import parsers
+## `job` — cancel signal and progress of an import or export
 
-Nothing beyond the plugin path is public. The parsers (`parse_minidiary_json`,
-`parse_dayone_json`, `parse_dayone_txt`, `parse_jrnl_json`) and their serde structs are
-`pub(crate)`; consumers import through the plugin registry (`plugin::register_all` wires the
-builtin importers).
+- `JobControl` (`Default`): `cancel() -> bool` (`false` when the job already commits), `is_cancelled`,
+  `check` (fails with `ERR_CANCELLED`), `begin_commit`, `progress`, and the setters for the counters.
+  Exactly one of `cancel` and `begin_commit` wins.
+- `JobProgress { bytes_read, bytes_total, entries_done, entries_total }`. `entries_total` is 0 when it is
+  not known.
+- `ERR_CANCELLED` is part of the `mapTauriError` contract.
+
+The app admits one job at a time and cancels it before the journal locks (`commands/jobs.rs`).
+
+---
+
+## `export` — export run and print writer
+
+The `export::{html, json, markdown}` sub-modules are sealed (`pub(crate)`).
+
+- `run_export(plugin, &ExportRequest, Arc<dyn ExportJournal>, Arc<JobControl>) -> Result<usize, String>`:
+  the only way to write an export file. It writes to a temporary file next to the target and replaces the
+  target at the end. After an error or a cancel the target is unchanged. The exception is an error while
+  the files in `assets/` are moved, which the message reports. A write to the journal during the export
+  ends it.
+- `ExportJournal` — the caller implements it: `with_journal` gives the journal for one step and fails if
+  another session is open, and `check_destination` refuses paths of the journal and its backups.
+- `ExportRequest { file, date_from, date_to }`
+- `ExportHandle` — what an exporter gets: `next_entry() -> Result<Option<ExportEntry>, String>`,
+  `write(text)`, `check()`, `fail(error)`. The first error stays, also when the exporter ignores it.
+- `ExportEntry { entry, tags, attachments, day_position, day_entries }`. Attachments have names, types and
+  sizes, never bytes. Pictures are `data:` URIs in the text.
+- `generate_print_html(entries, tags, attachments, generated_at, labels)`, `PrintLabels`,
+  `AttachmentsMap` (= `HashMap<i64, Vec<AttachmentSummary>>`, from `db::get_attachments_map`)
+- Inline `<span data-attachment-ref="N">` refs are rewritten before HTML→Markdown conversion: to
+  `[name](assets/attachment-<n>-<name>)` links (Markdown with assets), `📎 name` (inline Markdown, print).
+
+---
+
+## `import` — import run
+
+- `ImportRun::start(plugin, path, Arc<JobControl>) -> Result<ImportRun, String>` starts the reading
+  thread. `store(&db, Unreadable) -> Result<ImportResult, String>` stores all entries as one write unit:
+  after an error or a cancel the journal is unchanged. Release the journal before you drop the run, because
+  the drop can wait for the reading thread.
+- `Unreadable::{Refuse, LeaveOut { note }}` — what happens with a picture that cannot be read.
+- `ImportResult { entries_imported, entries_skipped, pictures_skipped: Vec<SkippedPicture> }`,
+  `SkippedPicture { entry, date, picture }` (numbers from 1)
+- `ImportReader` and `EntrySink::add(entry)` — what an importer gets. `add` takes an
+  `ImportedEntry { entry, tags }`, or a `DiaryEntry` without tags. `store` creates missing tags. `add` checks the date, removes
+  foreign attachment and image refs and all HTML that the editor cannot store, and counts the words.
+  Importers do not check or skip bad dates themselves.
+- **`test-support` only**: `ImportReader::from_bytes`, `collect_entries`
+
+The parsers and their serde structs are `pub(crate)`; consumers import through the plugin registry
+(`plugin::register_all` wires the builtin importers).
 
 ---
 
@@ -683,9 +767,20 @@ builtin importers).
 
 - `PluginRegistry` (+ `new`, `register_importer`, `register_exporter`, `list_importers`,
   `list_exporters`, `find_importer`, `find_exporter`)
-- `PluginInfo`, `ImportPlugin`, `ExportPlugin`, `ExportOutput`
-- `ExportPlugin::export(entries, tags, attachments: &AttachmentsMap)` — the attachments map was
-  added in TODO-0114; Rhai export scripts ignore it (they still see no attachment data).
+- `PluginInfo`
+- `ImportPlugin::import(ImportReader, EntrySink)`, `ExportPlugin::export(ExportHandle)` — both run without
+  the key. `Ok` means that the work is complete.
 - `register_all` (re-export of `builtins::register_all`)
-- `rhai_loader::{load_plugins, migrate_journal_plugins, ensure_plugins_dir}`
+- `PluginDetails`, `PluginKind`, `PluginFailure`, `PluginError` (`code()` for logs, `Display` for the
+  screen only)
+- `PluginRegistry::{list_all, failures}`. A registry does not change after it is built. `find_*` returns
+  an `Arc`: release the lock on the registry before you run the plugin.
+- `rhai_loader::build_registry(plugins_dir, app_version)` — built-ins plus all valid scripts. A reload
+  builds a new registry and replaces the old one.
+- `rhai_loader::validate_script` (+ `ValidatedScript`) — the single check for load, inspection and
+  installation
+- `rhai_loader::{inspect_script, install_script, remove_script}` (+ `ScriptPreview`, `ReplacedPlugin`) —
+  changes to the plugins folder. The caller must put calls in sequence.
+- `rhai_loader::{migrate_journal_plugins, ensure_plugins_dir}` — the migration runs once for each app data
+  folder (marker file `journal-plugins-copied`). `ensure_plugins_dir` also replaces an old `README_FILE`
 - (The 7 concrete builtin plugin structs are `pub(crate)`.)

@@ -28,6 +28,20 @@ build diagnosis, and long-term runtime maintenance.
 
 If any of these files are missing or unreadable, stop and tell the user.
 
+## What an Agent Must Not Do
+
+Flathub's [Generative AI policy](https://docs.flathub.org/docs/for-app-authors/requirements#generative-ai-policy) (read on 2026-12-23) says:
+
+- "Flathub manifests must not contain AI-generated or AI-assisted content." Disclosure does not change this.
+- AI agents must not open or automate Flathub submission pull requests, or write their commit messages, descriptions, review comments or replies.
+- Submitters must disclose AI-generated code, documentation and packaging that the application contains.
+
+Therefore, in this skill:
+
+- **Never edit a manifest**: not `flatpak/*.yml` here, and not the copy in the Flathub repository. Find the cause, tell the maintainer which line is wrong and why, and stop. The maintainer writes the change.
+- **Never commit, push, open a PR or comment in the Flathub repository**, and never write that text for the maintainer. The commands for that repository below are for the maintainer.
+- You can change code, lockfiles, scripts, workflows and docs in the main repository as usual. The scripts and the publish workflow generate `cargo-sources.json` and `node-sources.json`.
+
 ## Multi-Repo Architecture
 
 Mini Diarium's Flatpak presence spans **3 separate systems**:
@@ -61,6 +75,8 @@ flathub_repo: /absolute/path/to/flathub-repo
 - Windows: `D:\Repos\mini-diarium`, `D:\Repos\io.github.fjrevoredo.mini-diarium`
 - Linux/WSL: `/mnt/d/Repos/mini-diarium`, `/mnt/d/Repos/io.github.fjrevoredo.mini-diarium`
 - macOS: `~/Repos/mini-diarium`, `~/Repos/io.github.fjrevoredo.mini-diarium`
+
+Check the remote with `git remote -v`. `D:\Repos\flathub` is a clone of the fork `fjrevoredo/flathub` from the initial submission. It is not the live Flathub repository.
 
 **Step 3:** If still not found, ask the user for the paths. If the user doesn't have a local Flathub repo clone, clone it:
 
@@ -184,7 +200,7 @@ Fonts live at `fonts/*.ttf` in the repo root (10 .ttf files + `LICENSES.md`).
 - **Flathub repo:** `io.github.fjrevoredo.mini-diarium.yml` — same change
   (this fixes the current PR so it can pass vorarbeiter)
 
-**Push to Flathub repo:**
+**Push to Flathub repo (maintainer):**
 ```bash
 cd <flathub-repo>
 git checkout update-<x.y.z>    # the PR branch
@@ -210,7 +226,7 @@ Then comment `bot, build` on the Flathub PR to trigger a new vorarbeiter build.
 
 **Second diagnostic step:** If `check-node-sources.mjs` reports missing packages, check whether `package-lock.json` itself is the source of the gap — search for the missing package in the lockfile and verify its entry has both `resolved` and `integrity` fields.
 
-**Fix — two repos, two actions:**
+**Fix — two repos, two actions (the maintainer does the second one):**
 
 1. **Main repo (prevent recurrence):** Regenerate the lockfile with real npm so future releases ship a healthy one:
    ```bash
@@ -304,7 +320,7 @@ GNOME runtimes or Freedesktop SDK extension branches.
 
 **Fix:** Check the current available runtimes at Flathub docs. The manifest uses
 `org.gnome.Platform//50` with `org.freedesktop.Sdk.Extension.rust-stable` and
-`org.freedesktop.Sdk.Extension.node20` on branch `25.08`. When bumping the runtime,
+`org.freedesktop.Sdk.Extension.node24` on branch `25.08`. When bumping the runtime,
 re-check the matching SDK extension branches.
 
 ### 8. FLATHUB_TOKEN secret not set
@@ -351,9 +367,9 @@ Alternatively, browse: `https://github.com/flathub-infra/vorarbeiter/actions`
 
 ### Trigger a rebuild
 
-Comment `bot, build` on the Flathub PR. Only collaborators can trigger builds.
+The maintainer comments `bot, build` on the Flathub PR. Only collaborators can trigger builds.
 
-### Force-push a fix to an existing PR branch
+### Force-push a fix to an existing PR branch (maintainer)
 
 ```bash
 cd <flathub-repo>
@@ -366,7 +382,7 @@ git push --force-with-lease origin update-<x.y.z>
 
 Note: the publish workflow uses `--force-with-lease`, so force-pushing the same branch is safe.
 
-### Manual PR creation (bypassing the workflow)
+### Manual PR creation (maintainer, bypassing the workflow)
 
 Only needed if the automated workflow can't run or a quick fix is needed:
 
@@ -391,6 +407,8 @@ gh pr create \
 
 ### Runtime bump
 
+The maintainer does step 2.
+
 1. Check Flathub docs for current GNOME runtime version
 2. Update `runtime-version` in both manifests (local + Flathub)
 3. Verify the matching Freedesktop SDK extension branch (`25.08` currently)
@@ -398,6 +416,8 @@ gh pr create \
 5. Update `FLATPAK_MAINTENANCE.md` with the new values
 
 ### Permission changes (`finish-args`)
+
+The maintainer does step 2. First look for a portal that needs no new permission.
 
 1. Justify the change — Flathub reviewers expect portal-first, minimal permissions
 2. Update `finish-args` in the local manifest
@@ -432,8 +452,8 @@ When a vorarbeiter build fails:
 4. **Match to a known failure** — use the failure table in `FLATPAK_MAINTENANCE.md` and the "Common Failures" section above
 5. **If ENOTCACHED** — run `node flatpak/check-node-sources.mjs <lockfile> <node-sources.json>` to find ALL missing packages at once, not just the first failure
 6. **Determine fix location** — use the "Fix Propagation Rules" table above
-7. **Apply the fix** — edit the correct file(s) in the correct repo(s)
-8. **Push and trigger rebuild** — push to the Flathub PR branch and comment `bot, build`
+7. **Apply the fix** — change files in the main repo only, never a manifest; report the rest to the maintainer
+8. **Push and trigger rebuild** — the maintainer pushes to the Flathub PR branch and comments `bot, build`
 
 ### Accessing Vorarbeiter Build Logs
 
@@ -469,7 +489,7 @@ When a vorarbeiter build fails:
 | Flathub PRs | `https://github.com/flathub/io.github.fjrevoredo.mini-diarium/pulls` |
 | GNOME runtime | `org.gnome.Platform//50` |
 | Rust SDK | `org.freedesktop.Sdk.Extension.rust-stable` on `25.08` |
-| Node SDK | `org.freedesktop.Sdk.Extension.node20` on `25.08` |
+| Node SDK | `org.freedesktop.Sdk.Extension.node24` on `25.08` |
 | Flathub docs | `https://docs.flathub.org/docs/category/for-app-authors` |
 | Runtime docs | `https://docs.flatpak.org/en/latest/flatpak-builder-command-reference.html` |
 
@@ -477,8 +497,8 @@ When a vorarbeiter build fails:
 
 1. **Always read `docs/FLATPAK_MAINTENANCE.md` first** — it has the authoritative invariant and failure lists
 2. **Check both repos** before making changes — a fix might be needed in one or both
-3. **Prefer fixing the main repo manifest** for long-term fixes; patch the Flathub repo only for the current PR
+3. **Prefer a fix in the main repo** for the long term; the Flathub repo gets a patch only for the current PR. The maintainer makes every manifest and Flathub repo change
 4. **Never modify `cargo-sources.json` or `node-sources.json` by hand** — they're generated
 5. **Validate after every change** — run `flatpak-builder` locally if possible, or at minimum verify path correctness
 6. **When in doubt about what the Flathub repo manifest should look like**, check the main repo's `flatpak/io.github.fjrevoredo.mini-diarium.yml` and run `rewrite-manifest.py` to see the output
-7. **Comment `bot, build` on the PR after pushing fixes** so vorarbeiter picks up the change
+7. **Remind the maintainer to comment `bot, build`** after a push to the Flathub PR, so vorarbeiter picks up the change

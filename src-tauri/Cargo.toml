@@ -120,6 +120,13 @@ windows = { version = "0.62" }
 # `PlatformWebview::inner()` returns.
 webkit2gtk = { version = "3", features = ["v2_40"] }
 libloading = "0.9"
+# The Flatpak portal call in portal.rs. The opener plugin already brings zbus in, so keep the
+# major version equal to the one that it uses.
+zbus = "5"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# Lets the portal tests talk to a fake portal without a D-Bus daemon.
+zbus = { version = "5", features = ["p2p"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", features = ["NSWorkspace"] }

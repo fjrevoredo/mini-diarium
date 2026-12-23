@@ -75,7 +75,7 @@ You can maintain separate journals for different purposes: personal, work, trave
 
 - **A journal already in your list.** Two journals pointing at the exact same file — the same folder *and* the same filename — are refused with "already in your list", since unlocking the second one would really be asking for the first journal's password under a different name. Journals with different filenames can share a folder without any conflict.
 
-- **A backup snapshot.** Files named `backup-*.db`, and anything inside a `backups` folder, cannot be opened as a journal, because opening one would write to it and destroy the restore point. To read an old snapshot, copy it out of the `backups` folder first and open the copy.
+- **A backup snapshot.** Files named `backup-*.db`, and anything inside a `backups` folder, cannot be opened as a journal, because opening one would write to it and destroy the restore point. To get a journal back from a snapshot, use **Recover a journal from a backup file…** in the journal list ([steps](https://fenmark.app/docs/backups/#recover-a-journal-from-a-backup-file)).
 - **A temporary sandbox location (Flatpak only).** On the Flathub build, browsing to a folder outside the app's sandbox returns a temporary path under `/run/user/…/doc/` rather than the real one. It works at first and stops working later, so it is refused. Use the default location, or grant the app permanent access to the folder you want with [Flatseal](https://flathub.org/apps/com.github.tchx84.Flatseal) before selecting it.
 - **A filename that cannot be used.** A filename that is empty, contains `/`, `\`, or control characters, or is longer than 200 bytes is refused. That is 200 letters of plain English text, and fewer for accented or non-Latin letters, which take 2 to 4 bytes each. The app keeps the rest of the filesystem's 255-unit limit free for the files it and SQLite create next to the journal. On Windows, names with `< > : " | ? *`, names that end with a dot or a space, and device names such as `CON` or `NUL` are refused too. Choose a different name. On Flatpak, spaces at the start and end of the Filename field are removed before the app checks the file. If you copy the app's settings to a different operating system and a saved journal filename is not valid there, the app does not open that journal automatically. It shows the journal list, and opening that journal shows the same error.
 
@@ -468,12 +468,35 @@ This means you can safely import without worrying about overwriting your existin
 
 Images embedded in the import file as `data:` images are stored in your journal's encrypted image store. Two kinds of reference are removed on import, because they name files in a different journal: inline attachment references and stored image references (`image-id://` links). The rest of the entry is imported.
 
+The tags of entries are imported from the JSON exports of Fenmark, from Day One JSON and from jrnl JSON. Fenmark creates the tags that your journal does not have. If a tag with the same name exists, the entry gets that tag; upper and lower case make no difference. For jrnl, the `@` or `#` at the start of the name is left out. Tags are not imported from Day One TXT files.
+
+Fenmark keeps the formatting that its editor supports and removes all other HTML, such as scripts, style sheets and images that point to the internet. This applies to every import format, to plugins and to Markdown files.
+
+Every entry needs a real date. If one entry in the file has an invalid date, Fenmark tells you which entry it is and imports nothing. Correct the date in the file and start the import again.
+
+An import stores all entries or none. If an error occurs, your journal stays as it was, and you can try again without duplicates.
+
+## Large Files, Cancel and Lock
+
+The size of the file has no limit, so you do not have to split it. The dialog shows how much of the file is read and how many entries are done.
+
+- **Cancel** stops the import. Nothing is imported.
+- **If the journal locks during the import, the import stops and nothing is imported.** This includes the automatic lock. The unlock screen then tells you that the import stopped. Before a long import, check the lock settings in **Preferences → Security**.
+- You can run one import or export at a time.
+- The import stops before your disk is full: at least 200 MB stay free.
+
+One entry, with its pictures, can have up to 256 MB. Import plugins with the older form of a script can read files of up to 100 MB (see [Plugins](https://fenmark.app/docs/plugins/)).
+
+## Pictures That Cannot Be Read
+
+A picture in the file can be damaged, or larger than 20 MB, 32,768 pixels for each side or 120 million pixels in total. The import then stops, names the entry, and imports nothing. Click **Import without the unreadable pictures** to start again. Fenmark leaves out only these pictures, puts a short note in their place, and lists them at the end.
+
 ## Migrating from Mini Diary
 
 Mini Diary users can migrate all their entries to Fenmark:
 
 1. Open Mini Diary and export your journal as JSON.
-2. Open Fenmark and go to **Journal → Import...**.
+2. Open Fenmark and select **Import...** in the `⋮` menu.
 3. Select **Mini Diary JSON** from the format dropdown.
 4. Choose the exported file.
 
@@ -481,7 +504,7 @@ All your entries will be imported with their original dates preserved.
 
 ## Custom Import Formats via Plugins
 
-If your source application is not in the built-in list, you can write a custom Rhai import plugin. See the [Plugins](https://fenmark.app/docs/plugins/) section for details.
+If your source application is not in the built-in list, you can write a custom Rhai import plugin and install it in **Preferences → Plugins**. See the [Plugins](https://fenmark.app/docs/plugins/) section for details.
 
 ---
 
@@ -498,6 +521,8 @@ Click the **⋮** menu in the header and select **Export...**.
 ![Export Entries dialog with format and filter dropdowns](https://fenmark.app/assets/docs/export-01-dialog.webp "The Export Entries dialog")
 
 ## Built-In Export Formats
+
+Exports to JSON and Markdown, and with plugins, work with a journal of any size. See [Progress, Cancel and Lock](#progress-cancel-and-lock).
 
 ### JSON Export
 
@@ -529,7 +554,7 @@ The JSON format is the primary structural export. It outputs a `metadata` block 
 
 Every entry includes a `"tags"` array (empty `[]` if the entry has no tags; tags are listed in alphabetical order) and an `"attachments"` array of `{ "name", "mime_type", "byte_size" }` objects (empty `[]` when there are none). The JSON file lists attachments by name only; it does not contain the file contents. Entries with font metadata include a `"metadata"` object containing `fontFamily` and `fontSize`; entries without entry-level font defaults have no `metadata` field.
 
-This format preserves entry IDs, timestamps, tags, and font metadata. It can be re-imported into Fenmark. The JSON importer automatically handles both the old Mini Diary date-keyed format and the new array format with optional metadata for backward compatibility. If the JSON contains embedded `data:image/...` content, Fenmark normalizes those images into its encrypted image store during import while preserving the visible content of the entry. Inline attachment references are removed on import, because the attachment files are not part of the JSON file. Stored image references (`image-id://` links, which a normal export never writes) are removed the same way, because they name images in a different journal.
+This format preserves entry IDs, timestamps, tags, and font metadata. It can be re-imported into Fenmark, and the entries keep their tags. The JSON importer automatically handles both the old Mini Diary date-keyed format and the new array format with optional metadata for backward compatibility. If the JSON contains embedded `data:image/...` content, Fenmark normalizes those images into its encrypted image store during import while preserving the visible content of the entry. Inline attachment references are removed on import, because the attachment files are not part of the JSON file. Stored image references (`image-id://` links, which a normal export never writes) are removed the same way, because they name images in a different journal.
 
 ### Markdown Export
 
@@ -566,6 +591,20 @@ Date range filtering works the same as for file exports. Select "All entries", a
 
 If you cancel the save dialog, no file is written. PDF generation happens locally and no data leaves the app.
 
+## Progress, Cancel and Lock
+
+This applies to JSON, Markdown and plugin exports.
+
+- The dialog shows how many entries are done. **Cancel** stops the export.
+- An older file with the same name is replaced only when the export is complete. After **Cancel**, an error or a full disk, it is unchanged.
+- **If the journal locks during the export, the export stops and no file is saved.** This includes the automatic lock.
+- If the journal changes during the export, the export stops, so a file never mixes two states of your journal.
+- Fenmark does not replace files that belong to a journal, for example `diary.db` or a backup.
+
+A Markdown export can write many files into `assets/`. Fenmark prepares all of them first and moves them at the end. If this last step fails, some files in `assets/` can already be new, and the message tells you how many. Fenmark never deletes other files in `assets/`.
+
+After a crash or a power failure, a file or folder named `fenmark-incomplete-export-….tmp` can stay next to the export file. **It contains readable text from your journal.** You can delete it.
+
 ## Why Export?
 
 - **Backup**: Export a copy of your entries for safekeeping before changing devices or reinstalling.
@@ -579,7 +618,7 @@ An export contains your entries. It does not contain the list of [daily headings
 
 ## Custom Export Formats via Plugins
 
-If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin. See the [Plugins](https://fenmark.app/docs/plugins/) section for details. Custom Rhai export plugins do not receive attachment data.
+If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin and install it in **Preferences → Plugins**. See the [Plugins](https://fenmark.app/docs/plugins/) section for details. A plugin can list the tags and the names, types and sizes of the attachments of an entry. It never gets the content of an attachment.
 
 ---
 
@@ -597,15 +636,39 @@ Plugins appear in the Import and Export overlay dropdowns alongside the built-in
 
 ![Export Entries dialog with a custom plugin format, "Plain Text Timeline", selected in the Format dropdown](https://fenmark.app/assets/docs/plugins-01-export-dropdown.webp "A Rhai plugin listed alongside the built-in export formats")
 
+## Install and Manage Plugins
+
+Open **Preferences → Plugins**. You can also click **Plugins** on the unlock screen, because plugins belong to the app and not to a journal. The screen lists the installed plugins, the built-in plugins, and the scripts that did not load.
+
+To find reviewed plugins, click **Find more plugins**. It opens the [plugin catalog](https://fenmark.app/plugins/) in your browser. Fenmark itself does not connect to it.
+
+To install a plugin:
+
+1. Click **Install from file…** and select the `.rhai` file.
+2. Check the details: name, type, version, author, file types, description, website and ID. They come from the file itself. **Fenmark does not verify them.**
+3. Click **View script** to read the script. Hidden characters, for example characters that change the reading direction, show as codes such as `[U+202E]`.
+4. Click **Install**. If a plugin with the same ID is installed, the button is **Replace**, and the dialog shows the name and the version of the installed plugin.
+
+Fenmark copies the file into the plugins folder. The plugin is available in the Import and Export dialogs at once.
+
+**An export plugin can read every entry that you export with it**, and it decides what goes into the export file. Install a plugin only if you trust its source.
+
+To remove a plugin, click **Remove** in its row and confirm. Fenmark deletes every file with the ID of the plugin from the plugins folder, and the question names the other files. You cannot remove built-in plugins.
+
+If you add, change or delete files in the plugins folder yourself, click **Reload plugins**. Fenmark does not watch the folder.
+
 ## Where Is the Plugins Folder?
+
+Click **Open plugins folder** in **Preferences → Plugins** to open it. In the Flatpak version, this button may show an error. Open the folder from the list below in your file manager, or use **Install from file**, which works without the folder.
 
 The `plugins/` folder is shared across all journals and lives in the app data directory (this location is fixed and does not change when you configure a different journal path in Preferences):
 
 - **Windows**: `%APPDATA%\com.minidiarium\plugins\`
 - **macOS**: `~/Library/Application Support/com.minidiarium/plugins/`
 - **Linux**: `~/.local/share/com.minidiarium/plugins/`
+- **Linux (Flatpak)**: `~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/plugins/`
 
-A `README.md` file with templates and API documentation is auto-generated in the plugins folder on first launch. If you previously had `.rhai` scripts in a per-journal `plugins/` folder, they are automatically copied to this central location on first launch after upgrading.
+A `README.md` file with templates and API documentation is in the plugins folder. Fenmark generates it and keeps it up to date, so do not keep your own notes in it. If you previously had `.rhai` scripts in a per-journal `plugins/` folder, they are copied to this central location one time, on first launch after upgrading. Fenmark does not look in the per-journal folder again.
 
 ## Writing a Plugin
 
@@ -614,21 +677,26 @@ Each plugin is a single `.rhai` file with a metadata comment header and one entr
 ### Import Plugin
 
 ```rhai
-// @name: My Custom Format
+// @name: JSON Lines
 // @type: import
-// @extensions: json
+// @extensions: jsonl
+// @min_app_version: 0.11.0
 
-fn parse(content) {
-    let data = parse_json(content);
-    let entries = [];
-    for item in data {
-        entries += #{
-            date: item.date,       // must be YYYY-MM-DD
-            title: item.title,
-            text: item.body,       // should be HTML
-        };
+// Each line of the file is one entry, for example:
+// {"date": "2024-01-05", "title": "Friday", "text": "<p>Hello</p>"}
+fn parse() {
+    let line = read_line();
+    while line != () {
+        if line != "" {
+            let item = parse_json(line);
+            add_entry(#{
+                date: item.date,       // must be YYYY-MM-DD
+                title: item.title,
+                text: item.text,       // should be HTML
+            });
+        }
+        line = read_line();
     }
-    entries
 }
 ```
 
@@ -638,16 +706,47 @@ fn parse(content) {
 // @name: Plain Text
 // @type: export
 // @extensions: txt
+// @min_app_version: 0.11.0
 
-fn format_entries(entries) {
-    let output = "";
-    for entry in entries {
-        output += entry.date + " - " + entry.title + "\n";
-        output += html_to_markdown(entry.text) + "\n\n";
+fn format_entries() {
+    let entry = next_entry();
+    while entry != () {
+        write(entry.date + " - " + entry.title + "\n");
+        write(html_to_markdown(entry.text) + "\n\n");
+        entry = next_entry();
     }
-    output
 }
 ```
+
+## Header Keys
+
+The header is the block of `//` comment lines at the top of the file. It ends at the first line of code.
+
+| Key | Required | Description |
+|-----|----------|-------------|
+| `@name` | Yes | The name in the Import and Export dialogs |
+| `@type` | Yes | `import` or `export` |
+| `@extensions` | No | File extensions, separated by commas |
+| `@id` | No | A fixed ID for the plugin: 1 to 64 lowercase letters, digits and hyphens. Without it, the file name is the ID |
+| `@version` | No | The version of the plugin |
+| `@author` | No | Who wrote the plugin |
+| `@description` | No | One line about what the plugin does |
+| `@homepage` | No | A web address that starts with `https://` or `http://`, without spaces |
+| `@min_app_version` | No | The oldest Fenmark version that can run the plugin, for example `0.11.0` |
+
+Fenmark does not verify these values. They are claims of the file.
+
+## When a Plugin Does Not Load
+
+Fenmark reads the plugins folder when it starts and after each change in **Preferences → Plugins**. It leaves out a script that:
+
+- has no `@name` or `@type`, or has a key with a value that is not valid
+- has a syntax error, or does not define its entry-point function, `parse` or `format_entries`, with at most one parameter
+- needs a newer version of Fenmark
+- has an `@id` that is the ID of a built-in plugin, for example `json`, or that starts with `builtin`
+- has the same ID as another script. Fenmark then loads the file that is named after the ID (`my-plugin.rhai` for `my-plugin`), or else the first file by name
+
+The other plugins still load. **Preferences → Plugins** shows each script that did not load, with the reason. The [debug dump](https://fenmark.app/docs/preferences/#debug-dump) lists the ID of each script that did not load and a code for the reason.
 
 ## Available Helper Functions
 
@@ -657,18 +756,32 @@ fn format_entries(entries) {
 | `count_words(string)` | Count words in a string |
 | `now_rfc3339()` | Current timestamp in RFC 3339 format |
 | `html_to_markdown(string)` | Convert HTML to Markdown |
+| `read_line()` | Import: the next line of the file, or `()` at the end |
+| `read(n)` | Import: the next `n` characters, or `()` at the end |
+| `add_entry(entry)` | Import: add one entry map |
+| `next_entry()` | Export: the next entry map, or `()` after the last entry |
+| `write(text)` | Export: add text to the export file |
 
 ## Rules and Limitations
 
 ![Diagram of the plugin sandbox boundary: a Rhai script has no file system or network access, and can only exchange plain text with the Import and Export dialogs](https://fenmark.app/assets/docs/diagrams/plugins-sandbox-boundary.svg "The plugin sandbox boundary")
 
-- Import scripts must define `fn parse(content)` returning an array of entry maps.
-- Export scripts must define `fn format_entries(entries)` returning a string. (`export` is a reserved word in Rhai, so the function is named `format_entries`.)
-- The `date` field must be in `YYYY-MM-DD` format.
-- The `text` field should contain HTML (the editor uses HTML internally).
+- Import scripts define `fn parse()`, and export scripts define `fn format_entries()`. (`export` is a reserved word in Rhai.) These forms need Fenmark 0.11.0 and work with files and journals of any size.
+- The older forms still work: `fn parse(content)` returns an array of entry maps, and `fn format_entries(entries)` returns a string. They can use up to 100 MB of text. If a script has both forms, Fenmark uses the one without a parameter.
+- The `date` field must be a real date in `YYYY-MM-DD` format. One bad date stops the import, and nothing is stored.
+- The `text` field should contain HTML (the editor uses HTML internally). HTML that the editor does not support is removed, and so are images that are not embedded as `data:` URIs.
+- The `tags` field of an imported entry is optional. It is an array of names, for example `["travel", "work"]`. Fenmark creates missing tags. `()` means no tags, and any other value stops the import.
 - Scripts run in a sandbox: no file system access, no network access.
-- Scripts are limited to 1,000,000 operations to prevent infinite loops.
-- **Tags are not currently passed to Rhai export scripts.** Each entry map contains `date`, `title`, `text`, `word_count`, `date_created`, and `date_updated`. Tag support for Rhai plugins will be added in a future release.
+- Fenmark does not load a script that uses `import` or `eval`. `sleep` stops the script with an error, and `print` and `debug` do nothing.
+- A script can run as long as it needs. You see the progress and can cancel, and a lock of the journal also stops the script.
+- A script file can have up to 1 MiB, and one value can hold up to 100 MB of text and 1,000,000 array items or map fields, nested values included.
+- In an export, each entry map contains `date`, `title`, `text`, `word_count`, `date_created` and `date_updated`. Entries from `next_entry()` also contain `tags` and `attachments` (`id`, `name`, `mime_type` and `byte_size`). A script never gets the content of an attachment.
+
+## Reviewed Plugins
+
+The [plugin catalog](https://fenmark.app/plugins/) holds free plugins for Fenmark 0.11.0 or later. Every version is reviewed as source code, which lowers the risk but is not a guarantee. Download a `.rhai` file there and install it in **Preferences → Plugins**. Fenmark cannot tell you about a new version, because it never goes online: compare the version in the app with the catalog.
+
+The source of all plugins in the catalog is in the [plugin repository](https://github.com/fjrevoredo/fenmark-plugins). To submit your own plugin, read its [contribution guide](https://github.com/fjrevoredo/fenmark-plugins/blob/main/CONTRIBUTING.md).
 
 ## Official Example
 
@@ -802,7 +915,11 @@ Fenmark also locks the journal by itself if an internal task fails unexpectedly,
 
 ## Data Settings
 
-You can change your journal's storage location from Preferences. The `diary.db` file is moved to the new location, and future user backups go into `{new location}/backups/`.
+You can change your journal's storage location from Preferences. The `diary.db` file is moved to the new location, and future user backups go into `{new location}/backups/`. If you [chose a backup folder](https://fenmark.app/docs/backups/#choose-a-backup-folder) in **Preferences → Backups**, the backups stay in that folder.
+
+## Plugins
+
+The Plugins tab installs, removes and reloads import and export plugins. While the journal is locked, use **Plugins** on the unlock screen. See [Plugins](https://fenmark.app/docs/plugins/#install-and-manage-plugins).
 
 ## Advanced Settings
 
@@ -832,7 +949,7 @@ What it contains:
 | Feature counts | Number of tags, tag links, images, image links, images without a thumbnail, custom font families and files, locked entries, entries with metadata, entries without a stored preview |
 | Unlock methods | For each: its type (password or key file), when it was created, when it was last used |
 | Backups | How many backups exist, the retention limit, the oldest and newest backup filenames, total size on disk |
-| Plugins | Number of `.rhai` script files, and each registered plugin's id, whether it imports or exports, and whether it is built in |
+| Plugins | Number of `.rhai` script files, and each registered plugin's id, whether it imports or exports, and whether it is built in. For a script that did not load: its id and a code for the reason |
 | Spell checking | On Linux only: the resolved dictionary language and whether it is installed |
 | Your settings | Your preferences, theme choice, theme overrides, and experimental flags |
 | Recent activity | The last 200 app log records and the last 200 in-app log records |
@@ -953,7 +1070,7 @@ If you have existing files, choose **Keep** or press Escape to leave them alone.
 
 On Windows, bulk deletion refuses links, junctions and other reparse points, including some cloud placeholders. If bulk deletion fails, check the remaining files in the backup folder before removing anything manually.
 
-**Safety backups** always stay on. They protect the journal before risky operations. Both lists let you check, restore or delete individual snapshots after unlocking. A safety copy on this device cannot protect you against losing the device. Keep an independent backup as well.
+**Safety backups** always stay on. They protect the journal before risky operations. Both lists let you check, restore or delete individual snapshots after unlocking. A safety copy on this device cannot protect you against losing the device. Keep an independent backup as well, for example with a [backup folder on another drive](#choose-a-backup-folder).
 
 ## When Snapshots Are Created
 
@@ -980,11 +1097,12 @@ What happens when a snapshot cannot be written depends on the action:
 
 ## Backup Location
 
-User backups are stored in a `backups/{journal name}/` subfolder inside the same directory as your `diary.db`, where `{journal name}` is your database filename without its extension (`diary` by default). Each journal gets its own folder. Default journal directories by operating system:
+By default, user backups are stored in a `backups/{journal name}/` subfolder inside the same directory as your `diary.db`, where `{journal name}` is your database filename without its extension (`diary` by default). Each journal gets its own folder. Default journal directories by operating system:
 
 - **Windows**: `%APPDATA%\com.minidiarium\backups\diary\`
 - **macOS**: `~/Library/Application Support/com.minidiarium/backups/diary/`
 - **Linux**: `~/.local/share/com.minidiarium/backups/diary/`
+- **Linux (Flatpak)**: `~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/backups/diary/`
 
 If you have changed your journal location in Preferences, user backups are created in `{your chosen directory}/backups/{journal name}/` instead.
 
@@ -998,13 +1116,54 @@ Safety backups stay in the application data directory even when you move the jou
 - macOS — `~/Library/Application Support/com.minidiarium/safety/<id>/`
 - Linux — `$XDG_DATA_HOME/com.minidiarium/safety/<id>/`, normally under `~/.local/share`
 
-**Remove** in the journal picker leaves the database and user backups alone. Select the deletion checkbox only if you also want to remove the safety copies. Otherwise Fenmark keeps them separately and can clean them up after the newest copy is more than 12 months old. Adding the journal again starts a new safety list.
+**Remove** in the journal picker leaves the database and user backups alone. Select the deletion checkbox only if you also want to remove the safety copies. Otherwise Fenmark keeps them separately and can clean them up after the newest copy is more than 12 months old. Adding the journal again starts a new safety list. If you selected a backup folder, the backups in that folder stay, but backups that still wait on this device are deleted with the journal. The dialog shows the folder of each group of backups and the number of waiting ones. Fenmark removes the journal only after you select **Delete these backups**.
+
+## Choose a Backup Folder
+
+You can keep the user backups of a journal in a folder that you choose, for example on an external drive, a network drive or in a folder that your cloud software syncs. Each journal has its own setting.
+
+1. Unlock the journal and open **Preferences → Backups**.
+2. Under **Backup folder**, click **Change folder…** and select a folder.
+3. If the journal already has backups, choose **Move** to take them with you, or **Leave them there**. Backups that you leave behind do not show in the list any more.
+
+Fenmark makes a folder named `fenmark-<id>` inside the folder that you select, and writes only there. The ID is random. Other files in your folder are not changed. The cleanup rules below apply to this folder too. **Use the default folder** changes back to the folder next to the journal.
+
+Fenmark reads and writes this folder through your operating system, as any other folder. It makes no network connection itself and does not ask for a server address or a network password. Connect the network drive in your operating system first.
+
+Safety backups do not go to this folder. They stay on this device.
+
+### When the folder is not available
+
+A drive can be disconnected, and a network can be down. You can continue to write. Fenmark makes the backup on this device first and copies it to the folder later. The panel then shows **Waiting for the folder**, the number of backups that wait, and the time of the last copy.
+
+- Fenmark tries again when the app starts, when you unlock or lock the journal, and at the next backup. Click **Try again** to start a copy yourself.
+- While the folder is away, only the newest automatic backup and up to five manual backups wait on this device. This protects the free space of your disk.
+- The list still shows the backups in the folder, but you need the folder to check, restore or delete them.
+- Until the copy is done, the folder does not have your latest changes.
+
+If Fenmark says that the folder does not hold the backups of this journal, check that the correct drive is connected. Fenmark does not make the `fenmark-<id>` folder again by itself, because an empty folder can mean that the wrong drive is connected. If you deleted the backups, select the folder again.
+
+If Fenmark says that the list of backups is damaged when you select a folder, choose **Make a new list**. Fenmark reads the backup files again and does not delete them.
+
+### What other people can see in the folder
+
+Your titles, text, tag names, images, attached files and headings stay encrypted. A person who can open the folder can see how many backups exist, their dates, sizes, checksums and reasons, and the random journal ID. That person can also copy or delete the files. A copied backup file shows some details that are not encrypted, such as the number of entries and their dates. [SECURITY.md](https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md) has the full list.
+
+A person with a copy can also try to guess your password. Use a strong password if other people can open the folder.
+
+### Notes for your installation
+
+- **Cloud-synced folders:** the sync software uploads the files, not Fenmark. A backup is safe in the cloud only after that software has finished. Keep the backup files available offline if your software has this option, because a restore needs the complete file.
+- **Flatpak:** a folder that you select outside the sandbox is usually shared with Fenmark only for a short time, and Fenmark refuses it. First give Fenmark permanent access to the folder, for example with [Flatseal](https://flathub.org/apps/com.github.tchx84.Flatseal). Then select it.
+- **Microsoft Store:** Windows can delete the app data when you uninstall the Store version. This includes a journal in the default location, its default backups and its safety backups. Select a backup folder outside the app data.
 
 ## Backup Filenames
 
 Each snapshot is named `backup-YYYY-MM-DD-HHhMMmSS.db`, for example `backup-2026-08-04-14h30m07.db`. The timestamp reflects local time at the moment the snapshot was taken.
 
-Alongside them sits a `manifest.json` file recording when each snapshot was taken, why, how large it is, how many entries it holds, and which kinds of credential it accepts. It holds no entry text, no titles, no tag names, and no journal names. Keep the manifest. Fenmark can rediscover files without it, but their original reasons and check results may be lost.
+Alongside them sits a `manifest.json` file recording when each snapshot was taken, why, how large it is, how many entries it holds, and which kinds of credential it accepts. It holds no entry text, no titles, no tag names, and no journal names. In a [folder that you choose](#choose-a-backup-folder), the manifest also leaves out the entry counts and the kinds of credential, and adds a checksum for each file and the random journal ID.
+
+Keep the manifest. Fenmark can rediscover files without it, but their original reasons and check results may be lost.
 
 ## How Long Snapshots Are Kept
 
@@ -1040,13 +1199,13 @@ Four things you can do from here:
 - **Back up now** takes a snapshot immediately. Unlike the automatic ones, it ignores the once-per-hour limit and the "nothing changed" rule, so it always produces a snapshot.
 - **Check** re-opens one snapshot and confirms your journal's key still decrypts every entry's title, text, tags, any attached images, and the daily headings inside it — not just a sample. Snapshots taken by an older version of Fenmark start as *Not checked*, which means "not confirmed yet", not "broken". A snapshot that fails the check is reported, never deleted: it may still open with the credential it was taken with. Snapshots taken before an encryption-key replacement fail the check for that reason.
 - **Delete** removes one snapshot.
-- **Open backups folder** opens this journal's own snapshot folder in your file manager. It never opens the shared `backups/` folder above it. Before the first snapshot exists, there is nothing to open yet.
+- **Open backups folder** opens this journal's own snapshot folder in your file manager. It never opens the shared `backups/` folder above it. If you chose a backup folder, it opens that one. Before the first snapshot exists, there is nothing to open yet.
 
 ### When the journal will not open
 
 The same panel is reachable from the unlock screen, before you enter anything, via **View backups**. This is deliberate. The moment you most need to know which backups exist is the moment your journal will not open.
 
-Everything you need to answer "is there a backup, and how recent is it?" still works there, because none of it needs your key: the dates, sizes, and reasons are readable from the snapshots and their manifest without decrypting anything. Entry counts and date ranges are held back until you unlock, so a passer-by at the lock screen learns that backups exist without learning how much you have written or over what span. The actions that do need the key (taking, checking, and deleting backups) are disabled until you unlock.
+Everything you need to answer "is there a backup, and how recent is it?" still works there, because none of it needs your key: the dates, sizes, and reasons are readable from the snapshots and their manifest without decrypting anything. Entry counts and date ranges are held back until you unlock, so a passer-by at the lock screen learns that backups exist without learning how much you have written or over what span. The actions that do need the key (taking, checking, and deleting backups) are disabled until you unlock. If the journal uses a folder that you chose, this view says so but does not show where the folder is.
 
 ### When something is wrong
 
@@ -1054,6 +1213,7 @@ The panel replaces "Backups are working." with a plain-language cause when it ca
 
 - **The last attempt failed.** Backups taken as the app locks or exits run in the background, so a failure has nowhere to appear at the time. It is recorded and shown here instead. Open the backups folder and check it is reachable and has free space.
 - **The folder cannot be used.** Usually a journal on a removable or synced drive that is disconnected, so reconnect it. It also covers the case where the backups folder still has an address but nothing usable at it: something else, a file for instance, has taken its place, or the folder itself can no longer be read. That second case is worth stating separately because no failure record can be written into a folder that cannot be written to, so this line is the only warning you get.
+- **Fenmark waits for the backup folder that you chose.** The drive can be disconnected, full or read-only. The line says which. See [When the folder is not available](#when-the-folder-is-not-available).
 - **Backups are over their storage limit.** Not an error. Fenmark trims the most recent snapshots first and keeps the older ones.
 
 ## Restoring
@@ -1081,15 +1241,31 @@ Nothing decrypted is ever written to disk during either kind of restore.
 
 **Do not point Fenmark at a snapshot where it sits.** A snapshot is a working database, so **+ Open Existing** would happily open one — and opening it as a journal writes to it, destroying the untouched restore point. The app refuses `backup-*.db` files and anything inside a `backups` folder for exactly that reason. Both restore paths above read snapshots safely; you never need to do this by hand.
 
+### Recover a Journal From a Backup File
+
+Use this when the journal itself is gone: on a new computer, after a disk failure, or when the journal is no longer in your list.
+
+1. If the backup is on a network drive or an external drive, connect it. You can also copy the file to the computer first.
+2. In the journal list, click **Recover a journal from a backup file…**. If you see the unlock screen, click **← Back to Journals** first.
+3. Select a `backup-….db` file. In a backup folder that you chose, the files are inside `fenmark-<id>`. Fenmark shows the date of the backup and how to open it.
+4. Enter a name, choose where to save the journal, and click **Recover journal**.
+5. Unlock the new journal with the password or key file that it had **on the date of the backup**.
+
+Fenmark makes a new journal from a copy. The backup file does not change, and an existing file is never replaced. The new journal starts with the default backup folder, so select your backup folder again if you want one.
+
+**A backup of a local-only journal needs the original installation.** Such a journal has no password. Its key is only in the settings of the Fenmark installation that made it, and only while the journal is in the journal list. On another computer, or after a reinstall that deleted the app data, nobody can open this backup. Add a password or a key file to the journal now, then make a new backup.
+
 ## Custom Journal Locations
 
-When you move your journal to a different folder via Preferences, `diary.db` is physically moved to the new location and future user backups go into `{new location}/backups/{journal name}/`. If you have existing user backups, Fenmark asks whether to move them too. Safety copies stay in app data.
+When you move your journal to a different folder via Preferences, `diary.db` is physically moved to the new location and future user backups go into `{new location}/backups/{journal name}/`. If you have existing user backups, Fenmark asks whether to move them too. Safety copies stay in app data. If you [chose a backup folder](#choose-a-backup-folder), the backups stay in that folder and Fenmark does not ask.
 
 **If you decline, existing snapshots stay in the old folder.** Fenmark tells you where before the move finishes. If you want to keep that history later, copy the old `backups/` folder to the new journal directory by hand.
 
 ## Cloud-Synced Locations
 
 If you place your journal directory inside a cloud-synced folder (Dropbox, OneDrive, iCloud Drive, and so on), both `diary.db` and the `backups/` subfolder are included in the sync, giving you off-site backup on top of local snapshots.
+
+To sync only the backups, leave the journal where it is and [choose a backup folder](#choose-a-backup-folder) inside the synced folder. This is the safer choice, because the sync software never touches the open journal.
 
 Keep in mind that Fenmark does not coordinate concurrent access. **Do not open the same journal from two devices at the same time.** The encrypted database file is not designed for simultaneous multi-device write access.
 
@@ -1107,7 +1283,7 @@ Three cases are different:
 
 **Removing an authentication method does not revoke it retroactively.** A key file you removed still unlocks every snapshot taken while it was registered. If you removed it because it was compromised, delete the snapshots that predate the removal too.
 
-**Local-only journals need this device.** A journal with no password is protected by a device-bound key stored in Fenmark's `config.json`, which lives in the app data directory and is **not** part of the backups folder. Copying the backups folder to another machine is not enough to restore it there. If that matters to you, add a password or a key file to the journal so its snapshots are portable.
+**Local-only journals need this device.** A journal with no password is protected by a device-bound key stored in Fenmark's `config.json`, which lives in the app data directory and is **not** part of the backups folder. Copying the backups folder to another machine is not enough to restore it there. If that matters to you, add a password or a key file to the journal and take a new backup. Only backups taken after that are portable.
 
 ---
 
@@ -1123,11 +1299,15 @@ Only if you registered a key file as an authentication method. With a registered
 
 ## Where is my data stored?
 
-Locally on your machine in an SQLite database. See the [Backups](https://fenmark.app/docs/backups/) section for the exact default path on your operating system.
+Locally on your machine in an SQLite database. See the [Backups](https://fenmark.app/docs/backups/) section for the exact default path on your operating system. You can also [choose a folder for the backups](https://fenmark.app/docs/backups/#choose-a-backup-folder), for example on an external or network drive.
+
+## I have a new computer, or my journal file is gone. How do I use a backup?
+
+In the journal list, click **Recover a journal from a backup file…** and select the backup. Unlock the new journal with the password or key file that it had on the date of the backup. See [Recover a journal from a backup file](https://fenmark.app/docs/backups/#recover-a-journal-from-a-backup-file). A backup of a local-only journal, which has no password, opens only with the Fenmark installation that made it.
 
 ## Does Fenmark connect to the internet?
 
-Never. Fenmark makes no network requests, collects no analytics, sends no telemetry, and does not check for updates automatically. All data stays on your device.
+Never. Fenmark makes no network requests, collects no analytics, sends no telemetry, and does not check for updates automatically. All data stays on your device, unless you select a journal or backup folder on a network drive or in a synced folder. Then your operating system or your sync software moves the encrypted files.
 
 Release notes for each version are bundled with the app itself and displayed in the **notification center** (bell icon in the header). No network call is made. The notes ship as a local file inside the application bundle.
 
@@ -1143,7 +1323,7 @@ This protection starts with version 0.7.4. Versions before 0.7.4 cannot detect a
 
 ## I used Mini Diary before. Can I migrate?
 
-Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark from **Journal → Import...** using the Mini Diary JSON format. All entries are imported with their original dates.
+Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark with **Import...** in the `⋮` menu, using the Mini Diary JSON format. All entries are imported with their original dates.
 
 ## How does the encryption work?
 

@@ -49,13 +49,6 @@ When importing from any format (Mini Diary JSON, Day One, jrnl, etc.), the impor
 
 ---
 
-### KI-5 — Plugins load once at startup; changes require a restart
-**Status:** By design
-
-The Rhai plugin registry is built once during app initialization by scanning `{diary_dir}/plugins/*.rhai`. Adding, removing, or editing a plugin script takes effect only after restarting the app. This is a deliberate simplification — hot-reloading Rhai scripts would require re-compiling ASTs and invalidating cached state across threads.
-
----
-
 ### KI-6 — Large images significantly inflate entry size
 **Status:** By design (known consequence)
 
@@ -116,7 +109,7 @@ A snapshot is an ordinary encrypted Mini Diarium database, so **+ Open Existing*
 
 **Mitigation (v0.6.6):** the app refuses to register a `backup-*.db` file, or any file inside a `backups/` folder, as a journal, and tells you to copy it elsewhere first and open the copy.
 
-**Workaround:** copy the snapshot out of the `backups/` folder, rename it (e.g. `diary.db`), and open the copy. A non-destructive in-app restore is tracked in TODO-0098.
+**Workaround:** in the journal list, use **Recover a journal from a backup file…** (TODO-0174). It makes a new journal from a copy and does not change the backup. In versions without this action, copy the snapshot out of the `backups/` folder, rename it (e.g. `diary.db`), and open the copy.
 
 ---
 
@@ -185,26 +178,10 @@ Any implementation must satisfy: (1) no plaintext on disk, (2) schema migration 
 
 ---
 
-### AT-5 — Plugin registry is initialized once at startup
-**Status:** By design
-
-See KI-5. From the developer perspective: `PluginRegistry` is built in `lib.rs`'s `.setup()` closure and stored as `State<Mutex<PluginRegistry>>`. If the user changes the active journal directory, plugins from the new directory are not loaded until the next app start. This is consistent with the existing behavior but means plugin registration cannot be triggered reactively.
-
----
-
 ### AT-6 — Rhai export scripts must use `fn format_entries`, not `fn export`
 **Status:** By design (language constraint)
 
-`export` is a reserved keyword in the Rhai scripting language. Export plugin scripts must define `fn format_entries(entries)` instead. The `RhaiExportPlugin` wrapper calls `"format_entries"` internally. This naming inconsistency with "export" is unavoidable without forking Rhai or aliasing the keyword.
-
----
-
-### AT-7 — `rhai::AST` requires `unsafe impl Send + Sync`
-**Status:** By design (library limitation)
-
-`rhai::AST` does not implement `Send + Sync` in the current version of the Rhai crate. The `unsafe impl Send for RhaiImportPlugin` and `unsafe impl Sync for RhaiImportPlugin` (and their `RhaiExportPlugin` equivalents) in `plugin/rhai_loader/runtime.rs` are required to store the compiled AST in `State<Mutex<PluginRegistry>>`.
-
-The `unsafe` impls are sound: the AST is immutable after compilation and each call to `parse()` / `format_entries()` constructs a fresh `Engine`. No shared mutable state exists across threads. This is documented in CLAUDE.md Gotcha #8 and the backend assessment report.
+`export` is a reserved keyword in the Rhai scripting language. Export plugin scripts must define `fn format_entries` instead. The `RhaiExportPlugin` wrapper calls `"format_entries"` internally. This naming inconsistency with "export" is unavoidable without forking Rhai or aliasing the keyword.
 
 ---
 
@@ -232,9 +209,9 @@ This appears verbatim in 10+ files. Extracting it into a helper is complicated b
 ---
 
 ### AT-10 — Legacy export commands coexist with the plugin system
-**Status:** By design (backward compatibility)
+**Status:** Resolved (2026-12)
 
-The legacy export commands (`export_json`, `export_markdown`) remain registered in `generate_handler![]` alongside the plugin-based `run_export_plugin`. The UI uses the plugin system; these two commands exist for backward compatibility with external tooling or scripts that may call them directly. The legacy import commands were removed in the 2026-04 cleanup (review finding B1/B2) because no consumer other than the deleted frontend wrappers called them.
+`export_json` and `export_markdown` were removed. No caller was left, and they did not have the progress, Cancel and all-or-nothing result of `run_export_plugin`, which is now the only file export command.
 
 ---
 

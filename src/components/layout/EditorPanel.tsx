@@ -20,6 +20,7 @@ import { preferences } from '../../state/preferences';
 import { open as openDialog } from '../../lib/dialog';
 import { appendHtml } from '../../lib/append-html';
 import { parseMarkdownToHtml } from '../../lib/markdown';
+import { sanitizeEntryHtml } from '../../lib/sanitize-html';
 import { mapTauriError } from '../../lib/errors';
 import { countWordsInHtml, countWordsFromText } from '../../lib/wordcount';
 import { useEditorEmptyCheck, computeIsEmpty } from './editor-panel/useEditorEmptyCheck';
@@ -263,7 +264,7 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
       return;
     }
 
-    const html = parseMarkdownToHtml(markdown);
+    const html = sanitizeEntryHtml(parseMarkdownToHtml(markdown));
 
     if (emptyCheck.isContentEmpty()) {
       // Empty entry: replace content — triggers onUpdate → handleContentUpdate →

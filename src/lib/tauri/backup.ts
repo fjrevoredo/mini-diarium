@@ -76,20 +76,99 @@ export interface BackupOverview {
 export async function setUserBackupsEnabled(journalId: string, enabled: boolean): Promise<void> {
   await invoke('set_user_backups_enabled', { journalId, enabled });
 }
+/** `folder_unavailable`: some backups are in a selected folder that cannot be used now. */
 export async function deleteUserBackups(
   journalId: string,
-): Promise<{ deleted: number; failed: number }> {
+): Promise<{ deleted: number; failed: number; folder_unavailable: boolean }> {
   return invoke('delete_user_backups', { journalId });
 }
+
+/** A snapshot row of a list. */
+export interface ListedSnapshot extends SnapshotMeta {
+  /** The backup is still on this device and waits for the selected folder. */
+  pending: boolean;
+  /** The file in the selected folder is not the one that the app wrote. */
+  damaged: boolean;
+}
+
+/** The result of the last copy to the selected folder. */
+export type CopyStatus =
+  'published' | 'unavailable' | 'not_our_store' | 'full' | 'denied' | 'corrupt' | 'cancelled';
+
+/** The state of a folder that the user selected. Never contains its path. */
+export interface ExternalBackupState {
+  status: CopyStatus | null;
+  /** RFC 3339 UTC instant of the last successful copy. */
+  last_copy_at: string | null;
+  /** How many backups wait on this device for the folder. */
+  pending: number;
+  copying: boolean;
+}
+
 export interface StoreOverview {
   error: boolean;
-  snapshots: SnapshotMeta[];
+  snapshots: ListedSnapshot[];
   health: BackupHealth;
+  /** `null` when the store is in its default place. */
+  external: ExternalBackupState | null;
+}
+
+/** Where the backups of a journal are. Do not show these paths on the lock screen. */
+export interface BackupPlaces {
+  /** The folder that the user selected, or `null` for the default place. */
+  selected: string | null;
+  /** The folder with the user backups. `null` when the saved journal path is not usable here. */
+  user: string | null;
+  /** `null` when there are no safety backups. */
+  safety: string | null;
+  /** Backups that are only on this device, or `null` when none waits. */
+  waiting: { path: string; count: number } | null;
+}
+
+export async function getBackupPlaces(journalId: string): Promise<BackupPlaces> {
+  return await invoke<BackupPlaces>('get_backup_places', { journalId });
+}
+
+export type BackupFolderWarning = 'local_only' | 'app_data';
+
+export interface BackupFolderChange {
+  /** `false` when the folder was already the current one, for example after a repair. */
+  changed: boolean;
+  warnings: BackupFolderWarning[];
+  moved: number;
+  left: number;
+  /** The previous folder could not be used, so its backups are still there. */
+  old_unavailable: boolean;
+}
+
+/**
+ * Keeps the user backups in `folder`, or in the default place when it is `null`.
+ *
+ * The current folder again repairs the store in it. `rebuild` writes a new list of backups
+ * where the old one is damaged.
+ */
+export async function setUserBackupsFolder(
+  journalId: string,
+  folder: string | null,
+  moveExisting: boolean,
+  rebuild: boolean,
+): Promise<BackupFolderChange> {
+  return await invoke<BackupFolderChange>('set_user_backups_folder', {
+    journalId,
+    folder,
+    moveExisting,
+    rebuild,
+  });
+}
+
+/** Tries the selected folder again. Works while the journal is locked. */
+export async function refreshUserBackups(): Promise<void> {
+  await invoke('refresh_user_backups');
 }
 
 /** Lists the active journal's snapshots, newest first. */
-export async function listBackups(): Promise<SnapshotMeta[]> {
-  return await invoke<SnapshotMeta[]>('list_backups');
+export async function listBackups(): Promise<ListedSnapshot[]> {
+  return await invoke<ListedSnapshot[]>('list_backups');
 }
 
 /**
@@ -110,9 +189,12 @@ export async function getBackupHealth(): Promise<BackupHealth> {
   return await invoke<BackupHealth>('get_backup_health');
 }
 
-/** Takes a snapshot on demand. Always writes one — manual snapshots skip the rate limits. */
-export async function createBackupNow(): Promise<SnapshotMeta> {
-  return await invoke<SnapshotMeta>('create_backup_now');
+/**
+ * Takes a snapshot on demand. Always writes one — manual snapshots skip the rate limits.
+ * `pending` means that the backup exists on this device and waits for the selected folder.
+ */
+export async function createBackupNow(): Promise<{ snapshot: SnapshotMeta; pending: boolean }> {
+  return await invoke('create_backup_now');
 }
 
 /**

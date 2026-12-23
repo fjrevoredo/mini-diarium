@@ -162,7 +162,7 @@ signals in test files reset in `beforeEach`.
 lifecycle effects. New extensions do not open XSS surfaces.
 
 *Testing* — `renderWithI18n()` used, not bare `render()`. `waitFor` for async assertions.
-No `data-testid` removed without updating `e2e/CLAUDE.md`.
+No `data-testid` removed without updating `src/CLAUDE.md`.
 
 *Accessibility* — Inputs have labels. Icon buttons have accessible names. Errors use
 `role="alert"`.

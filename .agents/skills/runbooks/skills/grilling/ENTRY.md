@@ -78,9 +78,9 @@ carelessly to wrap up early.
 ## Fact-finding vs. decisions
 
 Before adding something to the frontier, ask: *can the filesystem or a tool answer this?* If
-yes, it is fact-finding, not a decision — dispatch it to a sub-agent (e.g. via the Task/Agent
-tool) to go read the code, docs, or run a read-only command, and fold the result back into the
-tree as settled context. Never ask the user something a sub-agent could look up.
+yes, it is fact-finding, not a decision — read the code or docs, or run a read-only command
+yourself, and fold the result back into the tree as settled context. Use a sub-agent only for a
+wide search, and only when the user permits it. Never ask the user something you can look up.
 
 Only genuine, unresolved **decisions** — things no amount of repo-reading would answer, because
 they require a judgment call or a preference — go to the user as frontier questions.

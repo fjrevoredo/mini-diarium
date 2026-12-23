@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   addJournal: vi.fn(),
   removeJournal: vi.fn(),
   renameJournal: vi.fn(),
+  finishJournalRecovery: vi.fn(),
 }));
 
 vi.mock('../lib/tauri', () =>
@@ -19,6 +20,7 @@ vi.mock('../lib/tauri', () =>
     addJournal: mocks.addJournal,
     removeJournal: mocks.removeJournal,
     renameJournal: mocks.renameJournal,
+    finishJournalRecovery: mocks.finishJournalRecovery,
   }),
 );
 
@@ -31,6 +33,7 @@ import {
   addJournal,
   removeJournal,
   renameJournal,
+  recoverJournal,
 } from './journals';
 import { registerCleanupCallback } from './entries';
 
@@ -137,9 +140,9 @@ describe('state/journals', () => {
   it('removeJournal deletes via backend then reloads the list', async () => {
     mocks.listJournals.mockResolvedValue([]);
 
-    await removeJournal('gone');
+    await removeJournal('gone', false, 0);
 
-    expect(mocks.removeJournal).toHaveBeenCalledWith('gone');
+    expect(mocks.removeJournal).toHaveBeenCalledWith('gone', false, 0);
     expect(mocks.listJournals).toHaveBeenCalledTimes(1);
     expect(journals()).toEqual([]);
   });
@@ -152,5 +155,18 @@ describe('state/journals', () => {
 
     expect(mocks.renameJournal).toHaveBeenCalledWith('j1', 'Renamed');
     expect(journals()).toEqual([renamed]);
+  });
+
+  it('recoverJournal selects the journal that the backend made', async () => {
+    mocks.finishJournalRecovery.mockResolvedValue(makeJournal({ id: 'r1' }));
+    mocks.listJournals.mockResolvedValue([makeJournal({ id: 'r1' })]);
+    mocks.getActiveJournalId.mockResolvedValue('r1');
+
+    await recoverJournal('tok', 'Old', '/data', 'old.db');
+
+    expect(mocks.finishJournalRecovery).toHaveBeenCalledWith('tok', 'Old', '/data', 'old.db');
+    expect(mocks.switchJournal).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(activeJournalId()).toBe('r1'));
+    expect(journals()).toHaveLength(1);
   });
 });

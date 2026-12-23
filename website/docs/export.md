@@ -12,6 +12,8 @@ Click the **⋮** menu in the header and select **Export...**.
 
 ## Built-In Export Formats
 
+Exports to JSON and Markdown, and with plugins, work with a journal of any size. See [Progress, Cancel and Lock](#progress-cancel-and-lock).
+
 ### JSON Export
 
 The JSON format is the primary structural export. It outputs a `metadata` block and an array of entries under the `"entries"` key:
@@ -42,7 +44,7 @@ The JSON format is the primary structural export. It outputs a `metadata` block 
 
 Every entry includes a `"tags"` array (empty `[]` if the entry has no tags; tags are listed in alphabetical order) and an `"attachments"` array of `{ "name", "mime_type", "byte_size" }` objects (empty `[]` when there are none). The JSON file lists attachments by name only; it does not contain the file contents. Entries with font metadata include a `"metadata"` object containing `fontFamily` and `fontSize`; entries without entry-level font defaults have no `metadata` field.
 
-This format preserves entry IDs, timestamps, tags, and font metadata. It can be re-imported into Fenmark. The JSON importer automatically handles both the old Mini Diary date-keyed format and the new array format with optional metadata for backward compatibility. If the JSON contains embedded `data:image/...` content, Fenmark normalizes those images into its encrypted image store during import while preserving the visible content of the entry. Inline attachment references are removed on import, because the attachment files are not part of the JSON file. Stored image references (`image-id://` links, which a normal export never writes) are removed the same way, because they name images in a different journal.
+This format preserves entry IDs, timestamps, tags, and font metadata. It can be re-imported into Fenmark, and the entries keep their tags. The JSON importer automatically handles both the old Mini Diary date-keyed format and the new array format with optional metadata for backward compatibility. If the JSON contains embedded `data:image/...` content, Fenmark normalizes those images into its encrypted image store during import while preserving the visible content of the entry. Inline attachment references are removed on import, because the attachment files are not part of the JSON file. Stored image references (`image-id://` links, which a normal export never writes) are removed the same way, because they name images in a different journal.
 
 ### Markdown Export
 
@@ -79,6 +81,20 @@ Date range filtering works the same as for file exports. Select "All entries", a
 
 If you cancel the save dialog, no file is written. PDF generation happens locally and no data leaves the app.
 
+## Progress, Cancel and Lock
+
+This applies to JSON, Markdown and plugin exports.
+
+- The dialog shows how many entries are done. **Cancel** stops the export.
+- An older file with the same name is replaced only when the export is complete. After **Cancel**, an error or a full disk, it is unchanged.
+- **If the journal locks during the export, the export stops and no file is saved.** This includes the automatic lock.
+- If the journal changes during the export, the export stops, so a file never mixes two states of your journal.
+- Fenmark does not replace files that belong to a journal, for example `diary.db` or a backup.
+
+A Markdown export can write many files into `assets/`. Fenmark prepares all of them first and moves them at the end. If this last step fails, some files in `assets/` can already be new, and the message tells you how many. Fenmark never deletes other files in `assets/`.
+
+After a crash or a power failure, a file or folder named `fenmark-incomplete-export-….tmp` can stay next to the export file. **It contains readable text from your journal.** You can delete it.
+
 ## Why Export?
 
 - **Backup**: Export a copy of your entries for safekeeping before changing devices or reinstalling.
@@ -92,4 +108,4 @@ An export contains your entries. It does not contain the list of [daily headings
 
 ## Custom Export Formats via Plugins
 
-If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin. See the [Plugins](https://fenmark.app/docs/plugins/) section for details. Custom Rhai export plugins do not receive attachment data.
+If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin and install it in **Preferences → Plugins**. See the [Plugins](https://fenmark.app/docs/plugins/) section for details. A plugin can list the tags and the names, types and sizes of the attachments of an entry. It never gets the content of an attachment.

@@ -3,7 +3,7 @@ title: FAQ
 slug: faq
 description: Answers to common questions about Fenmark: password recovery, encryption model, cross-device sync, key files, authentication slots, and mobile support.
 order: 11
-updated: 2026-11-25
+updated: 2026-12-21
 tags: FAQ, troubleshooting, encryption, privacy, data
 ---
 
@@ -13,11 +13,15 @@ Only if you registered a key file as an authentication method. With a registered
 
 ## Where is my data stored?
 
-Locally on your machine in an SQLite database. See the [Backups](/docs/backups/) section for the exact default path on your operating system.
+Locally on your machine in an SQLite database. See the [Backups](/docs/backups/) section for the exact default path on your operating system. You can also [choose a folder for the backups](/docs/backups/#choose-a-backup-folder), for example on an external or network drive.
+
+## I have a new computer, or my journal file is gone. How do I use a backup?
+
+In the journal list, click **Recover a journal from a backup file…** and select the backup. Unlock the new journal with the password or key file that it had on the date of the backup. See [Recover a journal from a backup file](/docs/backups/#recover-a-journal-from-a-backup-file). A backup of a local-only journal, which has no password, opens only with the Fenmark installation that made it.
 
 ## Does Fenmark connect to the internet?
 
-Never. Fenmark makes no network requests, collects no analytics, sends no telemetry, and does not check for updates automatically. All data stays on your device.
+Never. Fenmark makes no network requests, collects no analytics, sends no telemetry, and does not check for updates automatically. All data stays on your device, unless you select a journal or backup folder on a network drive or in a synced folder. Then your operating system or your sync software moves the encrypted files.
 
 Release notes for each version are bundled with the app itself and displayed in the **notification center** (bell icon in the header). No network call is made. The notes ship as a local file inside the application bundle.
 
@@ -33,7 +37,7 @@ This protection starts with version 0.7.4. Versions before 0.7.4 cannot detect a
 
 ## I used Mini Diary before. Can I migrate?
 
-Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark from **Journal → Import...** using the Mini Diary JSON format. All entries are imported with their original dates.
+Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark with **Import...** in the `⋮` menu, using the Mini Diary JSON format. All entries are imported with their original dates.
 
 ## How does the encryption work?
 

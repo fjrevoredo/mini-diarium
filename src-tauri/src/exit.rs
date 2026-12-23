@@ -1,7 +1,10 @@
 //! One native close owner. While a journal is open, a window close (including Quit) must
 //! first obtain a durable editor receipt, and the snapshot budget only starts after it.
 //! Without an open journal no draft can be saved, so close does not depend on the WebView.
-use crate::{backup, commands::backup_triggers, db::DatabaseConnection, DiaryState};
+use crate::{
+    backup, commands::backup_triggers, commands::jobs::AdmissionClosed, db::DatabaseConnection,
+    DiaryState,
+};
 use log::warn;
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
@@ -109,10 +112,17 @@ fn snapshot_and_destroy(window: &WebviewWindow) -> bool {
     false
 }
 
+/// Stops the work that can hold the journal, before the first wait for it.
+pub(crate) fn cancel_work(state: &DiaryState) -> AdmissionClosed {
+    state.searches.cancel();
+    state.jobs.close()
+}
+
 /// Returns whether the window is on its way out. Runs on a worker thread.
 fn try_close(window: &WebviewWindow, id: u64) -> bool {
     let state = window.state::<DiaryState>();
-    state.searches.cancel();
+    // The admission opens again when the close is refused.
+    let _no_jobs = cancel_work(&state);
     // `destroy` only posts to the event loop, as `close_without_journal` requires.
     let bypass = || {
         close_without_journal(&state, backup_triggers::SHUTDOWN_SNAPSHOT_BUDGET, || {

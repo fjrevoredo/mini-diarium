@@ -3,7 +3,7 @@ title: Preferences
 slug: preferences
 description: Configure Fenmark from the Preferences panel: choose a theme, set auto-lock timeout, adjust editor font and size, manage authentication methods, and more.
 order: 8
-updated: 2026-12-15
+updated: 2026-12-23
 tags: preferences, settings, theme, auto-lock, configuration
 ---
 
@@ -127,7 +127,11 @@ Fenmark also locks the journal by itself if an internal task fails unexpectedly,
 
 ## Data Settings
 
-You can change your journal's storage location from Preferences. The `diary.db` file is moved to the new location, and future user backups go into `{new location}/backups/`.
+You can change your journal's storage location from Preferences. The `diary.db` file is moved to the new location, and future user backups go into `{new location}/backups/`. If you [chose a backup folder](/docs/backups/#choose-a-backup-folder) in **Preferences → Backups**, the backups stay in that folder.
+
+## Plugins
+
+The Plugins tab installs, removes and reloads import and export plugins. While the journal is locked, use **Plugins** on the unlock screen. See [Plugins](/docs/plugins/#install-and-manage-plugins).
 
 ## Advanced Settings
 
@@ -157,7 +161,7 @@ What it contains:
 | Feature counts | Number of tags, tag links, images, image links, images without a thumbnail, custom font families and files, locked entries, entries with metadata, entries without a stored preview |
 | Unlock methods | For each: its type (password or key file), when it was created, when it was last used |
 | Backups | How many backups exist, the retention limit, the oldest and newest backup filenames, total size on disk |
-| Plugins | Number of `.rhai` script files, and each registered plugin's id, whether it imports or exports, and whether it is built in |
+| Plugins | Number of `.rhai` script files, and each registered plugin's id, whether it imports or exports, and whether it is built in. For a script that did not load: its id and a code for the reason |
 | Spell checking | On Linux only: the resolved dictionary language and whether it is installed |
 | Your settings | Your preferences, theme choice, theme overrides, and experimental flags |
 | Recent activity | The last 200 app log records and the last 200 in-app log records |

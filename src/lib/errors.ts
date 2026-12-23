@@ -1,4 +1,62 @@
 import { defaultT, type T } from '../i18n';
+import { visibleText } from './untrusted-text';
+import { describePluginMessage } from './plugin-errors';
+
+/** Backend messages that have fixed texts. */
+const EXACT_MESSAGES: Readonly<Record<string, Parameters<T>[0] | undefined>> = {
+  'The backup folder is not available': 'errors.backupFolder.unavailable',
+  'The backup folder does not answer': 'errors.backupFolder.unavailable',
+  'The backup folder does not hold the backups of this journal': 'errors.backupFolder.notOurs',
+  'The backup folder contains a link in place of the backups': 'errors.backupFolder.notOurs',
+  'The backup folder does not allow this change': 'errors.backupFolder.denied',
+  'The copy of the backup is damaged': 'errors.backupFolder.copyFailed',
+  'The backup could not be copied to this device': 'errors.backupFolder.copyFailed',
+  'The backup folder operation was cancelled': 'errors.backupFolder.cancelled',
+  'Another operation uses the backup folder now': 'errors.backupFolder.busy',
+  'This backup is being copied now. Try again later': 'errors.backupFolder.busy',
+  'The backups changed during the copy': 'errors.backupFolder.busy',
+  'The backup folder is not available and too many backups wait for it':
+    'errors.backupFolder.tooManyWaiting',
+  'The backup folder does not exist': 'errors.backupFolder.missing',
+  'This folder is available only for a short time': 'errors.backupFolder.temporaryAccess',
+  'This folder already holds data of the app': 'errors.backupFolder.inUse',
+  'The backup folder holds the backups of another journal': 'errors.backupFolder.otherJournal',
+  'The list of backups in this folder is damaged': 'errors.backupFolder.listDamaged',
+  'This backup was changed outside the app or is damaged': 'errors.backupFolder.backupDamaged',
+  'The backup list could not be saved': 'errors.backupFolder.listNotSaved',
+  'Backups that wait on this device were not confirmed': 'errors.backupFolder.waitingNotConfirmed',
+  'Snapshot not found': 'errors.backupFolder.backupNotFound',
+  'This file is not a journal backup': 'errors.recovery.notABackup',
+  'This file is too large for a journal backup': 'errors.recovery.tooLarge',
+  'This backup file is damaged': 'errors.recovery.damaged',
+  'This backup has no sign-in method': 'errors.recovery.noSignIn',
+  'This backup opens only on the device that made it, and this device has no key for it':
+    'errors.recovery.otherDevice',
+  'A file with this name already exists in the folder': 'errors.recovery.targetExists',
+  'The backup file cannot be read': 'errors.recovery.unreadable',
+  'The journal cannot be saved in this folder': 'errors.recovery.cannotSave',
+  'This recovery is no longer open. Select the backup file again': 'errors.recovery.expired',
+  'The plugins folder could not be opened': 'errors.plugin.folderNotOpened',
+  'The operation was cancelled': 'errors.jobCancelled',
+  'Another import or export is running': 'errors.jobRunning',
+  'There is not enough free disk space': 'errors.diskSpace',
+  'Journal session changed': 'errors.sessionChanged',
+};
+
+const UNREADABLE_PICTURE =
+  /^picture (\d+) of entry (\d+) \((\d{4}-\d{2}-\d{2})\) of the import cannot be read/i;
+
+/** Whether an import stopped only because it could not read a picture. */
+export function isUnreadablePicture(err: unknown): boolean {
+  return UNREADABLE_PICTURE.test(err instanceof Error ? err.message : String(err));
+}
+
+/** Whether a folder change failed only because the list of backups in the folder is damaged. */
+export function isDamagedBackupList(err: unknown): boolean {
+  return (
+    (err instanceof Error ? err.message : err) === 'The list of backups in this folder is damaged'
+  );
+}
 
 /**
  * Maps raw Tauri/Rust error strings to user-friendly translated messages.
@@ -28,6 +86,20 @@ import { defaultT, type T } from '../i18n';
  */
 export function mapTauriError(err: unknown, t: T = defaultT): string {
   const raw = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
+
+  const exact = EXACT_MESSAGES[raw];
+  if (exact) return t(exact);
+
+  const picture = UNREADABLE_PICTURE.exec(raw);
+  if (picture) {
+    const [, number, entry, date] = picture;
+    return t('errors.importPicture', { picture: number, entry, date });
+  }
+
+  // Before the patterns below: the message of a script that does not compile can hold any text,
+  // also slashes and words such as "schema". It shows as it is, because the user needs it.
+  const plugin = describePluginMessage(raw, t);
+  if (plugin) return plugin;
 
   if (/backup disk full/i.test(raw)) return t('prefs.backups.diskFull');
   // Forward-compatibility guard (TODO-0122): a journal or backup written by a newer app.
@@ -94,6 +166,35 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
   if (/^the journal changed during the export$/i.test(raw)) {
     return t('errors.exportJournalChanged');
   }
+  const partly = /^the export replaced (\d+) of (\d+) files in the assets folder/i.exec(raw);
+  if (partly) return t('errors.exportAssetsPartly', { done: partly[1], total: partly[2] });
+  const tooLarge =
+    /^(the entries are|an entry is) too large for .* \((\d+) MB is the limit\)/i.exec(raw);
+  if (tooLarge) {
+    const all = tooLarge[1].toLowerCase() === 'the entries are';
+    return t(all ? 'errors.exportListTooLarge' : 'errors.exportEntryTooLarge', {
+      limit: tooLarge[2],
+    });
+  }
+  if (/^the file is not a utf-8 text/i.test(raw)) return t('errors.importNotUtf8');
+  if (/^the import stopped because of an internal error$/i.test(raw)) {
+    return t('errors.internalError');
+  }
+  const longText =
+    /^a (?:text|line) in the file is too (?:large|long)\. maximum supported size is (\d+) MB/i.exec(
+      raw,
+    );
+  if (longText) return t('errors.importTextTooLarge', { limit: longText[1] });
+  const largeEntry =
+    /^entry (\d+) of the import is too large\. maximum supported size is (\d+) MB/i.exec(raw);
+  if (largeEntry) {
+    return t('errors.importEntryTooLarge', { entry: largeEntry[1], limit: largeEntry[2] });
+  }
+  if (/^the journal changed during the import$/i.test(raw)) {
+    return t('errors.importJournalChanged');
+  }
+  const badDate = /^entry (\d+) of the import has an invalid date/i.exec(raw);
+  if (badDate) return t('errors.importInvalidDate', { entry: badDate[1] });
   if (/^attachment not found$/i.test(raw)) {
     return t('errors.attachmentNotFound');
   }
@@ -144,7 +245,7 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
   }
   // File-size error from import size limit — already user-friendly, pass through
   if (/file is too large/i.test(raw)) {
-    return raw;
+    return visibleText(raw);
   }
 
   // Journal-location rejections from add_journal — specific causes, not permission problems
@@ -186,7 +287,8 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
 
   // If no sensitive patterns found, pass the message through as-is
   if (!(/[/\\]/.test(raw) || /os error/i.test(raw))) {
-    return raw;
+    // The message can be the error of a plugin script.
+    return visibleText(raw);
   }
 
   return t('errors.unexpectedError');

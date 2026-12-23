@@ -1,9 +1,8 @@
-use super::{ExportOutput, ExportPlugin, ImportPlugin, PluginInfo};
-use crate::db::queries::DiaryEntry;
-use crate::export::{json, markdown, AttachmentsMap};
+use super::{ExportPlugin, ImportPlugin, PluginInfo};
+use crate::export::{json, markdown, ExportHandle};
 use crate::import::{dayone, dayone_txt, jrnl, minidiary};
+use crate::import::{EntrySink, ImportReader};
 use crate::plugin::registry::PluginRegistry;
-use std::collections::HashMap;
 
 // --- Import plugins ---
 
@@ -16,11 +15,12 @@ impl ImportPlugin for MiniDiaryImporter {
             name: "Mini Diary JSON".into(),
             file_extensions: vec!["json".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
-    fn parse(&self, content: &str) -> Result<Vec<DiaryEntry>, String> {
-        minidiary::parse_minidiary_json(content)
+    fn import(&self, input: ImportReader, sink: EntrySink) -> Result<(), String> {
+        minidiary::read_minidiary_json(input, &mut |entry| sink.add(entry))
     }
 }
 
@@ -33,11 +33,12 @@ impl ImportPlugin for DayOneJsonImporter {
             name: "Day One JSON".into(),
             file_extensions: vec!["json".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
-    fn parse(&self, content: &str) -> Result<Vec<DiaryEntry>, String> {
-        dayone::parse_dayone_json(content)
+    fn import(&self, input: ImportReader, sink: EntrySink) -> Result<(), String> {
+        dayone::read_dayone_json(input, &mut |entry| sink.add(entry))
     }
 }
 
@@ -50,11 +51,12 @@ impl ImportPlugin for DayOneTxtImporter {
             name: "Day One TXT".into(),
             file_extensions: vec!["txt".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
-    fn parse(&self, content: &str) -> Result<Vec<DiaryEntry>, String> {
-        dayone_txt::parse_dayone_txt(content)
+    fn import(&self, input: ImportReader, sink: EntrySink) -> Result<(), String> {
+        dayone_txt::read_dayone_txt(input, &mut |entry| sink.add(entry))
     }
 }
 
@@ -67,11 +69,12 @@ impl ImportPlugin for JrnlImporter {
             name: "jrnl JSON".into(),
             file_extensions: vec!["json".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
-    fn parse(&self, content: &str) -> Result<Vec<DiaryEntry>, String> {
-        jrnl::parse_jrnl_json(content)
+    fn import(&self, input: ImportReader, sink: EntrySink) -> Result<(), String> {
+        jrnl::read_jrnl_json(input, &mut |entry| sink.add(entry))
     }
 }
 
@@ -86,20 +89,12 @@ impl ExportPlugin for JsonExporter {
             name: "Mini Diary JSON".into(),
             file_extensions: vec!["json".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
-    fn export(
-        &self,
-        entries: Vec<DiaryEntry>,
-        tags: &HashMap<i64, Vec<String>>,
-        attachments: &AttachmentsMap,
-    ) -> Result<ExportOutput, String> {
-        let content = json::export_entries_to_json(entries, tags, attachments)?;
-        Ok(ExportOutput {
-            content,
-            ..Default::default()
-        })
+    fn export(&self, handle: ExportHandle) -> Result<(), String> {
+        json::export(&handle)
     }
 }
 
@@ -112,22 +107,12 @@ impl ExportPlugin for MarkdownExporter {
             name: "Markdown".into(),
             file_extensions: vec!["md".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
-    fn export(
-        &self,
-        entries: Vec<DiaryEntry>,
-        tags: &HashMap<i64, Vec<String>>,
-        attachments: &AttachmentsMap,
-    ) -> Result<ExportOutput, String> {
-        let (content, assets, attachment_assets) =
-            markdown::export_entries_to_markdown_with_assets(entries, tags, attachments);
-        Ok(ExportOutput {
-            content,
-            assets,
-            attachment_assets,
-        })
+    fn export(&self, handle: ExportHandle) -> Result<(), String> {
+        markdown::export_with_assets(&handle)
     }
 }
 
@@ -140,19 +125,12 @@ impl ExportPlugin for MarkdownInlineExporter {
             name: "Markdown (inline images)".into(),
             file_extensions: vec!["md".into()],
             builtin: true,
+            ..Default::default()
         }
     }
 
-    fn export(
-        &self,
-        entries: Vec<DiaryEntry>,
-        tags: &HashMap<i64, Vec<String>>,
-        attachments: &AttachmentsMap,
-    ) -> Result<ExportOutput, String> {
-        Ok(ExportOutput {
-            content: markdown::export_entries_to_markdown_inline(entries, tags, attachments),
-            ..Default::default()
-        })
+    fn export(&self, handle: ExportHandle) -> Result<(), String> {
+        markdown::export_inline(&handle)
     }
 }
 
@@ -165,6 +143,18 @@ pub fn register_all(registry: &mut PluginRegistry) {
     registry.register_exporter(Box::new(JsonExporter));
     registry.register_exporter(Box::new(MarkdownExporter));
     registry.register_exporter(Box::new(MarkdownInlineExporter));
+}
+
+/// Whether `name` is the ID of a built-in plugin without its `builtin:` prefix, or looks like an
+/// ID with that prefix. Ignores the case, because `JSON` and `json` look the same to a user.
+pub(crate) fn is_builtin_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    if name.starts_with("builtin") {
+        return true;
+    }
+    let mut registry = PluginRegistry::new();
+    register_all(&mut registry);
+    registry.find(&format!("builtin:{name}")).is_some()
 }
 
 #[cfg(test)]
@@ -194,55 +184,5 @@ mod tests {
         register_all(&mut registry);
         assert_eq!(registry.list_importers().len(), 4);
         assert_eq!(registry.list_exporters().len(), 3);
-    }
-
-    fn entry_with_ref() -> DiaryEntry {
-        DiaryEntry {
-            id: 1,
-            date: "2024-01-15".into(),
-            title: "T".into(),
-            text: r#"<p>See <span data-attachment-ref="5"></span></p>"#.into(),
-            word_count: 1,
-            date_created: "2024-01-15T00:00:00Z".into(),
-            date_updated: "2024-01-15T00:00:00Z".into(),
-            metadata: None,
-            locked: false,
-        }
-    }
-
-    fn one_attachment() -> AttachmentsMap {
-        HashMap::from([(
-            1i64,
-            vec![crate::export::attachments::test_support::summary(
-                5,
-                "Report.pdf",
-                10,
-            )],
-        )])
-    }
-
-    #[test]
-    fn test_markdown_exporter_plans_attachment_assets() {
-        let output = MarkdownExporter
-            .export(vec![entry_with_ref()], &HashMap::new(), &one_attachment())
-            .unwrap();
-        assert_eq!(output.attachment_assets.len(), 1);
-        assert_eq!(output.attachment_assets[0].attachment_id, 5);
-        assert!(output
-            .content
-            .contains("[Report.pdf](assets/attachment-1-Report.pdf)"));
-    }
-
-    #[test]
-    fn test_markdown_inline_exporter_lists_attachments_without_assets() {
-        let output = MarkdownInlineExporter
-            .export(vec![entry_with_ref()], &HashMap::new(), &one_attachment())
-            .unwrap();
-        assert!(output.attachment_assets.is_empty());
-        assert!(output.assets.is_empty());
-        assert!(output.content.contains("📎 Report.pdf"));
-        assert!(output
-            .content
-            .contains("*Attachments:*\n- Report.pdf (10 B)"));
     }
 }

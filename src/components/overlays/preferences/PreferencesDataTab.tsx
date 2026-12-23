@@ -4,6 +4,7 @@ import { createLogger } from '../../../lib/logger';
 import * as tauri from '../../../lib/tauri';
 import { mapTauriError } from '../../../lib/errors';
 import { useI18n } from '../../../i18n';
+import { cancelJobForTransition } from '../../../state/jobs';
 import type { TabProps } from './shared';
 
 const log = createLogger('Preferences');
@@ -41,6 +42,7 @@ export default function PreferencesDataTab(props: TabProps) {
     if (!doubleConfirmed) return;
 
     try {
+      cancelJobForTransition();
       await tauri.resetJournal();
       // The journal will be locked and reset, which will trigger the auth state to change
       window.location.reload();
@@ -63,8 +65,9 @@ export default function PreferencesDataTab(props: TabProps) {
     let hadBackups = false;
     let moveBackups = false;
     try {
-      const snapshots = await tauri.listBackups();
-      hadBackups = snapshots.length > 0;
+      // Backups in a folder that the user selected do not move with the journal.
+      const inSelectedFolder = (await tauri.getBackupOverview()).user.external;
+      hadBackups = !inSelectedFolder && (await tauri.listBackups()).length > 0;
       if (hadBackups) {
         moveBackups = await dialogConfirm(t('prefs.data.moveBackupsConfirmMessage'), {
           title: t('prefs.data.moveBackupsConfirmTitle'),
@@ -78,6 +81,7 @@ export default function PreferencesDataTab(props: TabProps) {
 
     setIsChangingDir(true);
     try {
+      cancelJobForTransition();
       await tauri.changeJournalDirectory(selected, moveBackups);
       if (hadBackups && !moveBackups) {
         // `journalPath()` can still be empty if its own load failed silently (see the

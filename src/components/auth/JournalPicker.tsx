@@ -11,13 +11,20 @@ import {
 } from '../../state/journals';
 import { refreshAuthState, error as authError } from '../../state/auth';
 import { isFlatpak, loadPlatformInfo } from '../../state/platform';
-import { checkJournalPath, getDefaultJournalDir } from '../../lib/tauri';
+import {
+  checkJournalPath,
+  getBackupPlaces,
+  getDefaultJournalDir,
+  type BackupPlaces,
+} from '../../lib/tauri';
 import { mapTauriError } from '../../lib/errors';
 import { joinDialogPath, splitDialogPath } from '../../lib/native-path';
 import { useI18n } from '../../i18n';
+import BackupPlace from '../backups/BackupPlace';
+import RecoverJournalForm from './RecoverJournalForm';
 import Wordmark from '../brand/Wordmark';
 
-type AddMode = null | 'create' | 'open';
+type AddMode = null | 'create' | 'open' | 'recover';
 
 export default function JournalPicker() {
   const t = useI18n();
@@ -32,6 +39,7 @@ export default function JournalPicker() {
   // has no inline way to change the filename — only Cancel — so this drives a "Choose a
   // different location…" action that re-opens the save dialog instead of leaving the user stuck.
   const [pathConflict, setPathConflict] = createSignal(false);
+  const [recoverSource, setRecoverSource] = createSignal('');
   const [renamingId, setRenamingId] = createSignal<string | null>(null);
   const [renameValue, setRenameValue] = createSignal('');
 
@@ -54,15 +62,39 @@ export default function JournalPicker() {
 
   const [removing, setRemoving] = createSignal<string | null>(null);
   const [deleteSafety, setDeleteSafety] = createSignal(false);
+  // Backups that exist only on this device. The removal deletes them, so it needs a consent.
+  const [places, setPlaces] = createSignal<BackupPlaces | null>(null);
+  const waiting = () => places()?.waiting?.count ?? 0;
+  const [waitingConfirmed, setWaitingConfirmed] = createSignal(false);
+  const canRemove = () => waiting() === 0 || waitingConfirmed();
+
+  const askRemove = async (id: string) => {
+    setLocalError(null);
+    setIsWorking(true);
+    try {
+      const found = await getBackupPlaces(id);
+      setDeleteSafety(false);
+      setWaitingConfirmed(false);
+      setPlaces(found);
+      setRemoving(id);
+    } catch (err) {
+      setLocalError(mapTauriError(err, t));
+    } finally {
+      setIsWorking(false);
+    }
+  };
+
   const handleRemove = async () => {
     const id = removing();
-    if (!id) return;
+    if (!id || !canRemove()) return;
     const destroy = deleteSafety();
+    const confirmed = waiting();
     setRemoving(null);
     setLocalError(null);
     setIsWorking(true);
     try {
-      if (await removeJournal(id, destroy)) setLocalError(t('prefs.backups.deleteFailed'));
+      if (await removeJournal(id, destroy, confirmed))
+        setLocalError(t('prefs.backups.deleteFailed'));
     } catch (err) {
       setLocalError(mapTauriError(err, t));
     } finally {
@@ -230,6 +262,19 @@ export default function JournalPicker() {
     }
   };
 
+  const handleStartRecover = async () => {
+    setLocalError(null);
+    const selected = await open({
+      filters: [{ name: 'Database Files', extensions: ['db'] }],
+      multiple: false,
+      directory: false,
+      title: t('auth.recover.selectFileTitle'),
+    });
+    if (typeof selected !== 'string') return;
+    setRecoverSource(selected);
+    setAddMode('recover');
+  };
+
   const cancelAdd = () => {
     setAddMode(null);
     setNewName('');
@@ -244,7 +289,7 @@ export default function JournalPicker() {
   return (
     <div
       data-testid="journal-picker"
-      class="flex flex-col h-full items-center bg-tertiary px-4 py-6"
+      class="flex flex-col min-h-full items-center bg-tertiary px-4 py-6"
     >
       <div class="my-auto w-full max-w-md">
         <div class="rounded-lg bg-primary px-8 py-8 shadow-lg">
@@ -260,11 +305,17 @@ export default function JournalPicker() {
                 style={{ 'background-color': 'var(--overlay-bg)' }}
               />
               <div class="fixed inset-0 z-50 flex items-center justify-center">
-                <Dialog.Content class="max-w-md bg-primary text-primary p-6 rounded-lg shadow-lg space-y-4">
+                <Dialog.Content class="max-h-full overflow-y-auto max-w-md bg-primary text-primary p-6 rounded-lg shadow-lg space-y-4">
                   <Dialog.Title class="font-semibold">
                     {t('auth.picker.confirmRemoveTitle')}
                   </Dialog.Title>
                   <Dialog.Description>{t('auth.picker.confirmRemoveMessage')}</Dialog.Description>
+                  <Show when={places()?.user}>
+                    <div class="space-y-1 text-sm">
+                      <p>{t('auth.picker.userBackupsStay')}</p>
+                      <BackupPlace path={places()?.user} />
+                    </div>
+                  </Show>
                   <label class="flex items-center gap-2">
                     <input
                       type="checkbox"
@@ -273,11 +324,31 @@ export default function JournalPicker() {
                     />
                     {t('prefs.backups.deleteSafety')}
                   </label>
+                  <BackupPlace path={places()?.safety} />
+                  <Show when={waiting() > 0}>
+                    <div role="alert" class="rounded-md bg-error p-3 space-y-2 text-sm text-error">
+                      <p>{t('auth.picker.waitingBackups', { count: waiting() })}</p>
+                      <BackupPlace path={places()?.waiting?.path} />
+                      <label class="flex items-center gap-2 font-medium">
+                        <input
+                          type="checkbox"
+                          checked={waitingConfirmed()}
+                          onInput={(e) => setWaitingConfirmed(e.currentTarget.checked)}
+                        />
+                        {t('auth.picker.confirmWaitingBackups')}
+                      </label>
+                    </div>
+                  </Show>
                   <div class="flex justify-end gap-3">
                     <button type="button" class="px-3 py-2" onClick={() => setRemoving(null)}>
                       {t('common.cancel')}
                     </button>
-                    <button type="button" class="text-error px-3 py-2" onClick={handleRemove}>
+                    <button
+                      type="button"
+                      class="text-error px-3 py-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                      disabled={!canRemove()}
+                      onClick={handleRemove}
+                    >
                       {t('auth.picker.removeButton')}
                     </button>
                   </div>
@@ -365,10 +436,7 @@ export default function JournalPicker() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setDeleteSafety(false);
-                            setRemoving(journal.id);
-                          }}
+                          onClick={() => askRemove(journal.id)}
                           disabled={isWorking()}
                           class="rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-destructive hover:bg-hover focus:outline-none focus:ring-2 focus:ring-red-400 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
@@ -408,6 +476,19 @@ export default function JournalPicker() {
                   {t('auth.picker.openExisting')}
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => void handleStartRecover()}
+                disabled={isWorking()}
+                class="mt-3 w-full text-center text-xs text-tertiary hover:text-secondary underline focus:outline-none focus:ring-2 focus:ring-blue-500 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                data-testid="recover-journal-button"
+              >
+                {t('auth.picker.recoverFromBackup')}
+              </button>
+            </Show>
+
+            <Show when={addMode() === 'recover'}>
+              <RecoverJournalForm source={recoverSource()} onClose={cancelAdd} />
             </Show>
 
             {/* Create form */}

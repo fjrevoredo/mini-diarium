@@ -9,6 +9,8 @@ pub mod commands;
 mod exit;
 pub mod log_capture;
 pub mod menu;
+#[cfg(target_os = "linux")]
+mod portal;
 pub mod screen_lock;
 pub mod spellcheck;
 pub mod sync_detect;
@@ -18,7 +20,7 @@ mod window_focus;
 use commands::auth::DiaryState;
 use log::{info, warn};
 use std::path::{Path, PathBuf};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 // NOTE: keep in sync with src/lib/network-isolation-script.ts
 const NETWORK_ISOLATION_SCRIPT: &str = r#"(function() {
@@ -85,6 +87,9 @@ pub fn run() {
     // normal production use.
     #[cfg(target_os = "linux")]
     if std::env::var("MINI_DIARIUM_APP_DIR").is_err() {
+        // SAFETY: `set_var` is unsound only if another thread accesses the environment at the
+        // same time. This is the first statement of `run()`, which `main()` calls directly,
+        // so no other thread exists yet.
         unsafe {
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
         }
@@ -174,9 +179,17 @@ pub fn run() {
                     state.select_paths(db, user, None)?;
                 }
             }
+            let handle = app.handle().clone();
+            state.external.on_change(move |journal_id| {
+                if handle.emit("backups-changed", journal_id).is_err() {
+                    warn!("Failed to emit backups-changed event");
+                }
+            });
             let ops = state.backup_ops.clone();
+            let external = state.external.clone();
             let cleanup_dir = app_dir.clone();
             std::thread::spawn(move || {
+                external.start_up();
                 if let Ok(_guard) = ops.lock() {
                     if backup::clean_orphans(&cleanup_dir, chrono::Utc::now()).is_err() {
                         warn!("Safety backup cleanup skipped");
@@ -185,11 +198,8 @@ pub fn run() {
             });
             app.manage(state);
 
-            // Initialize plugin registry
-            let plugins_dir = app_dir.join("plugins");
-
             // One-time migration: copy any .rhai files from per-journal plugins/ dirs
-            // to the new central location. Non-destructive — originals stay in place.
+            // to the central location. Non-destructive — originals stay in place.
             {
                 let mut old_dirs: Vec<PathBuf> = vec![diary_dir.clone()];
                 for j in crate::config::load_journals(&app_dir) {
@@ -198,13 +208,12 @@ pub fn run() {
                 if let Some(legacy) = crate::config::load_diary_dir(&app_dir) {
                     old_dirs.push(legacy);
                 }
-                plugin::rhai_loader::migrate_journal_plugins(&old_dirs, &plugins_dir);
+                plugin::rhai_loader::migrate_journal_plugins(&app_dir, &old_dirs);
             }
 
-            let mut registry = plugin::PluginRegistry::new();
-            plugin::register_all(&mut registry);
-            plugin::rhai_loader::load_plugins(&plugins_dir, &mut registry);
-            app.manage(std::sync::Mutex::new(registry));
+            let plugin_store = commands::plugin::PluginStore::new(app_dir.join("plugins"));
+            app.manage(std::sync::Mutex::new(plugin_store.build_registry()));
+            app.manage(plugin_store);
 
             // Build and set application menu
             let translatable = menu::build_menu(app.handle())?;
@@ -319,6 +328,7 @@ pub fn run() {
             commands::auth::add_journal,
             commands::auth::get_default_journal_dir,
             commands::platform::is_flatpak_sandbox,
+            commands::auth::get_backup_places,
             commands::auth::remove_journal,
             commands::auth::rename_journal,
             commands::auth::switch_journal,
@@ -334,6 +344,8 @@ pub fn run() {
             commands::auth::unlock_diary_all_methods,
             commands::auth::set_require_all_auth,
             // Entries
+            commands::jobs::cancel_job,
+            commands::jobs::get_job_progress,
             commands::entries::editor_session,
             commands::entries::create_entry,
             commands::entries::save_entry,
@@ -362,10 +374,14 @@ pub fn run() {
             commands::files::read_text_file,
             commands::files::write_pdf_file,
             // Export
-            commands::export::export_json,
-            commands::export::export_markdown,
             commands::export::print_entries,
             // Plugins
+            commands::plugin::list_plugins,
+            commands::plugin::inspect_plugin_file,
+            commands::plugin::install_plugin,
+            commands::plugin::remove_plugin,
+            commands::plugin::reload_plugins,
+            commands::plugin::reveal_plugins_folder,
             commands::plugin::list_import_plugins,
             commands::plugin::list_export_plugins,
             commands::plugin::run_import_plugin,
@@ -375,6 +391,11 @@ pub fn run() {
             commands::backup::list_backups_unauthenticated,
             commands::backup::get_backup_health,
             commands::backup::delete_user_backups,
+            commands::backup::refresh_user_backups,
+            commands::backup_folder::set_user_backups_folder,
+            commands::journal_recovery::prepare_journal_recovery,
+            commands::journal_recovery::finish_journal_recovery,
+            commands::journal_recovery::cancel_journal_recovery,
             commands::backup::set_user_backups_enabled,
             commands::backup::create_backup_now,
             commands::backup::verify_backup,

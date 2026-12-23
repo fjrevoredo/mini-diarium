@@ -156,7 +156,7 @@ $js = @'
   return { clicks, stillThere: !!document.querySelector('[data-testid=onboarding-next-btn]') };
 })()
 '@
-agent-browser eval $js
+$js | agent-browser eval --stdin
 ```
 
 Expect `stillThere: false`. The final click calls `dismissOnboarding()`, which persists the key, so
@@ -322,7 +322,7 @@ $js = @'
   return { installed: window.fetch !== window.__origFetch };
 })()
 '@
-agent-browser eval $js
+$js | agent-browser eval --stdin
 ```
 
 Rules:
@@ -399,6 +399,15 @@ If `agent:dev:stop` fails during sandbox deletion with a transient WebView file 
 - A retained local-only journal unlocks automatically. Verify the selected file before using it.
 - Never use `--use-real-config` for automated testing. It exposes real data to the debug session.
 
+## Release Build With Its Own Data
+
+Use this for a speed or memory measurement, or for a try by the user.
+
+- `bun run tauri build --no-bundle` makes `target/release/mini-diarium.exe` with the frontend inside. Start a copy in a scratch folder, so that a later build does not find the file in use.
+- Set `MINI_DIARIUM_APP_DIR`, `MINI_DIARIUM_WEBVIEW_DATA_DIR` and `MINI_DIARIUM_FONTS_DIR` to folders in the scratch folder, set `MINI_DIARIUM_E2E=1`, and remove an inherited `MINI_DIARIUM_DATA_DIR`. Without `MINI_DIARIUM_APP_DIR` the app opens the user's real data.
+- `MINI_DIARIUM_E2E=1` keeps the window state out of the real app folder. The window starts at 800×660.
+- For CDP, also set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-address=127.0.0.1 --remote-debugging-port=<port>'`.
+
 ## Troubleshooting
 
 - Cold builds can take minutes. Use status to see the last phase.
@@ -410,13 +419,13 @@ If `agent:dev:stop` fails during sandbox deletion with a transient WebView file 
 - **A wrapper around `__TAURI_INTERNALS__.invoke` "installs" but sees no calls**: `invoke` is non-writable, so the assignment failed silently. Wrap `window.fetch` instead — see "Fake Native Dialogs And Slow Backend Calls".
 - **A click hangs the flow and the user reports an open OS file dialog**: a native dialog opened without a fake. Close it yourself (see "Close A Stray Native Dialog"), then install the IPC interceptor before you click again.
 - Default ports are selected automatically. An explicitly occupied port fails. Use the returned port.
-- If start succeeds but the page target is not immediately recorded, run `bun run agent:dev:probe` (poll it — see "Detecting readiness" above). Probe resolves the current page target from the live `/json` list.
+- If start succeeds but the page target is not immediately recorded, run `bun run agent:dev:probe` until it reports the page target. Probe resolves the current page target from the live `/json` list.
 - If probe says `cdp unreachable`, inspect `.agent-dev/dev.log`.
 - If probe says the managed PIDs are not alive, the dev session is gone. Start a new one.
 - If a stop attempt fails, do not delete `.agent-dev/state.json` by hand until you understand which root is still alive.
 - If `agent:dev:stop` fails with `EBUSY` while deleting a WebView cache file, rerun `bun run agent:dev:stop -- --keep-sandbox`. Verify that the reported port is closed; if it is, the session shutdown is good enough for task cleanup.
 - **Journal locks repeatedly during session**: If the app is configured with a short `autoLockTimeout` (< 30 s), the idle timer fires between CDP roundtrips. `eval` calls do not count as user activity. A bare `localStorage` patch does **not** fix this on its own — it only changes what a future page load reads, not the live in-memory value the idle timer effect actually uses. Drive the real Preferences → Security UI to change it live, or patch `localStorage` and then reload — see "Auto-lock timer interference" under "Read Or Verify Preferences" above.
-- **Dev server reports `ready` but the page never loads past "Loading Mini Diarium..." / `agent-browser` snapshot returns `(empty page)` forever**: seen twice — Vite's dependency optimizer can wedge itself into a state where it logs `ready in NNN ms` and accepts the TCP connection (`Get-NetTCPConnection -LocalPort 1420` shows `Listen`/`Established`), but never actually completes an HTTP response for `/src/index.tsx` or any other module — `curl`/`Invoke-WebRequest` to `http://localhost:1420/` hang and time out even though the port is open. This is a stale `node_modules/.vite` optimizer cache, not a CDP/agent-browser problem or an app bug — confirm with a direct request to the dev server port before assuming the browser side is at fault. Fix: `bun run agent:dev:stop`, delete `node_modules/.vite`, then `bun run agent:dev:start` again. The next start takes longer (full dependency re-bundle) but comes up clean.
+- **Dev server reports `ready` but the page never loads past "Loading Mini Diarium..." / `agent-browser` snapshot returns `(empty page)` forever**: Vite's dependency optimizer can wedge itself into a state where it logs `ready in NNN ms` and accepts the TCP connection (`Get-NetTCPConnection -LocalPort 1420` shows `Listen`/`Established`), but never actually completes an HTTP response for `/src/index.tsx` or any other module — `curl`/`Invoke-WebRequest` to `http://localhost:1420/` hang and time out even though the port is open. This is a stale `node_modules/.vite` optimizer cache, not a CDP/agent-browser problem or an app bug — confirm with a direct request to the dev server port before assuming the browser side is at fault. Fix: `bun run agent:dev:stop`, delete `node_modules/.vite`, then `bun run agent:dev:start` again. The next start takes longer (full dependency re-bundle) but comes up clean.
 
 ## What This Skill Does Not Do
 

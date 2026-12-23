@@ -1,15 +1,19 @@
 pub mod attachments;
 pub mod auth;
 pub mod backup;
+pub mod backup_folder;
 pub mod backup_inspect;
 pub mod backup_triggers;
 pub mod debug;
+mod destination;
 pub mod entries;
 pub mod export;
+pub(crate) mod external_backups;
 pub mod files;
 pub mod fonts;
 pub mod images;
-pub mod import;
+pub mod jobs;
+pub mod journal_recovery;
 pub mod menu;
 pub mod navigation;
 pub mod platform;
@@ -65,6 +69,23 @@ async fn run_editor_command<T: Send + 'static>(
     work: impl FnOnce(&auth::DiaryState) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     run_blocking(app, move |app| work(&app.state::<auth::DiaryState>())).await
+}
+
+/// Like [`run_editor_command`], for a command whose ids or values belong to the journal that is
+/// open when the frontend calls it. It can wait a long time for an import, and the user can
+/// open another journal in that time: then [`auth::JournalRef`] refuses the access.
+async fn run_journal_command<T: Send + 'static>(
+    app: AppHandle,
+    work: impl FnOnce(auth::JournalRef<'_>) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let called = app.state::<auth::DiaryState>().jobs.transitions();
+    run_blocking(app, move |app| {
+        work(auth::JournalRef::called_at(
+            &app.state::<auth::DiaryState>(),
+            called,
+        ))
+    })
+    .await
 }
 
 /// The testable core of [`run_blocking`]: runs `work` on the blocking pool and calls `lock`

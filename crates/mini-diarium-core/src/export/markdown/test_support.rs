@@ -1,6 +1,9 @@
 //! Shared test fixtures for the `markdown` submodules. Compiled only under `cfg(test)`.
 
+use super::{markdown_of, render_inline, AssetLinks, AttachmentAsset, TITLE};
 use crate::db::queries::DiaryEntry;
+use crate::export::test_support::export_entries;
+use crate::export::AttachmentsMap;
 use std::collections::HashMap;
 
 /// A canonical single-entry fixture (id 1) used across the markdown writer tests.
@@ -41,4 +44,41 @@ pub fn tiny_png_img_tag() -> String {
         r#"<img src="data:image/png;base64,{}" alt="">"#,
         TINY_PNG_B64
     )
+}
+
+type Tags = HashMap<i64, Vec<String>>;
+type Picture = (String, Vec<u8>);
+
+/// The text of [`super::export_with_assets`], its pictures and its attachment files.
+pub fn markdown_with_assets(
+    entries: Vec<DiaryEntry>,
+    tags: &Tags,
+    attachments: &AttachmentsMap,
+) -> (String, Vec<Picture>, Vec<AttachmentAsset>) {
+    let mut render = AssetLinks::default();
+    let (mut text, mut pictures, mut files) = (TITLE.to_string(), vec![], vec![]);
+    for item in export_entries(entries, tags, attachments) {
+        let entry = render.render(&item);
+        text += &markdown_of(&item, &entry.text);
+        pictures.extend(entry.pictures);
+        files.extend(entry.attachments);
+    }
+    (text, pictures, files)
+}
+
+/// The text of [`super::export_inline`].
+pub fn markdown_inline(
+    entries: Vec<DiaryEntry>,
+    tags: &Tags,
+    attachments: &AttachmentsMap,
+) -> String {
+    let mut pictures = 0;
+    let items = export_entries(entries, tags, attachments).into_iter();
+    let texts = items.map(|item| markdown_of(&item, &render_inline(&item, &mut pictures)));
+    format!("{TITLE}{}", texts.collect::<String>())
+}
+
+/// Entries without pictures and attachments.
+pub fn markdown_text(entries: Vec<DiaryEntry>, tags: &Tags) -> String {
+    markdown_inline(entries, tags, &HashMap::new())
 }

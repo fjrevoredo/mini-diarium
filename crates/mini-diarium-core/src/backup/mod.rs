@@ -14,6 +14,8 @@
 //! | [`inspect`] | Reading a snapshot read-only without adopting it (Milestone 4). |
 //! | [`restore`] | Rolling the live journal back to a snapshot (Milestone 4). |
 //! | [`restore_entries`] | Restoring individual entries out of a snapshot (Milestone 4). |
+//! | [`external`] | User backups in a folder that the user selected. |
+//! | [`recovery`] | Turning a backup file into a new journal file. |
 //! | [`relocate`] | Moving the backups directory when a journal moves (Milestone 5). |
 //! | this file | Orchestration — the sequence the layers run in. |
 //!
@@ -25,9 +27,11 @@
 //! partially written copy was indistinguishable from a good one, and the backup was taken
 //! **after** unlock rather than before the migration that might damage the journal.
 
+pub mod external;
 pub mod inspect;
 pub mod manifest;
 pub mod policy;
+pub mod recovery;
 pub mod relocate;
 pub mod restore;
 pub mod restore_entries;
@@ -40,6 +44,7 @@ use log::{info, warn};
 
 use crate::db::DatabaseConnection;
 
+pub use external::{is_external_location, ExternalStore};
 pub use inspect::{
     compare_snapshot_credentials, list_snapshot_entries, open_snapshot_readonly,
     SnapshotCredential, SnapshotCredentialReport, SnapshotEntry,
@@ -202,11 +207,14 @@ pub fn create_snapshot(
             log::debug!("Snapshot skipped: {reason:?}");
             Ok(SnapshotOutcome::Skipped(reason))
         }
-        SnapshotDecision::Take => manifest.record_write(
-            write_snapshot(db, ctx, &store, trigger.clone()),
-            now,
-            trigger,
-        ),
+        SnapshotDecision::Take => {
+            let file_name = store::snapshot_file_name(ctx.backups_dir, Local::now());
+            manifest.record_write(
+                write_snapshot(db, ctx, &store, trigger.clone(), file_name),
+                now,
+                trigger,
+            )
+        }
     };
     if result.is_ok() && ctx.retention {
         apply_retention(&mut manifest, &store, &policy, now, ctx);
@@ -247,12 +255,11 @@ fn write_snapshot(
     ctx: &BackupContext,
     store: &FsSnapshotStore,
     trigger: SnapshotTrigger,
+    file_name: String,
 ) -> Result<SnapshotMeta, String> {
     // Read the change counter *before* writing, so the recorded value is the state the
     // snapshot actually captures.
     let sqlite_change_counter = store::read_change_counter(ctx.db_path);
-    let file_name = store::snapshot_file_name(ctx.backups_dir, Local::now());
-
     let byte_size = store.write(db, &file_name)?;
     let described = store
         .read(&file_name)

@@ -1,4 +1,4 @@
-import { translator, flatten, resolveTemplate } from '@solid-primitives/i18n';
+import { translator, flatten } from '@solid-primitives/i18n';
 import { createSignal, createContext, useContext, createComponent } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import en from './locales/en';
@@ -59,7 +59,7 @@ export type T = (key: keyof FlatEn, params?: Record<string, string | number>) =>
 const _rawT = translator(() => {
   activeLocaleDict();
   return currentLocaleDict;
-}, resolveTemplate);
+}, fillTemplate);
 
 // Wrap the raw translator so T always returns string.
 // Falls back to the key name if a key is somehow missing (aids debugging).
@@ -68,6 +68,17 @@ function wrapTranslator(): T {
   // of all dict values (including nested objects for intermediate keys). At runtime
   // only leaf string values are reachable via keyof FlatEn.
   return (key, params) => (_rawT(key, params) as string | undefined) ?? String(key);
+}
+
+/**
+ * Replaces each `{{ name }}` in one pass. A value goes in unchanged, also when it contains `$` or
+ * text such as `{{ version }}`: values can come from a plugin script.
+ */
+function fillTemplate(template: string, params?: Record<string, unknown>): string {
+  if (!params) return template;
+  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (placeholder, name: string) =>
+    name in params ? String(params[name]) : placeholder,
+  );
 }
 
 // Exported so that unit tests can exercise the translator directly without

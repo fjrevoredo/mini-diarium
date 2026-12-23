@@ -4,6 +4,14 @@ import { invoke } from '@tauri-apps/api/core';
 export interface ImportResult {
   entries_imported: number;
   entries_skipped: number;
+  pictures_skipped: SkippedPicture[];
+}
+
+/** A picture that an import left out. The numbers start at 1. */
+export interface SkippedPicture {
+  entry: number;
+  date: string;
+  picture: number;
 }
 
 // Export commands
@@ -15,17 +23,6 @@ export interface ExportResult {
 export interface ExportOptions {
   dateFrom?: string;
   dateTo?: string;
-}
-
-export async function exportJson(filePath: string, options?: ExportOptions): Promise<ExportResult> {
-  return await invoke('export_json', { filePath, ...options });
-}
-
-export async function exportMarkdown(
-  filePath: string,
-  options?: ExportOptions,
-): Promise<ExportResult> {
-  return await invoke('export_markdown', { filePath, ...options });
 }
 
 export interface PrintLabels {

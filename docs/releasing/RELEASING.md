@@ -514,6 +514,10 @@ yet in a release as of 2026-09-01 — drop this flag once a release containing t
   account, with a client secret.
 - Repository secrets: `PARTNER_CENTER_TENANT_ID`, `PARTNER_CENTER_SELLER_ID`,
   `PARTNER_CENTER_CLIENT_ID`, `PARTNER_CENTER_CLIENT_SECRET`, and `MSSTORE_PRODUCT_ID`.
+  - `PARTNER_CENTER_SELLER_ID` is the numeric Seller ID, not the Publisher ID (a GUID).
+    `msstore reconfigure` accepts only a number. Find it in Partner Center → Account settings →
+    Organization profile → Legal info → Developer.
+  - `PARTNER_CENTER_CLIENT_SECRET` is the **Value** of the client secret, not its Secret ID.
 
 > **If the Partner Center account is a single personal Microsoft account** (no
 > company/work account, as here), it likely has **no existing Entra tenant** to

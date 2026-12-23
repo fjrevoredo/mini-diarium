@@ -1,4 +1,5 @@
 import { refreshEntryMembership } from '../../state/entries';
+import { loadAllTags } from '../../state/tags';
 import { editorSession, editorDraining } from '../../state/editorSession';
 import { createSignal, onSettled, Show } from 'solid-js';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
@@ -108,6 +109,12 @@ export default function MainLayout() {
     };
   });
 
+  const handleImportComplete = () => {
+    void refreshEntryMembership();
+    // An import can create tags.
+    loadAllTags().catch((err) => log.error('Failed to load tags:', err));
+  };
+
   return (
     <div class="flex h-full overflow-hidden bg-secondary">
       {/* Backdrop that fades out on mount — creates the blur-dissolve unlock animation */}
@@ -150,7 +157,7 @@ export default function MainLayout() {
       <ImportOverlay
         isOpen={isImportOpen()}
         onClose={() => setIsImportOpen(false)}
-        onImportComplete={() => void refreshEntryMembership()}
+        onImportComplete={handleImportComplete}
       />
       <ExportOverlay isOpen={isExportOpen()} onClose={() => setIsExportOpen(false)} />
       <NotificationsOverlay />

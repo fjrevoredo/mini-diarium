@@ -1,20 +1,15 @@
-import { connectToApp, authenticate, dismissOnboardingTour, waitForRemoved } from './helpers';
+import {
+  connectToApp,
+  authenticate,
+  closePreferences,
+  dismissOnboardingTour,
+  openBackups,
+  waitForRemoved,
+} from './helpers';
 
 const password = 'e2e-test-password-123';
 const toggle = '[data-testid="backups-auto-toggle"]';
 const rows = '[data-testid="backups-section-user"] [data-testid="backups-list-item"]';
-async function openBackups() {
-  await $('[data-testid="header-more-menu-trigger"]').waitForClickable();
-  await $('[data-testid="header-more-menu-trigger"]').click();
-  await $('[data-testid="header-more-menu-preferences-item"]').click();
-  await $('#pref-tab-backups').waitForClickable();
-  await $('#pref-tab-backups').click();
-  await $(toggle).waitForClickable();
-}
-async function closeBackups() {
-  await browser.keys(['Escape']);
-  await waitForRemoved('[data-testid="preferences-overlay"]', 'Preferences remained open');
-}
 
 describe('Per-journal backups', () => {
   it('keeps user backups on lock while disabled and allows manual backups', async () => {
@@ -38,7 +33,7 @@ describe('Per-journal backups', () => {
       await browser.waitUntil(async () => keep.isFocused(), { timeoutMsg: 'Keep lacks focus' });
       await browser.keys('Enter');
       await waitForRemoved('[data-testid="backups-keep"]', 'Keep did not dismiss the dialog');
-      await closeBackups();
+      await closePreferences();
       await $('.ProseMirror').click();
       await browser.keys('Backup switch check');
       await browser.pause(2500);
@@ -52,15 +47,15 @@ describe('Per-journal backups', () => {
       await browser.waitUntil(async () => (await $$(rows).length) === count + 1);
       const safetyRows = rows.replace('section-user', 'section-safety');
       const before = await $$(safetyRows).length;
-      await browser.execute((selector) => {
-        const original = window.confirm;
-        try {
-          window.confirm = () => true;
-          document.querySelector<HTMLButtonElement>(selector)!.click();
-        } finally {
-          window.confirm = original;
-        }
-      }, rows + ' [data-testid="backups-restore-button"]');
+      const restore = rows + ' [data-testid="backups-restore-button"]';
+      await $$(restore)[0].click();
+      await $('[data-testid="confirm-dialog-cancel-button"]').waitForDisplayed();
+      await $('[data-testid="confirm-dialog-cancel-button"]').click();
+      await waitForRemoved('[data-testid="confirm-dialog"]', 'Cancel did not close the question');
+      expect(await $$(safetyRows).length).toBe(before);
+      await $$(restore)[0].click();
+      await $('[data-testid="confirm-dialog-confirm-button"]').waitForDisplayed();
+      await $('[data-testid="confirm-dialog-confirm-button"]').click();
       await $('[data-testid="backups-restore-success"]').waitForDisplayed();
       await browser.waitUntil(async () => (await $$(safetyRows).length) === before + 1);
     } finally {

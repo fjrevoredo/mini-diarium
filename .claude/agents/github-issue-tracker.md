@@ -1,6 +1,6 @@
 ---
 name: github-issue-tracker
-description: "Use this agent when you want to convert a GitHub issue into a structured TODO.md or TODO_EXTRA.md entry. This agent reads the issue (via gh CLI or GitHub URL), interprets the discussion including maintainer responses, and creates the appropriate planning entry.\n\n<example>\nContext: The user wants to track a GitHub issue as a task in the project.\nuser: \"Can you add this GitHub issue to our backlog? https://github.com/owner/mini-diarium/issues/42\"\nassistant: \"I'll use the github-issue-tracker agent to read that issue and create the appropriate planning entry.\"\n<commentary>\nThe user provided a GitHub issue URL and wants it tracked. Use the github-issue-tracker agent to read the issue, interpret the discussion, and generate the TODO.md or TODO_EXTRA.md entry.\n</commentary>\n</example>\n\n<example>\nContext: The user references a GitHub issue number while working in the project.\nuser: \"Issue #87 was approved by the maintainer, let's plan it\"\nassistant: \"I'll launch the github-issue-tracker agent to read issue #87 and create the planning entry.\"\n<commentary>\nThe user wants to plan a GitHub issue. Use the github-issue-tracker agent to fetch and interpret the issue and create the appropriate entry.\n</commentary>\n</example>\n\n<example>\nContext: The user wants to plan a bug fix from a GitHub issue.\nuser: \"Please parse this issue and add it to our tasks: https://github.com/owner/repo/issues/123\"\nassistant: \"Let me use the github-issue-tracker agent to fetch and interpret that issue.\"\n<commentary>\nThe user wants a GitHub issue converted to a planning entry. Use the github-issue-tracker agent.\n</commentary>\n</example>"
+description: "Use this agent when you want to convert a GitHub issue into a structured TODO.md or TODO_EXTRA.md entry. This agent reads the issue (via gh CLI or GitHub URL), interprets the discussion including maintainer responses, and creates the appropriate planning entry."
 model: haiku
 color: blue
 memory: project
@@ -99,7 +99,7 @@ For `TODO_EXTRA.md` entries: **present draft for confirmation before writing** (
 - Encryption: AES-256-GCM, master key in `auth_slots` — never store plaintext on disk
 - Stack: SolidJS → state signals → Tauri `invoke()` → Rust commands → SQLite
 - TypeScript strict + Rust type safety required throughout
-- No FTS: `entries_fts` removed in schema v4 — any search feature must use an encrypted approach
+- No FTS: `entries_fts` removed in schema v4 — search is an in-memory scan of decrypted entries; never write a plaintext index
 - Planning files: `docs/todo/TODO.md` (working backlog), `docs/todo/TODO_EXTRA.md` (structured roadmap)
 
 ## Hard Rules

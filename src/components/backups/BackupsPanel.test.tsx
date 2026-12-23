@@ -43,6 +43,10 @@ const { overviewMock, setAutomatic, clearUser } = vi.hoisted(() => ({
 vi.mock('../../lib/tauri', () => ({
   setUserBackupsEnabled: setAutomatic,
   deleteUserBackups: clearUser,
+  getBackupPlaces: vi.fn(() =>
+    Promise.resolve({ selected: null, user: null, safety: null, waiting: null }),
+  ),
+  isFlatpakSandbox: vi.fn(() => Promise.resolve(false)),
   listBackups: mockListBackups,
   getBackupOverview: async () => {
     const supplied = overviewMock();
@@ -62,6 +66,9 @@ vi.mock('../../lib/tauri', () => ({
   revealBackupsFolder: mockRevealBackupsFolder,
   restoreBackup: mockRestoreBackup,
 }));
+
+const { mockConfirm } = vi.hoisted(() => ({ mockConfirm: vi.fn() }));
+vi.mock('../../state/confirm-dialog', () => ({ confirmInApp: mockConfirm }));
 
 const { mockJournals, mockActiveJournalId } = vi.hoisted(() => ({
   mockJournals: vi.fn(() => [] as { id: string; auto_protected: boolean }[]),
@@ -405,7 +412,7 @@ describe('BackupsPanel', () => {
   });
 
   it('takes a snapshot on demand and reloads the list', async () => {
-    mockCreateBackupNow.mockResolvedValue(snapshot());
+    mockCreateBackupNow.mockResolvedValue({ snapshot: snapshot(), pending: false });
     renderWithI18n(() => <BackupsPanel isVisible={visible} />);
     await waitFor(() => expect(screen.getByTestId('backups-empty')).toBeInTheDocument());
 
@@ -429,25 +436,50 @@ describe('BackupsPanel', () => {
     it('confirms before restoring, naming the snapshot, and does nothing if cancelled', async () => {
       mockListBackups.mockResolvedValue([snapshot()]);
       mockGetBackupHealth.mockResolvedValue(health());
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      let answer!: (confirmed: boolean) => void;
+      mockConfirm.mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)));
 
       renderWithI18n(() => <BackupsPanel isVisible={visible} />);
       await waitFor(() => expect(screen.getByTestId('backups-restore-button')).toBeInTheDocument());
 
       fireEvent.click(screen.getByTestId('backups-restore-button'));
 
-      expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Restore the journal'));
+      expect(mockConfirm).toHaveBeenCalledWith(
+        expect.stringContaining('Restore the journal'),
+        expect.objectContaining({ confirmLabel: 'Restore' }),
+      );
+      await waitFor(() => expect(screen.getByTestId('backups-restore-button')).toBeDisabled());
+      expect(mockRestoreBackup).not.toHaveBeenCalled();
+
+      answer(false);
+      await waitFor(() => expect(screen.getByTestId('backups-restore-button')).toBeEnabled());
       expect(mockRestoreBackup).not.toHaveBeenCalled();
       expect(mockExecuteCleanupCallbacks).not.toHaveBeenCalled();
       expect(mockRefreshAfterRestore).not.toHaveBeenCalled();
+    });
 
-      confirmSpy.mockRestore();
+    it('deletes a backup only after the user confirms', async () => {
+      mockListBackups.mockResolvedValue([snapshot()]);
+      mockGetBackupHealth.mockResolvedValue(health());
+      mockConfirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+      renderWithI18n(() => <BackupsPanel isVisible={visible} />);
+      await waitFor(() => expect(screen.getByTestId('backups-restore-button')).toBeInTheDocument());
+      const deleteButton = () => screen.getByRole('button', { name: 'Delete' });
+
+      fireEvent.click(deleteButton());
+      await waitFor(() => expect(mockConfirm).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(deleteButton()).toBeEnabled());
+      expect(mockDeleteBackup).not.toHaveBeenCalled();
+
+      fireEvent.click(deleteButton());
+      await waitFor(() => expect(mockDeleteBackup).toHaveBeenCalledTimes(1));
     });
 
     it('restores the confirmed snapshot and shows a success message naming the safety snapshot', async () => {
       mockListBackups.mockResolvedValueOnce([snapshot()]);
       mockGetBackupHealth.mockResolvedValue(health());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      mockConfirm.mockResolvedValue(true);
       mockRestoreBackup.mockResolvedValue({
         restored: true,
         safety_snapshot: 'backup-2026-08-11-14h30m00.db',
@@ -506,7 +538,7 @@ describe('BackupsPanel', () => {
       // happened by restoring the safety snapshot on top of it.
       mockListBackups.mockResolvedValueOnce([snapshot()]);
       mockGetBackupHealth.mockResolvedValue(health());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      mockConfirm.mockResolvedValue(true);
       mockRestoreBackup.mockResolvedValue({
         restored: true,
         safety_snapshot: 'backup-2026-08-11-14h30m00.db',
@@ -536,7 +568,7 @@ describe('BackupsPanel', () => {
       // subsequent listBackups/getBackupHealth call) fails outright.
       mockListBackups.mockResolvedValueOnce([snapshot()]);
       mockGetBackupHealth.mockResolvedValue(health());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      mockConfirm.mockResolvedValue(true);
       mockRestoreBackup.mockResolvedValue({
         restored: true,
         safety_snapshot: 'backup-2026-08-11-14h30m00.db',
@@ -568,7 +600,7 @@ describe('BackupsPanel', () => {
     it('shows a sanitized error, and no success message, when the restore fails', async () => {
       mockListBackups.mockResolvedValue([snapshot()]);
       mockGetBackupHealth.mockResolvedValue(health());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      mockConfirm.mockResolvedValue(true);
       vi.mocked(invoke).mockResolvedValueOnce('90');
       mockRestoreBackup.mockRejectedValue('This backup could not be restored: wrong key.');
 
@@ -599,7 +631,7 @@ describe('BackupsPanel', () => {
       async ({ restored }) => {
         mockListBackups.mockResolvedValue([snapshot()]);
         mockGetBackupHealth.mockResolvedValue(health());
-        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        mockConfirm.mockResolvedValue(true);
         if (restored) {
           mockRestoreBackup.mockResolvedValue({
             restored: true,
@@ -654,7 +686,7 @@ describe('BackupsPanel', () => {
       const [rowA, rowB] = twoRows();
       mockListBackups.mockResolvedValue([rowA, rowB]);
       mockGetBackupHealth.mockResolvedValue(health());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      mockConfirm.mockResolvedValue(true);
       const restorePromise = deferred<{ restored: boolean; safety_snapshot: string | null }>();
       mockRestoreBackup.mockReturnValue(restorePromise.promise);
 
@@ -687,7 +719,7 @@ describe('BackupsPanel', () => {
       const [rowA] = twoRows();
       mockListBackups.mockResolvedValue([rowA]);
       mockGetBackupHealth.mockResolvedValue(health());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      mockConfirm.mockResolvedValue(true);
       const restorePromise = deferred<{ restored: boolean; safety_snapshot: string | null }>();
       mockRestoreBackup.mockReturnValue(restorePromise.promise);
 
@@ -713,7 +745,7 @@ describe('BackupsPanel', () => {
       const [rowA, rowB] = twoRows();
       mockListBackups.mockResolvedValue([rowA, rowB]);
       mockGetBackupHealth.mockResolvedValue(health());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      mockConfirm.mockResolvedValue(true);
       const restorePromise = deferred<{ restored: boolean; safety_snapshot: string | null }>();
       mockRestoreBackup.mockReturnValue(restorePromise.promise);
 
@@ -746,7 +778,7 @@ describe('BackupsPanel', () => {
       const [rowA] = twoRows();
       mockListBackups.mockResolvedValue([rowA]);
       mockGetBackupHealth.mockResolvedValue(health());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      mockConfirm.mockResolvedValue(true);
       const restorePromise = deferred<{ restored: boolean; safety_snapshot: string | null }>();
       mockRestoreBackup.mockReturnValue(restorePromise.promise);
 
@@ -772,7 +804,7 @@ describe('BackupsPanel', () => {
       const [rowA] = twoRows();
       mockListBackups.mockResolvedValue([rowA]);
       mockGetBackupHealth.mockResolvedValue(health());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      mockConfirm.mockResolvedValue(true);
       const restorePromise = deferred<{ restored: boolean; safety_snapshot: string | null }>();
       mockRestoreBackup.mockReturnValue(restorePromise.promise);
 
@@ -795,7 +827,7 @@ describe('BackupsPanel', () => {
       const [rowA, rowB] = twoRows();
       mockListBackups.mockResolvedValue([rowA, rowB]);
       mockGetBackupHealth.mockResolvedValue(health());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      mockConfirm.mockResolvedValue(true);
       const deletePromise = deferred<void>();
       mockDeleteBackup.mockReturnValue(deletePromise.promise);
 
@@ -835,7 +867,7 @@ describe('BackupsPanel', () => {
       mockGetBackupHealth
         .mockReturnValueOnce(staleHealthD.promise)
         .mockReturnValueOnce(freshHealthD.promise);
-      mockCreateBackupNow.mockResolvedValue(undefined);
+      mockCreateBackupNow.mockResolvedValue({ snapshot: snapshot(), pending: false });
 
       renderWithI18n(() => <BackupsPanel isVisible={visible} />);
       // The visibility effect's load() (generation 1, "stale") is now in flight.
@@ -883,7 +915,7 @@ describe('BackupsPanel', () => {
       mockGetBackupHealth
         .mockReturnValueOnce(staleHealthD.promise)
         .mockReturnValueOnce(freshHealthD.promise);
-      mockCreateBackupNow.mockResolvedValue(undefined);
+      mockCreateBackupNow.mockResolvedValue({ snapshot: snapshot(), pending: false });
 
       renderWithI18n(() => <BackupsPanel isVisible={visible} />);
       await waitFor(() => expect(mockListBackups).toHaveBeenCalledTimes(1));
@@ -926,7 +958,7 @@ describe('BackupsPanel', () => {
       mockGetBackupHealth
         .mockReturnValueOnce(staleHealthD.promise)
         .mockReturnValueOnce(freshHealthD.promise);
-      mockCreateBackupNow.mockResolvedValue(undefined);
+      mockCreateBackupNow.mockResolvedValue({ snapshot: snapshot(), pending: false });
 
       renderWithI18n(() => <BackupsPanel isVisible={visible} />);
       await waitFor(() => expect(mockListBackups).toHaveBeenCalledTimes(1));

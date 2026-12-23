@@ -58,6 +58,10 @@ Current references:
 - `src/state/preferences.ts`
 - `docs/decisions/2026-05-settings-storage-taxonomy.md`
 
+### Clamp Changed Preference Limits Once
+
+When the valid range of a numeric preference changes, stored values can be outside the new range. Clamp the value in `loadPreferences()` (`src/state/preferences.ts`, see `autoLockTimeout`) and in the Preferences input. Do not clamp in each consumer, and do not add a migration flag.
+
 ### Re-check The Token After Every Await
 
 After every `await`, re-check the token captured before it (session, entry, revision, filter) before writing shared state. An awaited reply can arrive after a lock, a journal switch, a restore, a navigation, a cleared filter, or a newer request. If you write it without a check, it overwrites the newer state, or it brings back state that a reset cleared.
@@ -441,7 +445,8 @@ Component tests use Vitest and `@solidjs/testing-library`.
 
 - Use `renderWithI18n(() => <Component />)`, not bare `render()`, for components that render translated text.
 - Keep Tauri command mocks at the wrapper or state boundary.
-- Use `waitFor` or async queries for UI that changes after promises, effects, or resources.
+- Use `waitFor` for UI that changes after promises, effects, or resources. After an awaited state change, prefer `await waitFor(() => expect(screen.getByText(text)).toBeInTheDocument())` to `screen.findByText(text)`, which can miss an element that is present. Let the on-mount load settle before you interact.
+- Assert real behavior. A test that only runs lines raises coverage but protects nothing. If you find a weak test next to your change, fix it.
 - Do not assert private signal names when a visible behavior or wrapper call can be asserted.
 
 Reference:

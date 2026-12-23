@@ -1,7 +1,8 @@
-import { createSignal, createEffect, Show, For } from 'solid-js';
+import { createSignal, createEffect, onSettled, Show, For } from 'solid-js';
+import { listen } from '@tauri-apps/api/event';
 import { Dialog } from '../ui/Dialog';
 import * as tauri from '../../lib/tauri';
-import type { BackupHealth, SnapshotMeta, SnapshotTrigger } from '../../lib/tauri';
+import type { BackupHealth, ListedSnapshot, SnapshotMeta, SnapshotTrigger } from '../../lib/tauri';
 import { mapTauriError } from '../../lib/errors';
 import { useI18n, type T } from '../../i18n';
 import { preferences } from '../../state/preferences';
@@ -10,13 +11,19 @@ import { executeCleanupCallbacks } from '../../state/entries';
 import { refreshAfterRestore } from '../../state/session';
 import { drainEditor, reconcileRestore } from '../../state/editorSession';
 import { sessionLost } from '../../state/auth';
+import { cancelJobForTransition } from '../../state/jobs';
+import { confirmInApp } from '../../state/confirm-dialog';
+import { createLogger } from '../../lib/logger';
+import BackupPlace from './BackupPlace';
+import BackupFolderSection, { describeFolderProblem } from './BackupFolderSection';
 import BackupInspectDialog from './BackupInspectDialog';
+
+const log = createLogger('BackupsPanel');
 
 /**
  * The Backups panel, shared by Preferences → Backups and the unlock screen.
  *
- * Read-only by nature: nothing here modifies a journal. The three actions it does offer
- * (take a snapshot, re-check one, delete one) act on the backups directory, never on
+ * Except for a restore, the actions here act on the backups and on their folder, never on
  * entries.
  *
  * `reduced` is the pre-auth mode. The *payload* is identical — snapshot metadata needs no
@@ -97,6 +104,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
   const t = useI18n();
 
   const [overview, setOverview] = createSignal<tauri.BackupOverview | null>(null);
+  const [places, setPlaces] = createSignal<tauri.BackupPlaces | null>(null);
   const [deleteOffer, setDeleteOffer] = createSignal<string | null>(null);
   const [inspectRef, setInspectRef] = createSignal<tauri.BackupRef | null>(null);
   const [isLoading, setIsLoading] = createSignal(false);
@@ -124,16 +132,21 @@ export default function BackupsPanel(props: BackupsPanelProps) {
     return () => generation === panelGeneration && id === activeJournalId() && props.isVisible();
   };
 
-  const load = async () => {
+  /** `quiet` keeps the list on the screen, for a refresh that the user did not start. */
+  const load = async (quiet = false) => {
     const myGeneration = ++loadGeneration;
-    setIsLoading(true);
-    setError(null);
+    if (!quiet) setIsLoading(true);
+    if (!quiet) setError(null);
     try {
       const data = await (props.reduced
         ? tauri.listBackupsUnauthenticated()
         : tauri.getBackupOverview());
       if (myGeneration !== loadGeneration) return;
       setOverview(data);
+      // The lock screen shows no path.
+      if (props.reduced || !data.journal_id) return;
+      const found = await tauri.getBackupPlaces(data.journal_id);
+      if (myGeneration === loadGeneration) setPlaces(found);
     } catch (err) {
       if (myGeneration !== loadGeneration) return;
       setError(mapTauriError(err, t));
@@ -156,43 +169,46 @@ export default function BackupsPanel(props: BackupsPanelProps) {
       setBusyAction(null);
       setPanelBusy(false);
       setOverview(null);
+      setPlaces(null);
       setDeleteOffer(null);
       setInspecting(null);
       if (isVisible) void load();
     },
   );
 
-  const handleBackUpNow = async () => {
-    setBusyAction('backup');
-    const current = capturePanel();
-    setPanelBusy(true);
-    setError(null);
-    setSuccessMessage(null);
-    try {
-      await tauri.createBackupNow();
-      if (!current()) return;
-      await load();
-    } catch (err) {
-      if (current()) setError(mapTauriError(err, t));
-    } finally {
-      if (current()) {
-        setBusyAction(null);
-        setPanelBusy(false);
-      }
-    }
-  };
+  onSettled(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen<string>('backups-changed', (event) => {
+      if (props.isVisible() && event.payload === overview()?.journal_id) void load(true);
+    })
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch((err) => log.error('Failed to register the backups listener:', err));
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  });
 
-  const handleVerify = async (ref: tauri.BackupRef) => {
-    setBusyAction('verify');
-    setBusyFile(ref);
+  /**
+   * Runs one action: blocks the others, clears old messages and shows an error. `busy` names
+   * the control that shows the progress.
+   */
+  const run = async (
+    action: (isCurrent: () => boolean) => Promise<void>,
+    busy?: { action: 'backup' | 'verify' | 'restore'; file?: tauri.BackupRef },
+  ) => {
     const current = capturePanel();
+    setBusyAction(busy?.action ?? null);
+    setBusyFile(busy?.file ?? null);
     setPanelBusy(true);
     setError(null);
     setSuccessMessage(null);
     try {
-      await tauri.verifyBackup(ref);
-      if (!current()) return;
-      await load();
+      await action(current);
     } catch (err) {
       if (current()) setError(mapTauriError(err, t));
     } finally {
@@ -204,88 +220,96 @@ export default function BackupsPanel(props: BackupsPanelProps) {
     }
   };
 
-  const handleDelete = async (ref: tauri.BackupRef) => {
-    // Deliberately the browser confirm rather than a native dialog: a native one is a
-    // separate OS window that steals focus and would trip the focus-loss auto-lock.
-    if (
-      !window.confirm(
-        (ref.store === 'safety' ? t('prefs.backups.safetyHint') + ' ' : '') +
-          t('prefs.backups.confirmDelete'),
-      )
-    )
-      return;
+  const handleBackUpNow = () =>
+    run(
+      async (current) => {
+        const { pending } = await tauri.createBackupNow();
+        if (!current()) return;
+        await load();
+        if (current() && pending) setSuccessMessage(t('prefs.backups.folder.createdWaiting'));
+      },
+      { action: 'backup' },
+    );
+
+  const handleVerify = (ref: tauri.BackupRef) =>
+    run(
+      async (current) => {
+        await tauri.verifyBackup(ref);
+        if (current()) await load();
+      },
+      { action: 'verify', file: ref },
+    );
+
+  /**
+   * Asks in the app. Never `window.confirm`: Tauri replaces it with a function that returns a
+   * promise, so a plain check of the result is always true. The panel stays busy meanwhile,
+   * because only one question can be open.
+   */
+  const confirmAction = async (message: string, action: string) => {
     const current = capturePanel();
     setPanelBusy(true);
-    setError(null);
-    setSuccessMessage(null);
-    try {
+    const confirmed = await confirmInApp(message, { title: action, confirmLabel: action });
+    if (!current()) return false;
+    setPanelBusy(false);
+    return confirmed;
+  };
+
+  const handleDelete = async (ref: tauri.BackupRef) => {
+    const confirmed = await confirmAction(
+      (ref.store === 'safety' ? t('prefs.backups.safetyHint') + ' ' : '') +
+        t('prefs.backups.confirmDelete'),
+      t('prefs.backups.delete'),
+    );
+    if (!confirmed) return;
+    await run(async (current) => {
       await tauri.deleteBackup(ref);
-      if (!current()) return;
-      await load();
-    } catch (err) {
-      if (current()) setError(mapTauriError(err, t));
-    } finally {
-      if (current()) {
-        setPanelBusy(false);
-      }
-    }
+      if (current()) await load();
+    });
   };
 
   const handleRestore = async (snapshot: SnapshotMeta, ref: tauri.BackupRef) => {
     // UX-2: name the snapshot, warn that entries written since will be replaced, and state
     // that a safety snapshot is taken first — before anything happens, not after.
-    if (
-      !window.confirm(
-        t('prefs.backups.confirmRestore', { when: formatInstant(snapshot.created_at) }),
-      )
-    ) {
-      return;
-    }
+    const confirmed = await confirmAction(
+      t('prefs.backups.confirmRestore', { when: formatInstant(snapshot.created_at) }),
+      t('prefs.backups.restore'),
+    );
+    if (!confirmed) return;
 
-    setBusyAction('restore');
-    setBusyFile(ref);
-    const current = capturePanel();
-    setPanelBusy(true);
-    setError(null);
-    setSuccessMessage(null);
-    try {
-      // Flush any pending edit into the live journal first, so it is captured by the safety
-      // snapshot the backend takes before swapping the file. Without this, unsaved typing
-      // would simply vanish — captured by neither the restored content nor the safety copy.
-      const result = await drainEditor(async () => {
-        await executeCleanupCallbacks();
-        return reconcileRestore(() => tauri.restoreBackup(ref), refreshAfterRestore, sessionLost);
-      });
-      // `load()` catches and reports its own errors via `error()` — it never throws, so a
-      // failed list refresh cannot be conflated with a failed restore below.
-      if (!current()) return;
-      await load();
+    await run(
+      async (current) => {
+        // Flush any pending edit into the live journal first, so it is captured by the safety
+        // snapshot the backend takes before swapping the file. Without this, unsaved typing
+        // would simply vanish — captured by neither the restored content nor the safety copy.
+        cancelJobForTransition();
+        const result = await drainEditor(async () => {
+          await executeCleanupCallbacks();
+          return reconcileRestore(() => tauri.restoreBackup(ref), refreshAfterRestore, sessionLost);
+        });
+        // `load()` catches and reports its own errors via `error()` — it never throws, so a
+        // failed list refresh cannot be conflated with a failed restore below.
+        if (!current()) return;
+        await load();
 
-      if (!current() || overview()?.journal_key !== ref.journal_key) return;
-      // Named directly from the restore result, not by searching the just-reloaded
-      // `snapshots()` list — that reload can fail (or simply not have run yet) even though
-      // the restore itself, and the safety snapshot it took, already committed (Task A4).
-      // Falls back to the generic message only when the field is genuinely absent, which
-      // means the attempt was aborted before a safety snapshot was ever taken.
-      setSuccessMessage(
-        result.safety_snapshot_created_at
-          ? t('prefs.backups.restoreSuccess', {
-              when: formatInstant(snapshot.created_at),
-              safetyWhen: formatInstant(result.safety_snapshot_created_at),
-            })
-          : t('prefs.backups.restoreSuccessGeneric', {
-              when: formatInstant(snapshot.created_at),
-            }),
-      );
-    } catch (err) {
-      if (current()) setError(mapTauriError(err, t));
-    } finally {
-      if (current()) {
-        setBusyAction(null);
-        setBusyFile(null);
-        setPanelBusy(false);
-      }
-    }
+        if (!current() || overview()?.journal_key !== ref.journal_key) return;
+        // Named directly from the restore result, not by searching the just-reloaded
+        // `snapshots()` list — that reload can fail (or simply not have run yet) even though
+        // the restore itself, and the safety snapshot it took, already committed (Task A4).
+        // Falls back to the generic message only when the field is genuinely absent, which
+        // means the attempt was aborted before a safety snapshot was ever taken.
+        setSuccessMessage(
+          result.safety_snapshot_created_at
+            ? t('prefs.backups.restoreSuccess', {
+                when: formatInstant(snapshot.created_at),
+                safetyWhen: formatInstant(result.safety_snapshot_created_at),
+              })
+            : t('prefs.backups.restoreSuccessGeneric', {
+                when: formatInstant(snapshot.created_at),
+              }),
+        );
+      },
+      { action: 'restore', file: ref },
+    );
   };
 
   const handleReveal = async (store: tauri.StoreKind) => {
@@ -331,9 +355,15 @@ export default function BackupsPanel(props: BackupsPanelProps) {
    * at all, a failed attempt means no *new* backups, an exceeded budget only means the
    * newest ones get trimmed.
    */
-  const problem = (health: () => BackupHealth | null, off: boolean) => {
+  const problem = (
+    health: () => BackupHealth | null,
+    off: boolean,
+    external?: tauri.ExternalBackupState | null,
+  ) => {
     const state = health();
     if (!state) return null;
+    const folderProblem = describeFolderProblem(external, t);
+    if (folderProblem) return folderProblem;
     // `directory_accessible` is "exists and can be listed, or does not exist yet and can be
     // created", so a journal that has simply never been backed up reports true. False means
     // the journal's own folder is gone, or something has taken the backups path's place.
@@ -350,30 +380,21 @@ export default function BackupsPanel(props: BackupsPanelProps) {
   const actionsDisabled = () => props.reduced === true;
 
   const changeAutomatic = async (enabled: boolean) => {
-    const data = overview();
-    if (!data?.journal_id) return;
-    const current = capturePanel();
-    setPanelBusy(true);
-    setError(null);
+    const id = overview()?.journal_id;
+    if (!id) return;
     setDeleteOffer(null);
-    try {
-      await tauri.setUserBackupsEnabled(data.journal_id, enabled);
+    await run(async (current) => {
+      await tauri.setUserBackupsEnabled(id, enabled);
       if (!current()) return;
       await load();
       if (
         current() &&
         !enabled &&
-        overview()?.journal_id === data.journal_id &&
+        overview()?.journal_id === id &&
         overview()?.user.snapshots.length
       )
-        setDeleteOffer(data.journal_id);
-    } catch (err) {
-      if (current()) setError(mapTauriError(err, t));
-    } finally {
-      if (current()) {
-        setPanelBusy(false);
-      }
-    }
+        setDeleteOffer(id);
+    });
   };
   const clearUser = async () => {
     const id = deleteOffer();
@@ -382,10 +403,12 @@ export default function BackupsPanel(props: BackupsPanelProps) {
     setPanelBusy(true);
     setDeleteOffer(null);
     try {
-      const { failed } = await tauri.deleteUserBackups(id);
+      const { failed, folder_unavailable } = await tauri.deleteUserBackups(id);
       if (!current()) return;
       await load();
-      if (current() && failed) setError(t('prefs.backups.deleteFailed'));
+      if (!current()) return;
+      if (folder_unavailable) setError(t('errors.backupFolder.unavailable'));
+      else if (failed) setError(t('prefs.backups.deleteFailed'));
     } catch (err) {
       if (!current()) return;
       await load();
@@ -398,7 +421,8 @@ export default function BackupsPanel(props: BackupsPanelProps) {
     const safety = store === 'safety';
     const off = () => !safety && overview()?.enabled === false;
     const health = () => overview()?.[store]?.health ?? null;
-    const snapshots = () => overview()?.[store]?.snapshots ?? [];
+    const snapshots = (): ListedSnapshot[] => overview()?.[store]?.snapshots ?? [];
+    const external = () => overview()?.[store]?.external ?? null;
     const ref = (snapshot: SnapshotMeta): tauri.BackupRef => ({
       journal_key: overview()?.journal_key ?? '',
       store,
@@ -414,6 +438,9 @@ export default function BackupsPanel(props: BackupsPanelProps) {
         </h2>
         <Show when={safety && snapshots().length > 0}>
           <p class="text-xs text-tertiary">{t('prefs.backups.safetyHint')}</p>
+        </Show>
+        <Show when={safety}>
+          <BackupPlace path={places()?.safety} />
         </Show>
         <Show when={!safety && !props.reduced && overview()?.journal_id}>
           <label class="flex items-center gap-2 text-sm">
@@ -453,7 +480,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                         setDeleteOffer(null);
                       }
                     }}
-                    class="max-w-md bg-primary text-primary p-6 rounded-lg shadow-lg space-y-4"
+                    class="max-h-full overflow-y-auto max-w-md bg-primary text-primary p-6 rounded-lg shadow-lg space-y-4"
                   >
                     <Dialog.Title class="font-semibold">{t('prefs.backups.off')}</Dialog.Title>
                     <Dialog.Description>
@@ -472,6 +499,8 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                         {snapshots().filter((s) => s.trigger === 'adopted').length})
                       </Show>
                     </Dialog.Description>
+                    <BackupPlace path={places()?.user} />
+                    <BackupPlace path={places()?.waiting?.path} />
                     <button
                       type="button"
                       class="interactive-primary rounded-md px-3 py-1"
@@ -491,7 +520,9 @@ export default function BackupsPanel(props: BackupsPanelProps) {
         </Show>
         <Show when={!safety && !off()}>
           <div>
-            <p class="text-xs text-tertiary leading-relaxed">{t('prefs.backups.hint')}</p>
+            <p class="text-xs text-tertiary leading-relaxed">
+              {external() ? t('prefs.backups.folder.hint') : t('prefs.backups.hint')}
+            </p>
             <Show when={health()}>
               {(state) => (
                 <p class="text-xs text-tertiary leading-relaxed mt-1">
@@ -519,6 +550,23 @@ export default function BackupsPanel(props: BackupsPanelProps) {
           </div>
         </Show>
 
+        <Show when={!safety && (!props.reduced || external()) && overview()?.journal_id}>
+          {(journalId) => (
+            <BackupFolderSection
+              journalId={journalId()}
+              external={external()}
+              places={places()}
+              hasBackups={snapshots().length > 0}
+              reduced={props.reduced}
+              busy={panelBusy()}
+              run={run}
+              reload={() => load()}
+              onError={setError}
+              formatInstant={formatInstant}
+            />
+          )}
+        </Show>
+
         {/* Health */}
         <div>
           <h3 class="text-sm font-medium text-primary mb-2">{t('prefs.backups.statusTitle')}</h3>
@@ -526,7 +574,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
             when={
               overview()?.[store]?.error && health()?.directory_accessible !== false
                 ? t('prefs.backups.loadError')
-                : problem(health, off())
+                : problem(health, off(), external())
             }
             fallback={
               <Show when={health()}>
@@ -676,6 +724,22 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                           {hint()}
                         </p>
                       )}
+                    </Show>
+                    <Show when={snapshot.pending || snapshot.damaged}>
+                      <p
+                        class={
+                          snapshot.damaged
+                            ? 'text-xs text-error mt-0.5'
+                            : 'text-xs text-secondary mt-0.5'
+                        }
+                        data-testid={
+                          snapshot.damaged ? 'backups-item-damaged' : 'backups-item-pending'
+                        }
+                      >
+                        {snapshot.damaged
+                          ? t('prefs.backups.folder.rowDamaged')
+                          : t('prefs.backups.folder.rowPending')}
+                      </p>
                     </Show>
                     <div class="flex flex-wrap items-center gap-2 mt-2">
                       <span

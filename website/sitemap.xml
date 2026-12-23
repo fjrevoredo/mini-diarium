@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://fenmark.app/</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-22</lastmod>
   </url>  <url>
     <loc>https://fenmark.app/compare/</loc>
     <lastmod>2026-11-01</lastmod>
@@ -18,6 +18,12 @@
   </url>  <url>
     <loc>https://fenmark.app/donate/</loc>
     <lastmod>2026-11-01</lastmod>
+  </url>  <url>
+    <loc>https://fenmark.app/plugins/</loc>
+    <lastmod>2026-12-23</lastmod>
+  </url>  <url>
+    <loc>https://fenmark.app/plugins/plain-text-timeline/</loc>
+    <lastmod>2026-12-23</lastmod>
   </url>  <url>
     <loc>https://fenmark.app/blog/</loc>
     <lastmod>2026-12-01</lastmod>
@@ -86,11 +92,11 @@
     <lastmod>2026-03-06</lastmod>
   </url>  <url>
     <loc>https://fenmark.app/docs/</loc>
-    <lastmod>2026-12-17</lastmod>
+    <lastmod>2026-12-23</lastmod>
   </url>
   <url>
     <loc>https://fenmark.app/docs/getting-started/</loc>
-    <lastmod>2026-12-09</lastmod>
+    <lastmod>2026-12-21</lastmod>
   </url>
   <url>
     <loc>https://fenmark.app/docs/writing-entries/</loc>
@@ -106,19 +112,19 @@
   </url>
   <url>
     <loc>https://fenmark.app/docs/import/</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-23</lastmod>
   </url>
   <url>
     <loc>https://fenmark.app/docs/export/</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-23</lastmod>
   </url>
   <url>
     <loc>https://fenmark.app/docs/plugins/</loc>
-    <lastmod>2026-11-01</lastmod>
+    <lastmod>2026-12-23</lastmod>
   </url>
   <url>
     <loc>https://fenmark.app/docs/preferences/</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-23</lastmod>
   </url>
   <url>
     <loc>https://fenmark.app/docs/statistics/</loc>
@@ -126,10 +132,10 @@
   </url>
   <url>
     <loc>https://fenmark.app/docs/backups/</loc>
-    <lastmod>2026-12-17</lastmod>
+    <lastmod>2026-12-21</lastmod>
   </url>
   <url>
     <loc>https://fenmark.app/docs/faq/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-21</lastmod>
   </url>
 </urlset>

@@ -10,6 +10,9 @@ vi.mock('./PreferencesGeneralTab', () => ({ default: () => null }));
 vi.mock('./PreferencesWritingTab', () => ({ default: () => null }));
 vi.mock('./PreferencesSecurityTab', () => ({ default: () => null }));
 vi.mock('./PreferencesDataTab', () => ({ default: () => null }));
+vi.mock('./PreferencesPluginsTab', () => ({
+  default: (props: { isOpen: () => boolean }) => <p>{props.isOpen() ? 'plugins shown' : ''}</p>,
+}));
 vi.mock('./PreferencesAdvancedTab', () => ({ default: () => null }));
 
 describe('PreferencesOverlay', () => {
@@ -36,6 +39,17 @@ describe('PreferencesOverlay', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
     expect(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it.each(['locked', 'unlocked'] as const)('shows Plugins while the journal is %s', (state) => {
+    vi.spyOn(authModule, 'authState').mockReturnValue(state);
+    renderWithI18n(() => <PreferencesOverlay isOpen={true} onClose={vi.fn()} />);
+    expect(screen.queryByText('plugins shown')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowDown' });
+    expect(screen.getByRole('tab', { name: 'Plugins' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('plugins shown')).toBeInTheDocument();
   });
 
   it('Writing, Security, and Advanced tab buttons are disabled when journal is locked', () => {

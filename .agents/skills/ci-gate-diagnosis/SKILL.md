@@ -1,6 +1,6 @@
 ---
 name: ci-gate-diagnosis
-description: Diagnose a failing SonarCloud, Codecov, or Rust CRAP gate on a Mini Diarium PR, and mirror the Codecov patch gate locally before pushing. Use when CI reports coverage, duplication, or CRAP failures, including missing inputs or tool errors. Triggers: SonarCloud, quality gate, new_duplicated_lines_density, new_coverage, Codecov, patch coverage, coverage:diff, lcov, cargo-llvm-cov, CRAP, cargo-crap, crap-delta, crap-baseline.
+description: "Diagnose a failing SonarCloud, Codecov, or Rust CRAP gate on a Mini Diarium PR, and mirror the Codecov patch gate locally before pushing. Use when CI reports coverage, duplication, or CRAP failures, including missing inputs or tool errors. Triggers: SonarCloud, quality gate, new_duplicated_lines_density, new_coverage, Codecov, patch coverage, coverage:diff, lcov, cargo-llvm-cov, CRAP, cargo-crap, crap-delta, crap-baseline."
 ---
 
 # CI gate diagnosis (SonarCloud + Codecov + CRAP)
@@ -22,7 +22,7 @@ curl -s "https://sonarcloud.io/api/measures/component_tree?component=fjrevoredo_
 Common failures and their usual causes:
 
 - **`new_duplicated_lines_density` > 3%**: copy-pasted test helpers or fixture objects — extract to a shared constant/function in the same file.
-- **`new_coverage` < threshold**: new logic in a file that `generatePdfFromElement`-style functions (html2canvas/jsPDF) can't be tested in JSDOM — mock the module boundary instead.
+- **`new_coverage` < threshold**: new logic has no tests. Code such as `generatePdfFromElement` (html2canvas/jsPDF) cannot run in JSDOM: mock the module boundary and test the logic around it.
 
 - **`new_security_rating` worse than A**: query the issue API for the actual rule and file; a project-status summary does not identify the finding:
 
@@ -78,6 +78,8 @@ node scripts/check-crap-gate.mjs --report <evidence-directory>/crap-delta.json
 node scripts/check-crap-gate.mjs --self-test
 node scripts/normalize-crap-baseline.mjs --self-test
 ```
+
+Many local regressions in untouched functions can mean **stale binaries**: look in `lcov.info` for `FN:` names that the source no longer contains, then see [Local CRAP gate](../../../docs/best-practices/CI_BEST_PRACTICES.md#local-crap-gate-in-pre-commit).
 
 An all-0% table can mean **path mismatch**. Compare LCOV `SF:` paths, the recorded producer root, matched-file diagnostics, and analyzer scope. The committed baseline is relative; comparisons need an ignored root-aligned `crap-baseline-input.json` made with `--for-comparison`. Direct relative-versus-absolute comparison can mark repeated names as New. Preserve `--missing pessimistic`, `--exclude "**/tests.rs" --exclude "**/test_support.rs"`, and the baseline's pinned configuration. `skip` is for diagnosis only; do not use it to pass CI.
 

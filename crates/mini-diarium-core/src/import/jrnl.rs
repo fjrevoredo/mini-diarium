@@ -1,35 +1,16 @@
+use super::json_stream::{
+    only_once, parse_error, read_object, EntryList, Root, TagNames, UnusedText,
+};
+use super::{AddEntry, ImportReader, ImportedEntry};
 use crate::db::queries::DiaryEntry;
-use chrono::{Datelike, Utc};
-use log::warn;
+use chrono::Utc;
+use serde::de::{IgnoredAny, MapAccess};
 use serde::Deserialize;
 
-/// Root structure of a jrnl JSON export
-#[derive(Debug, Deserialize)]
-struct JrnlJson {
-    entries: Vec<JrnlEntry>,
-    #[allow(dead_code)] // jrnl JSON schema field; the tags summary is not used by Mini Diarium
-    tags: serde_json::Value,
-}
+const FORMAT: &str = "jrnl JSON";
 
-/// Individual jrnl entry
-#[derive(Debug, Deserialize)]
-struct JrnlEntry {
-    title: String,
-    body: String,
-    date: String, // Format: "YYYY-MM-DD"
-    #[allow(dead_code)] // jrnl JSON schema field; format "HH:MM" — only the date is imported
-    time: String,
-    #[allow(dead_code)]
-    // jrnl JSON schema field; required for Serde deserialization but tags are not imported
-    tags: Vec<String>,
-    #[allow(dead_code)]
-    // jrnl JSON schema field; required for Serde deserialization but starred status is not imported
-    starred: bool,
-}
-
-/// Parse a jrnl JSON export file into a list of DiaryEntry objects.
+/// One entry of a jrnl JSON export:
 ///
-/// jrnl format:
 /// ```json
 /// {
 ///   "tags": { "@tag": 1 },
@@ -46,71 +27,97 @@ struct JrnlEntry {
 /// }
 /// ```
 ///
-/// # Arguments
-///
-/// * `json` - JSON string from jrnl export
-///
-/// # Returns
-///
-/// * `Ok(Vec<DiaryEntry>)` - Successfully parsed entries
-/// * `Err(String)` - Parse error message
-pub fn parse_jrnl_json(json: &str) -> Result<Vec<DiaryEntry>, String> {
-    let jrnl_data: JrnlJson =
-        serde_json::from_str(json).map_err(|e| format!("Failed to parse jrnl JSON: {}", e))?;
-
-    let mut diary_entries = Vec::new();
-    let now = Utc::now().to_rfc3339();
-
-    for entry in jrnl_data.entries {
-        // Validate date format (YYYY-MM-DD)
-        if !is_valid_date_format(&entry.date) {
-            warn!(
-                "Skipping jrnl entry with invalid date format: {}",
-                entry.date
-            );
-            continue;
-        }
-
-        // Calculate word count from body only (title is separate)
-        let word_count = entry.body.split_whitespace().count() as i32;
-
-        diary_entries.push(DiaryEntry {
-            id: 0,
-            date: entry.date,
-            title: entry.title,
-            text: entry.body,
-            word_count,
-            date_created: now.clone(),
-            date_updated: now.clone(),
-            metadata: None,
-            locked: false,
-        });
-    }
-
-    Ok(diary_entries)
+/// jrnl writes every field, so a file without one of them is not a jrnl export.
+#[derive(Deserialize)]
+struct JrnlEntry {
+    title: String,
+    body: String,
+    date: String,
+    #[serde(rename = "time")]
+    _time: UnusedText,
+    /// With the symbol that marks a tag in the text. The user of jrnl can select other symbols
+    /// than `@`.
+    tags: TagNames,
+    #[serde(rename = "starred")]
+    _starred: bool,
 }
 
-/// Validate date format is YYYY-MM-DD with calendar accuracy
-fn is_valid_date_format(date_str: &str) -> bool {
-    // Use chrono to validate the date is both well-formed and calendar-accurate
-    // This correctly rejects dates like "2024-02-31" or "2023-02-29" (non-leap year)
-    // Chrono's %Y-%m-%d format:
-    //   - Requires 4-digit year (%Y) - rejects "24-01-15"
-    //   - Accepts lenient month/day (accepts both "01" and "1")
-    //   - Validates calendar accuracy (rejects Feb 31, non-leap year Feb 29, etc.)
-    match chrono::NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
-        Ok(date) => {
-            // Additional check: year must be >= 1000 to ensure 4-digit years
-            // This rejects dates like "0024-01-15" which chrono accepts
-            date.year() >= 1000
+struct JrnlFile<'a, 'b> {
+    add: &'a mut AddEntry<'b>,
+    entries: bool,
+    tags: bool,
+}
+
+impl Root for JrnlFile<'_, '_> {
+    fn member<'de, A: MapAccess<'de>>(&mut self, key: &str, map: &mut A) -> Result<bool, A::Error> {
+        match key {
+            "entries" => {
+                only_once(&mut self.entries, "entries")?;
+                map.next_value_seed(EntryList::new(self.add, to_entry))?;
+            }
+            "tags" => {
+                only_once(&mut self.tags, "tags")?;
+                map.next_value::<IgnoredAny>()?;
+            }
+            _ => return Ok(false),
         }
-        Err(_) => false,
+        Ok(true)
+    }
+}
+
+/// Reads a jrnl JSON export and gives each entry to `add`.
+pub(crate) fn read_jrnl_json(input: ImportReader, add: &mut AddEntry) -> Result<(), String> {
+    let mut file = JrnlFile {
+        add,
+        entries: false,
+        tags: false,
+    };
+    read_object(input, FORMAT, &mut file)?;
+    for (found, name) in [(file.entries, "entries"), (file.tags, "tags")] {
+        if !found {
+            return Err(parse_error(FORMAT, format!("missing field `{name}`")));
+        }
+    }
+    Ok(())
+}
+
+fn to_entry(entry: JrnlEntry) -> Option<ImportedEntry> {
+    let now = Utc::now().to_rfc3339();
+    // Only the first symbol: `@#work` is another tag of jrnl than `@work`.
+    let name = |tag: &String| tag.strip_prefix(['@', '#']).unwrap_or(tag).to_string();
+    let tags = entry.tags.0.iter().map(name).collect();
+    let entry = DiaryEntry {
+        id: 0,
+        date: pad_date(entry.date),
+        title: entry.title,
+        word_count: entry.body.split_whitespace().count() as i32,
+        text: super::escape_plain_text(&entry.body),
+        date_created: now.clone(),
+        date_updated: now,
+        metadata: None,
+        locked: false,
+    };
+    Some(ImportedEntry { entry, tags })
+}
+
+/// Adds the missing zeros to a date such as `2024-1-5`. Any other text stays as it is, and
+/// `import::prepare_entry` refuses it when it is not a date.
+fn pad_date(date: String) -> String {
+    // chrono also accepts a sign and spaces before a number.
+    let plain = date.chars().all(|c| c.is_ascii_digit() || c == '-');
+    match chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d") {
+        Ok(parsed) if plain => parsed.format("%Y-%m-%d").to_string(),
+        _ => date,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(json: &str) -> Result<Vec<DiaryEntry>, String> {
+        super::super::parse(read_jrnl_json, json)
+    }
 
     #[test]
     fn test_parse_jrnl_json_basic() {
@@ -128,7 +135,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -168,7 +175,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -199,7 +206,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -224,7 +231,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -250,7 +257,7 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -264,7 +271,7 @@ mod tests {
             "entries": [
                 {
                     "title": "Invalid Date",
-                    "body": "This should be skipped.",
+                    "body": "The import must refuse this.",
                     "date": "2024/01/15",
                     "time": "10:00",
                     "tags": [],
@@ -281,14 +288,13 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
+        // The entry stays in the list, so the shared check refuses the file.
         let entries = result.unwrap();
-        // Only the valid entry should be imported
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].date, "2024-01-16");
-        assert_eq!(entries[0].title, "Valid Entry");
+        assert_eq!(entries.len(), 2);
+        assert!(crate::import::prepare_entries(entries).is_err());
     }
 
     #[test]
@@ -298,7 +304,7 @@ mod tests {
             "entries": []
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -314,7 +320,7 @@ mod tests {
                     "title": "Incomplete
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("Failed to parse jrnl JSON"));
     }
@@ -334,44 +340,21 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_err());
     }
 
     #[test]
-    fn test_is_valid_date_format() {
-        // Valid dates - standard format
-        assert!(is_valid_date_format("2024-01-15"));
-        assert!(is_valid_date_format("2023-12-31"));
-        assert!(is_valid_date_format("2024-02-29")); // Leap year - valid
-        assert!(is_valid_date_format("2000-02-29")); // Leap year (divisible by 400)
-        assert!(is_valid_date_format("2024-01-01")); // First day of year
-        assert!(is_valid_date_format("2024-12-31")); // Last day of year
-
-        // Valid dates - chrono accepts lenient formatting (single digits)
-        assert!(is_valid_date_format("2024-1-15")); // Single digit month (chrono accepts this)
-        assert!(is_valid_date_format("2024-01-5")); // Single digit day (chrono accepts this)
-        assert!(is_valid_date_format("2024-1-5")); // Both single digit (chrono accepts this)
-
-        // Invalid dates - format issues
-        assert!(!is_valid_date_format("2024/01/15")); // Wrong separator
-        assert!(!is_valid_date_format("24-01-15")); // 2-digit year
-        assert!(!is_valid_date_format("")); // Empty string
-        assert!(!is_valid_date_format("not-a-date")); // Garbage
-
-        // Invalid dates - calendar accuracy (chrono validates these!)
-        assert!(!is_valid_date_format("2024-13-01")); // Invalid month
-        assert!(!is_valid_date_format("2024-01-32")); // Invalid day
-        assert!(!is_valid_date_format("2024-00-15")); // Invalid month (0)
-        assert!(!is_valid_date_format("2024-01-00")); // Invalid day (0)
-        assert!(!is_valid_date_format("2024-02-30")); // February 30th doesn't exist
-        assert!(!is_valid_date_format("2024-02-31")); // February 31st doesn't exist
-        assert!(!is_valid_date_format("2023-02-29")); // Not a leap year
-        assert!(!is_valid_date_format("1900-02-29")); // Not a leap year (divisible by 100 but not 400)
-        assert!(!is_valid_date_format("2024-04-31")); // April only has 30 days
-        assert!(!is_valid_date_format("2024-06-31")); // June only has 30 days
-        assert!(!is_valid_date_format("2024-09-31")); // September only has 30 days
-        assert!(!is_valid_date_format("2024-11-31")); // November only has 30 days
+    fn test_pad_date() {
+        for (date, expected) in [
+            ("2024-01-15", "2024-01-15"),
+            ("2024-1-5", "2024-01-05"),
+            ("2024-2-31", "2024-2-31"),
+            ("not-a-date", "not-a-date"),
+            ("+2024-1-5", "+2024-1-5"),
+        ] {
+            assert_eq!(pad_date(date.to_string()), expected);
+        }
     }
 
     #[test]
@@ -393,12 +376,12 @@ mod tests {
             ]
         }"#;
 
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
         assert_eq!(entries.len(), 1);
-        // Tags are not imported, but shouldn't cause errors
+        // `pipeline/tests.rs` checks the tags.
         assert_eq!(entries[0].title, "Tagged Entry");
         assert_eq!(entries[0].text, "This entry has tags.");
     }
@@ -407,7 +390,7 @@ mod tests {
     fn test_parse_jrnl_sample_fixture() {
         // Test with the actual fixture file to ensure real-world format works
         let json = include_str!("../../test-fixtures/jrnl-sample.json");
-        let result = parse_jrnl_json(json);
+        let result = parse(json);
 
         assert!(result.is_ok(), "Failed to parse jrnl-sample.json");
 

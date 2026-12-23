@@ -1,8 +1,11 @@
-import { createSignal, createEffect, onSettled, Show, For } from 'solid-js';
+import { createSignal, createEffect, Show } from 'solid-js';
 import { Dialog } from '../ui/Dialog';
+import PluginSelect from '../plugins/PluginSelect';
+import { visibleText } from '../../lib/untrusted-text';
 import { save as saveDialog } from '../../lib/dialog';
 import { createLogger } from '../../lib/logger';
 import { generatePdfFromElement } from '../../lib/pdf';
+import { sanitizeEntryHtml } from '../../lib/sanitize-html';
 import {
   listExportPlugins,
   runExportPlugin,
@@ -13,7 +16,18 @@ import {
   type PrintLabels,
 } from '../../lib/tauri';
 import { mapTauriError } from '../../lib/errors';
+import { createPluginListLoader } from '../../lib/createPluginListLoader';
 import { useI18n } from '../../i18n';
+import { editorSession } from '../../state/editorSession';
+import { executeCleanupCallbacks } from '../../state/entries';
+import {
+  cancelJobByUser,
+  clearInterruptedJob,
+  isJobCancelled,
+  jobState,
+  runJob,
+} from '../../state/jobs';
+import JobProgress from './JobProgress';
 import { preferences } from '../../state/preferences';
 import { isValidDate, addMonths, addDays } from '../../lib/dates';
 import { X, FileDown, CheckCircle, AlertCircle, Printer } from '@lucide/solid';
@@ -33,10 +47,17 @@ export default function ExportOverlay(props: ExportOverlayProps) {
   const [exporting, setExporting] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [result, setResult] = createSignal<ExportResult | null>(null);
+  const [cancelled, setCancelled] = createSignal(false);
   const [filterMode, setFilterMode] = createSignal<'all' | 'range' | 'month'>('all');
   const [dateFrom, setDateFrom] = createSignal('');
   const [dateTo, setDateTo] = createSignal('');
   const [selectedMonth, setSelectedMonth] = createSignal('');
+
+  const clearOutcome = () => {
+    setError(null);
+    setResult(null);
+    setCancelled(false);
+  };
 
   const isPrint = () => selectedPluginId() === 'print';
 
@@ -52,23 +73,21 @@ export default function ExportOverlay(props: ExportOverlayProps) {
     ),
   });
 
-  onSettled(() => {
-    void (async () => {
-      const printOption: PluginInfo = {
-        id: 'print',
-        name: t('export.printFormat'),
-        file_extensions: [],
-        builtin: true,
-      };
-      try {
-        const list = await listExportPlugins();
-        setPlugins([printOption, ...list]);
-      } catch (err) {
-        log.error('Failed to load export plugins:', err);
-        setPlugins([printOption]);
-      }
-      setSelectedPluginId('print');
-    })();
+  const showPlugins = (list: PluginInfo[]) => {
+    const printOption: PluginInfo = {
+      id: 'print',
+      name: t('export.printFormat'),
+      file_extensions: [],
+      builtin: true,
+    };
+    setPlugins([printOption, ...list]);
+    if (!list.some((plugin) => plugin.id === selectedPluginId())) setSelectedPluginId('print');
+  };
+
+  createPluginListLoader(listExportPlugins, exporting, showPlugins, (err) => {
+    log.error('Failed to load export plugins:', err);
+    // Keeps the list of an earlier load.
+    if (plugins().length === 0) showPlugins([]);
   });
 
   const selectedPlugin = () => plugins().find((p) => p.id === selectedPluginId());
@@ -123,8 +142,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
     () => props.isOpen,
     (isOpen) => {
       if (isOpen) {
-        setError(null);
-        setResult(null);
+        clearOutcome();
         resetFilterState();
       }
     },
@@ -135,6 +153,8 @@ export default function ExportOverlay(props: ExportOverlayProps) {
   // so the exporting guard and the call are never duplicated.
   const handleClose = () => {
     if (exporting()) return;
+    // The user has read here that the export stopped, so the unlock screen does not repeat it.
+    clearInterruptedJob();
     props.onClose();
   };
 
@@ -154,8 +174,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
 
   const handlePrint = async () => {
     setExporting(true);
-    setError(null);
-    setResult(null);
+    clearOutcome();
 
     try {
       const printResult = await printEntries(buildPrintLabels(), computedExportOptions());
@@ -178,7 +197,8 @@ export default function ExportOverlay(props: ExportOverlayProps) {
       layer.style.zIndex = '0';
       layer.style.visibility = 'hidden';
       layer.style.pointerEvents = 'none';
-      layer.innerHTML = printResult.html;
+      // This layer has no editor schema, and older entries may hold any markup.
+      layer.innerHTML = sanitizeEntryHtml(printResult.html);
       document.body.appendChild(layer);
 
       try {
@@ -207,8 +227,8 @@ export default function ExportOverlay(props: ExportOverlayProps) {
     if (!plugin) return;
 
     setExporting(true);
-    setError(null);
-    setResult(null);
+    clearOutcome();
+    const session = editorSession();
 
     try {
       const ext = plugin.file_extensions[0] ?? 'txt';
@@ -218,7 +238,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
         defaultPath,
         filters: [
           {
-            name: plugin.name,
+            name: visibleText(plugin.name),
             extensions: plugin.file_extensions,
           },
         ],
@@ -229,10 +249,23 @@ export default function ExportOverlay(props: ExportOverlayProps) {
         return;
       }
 
-      const exportResult = await runExportPlugin(plugin.id, filePath, computedExportOptions());
+      // A waiting save would change the journal during the export and stop it.
+      await executeCleanupCallbacks();
+      if (session !== editorSession()) return;
+      const exportResult = await runJob('export', (job) =>
+        runExportPlugin(plugin.id, filePath, job, computedExportOptions()),
+      );
+      if (session !== editorSession()) return;
       setResult(exportResult);
     } catch (err) {
-      log.error('Export failed:', err);
+      if (session !== editorSession()) return;
+      if (isJobCancelled(err)) {
+        setCancelled(true);
+        return;
+      }
+      // Without the error: a script can put journal text into its message, and this log goes
+      // into the debug dump.
+      log.error('Export failed, plugin:', plugin.id);
       setError(mapTauriError(err, t) || t('export.exportFailed'));
     } finally {
       setExporting(false);
@@ -291,21 +324,16 @@ export default function ExportOverlay(props: ExportOverlayProps) {
               <label for="export-format" class="block text-sm font-medium text-secondary mb-2">
                 {t('export.formatLabel')}
               </label>
-              <select
+              <PluginSelect
                 id="export-format"
+                plugins={plugins()}
                 value={selectedPluginId()}
-                onChange={(e) => {
-                  setSelectedPluginId(e.currentTarget.value);
-                  setError(null);
-                  setResult(null);
-                }}
                 disabled={exporting()}
-                class="w-full rounded-md border border-primary px-3 py-2 text-sm text-primary bg-primary focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-tertiary disabled:cursor-not-allowed"
-              >
-                <For each={plugins()}>
-                  {(plugin) => <option value={plugin.id}>{plugin.name}</option>}
-                </For>
-              </select>
+                onChange={(id) => {
+                  setSelectedPluginId(id);
+                  clearOutcome();
+                }}
+              />
             </div>
 
             {/* Date Range Filter */}
@@ -421,24 +449,41 @@ export default function ExportOverlay(props: ExportOverlayProps) {
               </div>
             </Show>
 
+            <Show when={cancelled()}>
+              <p role="status" class="mb-4 rounded-md bg-tertiary p-4 text-sm text-secondary">
+                {t('jobs.exportCancelled')}
+              </p>
+            </Show>
+
             {/* Export Progress */}
             <Show when={exporting()}>
-              <div class="mb-4 flex items-center justify-center py-4" aria-busy="true">
-                <div
-                  class="animate-spin rounded-full h-8 w-8 border-b-2 spinner-border"
-                  aria-hidden="true"
-                />
-                <span class="ml-3 text-sm text-secondary" role="status">
-                  {isPrint() ? t('export.printing') : t('export.exporting')}
-                </span>
-              </div>
+              <Show
+                when={jobState()}
+                fallback={
+                  <div class="mb-4 flex items-center justify-center py-4" aria-busy="true">
+                    <div
+                      class="animate-spin rounded-full h-8 w-8 border-b-2 spinner-border"
+                      aria-hidden="true"
+                    />
+                    <span class="ml-3 text-sm text-secondary" role="status">
+                      {isPrint() ? t('export.printing') : t('export.exporting')}
+                    </span>
+                  </div>
+                }
+              >
+                <JobProgress label={t('export.exporting')} />
+              </Show>
+            </Show>
+            <Show when={!isPrint() && !result()}>
+              <p class="mb-4 text-xs text-tertiary">{t('jobs.exportLockHint')}</p>
             </Show>
 
             {/* Action Buttons */}
             <div class="flex justify-end gap-3">
               <button
-                onClick={handleClose}
-                disabled={exporting()}
+                data-testid="export-cancel-button"
+                onClick={() => (exporting() ? cancelJobByUser() : handleClose())}
+                disabled={exporting() && jobState() !== 'running'}
                 class="px-4 py-2 text-sm font-medium text-secondary hover:bg-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {result() ? t('common.close') : t('common.cancel')}

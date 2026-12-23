@@ -4,7 +4,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
-mod win_atomic;
+pub(crate) mod win_atomic;
 
 const CONFIG_FILE: &str = "config.json";
 const MAX_TEMP_ATTEMPTS: usize = 16;
@@ -20,6 +20,9 @@ pub struct JournalConfig {
     pub user_backups_enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backups_folder: Option<String>,
+    /// The folder the user selected for the user backups. Absent = beside the journal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_backups_dir: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub db_filename: Option<String>, // e.g. "diary.db"; defaults to "diary.db" when absent
     // TODO: deprecated — migrated to db_settings (v6). Keep for the migration window in unlock_diary.
@@ -290,6 +293,7 @@ pub fn load_journals(app_data_dir: &Path) -> Vec<JournalConfig> {
             let id = generate_journal_id();
             let journal = JournalConfig {
                 backups_folder: None,
+                user_backups_dir: None,
                 user_backups_enabled: None,
                 id: id.clone(),
                 name: "My Journal".to_string(),
@@ -394,7 +398,7 @@ const MAX_DB_FILENAME_BYTES_IN_USE: usize = 233;
 
 /// Windows device names. A path component matching one of these — with or without an
 /// extension — cannot be created on Windows at all.
-const RESERVED_DEVICE_NAMES: [&str; 22] = [
+pub(crate) const RESERVED_DEVICE_NAMES: [&str; 22] = [
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
     "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
@@ -432,6 +436,12 @@ enum FilenameCheck {
     /// A name already saved in `config.json`: [`MAX_DB_FILENAME_BYTES_IN_USE`].
     Use,
     Folder,
+}
+
+/// Whether `name` is one safe file name on every platform, so that joining it to a folder stays
+/// in that folder. A name such as `C:x.rhai` or `a:b.rhai` is not, because of Windows.
+pub(crate) fn is_portable_file_name(name: &str) -> bool {
+    is_valid_db_filename(name, true, FilenameCheck::Folder)
 }
 
 fn check_db_filename(name: &str, check: FilenameCheck) -> Result<(), String> {
@@ -597,6 +607,80 @@ pub fn set_user_backups_enabled(dir: &Path, id: &str, enabled: bool) -> Result<(
         .ok_or("Journal not found")?;
     j.user_backups_enabled = Some(enabled);
     save_config(dir, &cfg.0)
+}
+
+/// Saves the folder for the user backups of journal `id`, or clears it with `None`.
+///
+/// `folder` is stored as given: the user must recognize the path later. On a return to the
+/// default store the default component is assigned again, because another journal in the same
+/// folder can have taken it in the meantime. The other journals are compared by their
+/// registered default location.
+pub fn set_user_backups_dir(dir: &Path, id: &str, folder: Option<&Path>) -> Result<(), String> {
+    let mut cfg = read_strict_config(dir)?;
+    let journals = cfg.0.journals.get_or_insert_with(Vec::new);
+    let index = journals
+        .iter()
+        .position(|j| j.id == id)
+        .ok_or("Journal not found")?;
+    match folder {
+        Some(folder) => {
+            let text = folder.to_str().ok_or("Path is not valid UTF-8")?;
+            crate::backup::ExternalStore::new(dir, id, folder)?;
+            journals[index].user_backups_dir = Some(text.to_string());
+        }
+        None => {
+            let mut journal = journals.remove(index);
+            use_default_store(&mut journal, journals)?;
+            journals.insert(index, journal);
+        }
+    }
+    save_config(dir, &cfg.0)
+}
+
+fn use_default_store(journal: &mut JournalConfig, others: &[JournalConfig]) -> Result<(), String> {
+    journal.user_backups_dir = None;
+    assign_backup_folder(journal, others, false)
+}
+
+/// The default store that journal `id` gets from [`set_user_backups_dir`] with `None`. The
+/// files are copied there before the setting changes.
+pub fn default_store_on_return(dir: &Path, id: &str) -> Result<PathBuf, String> {
+    let (mut own, others): (Vec<_>, Vec<_>) =
+        strict_journals(dir)?.into_iter().partition(|j| j.id == id);
+    let journal = own.first_mut().ok_or("Journal not found")?;
+    use_default_store(journal, &others)?;
+    Ok(registered_paths(journal)?.1)
+}
+
+/// The external store of `j`, or `None` when its user backups are beside the journal.
+///
+/// A saved folder that this host cannot use (a `config.json` copied from another operating
+/// system, or a journal id that is not a safe folder name) also gives `None`: the default
+/// store keeps the journal protected.
+pub fn external_store(app: &Path, j: &JournalConfig) -> Option<crate::backup::ExternalStore> {
+    let folder = j.user_backups_dir.as_deref()?;
+    crate::backup::ExternalStore::new(app, &j.id, Path::new(folder))
+        .map_err(|_| log::warn!("The saved backup folder is not usable; using the default folder"))
+        .ok()
+}
+
+/// Path prefixes handed out by the XDG document portal under Flatpak.
+///
+/// A path below one of these is a per-grant FUSE handle that stops resolving once the grant
+/// lapses, so it must never be stored as a permanent location. Plain prefix matching needs no
+/// `#[cfg]`: these paths cannot occur on Windows or macOS.
+const PORTAL_PATH_PREFIXES: [&str; 2] = ["/run/user/", "/run/flatpak/doc/"];
+
+/// Whether `path` is an XDG-document-portal handle rather than a durable location.
+pub fn is_portal_path(path: &str) -> bool {
+    if let Some(rest) = path.strip_prefix(PORTAL_PATH_PREFIXES[0]) {
+        // /run/user/<uid>/doc/... — only the doc subtree is a portal handle.
+        if let Some((_uid, tail)) = rest.split_once('/') {
+            return tail == "doc" || tail.starts_with("doc/");
+        }
+        return false;
+    }
+    path.starts_with(PORTAL_PATH_PREFIXES[1])
 }
 
 pub fn strict_journals(dir: &Path) -> Result<Vec<JournalConfig>, String> {

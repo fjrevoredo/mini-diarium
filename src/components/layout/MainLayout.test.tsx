@@ -18,9 +18,11 @@ import {
 } from '../../state/ui';
 import { setPreferences, resetPreferences } from '../../state/preferences';
 import { setEntryDates } from '../../state/entries';
+import { allTags } from '../../state/tags';
 import { startOnboarding, dismissOnboarding, onboardingMode } from '../../state/onboarding';
 
 const mockClose = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const mockGetAllTags = vi.hoisted(() => vi.fn());
 
 // Capture the real menu-event handlers MainLayout registers via listen(), and
 // stub the navigation wrapper so we can assert the date it is invoked with.
@@ -38,7 +40,10 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 vi.mock('../../lib/tauri', () =>
-  mockTauriBarrel({ navigatePreviousDay: eventMocks.navigatePreviousDay }),
+  mockTauriBarrel({
+    navigatePreviousDay: eventMocks.navigatePreviousDay,
+    getAllTags: mockGetAllTags,
+  }),
 );
 
 vi.mock('@tauri-apps/api/window', () => ({
@@ -80,7 +85,13 @@ vi.mock('../timeline/Timeline', () => ({ default: () => null }));
 vi.mock('../overlays/GoToDateOverlay', () => ({ default: () => null }));
 vi.mock('../overlays/preferences/PreferencesOverlay', () => ({ default: () => null }));
 vi.mock('../overlays/StatsOverlay', () => ({ default: () => null }));
-vi.mock('../overlays/ImportOverlay', () => ({ default: () => null }));
+const importOverlay = vi.hoisted(() => ({ complete: undefined as (() => void) | undefined }));
+vi.mock('../overlays/ImportOverlay', () => ({
+  default: (props: { onImportComplete?: () => void }) => {
+    importOverlay.complete = props.onImportComplete;
+    return null;
+  },
+}));
 vi.mock('../overlays/ExportOverlay', () => ({ default: () => null }));
 vi.mock('../overlays/NotificationsOverlay', () => ({ default: () => null }));
 vi.mock('../overlays/TagManager', () => ({ default: () => null }));
@@ -409,5 +420,15 @@ describe('MainLayout navigation wiring', () => {
     await eventMocks.listeners.get('menu-preferences')!(undefined);
 
     expect(isPreferencesOpen()).toBe(true);
+  });
+});
+
+describe('MainLayout after an import', () => {
+  it('loads the tags that the import created', async () => {
+    const tag = { id: 1, name: 'travel', created_at: '2024-01-01T00:00:00Z' };
+    mockGetAllTags.mockResolvedValue([tag]);
+    renderWithI18n(() => <MainLayout />);
+    importOverlay.complete?.();
+    await waitFor(() => expect(allTags()).toEqual([tag]));
   });
 });

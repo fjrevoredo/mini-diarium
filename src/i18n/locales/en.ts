@@ -147,12 +147,34 @@ const en = {
       confirmRemoveMessage:
         'Remove this journal from the list? The journal file will not be deleted.',
       confirmRemoveTitle: 'Remove Journal',
+      userBackupsStay: 'The backups in this folder are not deleted.',
+      waitingBackups:
+        'Backups of this journal that are only on this device: {{ count }}. They are not in the backup folder yet, and Fenmark deletes them when you remove the journal. To keep them, cancel, make the folder available, and open the journal so that they are copied.',
+      confirmWaitingBackups: 'Delete these backups',
       noJournalFound: 'The selected file is not a valid diary database.',
       nameRequired: 'Journal name is required',
       chooseFolderTitle: 'Choose Location',
       selectFolderTitle: 'Select Journal File',
       creating: 'Creating...',
       opening: 'Opening...',
+      recoverFromBackup: 'Recover a journal from a backup file…',
+    },
+    /** RecoverJournalForm */
+    recover: {
+      title: 'Recover a journal from a backup file',
+      selectFileTitle: 'Select Backup File',
+      checking: 'Checking the backup file…',
+      madeOn: 'Backup from {{ when }}',
+      dateUnknown: 'The date of this backup is not known.',
+      signInWith: 'Opens with: {{ methods }}',
+      signInDevice: 'this device, automatically',
+      oldCredentialsHint:
+        'Use the password or key file that the journal had on that date. A later password does not open this backup.',
+      newFileHint: 'Fenmark makes a new journal. The backup file does not change.',
+      chooseLocation: 'Choose where to save…',
+      saveDialogTitle: 'Save Recovered Journal',
+      submit: 'Recover journal',
+      working: 'Recovering…',
     },
     /** PasswordPrompt */
     prompt: {
@@ -163,6 +185,7 @@ const en = {
       backToJournals: '← Back to Journals',
       toolsAria: 'Tools available without unlocking',
       viewBackups: 'View backups',
+      managePlugins: 'Plugins',
       sendFeedback: 'Send feedback',
       passwordMode: 'Password',
       keyFileMode: 'Key File',
@@ -380,6 +403,7 @@ const en = {
     tabSecurity: 'Security',
     tabData: 'Data',
     tabBackups: 'Backups',
+    tabPlugins: 'Plugins',
     tabAdvanced: 'Advanced',
     general: {
       themeLabel: 'Theme',
@@ -625,6 +649,55 @@ const en = {
       hint: 'A backup is a complete, encrypted copy of this journal, taken automatically before anything risky and kept on this device only.',
       retentionPolicy:
         'Kept: the {{ recent }} most recent, plus one per day for {{ dailyDays }} days, one per week for {{ weeklyWeeks }} weeks, and one per month for {{ monthlyMonths }} months.',
+      folder: {
+        title: 'Backup folder',
+        default: 'Default folder, next to the journal',
+        lockedNote: 'This journal keeps its backups in a folder that you selected.',
+        hint: 'A backup is a complete, encrypted copy of this journal, taken automatically and copied to the folder that you selected.',
+        visibleNote:
+          'People who can open this folder can see when backups were made and how large they are. They cannot read your entries.',
+        flatpakHint:
+          'In the Flatpak version, a folder that you select here is usually shared with Fenmark only for a short time, and Fenmark then refuses it. First give Fenmark permanent access to the folder, for example with Flatseal.',
+        change: 'Change folder…',
+        useDefault: 'Use the default folder',
+        changing: 'Changing the folder…',
+        dialogTitle: 'Choose Backup Folder',
+        moveTitle: 'Move the existing backups?',
+        moveMessage:
+          'You can move the existing backups to the new folder, or leave them where they are. Backups that you leave there do not show in this list.',
+        move: 'Move',
+        leave: 'Leave them there',
+        rebuildTitle: 'The list of backups is damaged',
+        rebuildMessage:
+          'This folder already holds backups of this journal, but Fenmark cannot read their list. Fenmark can make a new list from the files. It does not delete backups.',
+        rebuild: 'Make a new list',
+        changed: 'The backup folder was changed.',
+        movedCount: 'Backups moved: {{ count }}.',
+        leftCount: 'Backups that stayed in the previous folder: {{ count }}.',
+        oldUnavailable: 'The previous folder was not available, so backups can still be in it.',
+        warnLocalOnly:
+          'This journal has no password. Its backups open only with this installation of Fenmark, not on another computer.',
+        warnAppData:
+          'This folder is inside the Windows AppData folder. Windows can delete files there when an app is removed. Another folder is safer for backups.',
+        waiting: 'Waiting for the folder',
+        waitingCount: 'Backups that wait on this device: {{ count }}.',
+        copying: 'Copying backups to the folder…',
+        lastCopy: 'Last copy to the folder: {{ when }}',
+        lastCopyNever: 'No backup has been copied to the folder yet.',
+        tryAgain: 'Try again',
+        statusUnavailable:
+          'The backup folder is not available. New backups stay on this device until the folder is back.',
+        statusNotOurs:
+          'The folder does not hold the backups of this journal. Check that the correct drive is connected. If the backups were deleted, select the folder again.',
+        statusFull: 'The drive of the backup folder is full. Free up space, then try again.',
+        statusDenied: 'Fenmark cannot write to the backup folder. Check the permissions.',
+        statusCorrupt:
+          'A copy in the backup folder was not correct. Try again, and check the drive if this continues.',
+        createdWaiting:
+          'The backup is on this device. It will be copied when the folder is available.',
+        rowPending: 'Waiting for the folder',
+        rowDamaged: 'Changed or damaged',
+      },
       loading: 'Loading backups…',
       loadError: 'Could not read the backups folder.',
       empty: 'No backups yet. One is taken automatically the first time this journal changes.',
@@ -637,6 +710,7 @@ const en = {
       delete: 'Delete',
       restore: 'Restore',
       restoring: 'Restoring…',
+      location: 'Location:',
       revealFolder: 'Open backups folder',
       confirmDelete: 'Delete this backup? This cannot be undone.',
       confirmRestore:
@@ -810,6 +884,78 @@ const en = {
     importFailed: 'Import failed',
     selectFilePlease: 'Please select a file first',
     selectFormatPlease: 'Please select an import format',
+  },
+
+  /** Progress and end of an import or export */
+  jobs: {
+    progressBytes: '{{ read }} of {{ total }}',
+    progressEntries: 'Entries: {{ count }}',
+    progressEntriesOf: 'Entries: {{ count }} of {{ total }}',
+    stopping: 'Stopping…',
+    importLockHint:
+      'If the journal locks during the import, the import stops and nothing is imported.',
+    exportLockHint:
+      'If the journal locks during the export, the export stops and no file is saved.',
+    importCancelled: 'The import was cancelled. Nothing was imported.',
+    exportCancelled: 'The export was cancelled. No file was saved.',
+    importInterrupted:
+      'The import stopped because the journal was locked or closed. Nothing was imported.',
+    exportInterrupted:
+      'The export stopped because the journal was locked or closed. No file was saved.',
+    skipPictures: 'Import without the unreadable pictures',
+    picturesSkipped: 'Pictures left out: {{ count }}',
+    pictureSkippedItem: 'Entry {{ entry }}, {{ date }}, picture {{ picture }}',
+    pictureNote: 'A picture was left out during the import because Fenmark could not read it.',
+  },
+
+  /** PluginsPanel and InstallPluginDialog */
+  plugins: {
+    title: 'Plugins',
+    intro: 'Plugins add formats to Import and Export. They work for all journals on this device.',
+    installedTitle: 'Installed',
+    noneInstalled: 'No plugins installed.',
+    failedTitle: 'Not loaded',
+    builtInTitle: 'Built in',
+    typeImport: 'Import',
+    typeExport: 'Export',
+    nameLabel: 'Name',
+    typeLabel: 'Type',
+    versionLabel: 'Version',
+    authorLabel: 'Author',
+    extensionsLabel: 'File types',
+    descriptionLabel: 'Description',
+    homepageLabel: 'Website',
+    idLabel: 'ID',
+    notStated: 'Not stated',
+    exportAccess: 'Can read every entry that you export.',
+    installFromFile: 'Install from file…',
+    openFolder: 'Open plugins folder',
+    findMore: 'Find more plugins',
+    reload: 'Reload plugins',
+    reloadHint: 'If you change files in the plugins folder yourself, reload the plugins.',
+    flatpakHint:
+      'In the Flatpak version, the plugins folder may not open. “Install from file” works without it.',
+    remove: 'Remove',
+    removeAria: 'Remove {{ name }}',
+    confirmRemove: 'Remove “{{ name }}”? Fenmark deletes its file from the plugins folder.',
+    confirmRemoveDuplicate:
+      'Remove “{{ name }}”? Fenmark deletes all files with this plugin ID, also: {{ others }}.',
+    installed: 'Installed: {{ name }}',
+    removed: 'Removed: {{ name }}',
+    reloaded: 'Plugins reloaded.',
+    fileDialogTitle: 'Select a plugin file',
+    installTitle: 'Install this plugin?',
+    replaceTitle: 'Replace the installed plugin?',
+    unverified:
+      'Not verified: these details come from the file itself. Install a plugin only if you trust its source.',
+    exportWarning:
+      'This plugin can read every entry that you export with it. It decides what goes into the export file.',
+    replaces: 'Installed now: {{ name }}, version: {{ version }}',
+    replacesBroken: 'Installed now: {{ file }} (not loaded)',
+    showScript: 'View script',
+    hideScript: 'Hide script',
+    install: 'Install',
+    replace: 'Replace',
   },
 
   /** AboutOverlay */
@@ -1020,7 +1166,29 @@ const en = {
     attachmentExtensionMismatch: 'Save the copy with the same file extension as the attachment.',
     attachmentProtectedDestination:
       'This location belongs to the journal and cannot be overwritten. Choose another location.',
+    jobCancelled: 'The operation was cancelled.',
+    jobRunning: 'Another import or export is still running. Try again when it is finished.',
+    diskSpace: 'There is not enough free disk space. Free some space, then try again.',
+    sessionChanged: 'The journal was locked or changed in the meantime. Try again.',
+    importPicture:
+      'Fenmark cannot read picture {{ picture }} of entry {{ entry }} ({{ date }}). Nothing was imported.',
+    importNotUtf8:
+      'The file is not a UTF-8 text. Save it as UTF-8 and try again. Nothing was imported.',
+    importTextTooLarge:
+      'A text in the file is too large. The limit is {{ limit }} MB. Nothing was imported.',
+    importEntryTooLarge:
+      'Entry {{ entry }} of the file is too large. The limit is {{ limit }} MB. Nothing was imported.',
     exportJournalChanged: 'The journal changed during the export. Start the export again.',
+    exportAssetsPartly:
+      'The export replaced {{ done }} of {{ total }} files in the assets folder and then failed. The text file was not replaced. Start the export again.',
+    exportListTooLarge:
+      'The entries are too large for this plugin. The limit is {{ limit }} MB. Select a shorter period. Nothing was exported.',
+    exportEntryTooLarge:
+      'An entry is too large for this plugin. The limit is {{ limit }} MB. Nothing was exported.',
+    importJournalChanged:
+      'The journal changed during the import. Nothing was imported. Start the import again.',
+    importInvalidDate:
+      'Entry {{ entry }} of the file has an invalid date. Each date must be a real date in the format YYYY-MM-DD. Nothing was imported.',
     cannotRemoveLastAuth: 'Cannot remove the last authentication method.',
     cannotReadKeyFile:
       'Could not read key file. Check that the file exists and you have permission to read it.',
@@ -1053,6 +1221,70 @@ const en = {
     invalidJournalFilename:
       'This filename cannot be used for a journal. Use a shorter name without special characters such as / or *.',
     noBackupsYet: 'There are no backups to show yet. The folder appears after the first backup.',
+    backupFolder: {
+      unavailable: 'The backup folder is not available. Connect the drive, then try again.',
+      notOurs: 'The backup folder does not hold the backups of this journal.',
+      denied: 'Fenmark cannot write to the backup folder. Check the permissions.',
+      copyFailed: 'The backup could not be copied correctly. Try again.',
+      cancelled: 'The operation was stopped. Try again.',
+      busy: 'Fenmark is copying backups now. Try again later.',
+      tooManyWaiting:
+        'Too many backups wait for the backup folder. Connect the folder or select another one.',
+      missing: 'This folder does not exist.',
+      temporaryAccess:
+        'That folder is only shared with Fenmark temporarily, so backups there would stop later. Give Fenmark permanent access to the folder or select another one.',
+      inUse: 'Fenmark already uses this folder for its data. Select another folder.',
+      otherJournal: 'This folder holds the backups of another journal. Select another folder.',
+      listDamaged: 'The list of backups in this folder is damaged.',
+      backupDamaged: 'This backup was changed outside Fenmark or is damaged.',
+      listNotSaved: 'The list of backups could not be saved. Check the free space on this device.',
+      backupNotFound: 'This backup no longer exists.',
+      waitingNotConfirmed:
+        'More backups wait on this device than you agreed to delete. The journal was not removed. Try again to see the new number.',
+    },
+    recovery: {
+      notABackup: 'This file is not a journal backup.',
+      tooLarge: 'This file is too large for a journal backup.',
+      damaged: 'This backup file is damaged.',
+      noSignIn: 'This backup has no password and no key file, so it cannot be opened.',
+      otherDevice:
+        'This journal had no password. Its backup opens only with the Fenmark installation that made it, and this installation has no key for it.',
+      targetExists:
+        'A file with this name already exists in the folder. Choose a different name or location.',
+      unreadable: 'The backup file could not be read. Check that the file is available.',
+      cannotSave: 'The journal could not be saved in this folder. Choose another location.',
+      expired: 'This recovery is no longer open. Select the backup file again.',
+    },
+    plugin: {
+      unreadable:
+        'The plugin file could not be read. It must be a UTF-8 text file that you can open.',
+      tooLarge: 'The plugin file is larger than 1 MiB.',
+      missingName: 'The script has no @name line.',
+      missingType: 'The script has no @type line.',
+      unknownType: 'The script has an unknown @type: {{ detail }}',
+      invalidId:
+        'The @id of the plugin is not valid. Use 1 to 64 lowercase letters, digits and hyphens, and no name that Windows reserves.',
+      builtinId: 'The plugin uses the ID of a built-in plugin.',
+      invalidHomepage: 'The @homepage of the plugin is not a web address.',
+      invalidMinAppVersion:
+        'The @min_app_version of the plugin is not a version with three numbers.',
+      needsNewerApp: 'The plugin needs Fenmark {{ detail }} or newer.',
+      doesNotCompile: 'The script has an error: {{ detail }}',
+      missingEntryPoint: 'The script has no function “{{ detail }}” with at most one parameter.',
+      duplicateId: 'The file “{{ detail }}” has the same plugin ID and is loaded instead.',
+      notAScriptFile: 'A plugin must be a .rhai file.',
+      invalidFileName: 'The name of the plugin file is not valid on all systems. Rename the file.',
+      changedSinceInspection: 'The plugin file changed after you checked it. Select it again.',
+      alreadyInstalled: 'A plugin with this ID is already installed.',
+      typeChanged: 'The installed plugin with this ID has another type. Remove that plugin first.',
+      fileNameTaken: 'Another plugin already uses the file name “{{ detail }}”.',
+      notInstalled: 'This plugin is not installed.',
+      builtinPlugin: 'Built-in plugins cannot be removed.',
+      notSaved:
+        'The plugin could not be saved. Check the free space and the permissions of the plugins folder.',
+      notRemoved: 'The plugin could not be removed. Check the permissions of the plugins folder.',
+      folderNotOpened: 'The plugins folder could not be opened.',
+    },
     saveUnconfirmed:
       'The journal locked before the last save could be confirmed. Check your latest changes after unlocking.',
     backgroundTaskFailed:

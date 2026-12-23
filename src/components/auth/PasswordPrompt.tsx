@@ -7,6 +7,7 @@ import {
   unlockJournalAutoProtected,
   lockNotice,
 } from '../../state/auth';
+import { interruptedJob } from '../../state/jobs';
 import { journals, activeJournalId } from '../../state/journals';
 import { open } from '../../lib/dialog';
 import { useI18n } from '../../i18n';
@@ -221,6 +222,17 @@ export default function PasswordPrompt() {
             <output class="block mb-4 rounded-md bg-warning p-3 text-sm text-warning">
               {t('errors.backgroundTaskFailed')}
             </output>
+          </Show>
+
+          <Show when={interruptedJob()}>
+            {(kind) => (
+              <output
+                data-testid="interrupted-job-notice"
+                class="block mb-4 rounded-md bg-warning p-3 text-sm text-warning"
+              >
+                {kind() === 'import' ? t('jobs.importInterrupted') : t('jobs.exportInterrupted')}
+              </output>
+            )}
           </Show>
 
           {/* Auto-protected journal: button-only unlock (no password input) */}

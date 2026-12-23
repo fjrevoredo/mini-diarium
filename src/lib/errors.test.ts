@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapTauriError } from './errors';
+import { isDamagedBackupList, mapTauriError } from './errors';
 import { defaultT } from '../i18n';
 
 const en = (key: string) => defaultT(key as Parameters<typeof defaultT>[0]);
@@ -129,13 +129,60 @@ describe('mapTauriError', () => {
       );
     });
 
-    it('maps the journal-protection and export-journal-changed errors', () => {
+    it('maps the journal-protection and journal-changed errors', () => {
       expect(mapTauriError('This location is used by the journal and cannot be overwritten')).toBe(
         en('errors.attachmentProtectedDestination'),
       );
       expect(mapTauriError('The journal changed during the export')).toBe(
         en('errors.exportJournalChanged'),
       );
+      expect(mapTauriError('The journal changed during the import')).toBe(
+        en('errors.importJournalChanged'),
+      );
+    });
+
+    it('localizes the size limits and the partly replaced assets of an export', () => {
+      const partly =
+        'The export replaced 3 of 9 files in the assets folder and then failed: os error 5';
+      expect(mapTauriError(partly)).toContain('replaced 3 of 9 files in the assets folder');
+      expect(mapTauriError(partly)).not.toContain('os error');
+      const list =
+        'The entries are too large for this plugin (100 MB is the limit). Select a shorter period, or ask';
+      expect(mapTauriError(list)).toContain(
+        'entries are too large for this plugin. The limit is 100 MB',
+      );
+      const entry =
+        'An entry is too large for a plugin (99 MB is the limit). Nothing was exported.';
+      expect(mapTauriError(entry)).toContain(
+        'An entry is too large for this plugin. The limit is 99',
+      );
+    });
+
+    it.each([
+      ['The file is not a UTF-8 text. Save it as UTF-8 and try again.', 'Nothing was imported.'],
+      [
+        'A text in the file is too large. Maximum supported size is 256 MB. Nothing was imported.',
+        'A text in the file is too large. The limit is 256 MB.',
+      ],
+      [
+        'A line in the file is too long. Maximum supported size is 16 MB. Nothing was imported.',
+        'A text in the file is too large. The limit is 16 MB.',
+      ],
+      [
+        'Entry 7 of the import is too large. Maximum supported size is 256 MB. Nothing was imported.',
+        'Entry 7 of the file is too large. The limit is 256 MB.',
+      ],
+      ['The import stopped because of an internal error', en('errors.internalError')],
+    ])('localizes the import error %s', (raw, shown) => {
+      expect(mapTauriError(raw)).toContain(shown);
+    });
+
+    it('localizes the invalid import date and keeps the position of the entry', () => {
+      const message = mapTauriError(
+        'Entry 12 of the import has an invalid date. Dates must be real dates in the format YYYY-MM-DD. Nothing was imported.',
+      );
+      expect(message).toContain('Entry 12');
+      expect(message).toContain('YYYY-MM-DD');
     });
 
     it('does not leak the path from an attachment write failure', () => {
@@ -201,6 +248,30 @@ describe('mapTauriError', () => {
       ],
     ])('maps %s', (raw, key) => {
       expect(mapTauriError(raw)).toBe(en(key));
+    });
+  });
+
+  describe('backup folder and recovery', () => {
+    it.each([
+      ['The backup folder does not answer', 'errors.backupFolder.unavailable'],
+      ['The backup folder does not exist', 'errors.backupFolder.missing'],
+      [
+        'The backup folder holds the backups of another journal',
+        'errors.backupFolder.otherJournal',
+      ],
+      ['This file is too large for a journal backup', 'errors.recovery.tooLarge'],
+      ['The backup file cannot be read', 'errors.recovery.unreadable'],
+      ['Backup disk full', 'prefs.backups.diskFull'],
+    ])('maps %s', (raw, key) => {
+      expect(mapTauriError(raw)).toBe(en(key));
+    });
+
+    it('recognizes only the damaged list as a reason to offer a new one', () => {
+      expect(isDamagedBackupList('The list of backups in this folder is damaged')).toBe(true);
+      expect(isDamagedBackupList(new Error('The list of backups in this folder is damaged'))).toBe(
+        true,
+      );
+      expect(isDamagedBackupList('The backup folder is not available')).toBe(false);
     });
   });
 

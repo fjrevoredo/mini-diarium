@@ -1,6 +1,6 @@
 use log::info;
 use std::path::PathBuf;
-use tauri::{AppHandle, State, Wry};
+use tauri::{AppHandle, Manager};
 
 use super::DiaryState;
 
@@ -193,6 +193,7 @@ pub(crate) fn change_diary_directory_with_auto_lock_inner(
         Some(journal_filename(&paths.db_path)),
     )?;
 
+    let _no_jobs = state.jobs.close();
     // The pre-move snapshot stays in app data even when the user history moves.
     let _ops = lock_for_move(state, &paths)?;
     change_diary_directory_inner(
@@ -219,24 +220,34 @@ pub(crate) fn change_diary_directory_with_auto_lock_inner(
 /// (TODO-0098 Task 5.1). When `false`, the history is left behind at the old location and the
 /// frontend is responsible for telling the user so.
 #[tauri::command]
-pub fn change_diary_directory(
+pub async fn change_diary_directory(
     new_dir: String,
     move_backups: bool,
-    state: State<DiaryState>,
-    app: AppHandle<Wry>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    // Capture lock state first; the inner locks before the file move.
-    let was_unlocked = state
-        .db
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?
-        .is_some();
-    let result = change_diary_directory_with_auto_lock_inner(&new_dir, &state, move_backups);
-    // Emit regardless of move outcome — the DB is already locked at this point if was_unlocked.
-    if was_unlocked {
-        super::emit_diary_locked(&app, "directory change");
-    }
-    result
+    super::super::run_blocking(app, move |app| {
+        let state = app.state::<DiaryState>();
+        let (was_unlocked, result) = move_from_open_journal(&new_dir, &state, move_backups);
+        // Emit regardless of move outcome — the DB is already locked at this point if was_unlocked.
+        if was_unlocked {
+            super::emit_diary_locked(app, "directory change");
+        }
+        result
+    })
+    .await
+}
+
+/// Moves the journal and returns whether it was open before.
+pub(crate) fn move_from_open_journal(
+    new_dir: &str,
+    state: &DiaryState,
+    move_backups: bool,
+) -> (bool, Result<(), String>) {
+    // A running job holds the journal, so it must stop before anything reads `db`.
+    let _no_jobs = state.jobs.close();
+    let was_unlocked = state.db.lock().is_ok_and(|db| db.is_some());
+    let result = change_diary_directory_with_auto_lock_inner(new_dir, state, move_backups);
+    (was_unlocked, result)
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────

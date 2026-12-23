@@ -20,7 +20,7 @@
 use crate::commands::auth::DiaryState;
 use crate::db::{self, ContentCounts, DatabaseConnection, SCHEMA_VERSION};
 use crate::log_capture::{self, CapturedRecord};
-use crate::plugin::PluginRegistry;
+use crate::plugin::{PluginKind, PluginRegistry};
 use crate::spellcheck::SpellcheckStatus;
 use crate::sync_detect;
 use chrono::Utc;
@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Serialize)]
 pub struct DebugDumpResult {
@@ -69,15 +69,23 @@ struct JournalSummary {
 
 /// A registered import/export plugin.
 ///
-/// `id` is the only user-influenced string in the dump: for a Rhai user plugin it is
-/// derived from the script filename. A broken user plugin is a likely bug source and a
-/// deliberately installed script filename is not journal content, so it earns its place.
-/// The `// @name` header is user-authored prose and is deliberately omitted.
+/// `id` is the only user-influenced string in the dump: for a Rhai user plugin it is the
+/// `// @id` header or the script filename. A broken user plugin is a likely bug source and a
+/// deliberately installed script's ID is not journal content, so it earns its place.
+/// The other headers are prose of the script author and are deliberately omitted.
 #[derive(Debug, Serialize)]
 struct PluginSummary {
     id: String,
     kind: &'static str,
     builtin: bool,
+}
+
+/// A script that is not loaded. `reason` is the code only, never the message: the message can
+/// hold text of the script.
+#[derive(Debug, Serialize)]
+struct PluginFailureSummary {
+    id: String,
+    reason: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -117,6 +125,8 @@ struct DebugDumpContent {
     user_backup_health: Option<crate::backup::BackupHealth>,
     safety_backup_health: Option<crate::backup::BackupHealth>,
     automatic_backups: bool,
+    /// State of a backup folder that the user selected. Never its path.
+    external_backups: Option<crate::backup::external::ExternalOverview>,
     backup_count: usize,
     backup_verified_count: usize,
     backup_retention_policy: String,
@@ -125,6 +135,7 @@ struct DebugDumpContent {
     backups_total_bytes: u64,
     plugin_file_count: usize,
     plugins: Vec<PluginSummary>,
+    plugin_failures: Vec<PluginFailureSummary>,
     /// `None` on Windows and macOS, which delegate spell checking to the OS.
     spellcheck: Option<SpellcheckStatus>,
     preferences: Value,
@@ -136,58 +147,108 @@ struct DebugDumpContent {
 }
 
 #[tauri::command]
-pub fn generate_debug_dump(
+pub async fn generate_debug_dump(
     file_path: String,
     client_state_json: String,
-    state: State<DiaryState>,
-    registry: State<Mutex<PluginRegistry>>,
+    app: AppHandle,
 ) -> Result<DebugDumpResult, String> {
-    // Registry before DB. `run_import_plugin`/`run_export_plugin` are careful never to
-    // hold both at once, so no ordering is established by precedent — but this command
-    // does hold both, so it fixes one: registry is the outer lock. Taking the DB first
-    // here would be the inversion half of a deadlock the moment any future command holds
-    // the registry across a DB access.
-    let registry = crate::commands::plugin::lock_registry(&registry);
+    super::run_blocking(app, move |app| {
+        let state = app.state::<DiaryState>();
+        let registry = app.state::<Mutex<PluginRegistry>>();
+        let db_state = state
+            .db
+            .lock()
+            .map_err(|_| "State lock poisoned".to_string())?;
+        let db = db_state
+            .as_ref()
+            .ok_or("Journal must be unlocked to generate a debug dump")?;
+        // The journal before the registry, and no command takes them the other way round. The
+        // wait for the journal can be as long as an import, and the commands that list the
+        // plugins run on the window thread and need the registry.
+        let registry = crate::commands::plugin::lock_registry(&registry);
 
-    let db_state = state
-        .db
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
-    let db = db_state
-        .as_ref()
-        .ok_or("Journal must be unlocked to generate a debug dump")?;
+        let paths = state.paths()?;
+        let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
 
-    let paths = state.paths()?;
-    let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
+        let client: ClientState = serde_json::from_str(&client_state_json).unwrap_or_default();
 
-    let client: ClientState = serde_json::from_str(&client_state_json).unwrap_or_default();
+        let mut content = build_debug_dump(
+            db,
+            &db_path,
+            &backups_dir,
+            &state.app_data_dir,
+            &registry,
+            client,
+        )?;
+        content.safety_backups = read_backup_stats(&paths.safety_backups);
+        content.safety_backup_health = Some(crate::backup::store_health(
+            &paths.safety_backups,
+            &db_path,
+            crate::backup::StoreKind::Safety,
+        ));
+        content.automatic_backups =
+            crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref());
+        if let Some(store) = &paths.external {
+            content.use_external_store(store, &db_path);
+        }
+        let json = serde_json::to_string_pretty(&content)
+            .map_err(|e| format!("Failed to serialize dump: {}", e))?;
 
-    let mut content = build_debug_dump(
-        db,
-        &db_path,
-        &backups_dir,
-        &state.app_data_dir,
-        &registry,
-        client,
-    )?;
-    content.safety_backups = read_backup_stats(&paths.safety_backups);
-    content.safety_backup_health = Some(crate::backup::store_health(
-        &paths.safety_backups,
-        &db_path,
-        crate::backup::StoreKind::Safety,
-    ));
-    content.automatic_backups =
-        crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref());
-    let json = serde_json::to_string_pretty(&content)
-        .map_err(|e| format!("Failed to serialize dump: {}", e))?;
+        std::fs::write(&file_path, json).map_err(|e| format!("Failed to write dump: {}", e))?;
+        info!("Debug dump written to: {}", file_path);
 
-    std::fs::write(&file_path, json).map_err(|e| format!("Failed to write dump: {}", e))?;
-    info!("Debug dump written to: {}", file_path);
-
-    Ok(DebugDumpResult {
-        file_path,
-        generated_at: content.generated_at,
+        Ok(DebugDumpResult {
+            file_path,
+            generated_at: content.generated_at,
+        })
     })
+    .await
+}
+
+impl DebugDumpContent {
+    /// Replaces the numbers of the default store. Reads the local catalog only: the caller
+    /// holds the journal lock, and the folder can be a disconnected share.
+    fn use_external_store(&mut self, store: &crate::backup::ExternalStore, db_path: &Path) {
+        use crate::backup::external;
+        let snapshots: Vec<_> = external::list_catalog(store)
+            .into_iter()
+            .map(|s| s.meta)
+            .collect();
+        let backups = backup_stats(&snapshots);
+        self.external_backups = Some(external::catalog_overview(store));
+        self.user_backup_health = Some(external::catalog_health(store, db_path));
+        self.backup_count = backups.count;
+        self.backup_verified_count = backups.verified_count;
+        self.oldest_backup = backups.oldest;
+        self.newest_backup = backups.newest;
+        self.backups_total_bytes = backups.total_bytes;
+    }
+}
+
+fn plugin_summaries(registry: &PluginRegistry) -> Vec<PluginSummary> {
+    registry
+        .list_all()
+        .into_iter()
+        .map(|p| PluginSummary {
+            id: p.info.id,
+            kind: match p.kind {
+                PluginKind::Import => "import",
+                PluginKind::Export => "export",
+            },
+            builtin: p.info.builtin,
+        })
+        .collect()
+}
+
+fn plugin_failure_summaries(registry: &PluginRegistry) -> Vec<PluginFailureSummary> {
+    registry
+        .failures()
+        .iter()
+        .map(|failure| PluginFailureSummary {
+            id: failure.id.clone(),
+            reason: failure.reason.code(),
+        })
+        .collect()
 }
 
 fn build_debug_dump(
@@ -268,31 +329,14 @@ fn build_debug_dump(
         .map(|entries| {
             entries
                 .filter_map(|e| e.ok())
-                .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("rhai"))
+                .filter(|e| {
+                    let path = e.path();
+                    path.extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("rhai"))
+                })
                 .count()
         })
         .unwrap_or(0);
-
-    // `PluginInfo` has no `kind` field — it comes from which list the entry was in.
-    let plugins: Vec<PluginSummary> = registry
-        .list_importers()
-        .into_iter()
-        .map(|p| PluginSummary {
-            id: p.id,
-            kind: "import",
-            builtin: p.builtin,
-        })
-        .chain(
-            registry
-                .list_exporters()
-                .into_iter()
-                .map(|p| PluginSummary {
-                    id: p.id,
-                    kind: "export",
-                    builtin: p.builtin,
-                }),
-        )
-        .collect();
 
     let ui_language = client
         .preferences
@@ -353,6 +397,7 @@ fn build_debug_dump(
         user_backup_health: Some(crate::backup::backup_health(backups_dir, db_path)),
         safety_backup_health: None,
         automatic_backups: true,
+        external_backups: None,
         backup_count: backups.count,
         backup_verified_count: backups.verified_count,
         backup_retention_policy: retention_policy_summary(),
@@ -360,7 +405,8 @@ fn build_debug_dump(
         newest_backup: backups.newest,
         backups_total_bytes: backups.total_bytes,
         plugin_file_count,
-        plugins,
+        plugins: plugin_summaries(registry),
+        plugin_failures: plugin_failure_summaries(registry),
         spellcheck,
         preferences: client.preferences,
         theme_preference: client.theme_preference,
@@ -396,7 +442,11 @@ fn read_backup_stats(backups_dir: &Path) -> BackupStats {
     let Ok(snapshots) = crate::backup::list_snapshots(backups_dir) else {
         return BackupStats::default();
     };
+    backup_stats(&snapshots)
+}
 
+/// Expects the newest snapshot first.
+fn backup_stats(snapshots: &[crate::backup::SnapshotMeta]) -> BackupStats {
     BackupStats {
         count: snapshots.len(),
         verified_count: snapshots.iter().filter(|s| s.verified).count(),
@@ -588,6 +638,7 @@ mod tests {
         let journals = vec![crate::config::JournalConfig {
             backups_folder: Some("private-name.backups".into()),
             user_backups_enabled: None,
+            user_backups_dir: None,
             id: "abcdef0123456789".to_string(),
             name: "Franciscos Secret Diary".to_string(),
             path: journal_dir.canonicalize().unwrap().display().to_string(),
@@ -600,9 +651,15 @@ mod tests {
         insert_entry(&db, &sample_entry("2024-01-01")).unwrap();
         crate::db::create_tag(&db, "psychotherapy").unwrap();
 
-        let content = dump(&db, tmp.path(), &backups, &app_dir);
+        let mut content = dump(&db, tmp.path(), &backups, &app_dir);
+        let drive = app_dir.canonicalize().unwrap().join("private-drive");
+        let store =
+            crate::backup::ExternalStore::new(&app_dir, "abcdef0123456789", &drive).unwrap();
+        content.use_external_store(&store, tmp.path());
         let json = serde_json::to_string_pretty(&content).unwrap();
 
+        assert!(json.contains("\"external_backups\": {"));
+        assert!(!json.contains("private-drive"));
         assert!(!json.contains("private-server"));
         assert!(!json.contains("private-name.backups"));
         assert!(content
@@ -684,6 +741,7 @@ mod tests {
         let journals = vec![
             crate::config::JournalConfig {
                 backups_folder: None,
+                user_backups_dir: None,
                 user_backups_enabled: None,
                 id: "1111111111111111".to_string(),
                 name: "Default".to_string(),
@@ -694,6 +752,7 @@ mod tests {
             },
             crate::config::JournalConfig {
                 backups_folder: None,
+                user_backups_dir: None,
                 user_backups_enabled: None,
                 id: "2222222222222222".to_string(),
                 name: "Renamed".to_string(),
@@ -743,6 +802,14 @@ mod tests {
         assert_eq!(stats.count, 0);
         assert!(stats.oldest.is_none());
         assert_eq!(stats.total_bytes, 0);
+    }
+
+    #[test]
+    fn test_backup_stats_on_an_unreadable_directory() {
+        // The dump must still be written when a file blocks the backups folder.
+        let blocked = tempfile::NamedTempFile::new().unwrap();
+        assert!(crate::backup::list_snapshots(blocked.path()).is_err());
+        assert_eq!(read_backup_stats(blocked.path()).count, 0);
     }
 
     #[test]
@@ -815,6 +882,43 @@ mod tests {
         assert!(result.plugins.iter().any(|p| p.kind == "import"));
         assert!(result.plugins.iter().any(|p| p.kind == "export"));
         assert!(result.plugins.iter().all(|p| p.builtin));
+
+        fs::remove_dir_all(&app_dir).unwrap();
+        fs::remove_dir_all(&backups).unwrap();
+    }
+
+    #[test]
+    fn test_plugin_failures_carry_no_text_of_the_script() {
+        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
+        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let app_dir = temp_dir("debug_plugin_failures");
+        let backups = temp_dir("debug_plugin_failures_bk");
+        let plugins_dir = app_dir.join("plugins");
+        fs::create_dir_all(&plugins_dir).unwrap();
+        fs::write(
+            plugins_dir.join("bad.rhai"),
+            "// @name: SECRETNAME\n// @type: SECRETTYPE\nfn parse(c) { [] }",
+        )
+        .unwrap();
+        let registry = crate::plugin::rhai_loader::build_registry(&plugins_dir, "0.11.0");
+
+        let result = build_debug_dump(
+            &db,
+            tmp.path(),
+            &backups,
+            &app_dir,
+            &registry,
+            ClientState::default(),
+        )
+        .unwrap();
+
+        let failures = serde_json::to_value(&result.plugin_failures).unwrap();
+        assert_eq!(
+            failures,
+            serde_json::json!([{ "id": "rhai:bad", "reason": "unknown_type" }])
+        );
+        let json = serde_json::to_string(&result).unwrap().to_uppercase();
+        assert!(!json.contains("SECRETNAME") && !json.contains("SECRETTYPE"));
 
         fs::remove_dir_all(&app_dir).unwrap();
         fs::remove_dir_all(&backups).unwrap();

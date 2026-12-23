@@ -1,6 +1,6 @@
-use crate::commands::auth::{with_unlocked_db, DiaryState};
+use crate::commands::auth::{with_unlocked_db, JournalRef};
 use crate::db::{self, DatabaseConnection};
-use tauri::State;
+use tauri::AppHandle;
 
 /// Statistics about diary entries
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -13,15 +13,17 @@ pub struct Statistics {
     pub avg_words_per_entry: f64,
 }
 
-/// Pure inner of `get_statistics` — takes `&DiaryState` so it can be tested without Tauri.
-pub(crate) fn get_statistics_inner(state: &DiaryState) -> Result<Statistics, String> {
-    with_unlocked_db(state, calculate_statistics)
+/// Pure inner of `get_statistics` — takes a [`JournalRef`] so it can be tested without Tauri.
+pub(crate) fn get_statistics_inner<'a>(
+    journal: impl Into<JournalRef<'a>>,
+) -> Result<Statistics, String> {
+    with_unlocked_db(journal, calculate_statistics)
 }
 
 /// Gets diary statistics
 #[tauri::command]
-pub fn get_statistics(state: State<DiaryState>) -> Result<Statistics, String> {
-    get_statistics_inner(&state)
+pub async fn get_statistics(app: AppHandle) -> Result<Statistics, String> {
+    super::run_journal_command(app, move |journal| get_statistics_inner(journal)).await
 }
 
 /// Calculates statistics from the database

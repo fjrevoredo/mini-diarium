@@ -1,8 +1,13 @@
+use super::reader::{read_error, utf8};
+use super::{extract_title_and_text, text_too_large, AddEntry, ImportReader, MAX_TEXT_BYTES};
 use crate::db::queries::DiaryEntry;
 use chrono::{Datelike, NaiveDate, Utc};
 use log::warn;
+use std::io::{BufRead, Read};
 
-/// Parse Day One TXT export file
+const DATE_MARK: &str = "\tDate:\t";
+
+/// Reads a Day One TXT export and gives each entry to `add`.
 ///
 /// Day One TXT format splits entries with "\tDate:\t" delimiter. Date format is
 /// either the modern `"MMMM D, YYYY at H:MM:SS AM/PM TZ"` or the legacy
@@ -25,68 +30,81 @@ use log::warn;
 ///     Date:    16 January 2024
 /// ```
 ///
-/// # Arguments
-/// * `txt` - Day One TXT export as string
-///
-/// # Returns
-/// * `Result<Vec<DiaryEntry>>` - Parsed entries or error
-///
-/// # Errors
-/// * Invalid date format
-pub fn parse_dayone_txt(txt: &str) -> Result<Vec<DiaryEntry>, String> {
-    let mut entries = Vec::new();
+/// The text before the first date is ignored. It is empty or a header.
+pub(crate) fn read_dayone_txt(mut input: ImportReader, add: &mut AddEntry) -> Result<(), String> {
     let now = Utc::now().to_rfc3339();
-
-    // Split on the date delimiter
-    let parts: Vec<&str> = txt.split("\tDate:\t").collect();
-
-    // First part before any date is ignored (it's usually empty or header text)
-    // Each subsequent part contains: date\n\nentry_content
-    for (i, part) in parts.iter().enumerate() {
-        if i == 0 {
-            // Skip the first part (before first date)
-            continue;
+    let mut after_date = false;
+    loop {
+        let part = read_part(&mut input)?;
+        if after_date {
+            if let Some(entry) = to_entry(&part.text, &now) {
+                add(entry.into())?;
+            }
         }
-
-        // Split on first newline to separate date from the rest of the entry
-        let lines: Vec<&str> = part.splitn(2, '\n').collect();
-        if lines.len() < 2 {
-            warn!("Skipping Day One TXT entry - no content after date");
-            continue;
+        if part.last {
+            return Ok(());
         }
+        after_date = true;
+    }
+}
 
-        let date_str = lines[0].trim();
-        let content = strip_metadata_lines(lines[1]);
+struct Part {
+    text: String,
+    /// The file ends after this part, not a date mark.
+    last: bool,
+}
 
-        // Extract title and text from content
-        let (title, text) = extract_title_and_text(&content);
-
-        // Blank entries are skipped before parsing the date, so a malformed date
-        // on an otherwise-empty entry doesn't fail the whole import.
-        if title.trim().is_empty() && text.trim().is_empty() {
-            continue;
+/// Reads up to the next date mark or the end of the file.
+fn read_part(input: &mut ImportReader) -> Result<Part, String> {
+    let mut bytes = Vec::new();
+    let last = loop {
+        let room = MAX_TEXT_BYTES + 1 - bytes.len();
+        let count = input
+            .take(room as u64)
+            // The mark ends with a tab.
+            .read_until(b'\t', &mut bytes)
+            .map_err(read_error)?;
+        if bytes.len() > MAX_TEXT_BYTES {
+            return Err(text_too_large());
         }
+        if count == 0 {
+            break true;
+        }
+        if bytes.ends_with(DATE_MARK.as_bytes()) {
+            bytes.truncate(bytes.len() - DATE_MARK.len());
+            break false;
+        }
+    };
+    let text = utf8(bytes)?;
+    Ok(Part { text, last })
+}
 
-        // Parse the date
-        let date = parse_day_one_date(date_str)?;
+/// Converts the text after a date mark: the date, metadata lines and the content.
+fn to_entry(part: &str, now: &str) -> Option<DiaryEntry> {
+    let Some((date_line, rest)) = part.split_once('\n') else {
+        warn!("Skipping Day One TXT entry - no content after date");
+        return None;
+    };
+    let (title, text) = extract_title_and_text(&strip_metadata_lines(rest));
 
-        // Calculate word count
-        let word_count = text.split_whitespace().count() as i32;
-
-        entries.push(DiaryEntry {
-            id: 0,
-            date,
-            title,
-            text,
-            word_count,
-            date_created: now.clone(),
-            date_updated: now.clone(),
-            metadata: None,
-            locked: false,
-        });
+    // Blank entries are skipped before parsing the date, so a malformed date
+    // on an otherwise-empty entry doesn't fail the whole import.
+    if title.is_empty() && text.is_empty() {
+        return None;
     }
 
-    Ok(entries)
+    Some(DiaryEntry {
+        id: 0,
+        // Without a valid date it stays empty, and `import::prepare_entry` refuses the import.
+        date: parse_day_one_date(date_line.trim()).unwrap_or_default(),
+        title,
+        word_count: text.split_whitespace().count() as i32,
+        text: super::escape_plain_text(&text),
+        date_created: now.to_string(),
+        date_updated: now.to_string(),
+        metadata: None,
+        locked: false,
+    })
 }
 
 /// Parse a Day One per-entry date line.
@@ -99,15 +117,15 @@ pub fn parse_dayone_txt(txt: &str) -> Result<Vec<DiaryEntry>, String> {
 ///
 /// Older/legacy exports have been seen using `"DD MMMM YYYY"` (e.g.
 /// `"15 January 2024"`, no time-of-day), which is tried as a fallback.
-fn parse_day_one_date(date_str: &str) -> Result<String, String> {
+fn parse_day_one_date(date_str: &str) -> Option<String> {
     let date_only = date_str.split(" at ").next().unwrap_or(date_str).trim();
 
     let parsed_date = NaiveDate::parse_from_str(date_only, "%B %d, %Y")
         .or_else(|_| NaiveDate::parse_from_str(date_only, "%d %B %Y"))
-        .map_err(|e| format!("Invalid Day One date format '{}': {}", date_str, e))?;
+        .ok()?;
 
     // Convert to YYYY-MM-DD format
-    Ok(format!(
+    Some(format!(
         "{:04}-{:02}-{:02}",
         parsed_date.year(),
         parsed_date.month(),
@@ -138,46 +156,13 @@ fn strip_metadata_lines(rest: &str) -> String {
     lines[content_start..].join("\n").trim().to_string()
 }
 
-/// Extract title and text from Day One entry content
-///
-/// Strategy (same as Day One JSON):
-/// 1. If content has paragraph break (\n\n), first paragraph is title
-/// 2. Otherwise, if content has line break (\n), first line is title
-/// 3. Otherwise, if content is > 100 chars, first 100 chars is title
-/// 4. Otherwise, entire content is title (text is empty)
-fn extract_title_and_text(content: &str) -> (String, String) {
-    if content.is_empty() {
-        return (String::new(), String::new());
-    }
-
-    // Try paragraph break first
-    if let Some(pos) = content.find("\n\n") {
-        let title = content[..pos].trim().to_string();
-        let text = content[pos + 2..].trim().to_string();
-        return (title, text);
-    }
-
-    // Try line break
-    if let Some(pos) = content.find('\n') {
-        let title = content[..pos].trim().to_string();
-        let text = content[pos + 1..].trim().to_string();
-        return (title, text);
-    }
-
-    // Try 100-char limit
-    if content.len() > 100 {
-        let title = content[..100].trim().to_string();
-        let text = content[100..].trim().to_string();
-        return (title, text);
-    }
-
-    // Entire content is title
-    (content.to_string(), String::new())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(txt: &str) -> Result<Vec<DiaryEntry>, String> {
+        super::super::parse(read_dayone_txt, txt)
+    }
 
     #[test]
     fn test_parse_day_one_date() {
@@ -191,17 +176,17 @@ mod tests {
 
     #[test]
     fn test_parse_day_one_date_invalid() {
-        assert!(parse_day_one_date("2024-01-15").is_err()); // Wrong format
-        assert!(parse_day_one_date("32 January 2024").is_err()); // Invalid day
-        assert!(parse_day_one_date("15/January/2024").is_err()); // Wrong separator
-        assert!(parse_day_one_date("January 15 2024").is_err()); // Wrong order
+        assert!(parse_day_one_date("2024-01-15").is_none()); // Wrong format
+        assert!(parse_day_one_date("32 January 2024").is_none()); // Invalid day
+        assert!(parse_day_one_date("15/January/2024").is_none()); // Wrong separator
+        assert!(parse_day_one_date("January 15 2024").is_none()); // Wrong order
     }
 
     #[test]
     fn test_parse_day_one_date_still_rejects_wrong_order() {
         // Neither the modern ("Month D, YYYY") nor legacy ("D Month YYYY") format
         // accepts month-day-year without a comma.
-        assert!(parse_day_one_date("January 15 2024").is_err());
+        assert!(parse_day_one_date("January 15 2024").is_none());
     }
 
     #[test]
@@ -290,7 +275,7 @@ mod tests {
     fn test_parse_dayone_txt_basic() {
         let txt =
             "Entry before first date (ignored)\n\n\tDate:\t15 January 2024\n\nFirst entry content.";
-        let result = parse_dayone_txt(txt);
+        let result = parse(txt);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -303,7 +288,7 @@ mod tests {
     #[test]
     fn test_parse_dayone_txt_multiple_entries() {
         let txt = "\tDate:\t15 January 2024\n\nFirst entry title\n\nFirst entry body.\n\n\tDate:\t16 January 2024\n\nSecond entry title\n\nSecond entry body.";
-        let result = parse_dayone_txt(txt);
+        let result = parse(txt);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -321,7 +306,7 @@ mod tests {
     #[test]
     fn test_parse_dayone_txt_word_count() {
         let txt = "\tDate:\t15 January 2024\n\nTitle here\n\nOne two three four five.";
-        let result = parse_dayone_txt(txt);
+        let result = parse(txt);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -331,7 +316,7 @@ mod tests {
     #[test]
     fn test_parse_dayone_txt_empty() {
         let txt = "";
-        let result = parse_dayone_txt(txt);
+        let result = parse(txt);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -341,7 +326,7 @@ mod tests {
     #[test]
     fn test_parse_dayone_txt_no_entries() {
         let txt = "Just some text without any date markers.";
-        let result = parse_dayone_txt(txt);
+        let result = parse(txt);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -351,15 +336,14 @@ mod tests {
     #[test]
     fn test_parse_dayone_txt_invalid_date() {
         let txt = "\tDate:\t32 January 2024\n\nThis should fail.";
-        let result = parse_dayone_txt(txt);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("Invalid Day One date format"));
+        let result = parse(txt);
+        assert_eq!(result.unwrap()[0].date, "");
     }
 
     #[test]
     fn test_parse_dayone_txt_leap_year() {
         let txt = "\tDate:\t29 February 2024\n\nLeap year entry.";
-        let result = parse_dayone_txt(txt);
+        let result = parse(txt);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -369,8 +353,8 @@ mod tests {
     #[test]
     fn test_parse_dayone_txt_non_leap_year() {
         let txt = "\tDate:\t29 February 2023\n\nThis should fail.";
-        let result = parse_dayone_txt(txt);
-        assert!(result.is_err());
+        let result = parse(txt);
+        assert_eq!(result.unwrap()[0].date, "");
     }
 
     #[test]
@@ -378,7 +362,7 @@ mod tests {
         // A date line with nothing after it at all (no trailing newline) has no
         // content to import and must be skipped, not treated as an error.
         let txt = "\tDate:\t15 January 2024";
-        let result = parse_dayone_txt(txt);
+        let result = parse(txt);
         assert!(result.is_ok());
         assert_eq!(result.unwrap().len(), 0);
     }
@@ -388,7 +372,7 @@ mod tests {
         // No metadata lines present: strip_metadata_lines must be a no-op so this
         // matches parse_dayone_txt_basic's exact pre-change behavior.
         let txt = "\tDate:\t15 January 2024\n\nFirst entry content.";
-        let result = parse_dayone_txt(txt).unwrap();
+        let result = parse(txt).unwrap();
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].title, "First entry content.");
         assert_eq!(result[0].text, "");
@@ -397,7 +381,7 @@ mod tests {
     #[test]
     fn test_parse_dayone_txt_skips_weather_and_location_metadata() {
         let txt = "\tDate:\tJune 24, 2016 at 10:59:06 AM MDT\n\tWeather:\tClear, 72\u{b0}F\n\tLocation:\tDenver, CO\n\nMorning Walk\n\nIt was a beautiful day.";
-        let result = parse_dayone_txt(txt).unwrap();
+        let result = parse(txt).unwrap();
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].date, "2016-06-24");
         assert_eq!(result[0].title, "Morning Walk");
@@ -411,7 +395,7 @@ mod tests {
     #[test]
     fn test_parse_dayone_txt_skips_blank_entry() {
         let txt = "\tDate:\t15 January 2024\n\n\n\n\tDate:\t16 January 2024\n\nReal entry.";
-        let result = parse_dayone_txt(txt).unwrap();
+        let result = parse(txt).unwrap();
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].date, "2024-01-16");
         assert_eq!(result[0].title, "Real entry.");
@@ -422,7 +406,7 @@ mod tests {
         // The blank-content check runs before date parsing, so a malformed date on
         // an otherwise-empty entry is skipped rather than failing the whole import.
         let txt = "\tDate:\tnot a real date\n\n   \n\n\tDate:\t16 January 2024\n\nReal entry.";
-        let result = parse_dayone_txt(txt);
+        let result = parse(txt);
         assert!(result.is_ok());
 
         let entries = result.unwrap();
@@ -436,7 +420,7 @@ mod tests {
         // Location metadata), a legacy-format entry, a leap-year date, and a
         // blank/metadata-only entry that must be skipped.
         let txt = include_str!("../../test-fixtures/dayone-sample.txt");
-        let result = parse_dayone_txt(txt);
+        let result = parse(txt);
 
         assert!(result.is_ok(), "Failed to parse dayone-sample.txt");
 
@@ -458,5 +442,32 @@ mod tests {
         assert_eq!(entries[2].date, "2024-02-29");
         assert_eq!(entries[2].title, "Leap Year Entry");
         assert!(entries[2].text.starts_with("This is a special entry"));
+    }
+
+    #[test]
+    fn a_date_mark_and_a_character_across_a_read_boundary_are_kept() {
+        for padding in 65_500..65_560 {
+            let body = format!("{}ü", "a ".repeat(padding / 2));
+            let txt =
+                format!("\tDate:\t15 January 2024\n\nT\n\n{body}\n\tDate:\t16 January 2024\n\nU");
+            let entries = parse(&txt).unwrap();
+            assert_eq!(entries.len(), 2);
+            assert_eq!(entries[0].text, body);
+            assert_eq!(entries[1].date, "2024-01-16");
+        }
+    }
+
+    #[test]
+    fn a_text_over_the_limit_is_refused() {
+        let txt = |size: usize| format!("\tDate:\t15 January 2024\n{}", "a".repeat(size));
+        assert_eq!(parse(&txt(MAX_TEXT_BYTES / 2)).unwrap().len(), 1);
+        assert_eq!(parse(&txt(MAX_TEXT_BYTES)).unwrap_err(), text_too_large());
+    }
+
+    #[test]
+    fn bytes_that_are_not_utf8_are_refused() {
+        let input = ImportReader::from_bytes(*b"\tDate:\t15 January 2024\nT\xfc");
+        let error = read_dayone_txt(input, &mut |_| Ok(())).unwrap_err();
+        assert!(error.contains("not a UTF-8 text"), "{error}");
     }
 }

@@ -169,7 +169,7 @@ test('parseChangedRustLines extracts added lines and pure-deletion anchors for .
 
   const changed = parseChangedRustLines(diff);
   assert.equal(changed.has('src/App.tsx'), false);
-  assert.deepEqual([...changed.get('src-tauri/src/commands/backup_triggers.rs')], [82, 83, 121]);
+  assert.deepEqual([...changed.get('src-tauri/src/commands/backup_triggers.rs')], [82, 83, 121.5]);
 });
 
 test('detects non-Linux cfg modules and functions', (t) => {
@@ -353,6 +353,66 @@ test('Windows local evaluation blocks modified regressed functions but ignores u
   assert.equal(result.crossOsNoise.length, 2);
 });
 
+// Evaluates one regressed function against a diff of its file.
+function evaluateRegressed(t, { source, line, hunks }) {
+  const { root } = fixture(t);
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src/a.rs'), source.join('\n'));
+  return evaluateLocalCrapDelta({
+    delta: {
+      entries: [
+        {
+          file: join(root, 'src/a.rs'),
+          function: 'first',
+          line,
+          cyclomatic: 3,
+          crap: 4.125,
+          baseline_crap: 3.79,
+          delta: 0.335,
+          status: 'regressed',
+        },
+      ],
+    },
+    baseline: { entries: [] },
+    root,
+    platform: 'win32',
+    changedRustFiles: parseChangedRustLines(['+++ b/src/a.rs', ...hunks].join('\n')),
+  });
+}
+
+test('a changed doc comment of the next function does not touch a function', (t) => {
+  const result = evaluateRegressed(t, {
+    source: ['fn first() {', '    work();', '}', '', '/// New text', 'fn second() {}'],
+    line: 1,
+    hunks: ['@@ -4,0 +5 @@', '+/// New text'],
+  });
+  assert.equal(result.blocking.length, 0);
+  assert.equal(result.crossOsNoise.length, 1);
+});
+
+test('code deleted after the last function does not touch it', (t) => {
+  for (const hunk of ['@@ -4,5 +3,0 @@', '@@ -5,5 +4,0 @@']) {
+    const result = evaluateRegressed(t, {
+      source: ['fn first() {', '    work();', '}', '', '#[cfg(test)]', 'mod tests {}'],
+      line: 1,
+      hunks: [hunk, '-fn deleted() {}'],
+    });
+    assert.equal(result.blocking.length, 0, hunk);
+  }
+});
+
+test('a changed or deleted line inside a function, or its own attribute, still fails', (t) => {
+  const source = ['/// Doc', '#[inline]', 'fn first() {', '    work();', '}'];
+  for (const hunk of [
+    ['@@ -4 +4 @@', '-    old();', '+    work();'],
+    ['@@ -5,2 +4,0 @@', '-    old();'],
+    ['@@ -1,0 +2 @@', '+#[inline]'],
+  ]) {
+    const result = evaluateRegressed(t, { source, line: 3, hunks: hunk });
+    assert.equal(result.blocking.length, 1, hunk[0]);
+  }
+});
+
 test('real optional-tool caller continues with PATH empty', () => {
   const result = spawnSync(
     process.execPath,
@@ -381,6 +441,10 @@ test('pre-commit records fresh coverage and fails on blocking CRAP violations', 
   assert.match(
     source,
     /freshBackendCoverage = lcov\.size > 0 && lcov\.mtimeMs > coverageStartedAt/,
+  );
+  assert.ok(
+    source.indexOf('removeCoverageObjects(') < source.indexOf('cargo llvm-cov nextest'),
+    'stale binaries are removed before the coverage run',
   );
   const caller = source.slice(source.indexOf('// 7b.'), source.indexOf('// 8.'));
   assert.match(caller, /freshCoverage: freshBackendCoverage/);

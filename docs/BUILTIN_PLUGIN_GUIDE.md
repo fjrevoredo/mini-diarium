@@ -39,7 +39,7 @@ Validate against `PHILOSOPHY.md` before merging:
 2. **Boring Security**: use existing audited crates/patterns; no custom crypto.
 3. **Testing Pyramid**: add unit tests and command-level assertions.
 4. **Easy In, Easy Out**: ensure format helps migration and data ownership.
-5. **Focused Scope**: journaling-oriented only; no marketplace or unrelated features.
+5. **Focused Scope**: journaling-oriented only; no in-app store or unrelated features.
 6. **Simple is Good**: minimal API surface, explicit code, low dependency overhead.
 
 ## Implementation Requirements (Rust)
@@ -53,11 +53,13 @@ For export plugins:
    - accurate `file_extensions`
    - `builtin: true`
 3. Register plugin in `register_all()`.
+4. Read one entry at a time with `ExportHandle::next_entry` and write with `ExportHandle::write`. Do not collect the entries: the journal can be larger than the memory.
 
 For import plugins:
 
 1. Implement parser/module and wrapper plugin in builtins as applicable.
 2. Keep parser behavior strict and explicit for invalid input handling.
+3. Read from `ImportReader` in parts, and give each entry to the sink. Return `Ok` only when the input was complete.
 
 ## Testing Requirements
 

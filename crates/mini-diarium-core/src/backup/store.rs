@@ -395,16 +395,25 @@ pub fn is_snapshot_file_name(name: &str) -> bool {
 /// Timestamps are formatted in **local** time so the name means something to the user
 /// reading their backups folder; the manifest stores the authoritative UTC instant.
 pub(crate) fn snapshot_file_name(dir: &Path, at: DateTime<Local>) -> String {
+    snapshot_file_name_unless(at, |name| dir.join(name).exists())
+}
+
+/// [`snapshot_file_name`] with the collision test as a parameter, for a store whose files are
+/// not all in one local folder.
+pub(crate) fn snapshot_file_name_unless(
+    at: DateTime<Local>,
+    taken: impl Fn(&str) -> bool,
+) -> String {
     let stamp = at.format(NAME_FORMAT).to_string();
     let base = format!("{SNAPSHOT_PREFIX}{stamp}{SNAPSHOT_SUFFIX}");
-    if !dir.join(&base).exists() {
+    if !taken(&base) {
         return base;
     }
     // Two snapshots inside the same second. Chronological order is undefined at this
     // resolution anyway, so a plain counter is enough to keep the names distinct.
     for n in 1..1000 {
         let candidate = format!("{SNAPSHOT_PREFIX}{stamp}-{n}{SNAPSHOT_SUFFIX}");
-        if !dir.join(&candidate).exists() {
+        if !taken(&candidate) {
             return candidate;
         }
     }
@@ -564,6 +573,24 @@ pub(crate) fn verify_snapshot(path: &Path, key: &cipher::Key) -> Result<(), Stri
     verify_key_decrypts(&conn, key)
 }
 
+/// Reads the rows of `sql` one at a time and gives each to `check`. All rows together can be as
+/// large as the journal, so they are never collected.
+fn verify_each_row<T>(
+    conn: &rusqlite::Connection,
+    sql: &str,
+    what: &str,
+    read: fn(&rusqlite::Row) -> rusqlite::Result<T>,
+    check: impl Fn(T) -> Result<(), String>,
+) -> Result<(), String> {
+    let read_error =
+        |e: rusqlite::Error| format!("Snapshot verification could not read {what}: {e}");
+    let mut stmt = conn.prepare(sql).map_err(read_error)?;
+    for row in stmt.query_map([], read).map_err(read_error)? {
+        check(row.map_err(read_error)?)?;
+    }
+    Ok(())
+}
+
 /// Column matrix this verifier adapts to, mirroring the read paths in `db::queries` and
 /// `backup::inspect`/`backup::restore_entries` that already handle a pre-migration snapshot:
 ///
@@ -585,10 +612,6 @@ pub(crate) fn verify_snapshot(path: &Path, key: &cipher::Key) -> Result<(), Stri
 /// image's bytes, a thumbnail) is silently corrupt. A structural failure (a required table
 /// missing, a row that cannot be read) is a verification failure, never downgraded to the
 /// empty-journal case: that case applies only when a table exists and is genuinely empty.
-/// One entry row's encrypted columns, exactly as selected by the adaptive query below:
-/// `(title_encrypted, text_encrypted, entry_metadata_encrypted, preview_enc)`.
-type EntryVerificationRow = (Vec<u8>, Vec<u8>, Option<Vec<u8>>, Option<Vec<u8>>);
-
 fn verify_key_decrypts(conn: &rusqlite::Connection, key: &cipher::Key) -> Result<(), String> {
     let decrypt_failed = || ERR_SNAPSHOT_KEY_MISMATCH.to_string();
 
@@ -610,46 +633,36 @@ fn verify_key_decrypts(conn: &rusqlite::Connection, key: &cipher::Key) -> Result
     let entry_sql = format!(
         "SELECT title_encrypted, text_encrypted, {metadata_col}, {preview_col} FROM entries"
     );
-    let mut stmt = conn
-        .prepare(&entry_sql)
-        .map_err(|e| format!("Snapshot verification could not read entries: {e}"))?;
-    let entry_rows: Vec<EntryVerificationRow> = stmt
-        .query_map([], |row| {
+    verify_each_row(
+        conn,
+        &entry_sql,
+        "entries",
+        |row| {
             Ok((
-                row.get::<_, Vec<u8>>(0)?,
-                row.get::<_, Vec<u8>>(1)?,
-                row.get::<_, Option<Vec<u8>>>(2)?,
-                row.get::<_, Option<Vec<u8>>>(3)?,
+                [row.get::<_, Vec<u8>>(0)?, row.get(1)?],
+                [row.get::<_, Option<Vec<u8>>>(2)?, row.get(3)?],
             ))
-        })
-        .map_err(|e| format!("Snapshot verification could not read entries: {e}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Snapshot verification could not read entries: {e}"))?;
-
-    for (title_enc, text_enc, metadata_enc, preview_enc) in &entry_rows {
-        crate::format::decrypt_utf8(key, title_enc, "title").map_err(|_| decrypt_failed())?;
-        crate::format::decrypt_utf8(key, text_enc, "text").map_err(|_| decrypt_failed())?;
-        if let Some(enc) = metadata_enc {
-            crate::format::decrypt_utf8(key, enc, "entry_metadata")
-                .map_err(|_| decrypt_failed())?;
-        }
-        if let Some(enc) = preview_enc {
-            crate::format::decrypt_utf8(key, enc, "preview").map_err(|_| decrypt_failed())?;
-        }
-    }
+        },
+        |(required, optional)| {
+            for value in required.iter().chain(optional.iter().flatten()) {
+                crate::format::decrypt_utf8(key, value, "entry").map_err(|_| decrypt_failed())?;
+            }
+            Ok(())
+        },
+    )?;
 
     if has_table(conn, "tags")? {
-        let mut stmt = conn
-            .prepare("SELECT name_encrypted FROM tags")
-            .map_err(|e| format!("Snapshot verification could not read tags: {e}"))?;
-        let names: Vec<Vec<u8>> = stmt
-            .query_map([], |row| row.get::<_, Vec<u8>>(0))
-            .map_err(|e| format!("Snapshot verification could not read tags: {e}"))?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("Snapshot verification could not read tags: {e}"))?;
-        for name_enc in &names {
-            crate::format::decrypt_utf8(key, name_enc, "tag name").map_err(|_| decrypt_failed())?;
-        }
+        verify_each_row(
+            conn,
+            "SELECT name_encrypted FROM tags",
+            "tags",
+            |row| row.get::<_, Vec<u8>>(0),
+            |name| {
+                crate::format::decrypt_utf8(key, &name, "tag name")
+                    .map(|_| ())
+                    .map_err(|_| decrypt_failed())
+            },
+        )?;
     }
 
     if has_table(conn, "images")? {
@@ -659,23 +672,19 @@ fn verify_key_decrypts(conn: &rusqlite::Connection, key: &cipher::Key) -> Result
             "NULL"
         };
         let images_sql = format!("SELECT data, {thumbnail_col} FROM images");
-        let mut stmt = conn
-            .prepare(&images_sql)
-            .map_err(|e| format!("Snapshot verification could not read images: {e}"))?;
-        let image_rows: Vec<(Vec<u8>, Option<Vec<u8>>)> = stmt
-            .query_map([], |row| {
-                Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, Option<Vec<u8>>>(1)?))
-            })
-            .map_err(|e| format!("Snapshot verification could not read images: {e}"))?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("Snapshot verification could not read images: {e}"))?;
-        for (data_enc, thumbnail_enc) in &image_rows {
-            crate::format::decrypt_bytes(key, data_enc, "image").map_err(|_| decrypt_failed())?;
-            if let Some(enc) = thumbnail_enc {
-                crate::format::decrypt_bytes(key, enc, "image thumbnail")
-                    .map_err(|_| decrypt_failed())?;
-            }
-        }
+        verify_each_row(
+            conn,
+            &images_sql,
+            "images",
+            |row| Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, Option<Vec<u8>>>(1)?)),
+            |(data, thumbnail)| {
+                for value in std::iter::once(&data).chain(&thumbnail) {
+                    crate::format::decrypt_bytes(key, value, "image")
+                        .map_err(|_| decrypt_failed())?;
+                }
+                Ok(())
+            },
+        )?;
     }
 
     verify_remaining_columns(conn, key)
@@ -705,18 +714,17 @@ fn verify_remaining_columns(conn: &rusqlite::Connection, key: &cipher::Key) -> R
         if !has_table(conn, table)? {
             continue;
         }
-        let mut stmt = conn
-            .prepare(sql)
-            .map_err(|e| format!("Snapshot verification could not read {table}: {e}"))?;
-        let values: Vec<Vec<u8>> = stmt
-            .query_map([], |row| row.get::<_, Vec<u8>>(0))
-            .map_err(|e| format!("Snapshot verification could not read {table}: {e}"))?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("Snapshot verification could not read {table}: {e}"))?;
-        for enc in &values {
-            crate::format::decrypt_bytes(key, enc, table)
-                .map_err(|_| ERR_SNAPSHOT_KEY_MISMATCH.to_string())?;
-        }
+        verify_each_row(
+            conn,
+            sql,
+            table,
+            |row| row.get::<_, Vec<u8>>(0),
+            |value| {
+                crate::format::decrypt_bytes(key, &value, table)
+                    .map(|_| ())
+                    .map_err(|_| ERR_SNAPSHOT_KEY_MISMATCH.to_string())
+            },
+        )?;
     }
 
     Ok(())

@@ -1181,6 +1181,25 @@ describe('EditorPanel integration', () => {
     expect(bus.chainCalls.map(([command]) => command)).not.toContain('setHorizontalRule');
   });
 
+  it('import-markdown: drops remote images and unsupported markup of the file', async () => {
+    const existing = makeEntry({ id: 42, title: 'Day', text: '<p>Existing text</p>' });
+    mocks.getEntriesForDate.mockResolvedValue([existing]);
+    renderWithI18n(() => <EditorPanel />);
+    await waitFor(() => expect(bus.lastContent).toBe('<p>Existing text</p>'));
+    await flushMicrotasks();
+
+    mocks.open.mockResolvedValueOnce('/home/user/notes.md');
+    mocks.readTextFile.mockResolvedValueOnce(
+      '**Text**![x](https://e.example/a.png)<span style="position: fixed">b</span>',
+    );
+
+    bus.onImportMarkdown?.();
+    await waitFor(() => expect(bus.chainCalls).not.toEqual([]));
+
+    const inserts = bus.chainCalls.filter(([command]) => command.startsWith('insertContent'));
+    expect(inserts[0][2]).toContain('<p><strong>Text</strong><span>b</span></p>');
+  });
+
   it('deep-link-found: opens the requested entry within the day, not the newest, and clears the target', async () => {
     // Backend returns newest-first: [id 20 'Newest', id 10 'Older'].
     // fetchEntriesOrdered reverses → [id 10 (idx 0, button 1), id 20 (idx 1, button 2, newest)].

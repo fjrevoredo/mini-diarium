@@ -126,7 +126,7 @@ Read the full principles and how these translates to the architecture in [PHILOS
 - **Import**: Mini Diary JSON, Day One JSON/TXT, and jrnl JSON with additive imports that preserve separate same-date entries
 - **Export**: JSON for structural fidelity and Markdown for human-readable best-effort export
 - **Themes**
-- **Automatic backups**: verified encrypted snapshots taken before migrations and destructive actions, with tiered retention going back a year
+- **Automatic backups**: verified encrypted snapshots taken before migrations and destructive actions, with tiered retention going back a year; optionally in a folder that you select
 - **Statistics**
 - **Preferences**: first day of week, future entries toggle, title visibility, spellcheck, auto-lock, password change, authentication method management
 - **Cross-platform**: Windows, macOS, and Linux
@@ -200,12 +200,11 @@ For the full list of known limitations, deliberate tradeoffs, and technical debt
 - No password recovery — losing all credentials is permanent (by design)
 - Full-text search runs as an in-memory scan over decrypted entries (added back after the v0.2.0 FTS removal); nothing searchable is written to disk
 - Importing the same file twice creates duplicate entries (no deduplication)
-- Plugin changes require an app restart to take effect
 
 ## Extending Fenmark
 
-You can add local import/export extensions using Rhai scripts in your journal's `plugins/` folder.
-See [docs/user-plugins/USER_PLUGIN_GUIDE.md](docs/user-plugins/USER_PLUGIN_GUIDE.md) for requirements, best practices, and a complete example plugin.
+You can add local import/export extensions as Rhai scripts. Install and remove them in **Preferences → Plugins**; all journals on the device share them.
+See [docs/user-plugins/USER_PLUGIN_GUIDE.md](docs/user-plugins/USER_PLUGIN_GUIDE.md) for requirements, best practices, and a complete example plugin. Reviewed plugins are in the [plugin catalog](https://fenmark.app/plugins/). To submit your own, use the [plugin repository](https://github.com/fjrevoredo/fenmark-plugins).
 
 ## Performance Benchmarks
 

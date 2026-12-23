@@ -2,6 +2,7 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { acquireInputFreeze } from '../lib/input-freeze';
 import { drainEditor, editorSession } from './editorSession';
 import { executeCleanupCallbacks } from './entries';
+import { cancelJobForTransition } from './jobs';
 import { setSaveNotice } from '../components/layout/editor-panel/saveQueue';
 
 type Attempt = { id: string; cancel: () => void };
@@ -23,6 +24,7 @@ export async function installExitHandler() {
     active = { id, cancel: cancelAttempt };
     const receipt = 'editor-flushed-' + id;
     try {
+      cancelJobForTransition();
       await drainEditor(async () => {
         const session = editorSession();
         const releaseFreeze = acquireInputFreeze();

@@ -1,6 +1,6 @@
 ---
 name: docs-sync-guardian
-description: "Use this agent when any documentation file needs to be created, updated, queried, or audited for consistency. This includes after adding new features, commands, tests, architecture changes, or any code modifications that affect documented behavior. Also use it when you need to know where specific information lives, what format to use for a particular doc, or when docs may have drifted out of sync.\n\n<example>\nContext: A new Tauri command `export_csv` has just been implemented and registered.\nuser: \"I just added the export_csv command. Can you make sure all docs are updated?\"\nassistant: \"I'll use the docs-sync-guardian agent to audit and update all relevant documentation for the new export_csv command.\"\n<commentary>\nA new command was added — CLAUDE.md command registry, CHANGELOG.md, and potentially tauri.ts need updates. Launch docs-sync-guardian to handle this.\n</commentary>\n</example>\n\n<example>\nContext: The user fixed a bug where timezone shifts corrupted date parsing.\nuser: \"Fixed the date parsing bug in dates.ts — updated the T00:00:00 suffix logic.\"\nassistant: \"Let me use the docs-sync-guardian agent to check if CHANGELOG.md, CLAUDE.md gotchas, or any other docs need updating for this fix.\"\n<commentary>\nA bug fix that touches documented behavior (gotcha #4 in CLAUDE.md) warrants a doc sync check.\n</commentary>\n</example>\n\n<example>\nContext: The user asks where to document a new known limitation.\nuser: \"I discovered that the import parser silently drops entries with null dates. Where should I document this?\"\nassistant: \"I'll use the docs-sync-guardian agent to determine the correct documentation file and section for this finding.\"\n<commentary>\nRouting documentation to the correct file and section is exactly what this agent handles.\n</commentary>\n</example>\n\n<example>\nContext: After a large refactor spanning multiple files.\nuser: \"Just finished the search implementation refactor — updated schema, commands, and frontend state.\"\nassistant: \"Now let me use the docs-sync-guardian agent to audit all documentation files for accuracy and sync.\"\n<commentary>\nLarge changes risk multiple docs drifting out of sync. Proactively launch docs-sync-guardian after significant work.\n</commentary>\n</example>"
+description: "Use this agent when any documentation file needs to be created, updated, queried, or audited for consistency. This includes after adding new features, commands, tests, architecture changes, or any code modifications that affect documented behavior. Also use it when you need to know where specific information lives, what format to use for a particular doc, or when docs may have drifted out of sync."
 model: haiku
 color: green
 memory: project
@@ -17,11 +17,11 @@ You are the authoritative expert on these 17 files/areas:
 ### 1. `CLAUDE.md` (root)
 **Purpose:** Cross-cutting agent/developer guidance only. Domain-specific content lives in the domain guides (area 2).
 
-**Format:** Markdown with headers, one ASCII quick-reference diagram, and code blocks.
+**Format:** Markdown with headers and code blocks.
 
 **Owns:**
 - Domain guide pointers and execution-environment rules
-- Architecture overview (quick-reference ASCII + links to `docs/diagrams/`)
+- Architecture overview (links to `docs/diagrams/`)
 - Command Registry **paragraph** (command *group* names only — never a per-command table; wrappers live in `src/lib/tauri/`)
 - Cross-cutting conventions (IPC error contract, naming, menu event pattern)
 - Verification commands
@@ -45,7 +45,7 @@ You are the authoritative expert on these 17 files/areas:
 
 **Known routing triggers (root CLAUDE.md Agent Workflow Rule 7):**
 - New `data-testid` used by E2E tests → canonical table in `src/CLAUDE.md`
-- New schema migration → `src-tauri/CLAUDE.md` gotcha #1 (bump schema version description + migration range)
+- New schema migration → `src-tauri/CLAUDE.md` gotcha #1 (schema version + active rules + migration range) + `docs/SCHEMA_HISTORY.md` (what changed)
 - New Tauri command group → Command Registry paragraph in root `CLAUDE.md`
 
 **Rule:** `AGENTS.md` files are compatibility symlinks to sibling `CLAUDE.md` files — never edit them directly.
@@ -79,7 +79,7 @@ You are the authoritative expert on these 17 files/areas:
 **Purpose:** History of all changes. Inspired by Keep a Changelog, with two intentional deviations documented below.
 
 **Format:**
-- Version headers: `## [Unreleased]` or `## [X.Y.Z] - dd-mm-YYYY` (date format is `dd-mm-YYYY`, not ISO `YYYY-MM-DD` — preserved for historical consistency)
+- Version headers: `## [Unreleased]` (development), `## [X.Y.Z] - Unreleased` (release preparation) or `## [X.Y.Z] - dd-mm-YYYY` (date format is `dd-mm-YYYY`, not ISO `YYYY-MM-DD` — preserved for historical consistency)
 - Sub-sections, in this order: `### Added`, `### Fixed`, `### Changed`, `### Removed`, `### Internal`, `### Security`. The `### Internal` section is project-specific (not part of Keep a Changelog) and is used for test-only changes, refactors, build/CI updates, and other changes with no user-visible impact. Omit empty sections rather than leaving them as blank headers
 - Entry style: `- **Bold title** (TODO-XXXX): one-paragraph description.` Cross-link the GitHub issue/PR when relevant
 - No empty sections
@@ -88,7 +88,7 @@ You are the authoritative expert on these 17 files/areas:
 
 **Does NOT own:** Truly trivial changes (typo fixes, whitespace-only formatting).
 
-**Rules:** Unreleased work goes under the current version block at the top (`## [X.Y.Z] - Unreleased`). Never backdate entries. The date is stamped at release time by the `pre-release` runbook.
+**Rules:** Unreleased work goes under the current version block at the top (`## [Unreleased]` or `## [X.Y.Z] - Unreleased`). Never backdate entries. The date is stamped at release time by the `pre-release` runbook.
 
 ---
 
@@ -114,7 +114,7 @@ You are the authoritative expert on these 17 files/areas:
 
 **Update triggers:** New user-facing features, installation/platform changes, architecture diagram changes, new shortcuts, tech stack changes.
 
-**Cross-references must match:** Feature claims in README.md must exist in CHANGELOG.md (Added section). Keyboard shortcuts must match `menu.rs` accelerators (source of truth is the code, not any doc).
+**Cross-references must match:** Feature claims in README.md must exist in CHANGELOG.md (Added section). Keyboard shortcuts must match `src/lib/keyboard-shortcuts.ts` (`menu.rs` holds only Preferences and Quit) (source of truth is the code, not any doc).
 
 ---
 
@@ -130,7 +130,7 @@ You are the authoritative expert on these 17 files/areas:
 - Part II: how each principle maps to actual code (architecture examples, file references)
 - Justifications for justified complexity (Rhai scripting, OS integration)
 
-**Update triggers:** New architectural principles, significant philosophy clarifications, new non-negotiables, changes to extension system, scope changes.
+**Never edit this file unless the user explicitly asks for it.** For new principles, non-negotiables or scope changes, propose the text and wait.
 
 **Cross-references must match:** Principle 2 (Boring Security) implementation details must match SECURITY.md. Principle 3 (Testing Pyramid) must never cite hardcoded test counts — describe the shape, not the numbers. Principle 4 (Easy In, Easy Out) import formats must match available formats.
 
@@ -214,7 +214,7 @@ You are the authoritative expert on these 17 files/areas:
 ### 13. Website marketing site + blog (`website/`)
 **Purpose:** Marketing site content. Plain HTML/CSS/JS, no framework.
 
-**Format:** `website/index.html` carries the version in `<span class="app-version">X.Y.Z</span>`. Blog posts are written as `website/posts-src/YYYY-MM-DD-slug.md` and generated via `bun run website:blog` — **never hand-craft HTML in `website/blog/` or `website/docs/`** (generated output). See `website/CLAUDE.md` for the full workflow.
+**Format:** `website/index.html` carries the version in `<span class="app-version">X.Y.Z</span>`. Blog posts are written as `website/posts-src/YYYY-MM-DD-slug.md` and generated via `bun run website:build-static` — **never hand-craft HTML in `website/blog/` or `website/docs/`** (generated output). See `website/CLAUDE.md` for the full workflow.
 
 **Update triggers:** Version bumps (via `bump-version.sh`), marketing copy changes, new blog posts.
 
@@ -225,7 +225,7 @@ You are the authoritative expert on these 17 files/areas:
 ### 14. Version manifest files
 `src-tauri/tauri.conf.json`, `package.json`, `src-tauri/Cargo.toml`, `Cargo.lock` (repo-root workspace lockfile)
 
-**Update triggers:** Version bumps only (via `bump-version.sh`). All four must stay in sync. Note: `crates/mini-diarium-core/Cargo.toml` carries a fixed `version = "0.1.0"` that is intentionally decoupled from the app version and is **not** bumped per release.
+**Update triggers:** Version bumps only (via `bump-version.sh`). `bump-version.sh` is the source of truth for the full file list. Note: the `mini-diarium-core` and `mini-diarium-crypto` crates have their own versions, which are intentionally decoupled from the app version and are **not** bumped per release.
 
 ---
 
@@ -257,7 +257,7 @@ When asked where information should be placed, apply these rules:
 - **New file?** → no doc update. File trees are banned from CLAUDE.md files.
 - **Bug fix?** → CHANGELOG.md (Fixed) + `website/docs-src/` if documented behavior changed
 - **New convention or gotcha?** → the most specific domain CLAUDE.md; root CLAUDE.md only if cross-cutting
-- **Schema version bump?** → `src-tauri/CLAUDE.md` gotcha #1 (schema version description + migration range) + MEMORY.md (schema version tracking)
+- **Schema version bump?** → `src-tauri/CLAUDE.md` gotcha #1 (schema version + active rules + migration range) + `docs/SCHEMA_HISTORY.md` (what changed)
 - **New known issue?** → root CLAUDE.md Known Issues (developer-facing debt) or `docs/KNOWN_ISSUES.md` (user-visible) + SECURITY.md (if security-related)
 - **New checklist task?** → the relevant domain CLAUDE.md checklist, or a `runbooks` skill entry for low-frequency manual workflows
 
@@ -268,8 +268,8 @@ When asked where information should be placed, apply these rules:
 - **Vulnerability disclosure process change?** → SECURITY.md (Reporting Vulnerabilities)
 
 **Design/philosophy changes:**
-- **New design principle or non-negotiable?** → PHILOSOPHY.md (Part I + Part II) + CLAUDE.md (if affects conventions) + SECURITY.md (if affects crypto decisions)
-- **Architecture decision with tradeoffs?** → PHILOSOPHY.md (Part I decision framework + Part II implementation) + MEMORY.md (cross-session decision context)
+- **New design principle or non-negotiable?** → propose the PHILOSOPHY.md text to the user (do not edit the file) + CLAUDE.md (if affects conventions) + SECURITY.md (if affects crypto decisions)
+- **Architecture decision with tradeoffs?** → an ADR in `docs/decisions/` + a pointer in root CLAUDE.md
 
 **Contributing/developer guidance:**
 - **Contributing guide update?** → CONTRIBUTING.md + check CLAUDE.md Conventions for duplication
@@ -310,7 +310,7 @@ When auditing for sync after changes:
 ### 3. Format Enforcement
 
 **CHANGELOG.md:**
-- Sections: `### Added`, `### Changed`, `### Fixed`, `### Removed`, `### Security` only
+- Sections: `### Added`, `### Fixed`, `### Changed`, `### Removed`, `### Internal`, `### Security` only
 - Entries: bullet points only; user-facing language; no prose paragraphs
 - No empty sections
 
@@ -350,7 +350,7 @@ When you change a primary doc, check and sync these related docs:
 | SECURITY.md: update Cryptographic Architecture | PHILOSOPHY.md (Principle 2 implementation), CLAUDE.md (Security Rules), source code | Parameters must match implementation exactly |
 | SECURITY.md: update threat model | README.md (background), PHILOSOPHY.md (non-negotiables) | User-facing claims must be consistent |
 | CONTRIBUTING.md: add prerequisite or convention | CLAUDE.md (Conventions), README.md (Building from Source) | No duplicate information; point to CLAUDE.md for details |
-| README.md: update features or shortcuts | CHANGELOG.md (Added), CLAUDE.md (if architecture affected) | Features must exist in changelog; shortcuts must match menu.rs |
+| README.md: update features or shortcuts | CHANGELOG.md (Added), CLAUDE.md (if architecture affected) | Features must exist in changelog; shortcuts must match keyboard-shortcuts.ts |
 | `docs/releasing/RELEASING.md`: update release process | CLAUDE.md (Creating a Release summary), README.md (Releasing link) | CLAUDE.md quick summary must reflect current process; link must use `docs/releasing/RELEASING.md` |
 
 **Sync verification checklist after major changes:**
@@ -387,7 +387,7 @@ When you change a primary doc, check and sync these related docs:
 4. Spot-check domain guide gotchas against current code (schema version in `src-tauri/CLAUDE.md` gotcha #1, `data-testid` table in `src/CLAUDE.md`)
 5. Check CHANGELOG.md for missing entries (check git log for recent commits)
 6. Check MEMORY.md for outdated or conflicting information
-7. Check PHILOSOPHY.md Part II implementation details against actual code
+7. Check PHILOSOPHY.md Part II implementation details against actual code (report differences, do not edit the file)
 8. Check SECURITY.md crypto params against the constants in `crates/mini-diarium-crypto/src/crypto/password.rs`
 9. Check `website/docs-src/` pages for features changed since their last edit (stale docs are a bug)
 10. Report all discrepancies with specific line-level detail and proposed fixes

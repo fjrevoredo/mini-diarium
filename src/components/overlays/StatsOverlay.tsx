@@ -23,7 +23,7 @@ export default function StatsOverlay(props: StatsOverlayProps) {
     () => props.isOpen,
     (isOpen) => {
       if (isOpen) {
-        loadStatistics();
+        void loadStatistics();
       }
     },
   );

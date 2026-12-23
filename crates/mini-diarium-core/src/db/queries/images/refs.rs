@@ -3,7 +3,8 @@
 //! Entries are persisted with `image-id://N` so the same bytes are stored once;
 //! export paths resolve them back to data URIs before leaving the app.
 
-use super::storage::{get_images_for_entry, image_exists, upsert_image};
+use super::storage::{get_images_for_entry, image_exists, store_picture};
+use super::PictureError;
 use crate::db::schema::DatabaseConnection;
 
 /// Substitutes `image-id://N` references with data URLs in a batch of entries.
@@ -48,8 +49,21 @@ pub fn extract_and_replace_image_refs(
     html: &str,
     db: &DatabaseConnection,
 ) -> Result<(String, Vec<i64>), String> {
-    use base64::{engine::general_purpose, Engine as _};
+    extract_pictures(html, db, &mut |_, error| Err(error))
+}
 
+/// Decides about a picture that cannot be read: an error, or the HTML that takes its place.
+/// Gets the number of the picture in its entry, starting at 1, and the reason.
+pub(crate) type OnUnreadable<'a> = dyn FnMut(usize, String) -> Result<String, String> + 'a;
+
+/// Like [`extract_and_replace_image_refs`], with `on_unreadable` for pictures that cannot be
+/// read. Every other error ends the work.
+pub(crate) fn extract_pictures(
+    html: &str,
+    db: &DatabaseConnection,
+    on_unreadable: &mut OnUnreadable,
+) -> Result<(String, Vec<i64>), String> {
+    let mut picture = 0;
     let mut result = String::new();
     let mut image_ids: Vec<i64> = Vec::new();
     let mut remaining = html;
@@ -74,17 +88,20 @@ pub fn extract_and_replace_image_refs(
                 remaining = &remaining[end..];
 
                 if let Some((mime, b64_data)) = extract_src_data_uri(tag) {
-                    let bytes = general_purpose::STANDARD
-                        .decode(&b64_data)
-                        .map_err(|_| "Invalid embedded image data".to_string())?;
-
-                    let image_id = upsert_image(db, &mime, &bytes)?;
-                    if !image_ids.contains(&image_id) {
-                        image_ids.push(image_id);
+                    picture += 1;
+                    match store_data_uri(db, &mime, &b64_data) {
+                        Ok(image_id) => {
+                            if !image_ids.contains(&image_id) {
+                                image_ids.push(image_id);
+                            }
+                            // Replace the entire src="data:..." attribute with image-id ref.
+                            result.push_str(&replace_data_src(tag, image_id));
+                        }
+                        Err(PictureError::Unreadable(reason)) => {
+                            result.push_str(&on_unreadable(picture, reason)?);
+                        }
+                        Err(PictureError::Failed(error)) => return Err(error),
                     }
-                    // Replace the entire src="data:..." attribute with image-id ref.
-                    let new_tag = replace_data_src(tag, image_id);
-                    result.push_str(&new_tag);
                 } else {
                     // Non-data-URI src. If it's an image-id:// ref collect it, but only
                     // if the image actually exists (prevents FK failures on invalid refs).
@@ -105,6 +122,14 @@ pub fn extract_and_replace_image_refs(
     result.push_str(remaining);
 
     Ok((result, image_ids))
+}
+
+fn store_data_uri(db: &DatabaseConnection, mime: &str, data: &str) -> Result<i64, PictureError> {
+    use base64::{engine::general_purpose, Engine as _};
+    let bytes = general_purpose::STANDARD
+        .decode(data)
+        .map_err(|_| PictureError::Unreadable("Invalid embedded image data".to_string()))?;
+    store_picture(db, mime, &bytes)
 }
 
 /// Rewrites the `src` of every `<img src="image-id://N">` tag through `f`.
@@ -265,7 +290,7 @@ fn extract_src_data_uri(tag: &str) -> Option<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::storage::replace_entry_image_links;
+    use super::super::storage::{replace_entry_image_links, upsert_image};
     use super::super::test_support::{insert_blank_entry, make_db, valid_png_bytes};
     use super::*;
     use rusqlite::params;

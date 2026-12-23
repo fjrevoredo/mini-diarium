@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { createSignal } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import { screen, waitFor } from '@solidjs/testing-library';
 import { fireEvent } from '../../test/fire-event';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
@@ -7,7 +7,18 @@ import { renderWithI18n } from '../../test/i18n-test-utils';
 
 import * as tauri from '../../lib/tauri';
 import * as pdfLib from '../../lib/pdf';
+import { clearRecentUiLogs, getRecentUiLogs } from '../../lib/logger';
+import { registerCleanupCallback } from '../../state/entries';
+import { interruptedJob, JOB_CANCELLED } from '../../state/jobs';
+import { changePlugins } from '../../state/plugins';
 import ExportOverlay from './ExportOverlay';
+
+vi.mock('../../state/editorSession', async (original) => ({
+  ...(await original<typeof import('../../state/editorSession')>()),
+  captureEditorSession: () => '7',
+}));
+
+const JOB = { jobId: expect.any(String), session: '7' };
 
 const mockPlugins = [
   {
@@ -61,6 +72,41 @@ function ToggleWrapper() {
   );
 }
 
+describe('ExportOverlay after a change of the plugins', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows the new list, and goes back to print when the selected plugin is gone', async () => {
+    const list = vi.spyOn(tauri, 'listExportPlugins').mockResolvedValue(mockPlugins);
+    renderOverlay();
+    await waitForPlugins();
+    const select = screen.getByLabelText('Format') as HTMLSelectElement;
+
+    const added = { id: 'rhai:mine', name: 'Mi\u202Ene', file_extensions: ['txt'], builtin: false };
+    list.mockResolvedValue([added, { ...mockPlugins[0] }]);
+    await changePlugins(async () => ({ plugins: [], failures: [] }));
+    await waitFor(() => expect(select.options.length).toBe(3));
+    expect(select.value).toBe('builtin:markdown');
+    expect(screen.getByText('Mi[U+202E]ne')).toBeInTheDocument();
+
+    list.mockResolvedValue([added]);
+    await changePlugins(async () => ({ plugins: [], failures: [] }));
+    await waitFor(() => expect(select.options.length).toBe(2));
+    expect(select.value).toBe('print');
+  });
+
+  it('keeps the list when a later load fails', async () => {
+    const list = vi.spyOn(tauri, 'listExportPlugins').mockResolvedValue(mockPlugins);
+    renderOverlay();
+    await waitForPlugins();
+    list.mockRejectedValue('failed');
+    await changePlugins(async () => ({ plugins: [], failures: [] }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Markdown')).toBeInTheDocument();
+  });
+});
+
 describe('ExportOverlay', () => {
   beforeEach(() => {
     vi.spyOn(tauri, 'listExportPlugins').mockResolvedValue(mockPlugins);
@@ -102,6 +148,7 @@ describe('ExportOverlay', () => {
       expect(tauri.runExportPlugin).toHaveBeenCalledWith(
         'builtin:markdown',
         '/test/export.md',
+        JOB,
         undefined,
       );
     });
@@ -144,10 +191,15 @@ describe('ExportOverlay', () => {
     await clickExport();
 
     await waitFor(() => {
-      expect(tauri.runExportPlugin).toHaveBeenCalledWith('builtin:markdown', '/test/export.md', {
-        dateFrom: '2026-01-01',
-        dateTo: '2026-03-31',
-      });
+      expect(tauri.runExportPlugin).toHaveBeenCalledWith(
+        'builtin:markdown',
+        '/test/export.md',
+        JOB,
+        {
+          dateFrom: '2026-01-01',
+          dateTo: '2026-03-31',
+        },
+      );
     });
   });
 
@@ -182,10 +234,15 @@ describe('ExportOverlay', () => {
     await clickExport();
 
     await waitFor(() => {
-      expect(tauri.runExportPlugin).toHaveBeenCalledWith('builtin:markdown', '/test/export.md', {
-        dateFrom: '2026-03-01',
-        dateTo: '2026-03-31',
-      });
+      expect(tauri.runExportPlugin).toHaveBeenCalledWith(
+        'builtin:markdown',
+        '/test/export.md',
+        JOB,
+        {
+          dateFrom: '2026-03-01',
+          dateTo: '2026-03-31',
+        },
+      );
     });
   });
 
@@ -201,10 +258,15 @@ describe('ExportOverlay', () => {
     await clickExport();
 
     await waitFor(() => {
-      expect(tauri.runExportPlugin).toHaveBeenCalledWith('builtin:markdown', '/test/export.md', {
-        dateFrom: '2024-02-01',
-        dateTo: '2024-02-29',
-      });
+      expect(tauri.runExportPlugin).toHaveBeenCalledWith(
+        'builtin:markdown',
+        '/test/export.md',
+        JOB,
+        {
+          dateFrom: '2024-02-01',
+          dateTo: '2024-02-29',
+        },
+      );
     });
   });
 
@@ -334,7 +396,7 @@ describe('ExportOverlay', () => {
 
       vi.spyOn(tauri, 'printEntries').mockResolvedValueOnce({
         entries_exported: 1,
-        html: '<img src="one.png" /><img src="two.png" />',
+        html: '<img src="data:image/png;base64,AAAA" /><img src="data:image/png;base64,BBBB" />',
       });
       vi.mocked(saveDialog).mockResolvedValueOnce('/test/export.pdf');
 
@@ -351,12 +413,32 @@ describe('ExportOverlay', () => {
       await waitFor(() => expect(pdfLib.generatePdfFromElement).toHaveBeenCalled());
     });
 
+    it('puts no active markup or remote image of an older entry into the page', async () => {
+      vi.spyOn(tauri, 'printEntries').mockResolvedValueOnce({
+        entries_exported: 1,
+        html:
+          '<div class="md-print-entry"><style>* { display: none }</style>' +
+          '<p onclick="x()">Text<img src="https://e.example/a.png"></p></div>',
+      });
+      vi.mocked(saveDialog).mockResolvedValueOnce('/test/export.pdf');
+
+      renderWithI18n(() => <ExportOverlay isOpen={true} onClose={vi.fn()} />);
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /^Print$/ })).toBeInTheDocument(),
+      );
+      fireEvent.click(screen.getByRole('button', { name: /^Print$/ }));
+
+      await waitFor(() => expect(pdfLib.generatePdfFromElement).toHaveBeenCalled());
+      const layer = vi.mocked(pdfLib.generatePdfFromElement).mock.lastCall![0];
+      expect(layer.innerHTML).toBe('<div class="md-print-entry"><p>Text</p></div>');
+    });
+
     it('still generates the PDF when decode() rejects for a broken image', async () => {
       decodeMock.mockRejectedValue(new Error('decode failed'));
 
       vi.spyOn(tauri, 'printEntries').mockResolvedValueOnce({
         entries_exported: 1,
-        html: '<img src="broken.png" />',
+        html: '<img src="data:image/png;base64,AAAA" />',
       });
       vi.mocked(saveDialog).mockResolvedValueOnce('/test/export.pdf');
 
@@ -383,12 +465,17 @@ describe('ExportOverlay', () => {
   });
 
   it('shows error when export plugin fails', async () => {
-    vi.spyOn(tauri, 'runExportPlugin').mockRejectedValueOnce(new Error('Export failed'));
+    vi.spyOn(tauri, 'runExportPlugin').mockRejectedValueOnce(new Error('SECRET entry text'));
+    clearRecentUiLogs();
     renderOverlay();
     await waitForPlugins();
     await clickExport();
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    // The UI log goes into the debug dump, so it names the plugin only.
+    const logged = JSON.stringify(getRecentUiLogs());
+    expect(logged).toContain('Export failed, plugin:');
+    expect(logged).not.toContain('SECRET');
   });
 
   it('shows Print / PDF as first format option and defaults to it', async () => {
@@ -461,5 +548,95 @@ describe('ExportOverlay', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/ }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('saves the open entry before the export reads the journal', async () => {
+    const order: string[] = [];
+    const unregister = registerCleanupCallback(async () => {
+      await Promise.resolve();
+      order.push('save');
+    });
+    vi.mocked(tauri.runExportPlugin).mockImplementationOnce(async () => {
+      order.push('export');
+      return mockExportResult;
+    });
+    renderOverlay();
+    await waitForPlugins();
+    await clickExport();
+    await waitFor(() => expect(order).toEqual(['save', 'export']));
+    unregister();
+  });
+
+  describe('while an export runs', () => {
+    let finish!: (result: tauri.ExportResult) => void;
+    let fail!: (reason: unknown) => void;
+
+    async function startExport(onClose = vi.fn()) {
+      vi.mocked(tauri.runExportPlugin).mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          finish = resolve;
+          fail = reject;
+        }),
+      );
+      vi.spyOn(tauri, 'cancelJob').mockResolvedValue(undefined);
+      vi.spyOn(tauri, 'getJobProgress').mockResolvedValue({
+        bytes_read: 0,
+        bytes_total: 0,
+        entries_done: 1234,
+        entries_total: 4936,
+      });
+      renderWithI18n(() => <ExportOverlay isOpen={true} onClose={onClose} />);
+      await waitForPlugins();
+      await screen.findByText(/If the journal locks during the export/);
+      await clickExport();
+      await waitFor(() => expect(tauri.runExportPlugin).toHaveBeenCalled());
+    }
+
+    const clickCancel = async () => {
+      fireEvent.click(screen.getByTestId('export-cancel-button'));
+      const { jobId } = vi.mocked(tauri.runExportPlugin).mock.lastCall![2];
+      expect(tauri.cancelJob).toHaveBeenCalledWith(jobId);
+      await waitFor(() => expect(screen.getByTestId('export-cancel-button')).toBeDisabled());
+      expect(screen.getByText('Stopping…')).toBeInTheDocument();
+    };
+
+    it('shows how many entries are written', async () => {
+      await startExport();
+      const bar = await screen.findByRole('progressbar');
+      await waitFor(() => expect(bar).toHaveAttribute('aria-valuenow', '25'));
+      expect(screen.getByText('Entries: 1,234 of 4,936')).toBeInTheDocument();
+      finish(mockExportResult);
+      await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+    });
+
+    it('says after a cancel that no file was saved', async () => {
+      await startExport();
+      await clickCancel();
+      fail(new Error(JOB_CANCELLED));
+      await screen.findByText('The export was cancelled. No file was saved.');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(interruptedJob()).toBeNull();
+      expect(screen.getByRole('button', { name: /Start Export/ })).toBeEnabled();
+    });
+
+    it('shows the result when the cancel was too late', async () => {
+      await startExport();
+      await clickCancel();
+      finish(mockExportResult);
+      await screen.findByText('Entries exported:');
+      expect(screen.queryByText(/was cancelled/)).not.toBeInTheDocument();
+    });
+
+    it('forgets an interruption that the user has read here', async () => {
+      const onClose = vi.fn();
+      await startExport(onClose);
+      fail(new Error(JOB_CANCELLED));
+      await screen.findByText('The export was cancelled. No file was saved.');
+      expect(interruptedJob()).toBe('export');
+      fireEvent.click(screen.getByTestId('export-cancel-button'));
+      flush();
+      expect(onClose).toHaveBeenCalled();
+      expect(interruptedJob()).toBeNull();
+    });
   });
 });

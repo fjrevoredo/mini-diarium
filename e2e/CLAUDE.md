@@ -24,7 +24,7 @@ When adding new tests, use WebdriverIO for app behavior and Playwright for print
 
 ## Specs
 
-Specs live in `e2e/specs/`. Current suite covers: core diary workflow (create → write → lock → unlock → verify persistence); multi-entry persistence with nav bar edge cases — including two v0.4.9 regressions: `+` button enabled state after `←` navigation from a blank entry, and after a day-switch with a blank entry open; header in-app actions (⋮ overflow menu, day navigation, keyboard shortcuts); search; network isolation; the backup restore round trip (TODO-0098 Task 4.4: write an entry → manual snapshot → delete → per-entry restore → confirm content is back); and daily headings (define in Preferences → insert from the toolbar → type under the heading → lock → unlock).
+Specs live in `e2e/specs/`. Current suite covers: core diary workflow (create → write → lock → unlock → verify persistence); multi-entry persistence with nav bar edge cases — including two v0.4.9 regressions: `+` button enabled state after `←` navigation from a blank entry, and after a day-switch with a blank entry open; header in-app actions (⋮ overflow menu, day navigation, keyboard shortcuts); search; network isolation; the backup restore round trip (TODO-0098 Task 4.4: write an entry → manual snapshot → delete → per-entry restore → confirm content is back); the user backup folder (TODO-0174: select a folder → rename it away → a backup waits on the device → bring it back → the copy arrives; and recovery of a journal from a backup file); import and export (TODO-0193: JSON round trip; Cancel and lock with plugin scripts that never end, in a separate journal); and daily headings (define in Preferences → insert from the toolbar → type under the heading → lock → unlock).
 
 ## Verification Commands
 
@@ -38,6 +38,8 @@ bun run test:e2e:local -- --skip-build  # Skip build, run suite only (faster on 
 bun run test:e2e:stateful               # Stateful E2E mode (persistence-oriented lane)
 bun run test:e2e:local -- --visible     # Show the app window (Windows hides it by default)
 ```
+
+**`bun run test:e2e` does not build.** It tests the binary that is already in `target/release/`. An old binary, or one that another command built (for example `cargo bench`), can make every spec fail. Use `test:e2e:local` unless you know that the binary is current.
 
 **Windows runs on a hidden desktop.** `scripts/run-e2e.js` starts the suite through `scripts/e2e-hidden-desktop.ps1` on a separate Windows desktop, so the app window cannot cover the user's work, take the keyboard focus or receive the user's typing. All processes are in one job and end with the runner. Use `--visible` or `E2E_VISIBLE=1` only to watch a test. Always start the suite with the `bun run` scripts: a direct `wdio run` opens the window on the user's desktop.
 
@@ -56,7 +58,7 @@ The canonical `data-testid` inventory lives in [`src/CLAUDE.md — data-testid A
 3. **E2E viewport sizing — three rules that must hold:**
    - **Why this keeps breaking:** WebView2 captures CSS viewport values (`100vh`, `window.innerHeight`) at first paint. Any resize after `win.show()` leaves those values stale, producing a white gap above vertically-centred content. This has broken three times (v0.4.3, v0.4.9 ×2); the root cause is always the same pattern.
    - **Rust** (`lib.rs`): call `win.set_size(LogicalSize::new(800, 660))` **before** `win.show()` in E2E mode. Never move it after. This is the single source of truth for E2E viewport size. Production window: `800×780` (`tauri.conf.json`).
-   - **CSS**: all screen-filling containers (`JournalPicker`, `PasswordCreation`, `PasswordPrompt`, `App` checking state, `MainLayout`) use `h-full` (`height: 100%` via `html → body → #root` chain from `index.html`). **Never** use `h-screen`/`min-h-screen` (`100vh`) — it may report the full Tauri inner-window height (including the native app menu bar) rather than the WebView viewport, making containers taller than the visible area.
+   - **CSS**: all screen-filling containers (`JournalPicker`, `PasswordCreation`, `PasswordPrompt`, `App` checking state, `MainLayout`) use `h-full`, or `min-h-full` where the content can be taller than the window (`100%` via `html → body → #root` chain from `index.html`). **Never** use `h-screen`/`min-h-screen` (`100vh`) — it may report the full Tauri inner-window height (including the native app menu bar) rather than the WebView viewport, making containers taller than the visible area.
    - **wdio** (`wdio.conf.ts`): the `before` hook must NOT call `browser.setWindowSize()`. WebDriver `setWindowRect` fires after first paint and uses different size semantics than Tauri's `LogicalSize` — see "why this keeps breaking" above.
    - **uno.config.ts**: `h-screen` and `min-h-screen` are intentionally **absent** from the safelist. Do not add them back.
 

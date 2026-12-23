@@ -1,5 +1,7 @@
-import { createSignal, onSettled, Show, For } from 'solid-js';
+import { createEffect, createSignal, For, Show } from 'solid-js';
 import { Dialog } from '../ui/Dialog';
+import PluginSelect from '../plugins/PluginSelect';
+import { visibleText } from '../../lib/untrusted-text';
 import { open as openDialog } from '../../lib/dialog';
 import { createLogger } from '../../lib/logger';
 import {
@@ -9,8 +11,17 @@ import {
   type ImportResult,
 } from '../../lib/tauri';
 import { useI18n } from '../../i18n';
-import { mapTauriError } from '../../lib/errors';
+import { isUnreadablePicture, mapTauriError } from '../../lib/errors';
+import { createPluginListLoader } from '../../lib/createPluginListLoader';
 import { editorSession } from '../../state/editorSession';
+import {
+  cancelJobByUser,
+  clearInterruptedJob,
+  isJobCancelled,
+  jobState,
+  runJob,
+} from '../../state/jobs';
+import JobProgress from './JobProgress';
 import { preferences } from '../../state/preferences';
 import { X, FileUp, CheckCircle, AlertCircle } from '@lucide/solid';
 
@@ -31,35 +42,54 @@ export default function ImportOverlay(props: ImportOverlayProps) {
   const [importing, setImporting] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [result, setResult] = createSignal<ImportResult | null>(null);
+  const [cancelled, setCancelled] = createSignal(false);
+  // The last import stopped at a picture, so it can run again without such pictures.
+  const [canSkipPictures, setCanSkipPictures] = createSignal(false);
 
-  onSettled(() => {
-    void (async () => {
-      try {
-        const list = await listImportPlugins();
-        setPlugins(list);
-        if (list.length > 0) {
-          setSelectedPluginId(list[0].id);
-        }
-      } catch (err) {
-        log.error('Failed to load import plugins:', err);
-      }
-    })();
-  });
+  const clearOutcome = () => {
+    setError(null);
+    setResult(null);
+    setCancelled(false);
+    setCanSkipPictures(false);
+  };
+
+  createPluginListLoader(
+    listImportPlugins,
+    importing,
+    (list) => {
+      setPlugins(list);
+      if (list.some((plugin) => plugin.id === selectedPluginId())) return;
+      setSelectedPluginId(list[0]?.id ?? '');
+      setSelectedFile(null);
+    },
+    (err) => log.error('Failed to load import plugins:', err),
+  );
 
   const selectedPlugin = () => plugins().find((p) => p.id === selectedPluginId());
 
-  const handleOpenChange = (open: boolean) => {
-    if (!open) {
+  // On open, because the dialog does not report every close: the parent can close it also.
+  createEffect(
+    () => props.isOpen,
+    (isOpen) => {
+      if (!isOpen) return;
       setSelectedFile(null);
-      setError(null);
-      setResult(null);
-      props.onClose();
-    }
+      clearOutcome();
+    },
+  );
+
+  const handleOpenChange = (open: boolean) => {
+    if (!open && !importing()) handleClose();
+  };
+
+  const handleClose = () => {
+    // The user has read here that the import stopped, so the unlock screen does not repeat it.
+    clearInterruptedJob();
+    props.onClose();
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && !importing()) {
-      props.onClose();
+      handleClose();
     }
   };
 
@@ -71,7 +101,7 @@ export default function ImportOverlay(props: ImportOverlayProps) {
         multiple: false,
         filters: [
           {
-            name: plugin?.name ?? 'File',
+            name: visibleText(plugin?.name ?? 'File'),
             extensions,
           },
         ],
@@ -79,15 +109,14 @@ export default function ImportOverlay(props: ImportOverlayProps) {
 
       if (selected && typeof selected === 'string') {
         setSelectedFile(selected);
-        setError(null);
-        setResult(null);
+        clearOutcome();
       }
     } catch (err) {
       setError(mapTauriError(err, t));
     }
   };
 
-  const handleImport = async () => {
+  const handleImport = async (skipPictures: boolean) => {
     const file = selectedFile();
     const pluginId = selectedPluginId();
     if (!file) {
@@ -100,18 +129,27 @@ export default function ImportOverlay(props: ImportOverlayProps) {
     }
 
     setImporting(true);
-    setError(null);
-    setResult(null);
+    clearOutcome();
+    const session = editorSession();
 
     try {
-      const session = editorSession();
-      const importResult = await runImportPlugin(pluginId, file);
+      const importResult = await runJob('import', (job) =>
+        runImportPlugin(pluginId, file, job, skipPictures ? t('jobs.pictureNote') : undefined),
+      );
       if (session !== editorSession()) return;
       setResult(importResult);
       if (importResult.entries_imported > 0) props.onImportComplete?.();
     } catch (err) {
-      log.error('Import failed:', err);
+      if (session !== editorSession()) return;
+      if (isJobCancelled(err)) {
+        setCancelled(true);
+        return;
+      }
+      // Without the error: a script can put journal text into its message, and this log goes
+      // into the debug dump.
+      log.error('Import failed, plugin:', pluginId);
       setError(mapTauriError(err, t) || t('import.importFailed'));
+      setCanSkipPictures(isUnreadablePicture(err));
     } finally {
       setImporting(false);
     }
@@ -163,22 +201,17 @@ export default function ImportOverlay(props: ImportOverlayProps) {
               <label for="format" class="block text-sm font-medium text-secondary mb-2">
                 {t('import.formatLabel')}
               </label>
-              <select
+              <PluginSelect
                 id="format"
+                plugins={plugins()}
                 value={selectedPluginId()}
-                onChange={(e) => {
-                  setSelectedPluginId(e.currentTarget.value);
-                  setSelectedFile(null);
-                  setError(null);
-                  setResult(null);
-                }}
                 disabled={importing()}
-                class="w-full rounded-md border border-primary px-3 py-2 text-sm text-primary bg-primary focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-tertiary disabled:cursor-not-allowed"
-              >
-                <For each={plugins()}>
-                  {(plugin) => <option value={plugin.id}>{plugin.name}</option>}
-                </For>
-              </select>
+                onChange={(id) => {
+                  setSelectedPluginId(id);
+                  setSelectedFile(null);
+                  clearOutcome();
+                }}
+              />
             </div>
 
             {/* File Selection */}
@@ -210,6 +243,15 @@ export default function ImportOverlay(props: ImportOverlayProps) {
                 <div class="flex-1">
                   <p class="text-sm font-medium text-error">{t('import.failedTitle')}</p>
                   <p class="text-sm text-error mt-1">{error()}</p>
+                  <Show when={canSkipPictures()}>
+                    <button
+                      data-testid="import-skip-pictures-button"
+                      onClick={() => void handleImport(true)}
+                      class="mt-3 px-3 py-2 bg-tertiary text-secondary rounded-md hover:bg-hover transition-colors text-sm font-medium"
+                    >
+                      {t('jobs.skipPictures')}
+                    </button>
+                  </Show>
                 </div>
               </div>
             </Show>
@@ -232,35 +274,56 @@ export default function ImportOverlay(props: ImportOverlayProps) {
                       <span class="font-semibold">{formatCount(result()!.entries_skipped)}</span>
                     </div>
                   </Show>
+                  <Show when={result()!.pictures_skipped.length > 0}>
+                    <p>
+                      {t('jobs.picturesSkipped', {
+                        count: formatCount(result()!.pictures_skipped.length),
+                      })}
+                    </p>
+                    <ul data-testid="import-skipped-pictures" class="max-h-40 overflow-y-auto">
+                      <For each={result()!.pictures_skipped}>
+                        {(item) => (
+                          <li>
+                            {t('jobs.pictureSkippedItem', {
+                              entry: formatCount(item.entry),
+                              date: item.date,
+                              picture: item.picture,
+                            })}
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                  </Show>
                 </div>
               </div>
             </Show>
 
-            {/* Import Progress */}
+            <Show when={cancelled()}>
+              <p role="status" class="mb-4 rounded-md bg-tertiary p-4 text-sm text-secondary">
+                {t('jobs.importCancelled')}
+              </p>
+            </Show>
+
             <Show when={importing()}>
-              <div class="mb-4 flex items-center justify-center py-4" aria-busy="true">
-                <div
-                  class="animate-spin rounded-full h-8 w-8 border-b-2 spinner-border"
-                  aria-hidden="true"
-                />
-                <span class="ml-3 text-sm text-secondary" role="status">
-                  {t('import.importing')}
-                </span>
-              </div>
+              <JobProgress label={t('import.importing')} />
+            </Show>
+            <Show when={selectedFile() && !result()}>
+              <p class="mb-4 text-xs text-tertiary">{t('jobs.importLockHint')}</p>
             </Show>
 
             {/* Action Buttons */}
             <div class="flex justify-end gap-3">
               <button
-                onClick={() => props.onClose()}
-                disabled={importing()}
+                data-testid="import-cancel-button"
+                onClick={() => (importing() ? cancelJobByUser() : handleClose())}
+                disabled={importing() && jobState() !== 'running'}
                 class="px-4 py-2 text-sm font-medium text-secondary hover:bg-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {result() ? t('common.close') : t('common.cancel')}
               </button>
               <Show when={!result()}>
                 <button
-                  onClick={handleImport}
+                  onClick={() => void handleImport(false)}
                   disabled={!selectedFile() || importing()}
                   class="px-4 py-2 interactive-primary rounded-md transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >

@@ -28,6 +28,16 @@ Use this guide when touching any of the following:
 | `.github/workflows/flathub-publish.yml` | Release automation that prepares the Flathub update PR. |
 | `flatpak/rewrite-manifest.py` | Rewrites the local manifest from `type: dir` to a pinned `type: git` source for Flathub. |
 
+## Generative AI Policy
+
+Flathub's [Generative AI policy](https://docs.flathub.org/docs/for-app-authors/requirements#generative-ai-policy) (read on 2026-12-23) says:
+
+- "Flathub manifests must not contain AI-generated or AI-assisted content." Disclosure does not change this.
+- AI agents must not open or automate Flathub submission pull requests, or write their commit messages, descriptions, review comments or replies.
+- Submitters must disclose AI-generated code, documentation and packaging that the application contains.
+
+So the maintainer edits `flatpak/*.yml` and writes all text and commits in the Flathub repository by hand. An agent can read logs, find the cause and explain it.
+
 ## Current Invariants
 
 These are not optional unless there is a deliberate, documented reason to change them.
@@ -65,6 +75,8 @@ Current `finish-args` are intentionally minimal:
 Do not add `--share=network`, `--filesystem=home`, or any broad filesystem permission unless there is a real runtime requirement and a reviewer-ready justification.
 
 Flathub reviewers expect a portal-first app. Mini Diarium currently passes review with no broad filesystem permission and no network permission.
+
+The sandbox lets the app call `org.freedesktop.portal.*`, but not `org.freedesktop.FileManager1`. For this reason `src-tauri/src/portal.rs` opens folders through the `OpenDirectory` method of the OpenURI portal. It needs no `--talk-name`.
 
 ### Metadata
 
@@ -287,6 +299,10 @@ flatpak run io.github.fjrevoredo.mini-diarium
   stops resolving later, which is why a Flathub user's journal became unopenable (see
   KI-10 in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)). `add_journal` refuses such paths as of
   v0.6.6; verify that refusal shows its own message rather than a generic permissions error
+- **Open plugins folder** (Preferences → Plugins) and **Open backups folder** (Preferences →
+  Backups, with at least one backup) open the file manager with the file selected, and the panel
+  shows no error. Not yet run on a real Flatpak build (TODO-0177)
+- **Install from file** (Preferences → Plugins) installs a `.rhai` file from `~/Downloads`
 - metainfo validation passes
 
 ### Journal-location smoke test (v0.6.6) — NOT YET RUN

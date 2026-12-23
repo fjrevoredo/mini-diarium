@@ -1,5 +1,6 @@
 use super::timeline::preview_from_html;
 use super::{count_words, encrypt_metadata, get_entry_by_id, update_entry, DiaryEntry};
+use crate::db::queries::images::{extract_pictures, OnUnreadable};
 use crate::db::queries::with_write_transaction;
 use crate::db::schema::DatabaseConnection;
 use rusqlite::params;
@@ -57,11 +58,19 @@ pub fn insert_entry_with_images(
     db: &DatabaseConnection,
     entry: &DiaryEntry,
 ) -> Result<i64, String> {
+    insert_entry_with_pictures(db, entry, &mut |_, error| Err(error))
+}
+
+/// Like [`insert_entry_with_images`], with `on_unreadable` for pictures that cannot be read.
+pub(crate) fn insert_entry_with_pictures(
+    db: &DatabaseConnection,
+    entry: &DiaryEntry,
+    on_unreadable: &mut OnUnreadable,
+) -> Result<i64, String> {
     with_write_transaction(db, || {
         let entry_id = insert_entry(db, entry)?;
 
-        let (rewritten, image_ids) =
-            crate::db::queries::images::extract_and_replace_image_refs(&entry.text, db)?;
+        let (rewritten, image_ids) = extract_pictures(&entry.text, db, on_unreadable)?;
 
         if rewritten != entry.text || !image_ids.is_empty() {
             let mut stored = get_entry_by_id(db, entry_id)?

@@ -1,0 +1,83 @@
+{
+  "entries": [
+    {
+      "attachments": [
+        {
+          "byte_size": 10,
+          "mime_type": "application/pdf",
+          "name": "Report [v1].pdf"
+        }
+      ],
+      "date": "2024-01-05",
+      "dateUpdated": "2024-01-02T12:00:00Z",
+      "id": 2,
+      "tags": [
+        "Alpha",
+        "work"
+      ],
+      "text": "<p>See <span data-attachment-ref=\"1\"></span> here</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGM4IQcEJwAHIwIJ5FiIOQAAAABJRU5ErkJggg==\" alt=\"\">",
+      "title": "Morning"
+    },
+    {
+      "attachments": [],
+      "date": "2024-01-05",
+      "dateUpdated": "2024-01-02T12:00:00Z",
+      "id": 3,
+      "metadata": {
+        "fontFamily": "Georgia",
+        "fontSize": 16.0
+      },
+      "tags": [],
+      "text": "<ul><li>one</li><li>two <strong>bold</strong></li></ul>",
+      "title": ""
+    },
+    {
+      "attachments": [],
+      "date": "2024-01-05",
+      "dateUpdated": "2024-01-02T12:00:00Z",
+      "id": 5,
+      "tags": [
+        "Alpha"
+      ],
+      "text": "<h2>Head</h2><p>Text\nwith a line</p>",
+      "title": "Evening"
+    },
+    {
+      "attachments": [],
+      "date": "2024-02-01",
+      "dateUpdated": "2024-01-02T12:00:00Z",
+      "id": 4,
+      "tags": [],
+      "text": "",
+      "title": ""
+    },
+    {
+      "attachments": [
+        {
+          "byte_size": 10,
+          "mime_type": "text/plain",
+          "name": "notes.txt"
+        },
+        {
+          "byte_size": 3000,
+          "mime_type": "video/mp4",
+          "name": "clip.mp4"
+        }
+      ],
+      "date": "2024-02-10",
+      "dateUpdated": "2024-01-02T12:00:00Z",
+      "id": 1,
+      "tags": [
+        "Alpha",
+        "work"
+      ],
+      "text": "<p><span data-attachment-ref=\"2\"></span> and <span data-attachment-ref=\"99\"></span> and <a href=\"https://example.com\">link</a></p><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGM4IQcEJwAHIwIJ5FiIOQAAAABJRU5ErkJggg==\" alt=\"\"></p><p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==\" alt=\"\"></p>",
+      "title": "Quotes \" and \\ and é"
+    }
+  ],
+  "metadata": {
+    "application": "Fenmark",
+    "exportedAt": "2026-12-23T19:12:09.403962200+00:00",
+    "version": "0.1.0"
+  }
+}

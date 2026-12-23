@@ -39,6 +39,8 @@ import {
   wait,
 } from './session.mjs';
 
+// The app generates 16 hexadecimal digits, and a selected backup folder refuses other IDs.
+const journalId = 'a9e27de05a9e27de';
 const marker = resolve(sandbox, 'owner.json');
 const journalConfig = resolve(appDir, 'config.json');
 const log = resolve(dir, 'dev.log');
@@ -59,8 +61,8 @@ function prepare() {
   for (const path of [dataDir, appDir, profile]) mkdirSync(path, { recursive: true });
   atomic(marker, { root });
   atomic(journalConfig, {
-    journals: [{ id: 'agent-dev', name: 'Agent Dev Journal', path: dataDir }],
-    active_journal_id: 'agent-dev',
+    journals: [{ id: journalId, name: 'Agent Dev Journal', path: dataDir }],
+    active_journal_id: journalId,
   });
 }
 function phase() {

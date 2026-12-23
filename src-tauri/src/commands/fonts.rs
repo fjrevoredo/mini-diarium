@@ -1,7 +1,7 @@
 use base64::{engine::general_purpose, Engine as _};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use tauri::{path::BaseDirectory, AppHandle, Manager, State};
+use tauri::{path::BaseDirectory, AppHandle, Manager};
 
 use crate::commands::auth::{with_unlocked_db, DiaryState};
 use crate::db::{self, DatabaseConnection};
@@ -159,8 +159,11 @@ fn list_custom_fonts_impl(db: &DatabaseConnection) -> Result<Vec<CustomFontSumma
 }
 
 #[tauri::command]
-pub fn list_custom_fonts(state: State<DiaryState>) -> Result<Vec<CustomFontSummary>, String> {
-    with_unlocked_db(&state, list_custom_fonts_impl)
+pub async fn list_custom_fonts(app: AppHandle) -> Result<Vec<CustomFontSummary>, String> {
+    super::run_journal_command(app, move |journal| {
+        with_unlocked_db(journal, list_custom_fonts_impl)
+    })
+    .await
 }
 
 const MAX_FONT_BYTES: usize = 20 * 1024 * 1024; // 20 MB
@@ -203,19 +206,22 @@ fn import_custom_font_impl(
 }
 
 #[tauri::command]
-pub fn import_custom_font(
+pub async fn import_custom_font(
     family: String,
     weight: String,
     path: String,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    let family = family.trim().to_string();
-    let bytes = std::fs::read(&path).map_err(|e| format!("Cannot read font file: {e}"))?;
-    validate_font_input(&family, &weight, &bytes)?;
-    let now = chrono::Utc::now().to_rfc3339();
-    with_unlocked_db(&state, |db| {
-        import_custom_font_impl(&family, &weight, &bytes, &now, db)
+    super::run_journal_command(app, move |journal| {
+        let family = family.trim().to_string();
+        let bytes = std::fs::read(&path).map_err(|e| format!("Cannot read font file: {e}"))?;
+        validate_font_input(&family, &weight, &bytes)?;
+        let now = chrono::Utc::now().to_rfc3339();
+        with_unlocked_db(journal, |db| {
+            import_custom_font_impl(&family, &weight, &bytes, &now, db)
+        })
     })
+    .await
 }
 
 fn delete_custom_font_family_impl(family: &str, db: &DatabaseConnection) -> Result<(), String> {
@@ -223,12 +229,15 @@ fn delete_custom_font_family_impl(family: &str, db: &DatabaseConnection) -> Resu
 }
 
 #[tauri::command]
-pub fn delete_custom_font_family(family: String, state: State<DiaryState>) -> Result<(), String> {
-    let family = family.trim().to_string();
-    if family.is_empty() {
-        return Err("Font family name must not be empty".to_string());
-    }
-    with_unlocked_db(&state, |db| delete_custom_font_family_impl(&family, db))
+pub async fn delete_custom_font_family(family: String, app: AppHandle) -> Result<(), String> {
+    super::run_journal_command(app, move |journal| {
+        let family = family.trim().to_string();
+        if family.is_empty() {
+            return Err("Font family name must not be empty".to_string());
+        }
+        with_unlocked_db(journal, |db| delete_custom_font_family_impl(&family, db))
+    })
+    .await
 }
 
 fn get_custom_font_data(
@@ -264,29 +273,29 @@ fn get_custom_font_data(
 }
 
 #[tauri::command]
-pub fn get_font_data(
-    family: String,
-    app_handle: AppHandle,
-    state: State<DiaryState>,
-) -> Result<FontFaceData, String> {
-    let custom = with_unlocked_db(&state, |db| get_custom_font_data(&family, db))?;
+pub async fn get_font_data(family: String, app: AppHandle) -> Result<FontFaceData, String> {
+    super::run_blocking(app, move |app| {
+        let state = app.state::<DiaryState>();
+        let custom = with_unlocked_db(state.inner(), |db| get_custom_font_data(&family, db))?;
 
-    if let Some(data) = custom {
-        return Ok(data);
-    }
+        if let Some(data) = custom {
+            return Ok(data);
+        }
 
-    let dir = resolve_font_dir(&app_handle)?;
-    let stem = stem_from_family(&family);
+        let dir = resolve_font_dir(app)?;
+        let stem = stem_from_family(&family);
 
-    let regular = read_font_file(&dir, &stem, "Regular")?;
-    let bold = read_font_file(&dir, &stem, "Bold")?;
+        let regular = read_font_file(&dir, &stem, "Regular")?;
+        let bold = read_font_file(&dir, &stem, "Bold")?;
 
-    Ok(FontFaceData {
-        family,
-        regular,
-        bold,
-        bold_synthesized: false,
+        Ok(FontFaceData {
+            family,
+            regular,
+            bold,
+            bold_synthesized: false,
+        })
     })
+    .await
 }
 
 fn read_font_file(dir: &Path, stem: &str, weight: &str) -> Result<String, String> {

@@ -35,7 +35,7 @@
   <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
   <link rel="icon" href="/favicon-128x128.png" type="image/png" sizes="128x128" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
-  <link rel="stylesheet" href="/css/style.53d7a9cb.css" />
+  <link rel="stylesheet" href="/css/style.21fb6bb2.css" />
   <style>
     .container { max-width: 1400px; }
     .docs-layout {
@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/plugins/#article",
       "headline": "Plugins",
       "description": "Extend Fenmark with Rhai script plugins for custom import and export formats. Covers the plugins folder, writing your first plugin, and API helpers.",
-      "dateModified": "2026-11-01T00:00:00Z",
+      "dateModified": "2026-12-23T00:00:00Z",
       "keywords": "plugins, Rhai, import, export, customization",
       "publisher": {
         "@type": "Organization",
@@ -396,6 +396,7 @@
       <li><a href="/#security">Security</a></li>
       <li><a href="/blog/">Blog</a></li>
       <li><a href="/docs/" aria-current="page">Docs</a></li>
+      <li><a href="/plugins/">Plugins</a></li>
       <li><a href="/#platforms">Download</a></li>
       <li>
         <a class="nav-github" href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">
@@ -542,44 +543,130 @@
         <p>Fenmark supports custom import and export formats through Rhai script plugins. Rhai is a simple, sandboxed scripting language that runs inside the app. You can write a plugin to handle any file format that the built-in options do not cover.</p>
         <p>Plugins appear in the Import and Export overlay dropdowns alongside the built-in formats.</p>
         <figure class="prose-figure"><img src="/assets/docs/plugins-01-export-dropdown.webp" alt="Export Entries dialog with a custom plugin format, &quot;Plain Text Timeline&quot;, selected in the Format dropdown" loading="lazy" width="560" height="480" /><figcaption>A Rhai plugin listed alongside the built-in export formats</figcaption></figure>
-        <h2 id="where-is-the-plugins-folder">Where Is the Plugins Folder?</h2><p>The <code>plugins/</code> folder is shared across all journals and lives in the app data directory (this location is fixed and does not change when you configure a different journal path in Preferences):</p>
+        <h2 id="install-and-manage-plugins">Install and Manage Plugins</h2><p>Open <strong>Preferences → Plugins</strong>. You can also click <strong>Plugins</strong> on the unlock screen, because plugins belong to the app and not to a journal. The screen lists the installed plugins, the built-in plugins, and the scripts that did not load.</p>
+        <p>To find reviewed plugins, click <strong>Find more plugins</strong>. It opens the <a href="/plugins/">plugin catalog</a> in your browser. Fenmark itself does not connect to it.</p>
+        <p>To install a plugin:</p>
+        <ol>
+        <li>Click <strong>Install from file…</strong> and select the <code>.rhai</code> file.</li>
+        <li>Check the details: name, type, version, author, file types, description, website and ID. They come from the file itself. <strong>Fenmark does not verify them.</strong></li>
+        <li>Click <strong>View script</strong> to read the script. Hidden characters, for example characters that change the reading direction, show as codes such as <code>[U+202E]</code>.</li>
+        <li>Click <strong>Install</strong>. If a plugin with the same ID is installed, the button is <strong>Replace</strong>, and the dialog shows the name and the version of the installed plugin.</li>
+        </ol>
+        <p>Fenmark copies the file into the plugins folder. The plugin is available in the Import and Export dialogs at once.</p>
+        <p><strong>An export plugin can read every entry that you export with it</strong>, and it decides what goes into the export file. Install a plugin only if you trust its source.</p>
+        <p>To remove a plugin, click <strong>Remove</strong> in its row and confirm. Fenmark deletes every file with the ID of the plugin from the plugins folder, and the question names the other files. You cannot remove built-in plugins.</p>
+        <p>If you add, change or delete files in the plugins folder yourself, click <strong>Reload plugins</strong>. Fenmark does not watch the folder.</p>
+        <h2 id="where-is-the-plugins-folder">Where Is the Plugins Folder?</h2><p>Click <strong>Open plugins folder</strong> in <strong>Preferences → Plugins</strong> to open it. In the Flatpak version, this button may show an error. Open the folder from the list below in your file manager, or use <strong>Install from file</strong>, which works without the folder.</p>
+        <p>The <code>plugins/</code> folder is shared across all journals and lives in the app data directory (this location is fixed and does not change when you configure a different journal path in Preferences):</p>
         <ul>
         <li><strong>Windows</strong>: <code>%APPDATA%\com.minidiarium\plugins\</code></li>
         <li><strong>macOS</strong>: <code>~/Library/Application Support/com.minidiarium/plugins/</code></li>
         <li><strong>Linux</strong>: <code>~/.local/share/com.minidiarium/plugins/</code></li>
+        <li><strong>Linux (Flatpak)</strong>: <code>~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/plugins/</code></li>
         </ul>
-        <p>A <code>README.md</code> file with templates and API documentation is auto-generated in the plugins folder on first launch. If you previously had <code>.rhai</code> scripts in a per-journal <code>plugins/</code> folder, they are automatically copied to this central location on first launch after upgrading.</p>
+        <p>A <code>README.md</code> file with templates and API documentation is in the plugins folder. Fenmark generates it and keeps it up to date, so do not keep your own notes in it. If you previously had <code>.rhai</code> scripts in a per-journal <code>plugins/</code> folder, they are copied to this central location one time, on first launch after upgrading. Fenmark does not look in the per-journal folder again.</p>
         <h2 id="writing-a-plugin">Writing a Plugin</h2><p>Each plugin is a single <code>.rhai</code> file with a metadata comment header and one entry-point function.</p>
-        <h3 id="import-plugin">Import Plugin</h3><pre><code class="language-rhai">// @name: My Custom Format
+        <h3 id="import-plugin">Import Plugin</h3><pre><code class="language-rhai">// @name: JSON Lines
         // @type: import
-        // @extensions: json
+        // @extensions: jsonl
+        // @min_app_version: 0.11.0
         
-        fn parse(content) {
-            let data = parse_json(content);
-            let entries = [];
-            for item in data {
-                entries += #{
-                    date: item.date,       // must be YYYY-MM-DD
-                    title: item.title,
-                    text: item.body,       // should be HTML
-                };
+        // Each line of the file is one entry, for example:
+        // {&quot;date&quot;: &quot;2024-01-05&quot;, &quot;title&quot;: &quot;Friday&quot;, &quot;text&quot;: &quot;&lt;p&gt;Hello&lt;/p&gt;&quot;}
+        fn parse() {
+            let line = read_line();
+            while line != () {
+                if line != &quot;&quot; {
+                    let item = parse_json(line);
+                    add_entry(#{
+                        date: item.date,       // must be YYYY-MM-DD
+                        title: item.title,
+                        text: item.text,       // should be HTML
+                    });
+                }
+                line = read_line();
             }
-            entries
         }
         </code></pre>
         <h3 id="export-plugin">Export Plugin</h3><pre><code class="language-rhai">// @name: Plain Text
         // @type: export
         // @extensions: txt
+        // @min_app_version: 0.11.0
         
-        fn format_entries(entries) {
-            let output = &quot;&quot;;
-            for entry in entries {
-                output += entry.date + &quot; - &quot; + entry.title + &quot;\n&quot;;
-                output += html_to_markdown(entry.text) + &quot;\n\n&quot;;
+        fn format_entries() {
+            let entry = next_entry();
+            while entry != () {
+                write(entry.date + &quot; - &quot; + entry.title + &quot;\n&quot;);
+                write(html_to_markdown(entry.text) + &quot;\n\n&quot;);
+                entry = next_entry();
             }
-            output
         }
         </code></pre>
+        <h2 id="header-keys">Header Keys</h2><p>The header is the block of <code>//</code> comment lines at the top of the file. It ends at the first line of code.</p>
+        <table>
+        <thead>
+        <tr>
+        <th>Key</th>
+        <th>Required</th>
+        <th>Description</th>
+        </tr>
+        </thead>
+        <tbody><tr>
+        <td><code>@name</code></td>
+        <td>Yes</td>
+        <td>The name in the Import and Export dialogs</td>
+        </tr>
+        <tr>
+        <td><code>@type</code></td>
+        <td>Yes</td>
+        <td><code>import</code> or <code>export</code></td>
+        </tr>
+        <tr>
+        <td><code>@extensions</code></td>
+        <td>No</td>
+        <td>File extensions, separated by commas</td>
+        </tr>
+        <tr>
+        <td><code>@id</code></td>
+        <td>No</td>
+        <td>A fixed ID for the plugin: 1 to 64 lowercase letters, digits and hyphens. Without it, the file name is the ID</td>
+        </tr>
+        <tr>
+        <td><code>@version</code></td>
+        <td>No</td>
+        <td>The version of the plugin</td>
+        </tr>
+        <tr>
+        <td><code>@author</code></td>
+        <td>No</td>
+        <td>Who wrote the plugin</td>
+        </tr>
+        <tr>
+        <td><code>@description</code></td>
+        <td>No</td>
+        <td>One line about what the plugin does</td>
+        </tr>
+        <tr>
+        <td><code>@homepage</code></td>
+        <td>No</td>
+        <td>A web address that starts with <code>https://</code> or <code>http://</code>, without spaces</td>
+        </tr>
+        <tr>
+        <td><code>@min_app_version</code></td>
+        <td>No</td>
+        <td>The oldest Fenmark version that can run the plugin, for example <code>0.11.0</code></td>
+        </tr>
+        </tbody></table>
+        <p>Fenmark does not verify these values. They are claims of the file.</p>
+        <h2 id="when-a-plugin-does-not-load">When a Plugin Does Not Load</h2><p>Fenmark reads the plugins folder when it starts and after each change in <strong>Preferences → Plugins</strong>. It leaves out a script that:</p>
+        <ul>
+        <li>has no <code>@name</code> or <code>@type</code>, or has a key with a value that is not valid</li>
+        <li>has a syntax error, or does not define its entry-point function, <code>parse</code> or <code>format_entries</code>, with at most one parameter</li>
+        <li>needs a newer version of Fenmark</li>
+        <li>has an <code>@id</code> that is the ID of a built-in plugin, for example <code>json</code>, or that starts with <code>builtin</code></li>
+        <li>has the same ID as another script. Fenmark then loads the file that is named after the ID (<code>my-plugin.rhai</code> for <code>my-plugin</code>), or else the first file by name</li>
+        </ul>
+        <p>The other plugins still load. <strong>Preferences → Plugins</strong> shows each script that did not load, with the reason. The <a href="/docs/preferences/#debug-dump">debug dump</a> lists the ID of each script that did not load and a code for the reason.</p>
         <h2 id="available-helper-functions">Available Helper Functions</h2><table>
         <thead>
         <tr>
@@ -603,17 +690,42 @@
         <td><code>html_to_markdown(string)</code></td>
         <td>Convert HTML to Markdown</td>
         </tr>
+        <tr>
+        <td><code>read_line()</code></td>
+        <td>Import: the next line of the file, or <code>()</code> at the end</td>
+        </tr>
+        <tr>
+        <td><code>read(n)</code></td>
+        <td>Import: the next <code>n</code> characters, or <code>()</code> at the end</td>
+        </tr>
+        <tr>
+        <td><code>add_entry(entry)</code></td>
+        <td>Import: add one entry map</td>
+        </tr>
+        <tr>
+        <td><code>next_entry()</code></td>
+        <td>Export: the next entry map, or <code>()</code> after the last entry</td>
+        </tr>
+        <tr>
+        <td><code>write(text)</code></td>
+        <td>Export: add text to the export file</td>
+        </tr>
         </tbody></table>
         <h2 id="rules-and-limitations">Rules and Limitations</h2><figure class="prose-figure"><img src="/assets/docs/diagrams/plugins-sandbox-boundary.svg" alt="Diagram of the plugin sandbox boundary: a Rhai script has no file system or network access, and can only exchange plain text with the Import and Export dialogs" loading="lazy" width="800" height="450" /><figcaption>The plugin sandbox boundary</figcaption></figure>
         <ul>
-        <li>Import scripts must define <code>fn parse(content)</code> returning an array of entry maps.</li>
-        <li>Export scripts must define <code>fn format_entries(entries)</code> returning a string. (<code>export</code> is a reserved word in Rhai, so the function is named <code>format_entries</code>.)</li>
-        <li>The <code>date</code> field must be in <code>YYYY-MM-DD</code> format.</li>
-        <li>The <code>text</code> field should contain HTML (the editor uses HTML internally).</li>
+        <li>Import scripts define <code>fn parse()</code>, and export scripts define <code>fn format_entries()</code>. (<code>export</code> is a reserved word in Rhai.) These forms need Fenmark 0.11.0 and work with files and journals of any size.</li>
+        <li>The older forms still work: <code>fn parse(content)</code> returns an array of entry maps, and <code>fn format_entries(entries)</code> returns a string. They can use up to 100 MB of text. If a script has both forms, Fenmark uses the one without a parameter.</li>
+        <li>The <code>date</code> field must be a real date in <code>YYYY-MM-DD</code> format. One bad date stops the import, and nothing is stored.</li>
+        <li>The <code>text</code> field should contain HTML (the editor uses HTML internally). HTML that the editor does not support is removed, and so are images that are not embedded as <code>data:</code> URIs.</li>
+        <li>The <code>tags</code> field of an imported entry is optional. It is an array of names, for example <code>[&quot;travel&quot;, &quot;work&quot;]</code>. Fenmark creates missing tags. <code>()</code> means no tags, and any other value stops the import.</li>
         <li>Scripts run in a sandbox: no file system access, no network access.</li>
-        <li>Scripts are limited to 1,000,000 operations to prevent infinite loops.</li>
-        <li><strong>Tags are not currently passed to Rhai export scripts.</strong> Each entry map contains <code>date</code>, <code>title</code>, <code>text</code>, <code>word_count</code>, <code>date_created</code>, and <code>date_updated</code>. Tag support for Rhai plugins will be added in a future release.</li>
+        <li>Fenmark does not load a script that uses <code>import</code> or <code>eval</code>. <code>sleep</code> stops the script with an error, and <code>print</code> and <code>debug</code> do nothing.</li>
+        <li>A script can run as long as it needs. You see the progress and can cancel, and a lock of the journal also stops the script.</li>
+        <li>A script file can have up to 1 MiB, and one value can hold up to 100 MB of text and 1,000,000 array items or map fields, nested values included.</li>
+        <li>In an export, each entry map contains <code>date</code>, <code>title</code>, <code>text</code>, <code>word_count</code>, <code>date_created</code> and <code>date_updated</code>. Entries from <code>next_entry()</code> also contain <code>tags</code> and <code>attachments</code> (<code>id</code>, <code>name</code>, <code>mime_type</code> and <code>byte_size</code>). A script never gets the content of an attachment.</li>
         </ul>
+        <h2 id="reviewed-plugins">Reviewed Plugins</h2><p>The <a href="/plugins/">plugin catalog</a> holds free plugins for Fenmark 0.11.0 or later. Every version is reviewed as source code, which lowers the risk but is not a guarantee. Download a <code>.rhai</code> file there and install it in <strong>Preferences → Plugins</strong>. Fenmark cannot tell you about a new version, because it never goes online: compare the version in the app with the catalog.</p>
+        <p>The source of all plugins in the catalog is in the <a href="https://github.com/fjrevoredo/fenmark-plugins" target="_blank" rel="noopener noreferrer">plugin repository</a>. To submit your own plugin, read its <a href="https://github.com/fjrevoredo/fenmark-plugins/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">contribution guide</a>.</p>
         <h2 id="official-example">Official Example</h2><p>An official example plugin is included in the repository at <code>docs/user-plugins/plain-text-timeline.rhai</code>.</p>
         
         
@@ -626,12 +738,16 @@
         <p class="docs-toc-label">On this page</p>
         <ul>
           <li class="docs-toc-h2"><a href="#what-are-plugins">What Are Plugins?</a></li>
+          <li class="docs-toc-h2"><a href="#install-and-manage-plugins">Install and Manage Plugins</a></li>
           <li class="docs-toc-h2"><a href="#where-is-the-plugins-folder">Where Is the Plugins Folder?</a></li>
           <li class="docs-toc-h2"><a href="#writing-a-plugin">Writing a Plugin</a></li>
           <li class="docs-toc-h3"><a href="#import-plugin">Import Plugin</a></li>
           <li class="docs-toc-h3"><a href="#export-plugin">Export Plugin</a></li>
+          <li class="docs-toc-h2"><a href="#header-keys">Header Keys</a></li>
+          <li class="docs-toc-h2"><a href="#when-a-plugin-does-not-load">When a Plugin Does Not Load</a></li>
           <li class="docs-toc-h2"><a href="#available-helper-functions">Available Helper Functions</a></li>
           <li class="docs-toc-h2"><a href="#rules-and-limitations">Rules and Limitations</a></li>
+          <li class="docs-toc-h2"><a href="#reviewed-plugins">Reviewed Plugins</a></li>
           <li class="docs-toc-h2"><a href="#official-example">Official Example</a></li>
         </ul>
       </aside>
@@ -663,6 +779,7 @@
       <div class="footer-right">
         <a href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://x.com/MiniDiarium" target="_blank" rel="noopener noreferrer">X</a>
+        <a href="/plugins/">Plugins</a>
         <a href="/privacy/">Privacy</a>
         <a href="/donate/">Donate</a>
         <a href="https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
@@ -676,7 +793,7 @@
     </div>
   </div>
 </footer>
-<script src="/js/main.2b6a819c.js"></script>
+<script src="/js/main.0356be5f.js"></script>
 <!--/email_off-->
 </body>
 </html>

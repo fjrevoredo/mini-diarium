@@ -38,7 +38,7 @@ docs/todo/
 - TODO_EXTRA.md items: `## TODO-XXXX-YY: Title` linking back to parent `TODO-XXXX`
 - Completed items in TODO.md: `- [x] **TODO-XXXX: Title** — description`
 - When archived: `- [x] **TODO-XXXX: Title** (YYYY-MM-DD) — description`
-- IDs are **never reused** — always scan for the highest existing ID and increment
+- IDs are **never reused** — scan `TODO.md` and `TODO_ARCHIVE.md` for the highest ID and increment
 
 ---
 
@@ -48,8 +48,8 @@ Add a brand-new TODO item to the correct priority section with an auto-assigned 
 
 ### Step-by-Step
 
-1. **Read** `docs/todo/TODO.md`.
-2. **Scan** for the highest existing `TODO-XXXX` ID — the new ID is that number + 1, zero-padded to 4 digits.
+1. **Read** `docs/todo/TODO.md` and `docs/todo/TODO_ARCHIVE.md`.
+2. **Scan** for the highest `TODO-XXXX` ID in both files — the new ID is that number + 1, zero-padded to 4 digits.
 3. **Format** the new item: `- [ ] **TODO-XXXX: Title** — description` (use em-dash `—` between title and description).
 4. **Insert** into the appropriate priority section (High, Medium, Website, or Low), maintaining alphabetical or logical order within the section.
 5. **Do NOT** add IDs to new indented sub-items — they stay as `- [ ] **Title** — description`.
@@ -78,7 +78,7 @@ Report on the state of the TODO backlog.
 1. Read `docs/todo/TODO.md`.
 2. Count items by section and status (`[ ]` vs `[x]`).
 3. Identify stale items — completed `[x]` items that have been sitting without archival (more than a few days) should be flagged for archival.
-4. Check that `TODO_EXTRA.md` parent IDs all reference valid `TODO-XXXX` entries in `TODO.md`.
+4. Check that `TODO_EXTRA.md` parent IDs all reference valid `TODO-XXXX` entries in `TODO.md` or `TODO_ARCHIVE.md`.
 5. Report any `TODO-XXXX-YY` IDs in `TODO_EXTRA.md` whose parent `TODO-XXXX` doesn't exist.
 
 ### Validation
@@ -129,28 +129,28 @@ Run a full consistency check on the TODO files.
 
 ### Step-by-Step
 
-1. **ID uniqueness**: `rg -o 'TODO-\d{4}' docs/todo/TODO.md | sort | Get-Unique` — should match the count from `rg -c '\*\*TODO-\d{4}:' docs/todo/TODO.md`.
-2. **ID sequence**: IDs should be sequential from `TODO-0001` to the highest, with no gaps.
+1. **ID uniqueness**: each ID has one item heading. The duplicate check below prints nothing.
+2. **ID sequence**: gaps are normal, because archived items leave `TODO.md`. No ID may be in both files.
 3. **No IDs on sub-items**: Indented `- [` lines must NOT contain `TODO-` pattern.
-4. **TODO_EXTRA.md parent validity**: Every `TODO-XXXX-YY` in `TODO_EXTRA.md` must have a parent `TODO-XXXX` that exists in `TODO.md`.
+4. **TODO_EXTRA.md parent validity**: Every `TODO-XXXX-YY` in `TODO_EXTRA.md` must have a parent `TODO-XXXX` that exists in `TODO.md` or `TODO_ARCHIVE.md`.
 5. **No stale `[x]` without archive date**: Items marked `[x]` in `TODO.md` that haven't been archived are valid but should be flagged.
 6. **Format consistency**: All top-level items follow `- [ ] **TODO-XXXX: Title** — description` or `- [x] **TODO-XXXX: Title** — description`.
 
 ### Validation Commands
 
-```bash
+```powershell
 # Count TODO items
 rg -c '\*\*TODO-\d{4}:' docs/todo/TODO.md
 
-# Check uniqueness
-rg -o 'TODO-\d{4}' docs/todo/TODO.md | sort | Get-Unique | Measure-Object
+# Print duplicate item IDs (should be empty)
+rg --no-filename -o '^- \[.\] \*\*TODO-\d{4}' docs/todo/TODO.md docs/todo/TODO_ARCHIVE.md | ForEach-Object { $_ -replace '.*(TODO-\d{4}).*', '$1' } | Group-Object | Where-Object Count -gt 1
 
 # Check for IDs on sub-items (should be zero)
 rg '^  - \[.\] \*\*TODO-' docs/todo/TODO.md
 
 # Check EXTRA parent IDs exist
-rg -o '(?<=Parent: .)TODO-\d{4}' docs/todo/TODO_EXTRA.md | ForEach-Object {
-  $parent = $_; if (-not (Select-String -Pattern $parent -LiteralPath "docs/todo/TODO.md")) {
+rg -o '^Parent: .*TODO-\d{4}' docs/todo/TODO_EXTRA.md | ForEach-Object { $_ -replace '.*(TODO-\d{4}).*', '$1' } | ForEach-Object {
+  $parent = $_; if (-not (Select-String -Pattern $parent -LiteralPath "docs/todo/TODO.md", "docs/todo/TODO_ARCHIVE.md")) {
     Write-Output "ORPHAN: $_"
   }
 }

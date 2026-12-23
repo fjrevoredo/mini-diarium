@@ -35,7 +35,7 @@
   <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
   <link rel="icon" href="/favicon-128x128.png" type="image/png" sizes="128x128" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
-  <link rel="stylesheet" href="/css/style.53d7a9cb.css" />
+  <link rel="stylesheet" href="/css/style.21fb6bb2.css" />
   <style>
     .container { max-width: 1400px; }
     .docs-layout {
@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/faq/#article",
       "headline": "FAQ",
       "description": "Answers to common questions about Fenmark: password recovery, encryption model, cross-device sync, key files, authentication slots, and mobile support.",
-      "dateModified": "2026-11-25T00:00:00Z",
+      "dateModified": "2026-12-21T00:00:00Z",
       "keywords": "FAQ, troubleshooting, encryption, privacy, data",
       "publisher": {
         "@type": "Organization",
@@ -396,6 +396,7 @@
       <li><a href="/#security">Security</a></li>
       <li><a href="/blog/">Blog</a></li>
       <li><a href="/docs/" aria-current="page">Docs</a></li>
+      <li><a href="/plugins/">Plugins</a></li>
       <li><a href="/#platforms">Download</a></li>
       <li>
         <a class="nav-github" href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">
@@ -540,13 +541,14 @@
           </div>
         </div>
         <p>Only if you registered a key file as an authentication method. With a registered key file, unlock the journal on the &quot;Key File&quot; tab of the unlock screen. You can then set a new password in <strong>Preferences → Security → Change Password</strong> by selecting <strong>Registered key file</strong> as the proof (<a href="/docs/preferences/#replace-a-forgotten-password-with-a-key-file">steps</a>). This option is not available while <strong>Require All Authentication Methods</strong> is on. If you have neither your password nor a registered key file, your entries cannot be recovered. This is by design: your entries are encrypted with a random master key, and each password or key file only unlocks a wrapped copy of it. Fenmark keeps no other copy of that key and no recovery service.</p>
-        <h2 id="where-is-my-data-stored">Where is my data stored?</h2><p>Locally on your machine in an SQLite database. See the <a href="/docs/backups/">Backups</a> section for the exact default path on your operating system.</p>
-        <h2 id="does-fenmark-connect-to-the-internet">Does Fenmark connect to the internet?</h2><p>Never. Fenmark makes no network requests, collects no analytics, sends no telemetry, and does not check for updates automatically. All data stays on your device.</p>
+        <h2 id="where-is-my-data-stored">Where is my data stored?</h2><p>Locally on your machine in an SQLite database. See the <a href="/docs/backups/">Backups</a> section for the exact default path on your operating system. You can also <a href="/docs/backups/#choose-a-backup-folder">choose a folder for the backups</a>, for example on an external or network drive.</p>
+        <h2 id="i-have-a-new-computer-or-my-journal-file-is-gone-how-do-i-use-a-backup">I have a new computer, or my journal file is gone. How do I use a backup?</h2><p>In the journal list, click <strong>Recover a journal from a backup file…</strong> and select the backup. Unlock the new journal with the password or key file that it had on the date of the backup. See <a href="/docs/backups/#recover-a-journal-from-a-backup-file">Recover a journal from a backup file</a>. A backup of a local-only journal, which has no password, opens only with the Fenmark installation that made it.</p>
+        <h2 id="does-fenmark-connect-to-the-internet">Does Fenmark connect to the internet?</h2><p>Never. Fenmark makes no network requests, collects no analytics, sends no telemetry, and does not check for updates automatically. All data stays on your device, unless you select a journal or backup folder on a network drive or in a synced folder. Then your operating system or your sync software moves the encrypted files.</p>
         <p>Release notes for each version are bundled with the app itself and displayed in the <strong>notification center</strong> (bell icon in the header). No network call is made. The notes ship as a local file inside the application bundle.</p>
         <h2 id="can-i-sync-across-devices">Can I sync across devices?</h2><p>Not directly. Fenmark is local-only by design. You could manually copy the <code>diary.db</code> file to another device, but simultaneous access from multiple devices is not supported and could corrupt the database. If you want cloud backup, place your journal directory inside a synced folder (Dropbox, OneDrive, iCloud Drive) and only open it from one device at a time.</p>
         <h2 id="why-does-it-say-my-journal-or-backup-quot-requires-a-newer-version-of-the-app-quot">Why does it say my journal or backup &quot;requires a newer version of the app&quot;?</h2><p>A newer version of Fenmark changed the journal format, and this copy of the app is older. This usually happens when two computers share a journal through a synced folder and one of them has not been updated yet. Fenmark refuses to open the journal, and does not change the file, so that the older app cannot damage data it does not understand. Update the app on this computer to open the journal again. The same message on a backup means the backup was made by a newer version; update the app to inspect or restore it.</p>
         <p>This protection starts with version 0.7.4. Versions before 0.7.4 cannot detect a newer journal, so update every computer that shares the journal.</p>
-        <h2 id="i-used-mini-diary-before-can-i-migrate">I used Mini Diary before. Can I migrate?</h2><p>Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark from <strong>Journal → Import...</strong> using the Mini Diary JSON format. All entries are imported with their original dates.</p>
+        <h2 id="i-used-mini-diary-before-can-i-migrate">I used Mini Diary before. Can I migrate?</h2><p>Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark with <strong>Import...</strong> in the <code>⋮</code> menu, using the Mini Diary JSON format. All entries are imported with their original dates.</p>
         <h2 id="how-does-the-encryption-work">How does the encryption work?</h2><p>Fenmark encrypts each journal entry using AES-256-GCM with a random master key. The master key is never stored in plaintext. It is wrapped (encrypted) by a key derived from your password using Argon2id and HKDF-SHA256, and only the wrapped version is saved to disk. When you unlock, your password re-derives the wrapping key, which decrypts the master key in memory. The master key is held only in RAM and discarded when you lock.</p>
         <h2 id="should-i-replace-the-encryption-key">Should I replace the encryption key?</h2><p>Replace it when an older copy of your journal file may be in the wrong hands: a lost or sold computer, an old cloud folder, a shared drive, or a backup you gave away. <strong>Preferences → Security → Replace Encryption Key</strong> encrypts every entry again with a new random key. Your password and key files stay the same. Copies taken before the replacement still use the old key, so delete the ones you do not need. See <a href="/docs/preferences/#replace-the-encryption-key">Preferences</a>.</p>
         <p>Changing your password does not do this. A password change only re-wraps the same key, which is why it is fast.</p>
@@ -568,6 +570,7 @@
         <ul>
           <li class="docs-toc-h2"><a href="#i-forgot-my-password-can-i-recover-my-entries">I forgot my password. Can I recover my entries?</a></li>
           <li class="docs-toc-h2"><a href="#where-is-my-data-stored">Where is my data stored?</a></li>
+          <li class="docs-toc-h2"><a href="#i-have-a-new-computer-or-my-journal-file-is-gone-how-do-i-use-a-backup">I have a new computer, or my journal file is gone. How do I use a backup?</a></li>
           <li class="docs-toc-h2"><a href="#does-fenmark-connect-to-the-internet">Does Fenmark connect to the internet?</a></li>
           <li class="docs-toc-h2"><a href="#can-i-sync-across-devices">Can I sync across devices?</a></li>
           <li class="docs-toc-h2"><a href="#why-does-it-say-my-journal-or-backup-quot-requires-a-newer-version-of-the-app-quot">Why does it say my journal or backup &amp;quot;requires a newer version of the app&amp;quot;?</a></li>
@@ -609,6 +612,7 @@
       <div class="footer-right">
         <a href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://x.com/MiniDiarium" target="_blank" rel="noopener noreferrer">X</a>
+        <a href="/plugins/">Plugins</a>
         <a href="/privacy/">Privacy</a>
         <a href="/donate/">Donate</a>
         <a href="https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
@@ -622,7 +626,7 @@
     </div>
   </div>
 </footer>
-<script src="/js/main.2b6a819c.js"></script>
+<script src="/js/main.0356be5f.js"></script>
 <!--/email_off-->
 </body>
 </html>

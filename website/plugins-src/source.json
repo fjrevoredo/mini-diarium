@@ -1,0 +1,12 @@
+{
+  "commit": "28654f71977df8e5d8c1bccf6584681e23491b87",
+  "plugins": {
+    "plain-text-timeline": {
+      "updated": "2026-12-23",
+      "files": {
+        "plain-text-timeline.rhai": "83bab9b54bfe776f76d0651ba04de0dd5d3b2c94",
+        "README.md": "45a7e712cee1dd85e4d0fa2eb6d7ea2572c908bb"
+      }
+    }
+  }
+}

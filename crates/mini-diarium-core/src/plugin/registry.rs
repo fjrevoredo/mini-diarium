@@ -1,10 +1,17 @@
-use super::{ExportPlugin, ImportPlugin, PluginInfo};
+use super::{ExportPlugin, ImportPlugin, PluginDetails, PluginFailure, PluginInfo, PluginKind};
+use std::sync::Arc;
 
-/// Central registry holding all import and export plugins (built-in and Rhai scripts).
+/// Central registry holding all import and export plugins (built-in and Rhai scripts), and
+/// the scripts that could not be loaded.
+///
+/// A registry does not change after it is built: a reload builds a new one and replaces the
+/// old one. `find_*` returns a shared plugin, so a caller releases its lock on the registry
+/// before it runs the plugin, and a run in progress keeps the version it started with.
 #[derive(Default)]
 pub struct PluginRegistry {
-    importers: Vec<Box<dyn ImportPlugin>>,
-    exporters: Vec<Box<dyn ExportPlugin>>,
+    importers: Vec<Arc<dyn ImportPlugin>>,
+    exporters: Vec<Arc<dyn ExportPlugin>>,
+    failures: Vec<PluginFailure>,
 }
 
 impl PluginRegistry {
@@ -13,11 +20,11 @@ impl PluginRegistry {
     }
 
     pub fn register_importer(&mut self, plugin: Box<dyn ImportPlugin>) {
-        self.importers.push(plugin);
+        self.importers.push(plugin.into());
     }
 
     pub fn register_exporter(&mut self, plugin: Box<dyn ExportPlugin>) {
-        self.exporters.push(plugin);
+        self.exporters.push(plugin.into());
     }
 
     pub fn list_importers(&self) -> Vec<PluginInfo> {
@@ -28,26 +35,43 @@ impl PluginRegistry {
         self.exporters.iter().map(|p| p.info()).collect()
     }
 
-    pub fn find_importer(&self, id: &str) -> Option<&dyn ImportPlugin> {
-        self.importers
-            .iter()
-            .find(|p| p.info().id == id)
-            .map(|p| p.as_ref())
+    pub fn find_importer(&self, id: &str) -> Option<Arc<dyn ImportPlugin>> {
+        self.importers.iter().find(|p| p.info().id == id).cloned()
     }
 
-    pub fn find_exporter(&self, id: &str) -> Option<&dyn ExportPlugin> {
-        self.exporters
-            .iter()
-            .find(|p| p.info().id == id)
-            .map(|p| p.as_ref())
+    pub fn find_exporter(&self, id: &str) -> Option<Arc<dyn ExportPlugin>> {
+        self.exporters.iter().find(|p| p.info().id == id).cloned()
+    }
+
+    /// All loaded plugins, import plugins first.
+    pub fn list_all(&self) -> Vec<PluginDetails> {
+        let details = |kind| move |info| PluginDetails { info, kind };
+        let importers = self.list_importers().into_iter();
+        let exporters = self.list_exporters().into_iter();
+        importers
+            .map(details(PluginKind::Import))
+            .chain(exporters.map(details(PluginKind::Export)))
+            .collect()
+    }
+
+    /// The scripts in the plugins folder that are not loaded.
+    pub fn failures(&self) -> &[PluginFailure] {
+        &self.failures
+    }
+
+    pub(super) fn add_failure(&mut self, failure: PluginFailure) {
+        self.failures.push(failure);
+    }
+
+    pub(super) fn find(&self, id: &str) -> Option<PluginDetails> {
+        self.list_all().into_iter().find(|p| p.info.id == id)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::queries::DiaryEntry;
-    use std::collections::HashMap;
+    use crate::import::{EntrySink, ImportReader};
 
     struct DummyImporter;
     impl ImportPlugin for DummyImporter {
@@ -57,10 +81,11 @@ mod tests {
                 name: "Dummy Importer".into(),
                 file_extensions: vec!["txt".into()],
                 builtin: false,
+                ..Default::default()
             }
         }
-        fn parse(&self, _content: &str) -> Result<Vec<DiaryEntry>, String> {
-            Ok(vec![])
+        fn import(&self, _input: ImportReader, _sink: EntrySink) -> Result<(), String> {
+            Ok(())
         }
     }
 
@@ -72,18 +97,11 @@ mod tests {
                 name: "Dummy Exporter".into(),
                 file_extensions: vec!["txt".into()],
                 builtin: false,
+                ..Default::default()
             }
         }
-        fn export(
-            &self,
-            _entries: Vec<DiaryEntry>,
-            _tags: &HashMap<i64, Vec<String>>,
-            _attachments: &crate::export::AttachmentsMap,
-        ) -> Result<crate::plugin::ExportOutput, String> {
-            Ok(crate::plugin::ExportOutput {
-                content: String::new(),
-                ..Default::default()
-            })
+        fn export(&self, _handle: crate::export::ExportHandle) -> Result<(), String> {
+            Ok(())
         }
     }
 

@@ -13,6 +13,29 @@ pub use refs::*;
 pub use storage::*;
 pub use summaries::*;
 
+/// Why a picture was not stored.
+#[derive(Debug)]
+pub(crate) enum PictureError {
+    /// The picture itself is the reason: damaged, too large or of a wrong type.
+    Unreadable(String),
+    /// Anything else, for example a database error.
+    Failed(String),
+}
+
+impl From<String> for PictureError {
+    fn from(error: String) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl From<PictureError> for String {
+    fn from(error: PictureError) -> Self {
+        match error {
+            PictureError::Unreadable(error) | PictureError::Failed(error) => error,
+        }
+    }
+}
+
 /// Decrypted image data returned to the frontend.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ImageData {

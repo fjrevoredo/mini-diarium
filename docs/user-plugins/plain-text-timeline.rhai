@@ -1,21 +1,22 @@
 // @name: Plain Text Timeline
 // @type: export
 // @extensions: txt
+// @min_app_version: 0.11.0
 
-fn format_entries(entries) {
-    let output = "";
+fn format_entries() {
+    let entry = next_entry();
     let first = true;
 
-    for entry in entries {
+    while entry != () {
         if !first {
-            output += "\n---\n";
+            write("\n---\n");
         }
         first = false;
 
         let title = if entry.title == "" { "(untitled)" } else { entry.title };
-        output += entry.date + " | " + title + "\n";
-        output += html_to_markdown(entry.text);
-    }
+        write(entry.date + " | " + title + "\n");
+        write(html_to_markdown(entry.text));
 
-    output
+        entry = next_entry();
+    }
 }

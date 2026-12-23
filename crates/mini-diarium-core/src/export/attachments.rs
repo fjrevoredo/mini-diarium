@@ -1,9 +1,8 @@
 //! Attachment handling shared by the exporters (TODO-0114).
 //!
-//! Exporters never see attachment bytes. They get each entry's [`AttachmentSummary`] list
-//! and render metadata; the Markdown-with-assets writer additionally returns an
-//! [`AttachmentAsset`] plan that the caller (which holds the DB handle) resolves into
-//! decrypted files under `assets/`.
+//! Exporters never see attachment bytes. They get each entry's [`AttachmentSummary`] list and
+//! render metadata. The Markdown export with assets names the files, and
+//! `ExportHandle::copy_attachment` writes them.
 
 use crate::db::queries::attachments::rewrite_attachment_refs;
 use crate::db::queries::AttachmentSummary;
@@ -12,12 +11,11 @@ use std::collections::HashMap;
 /// Per-entry attachment lists keyed by entry id (see `db::get_attachments_map`).
 pub type AttachmentsMap = HashMap<i64, Vec<AttachmentSummary>>;
 
-/// One attachment file the caller must decrypt and write to `assets/{filename}`.
+/// One attachment that the Markdown export writes to `assets/{filename}`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AttachmentAsset {
-    pub entry_id: i64,
-    pub attachment_id: i64,
-    pub filename: String,
+pub(crate) struct AttachmentAsset {
+    pub(crate) attachment_id: i64,
+    pub(crate) filename: String,
 }
 
 /// Longest sanitized name part of an asset file name, in characters.
@@ -104,12 +102,10 @@ where
 /// Markdown with assets: plans one asset per attachment, rewrites ref spans to links, and
 /// returns `(html_with_links, attachments_section_markdown, assets)`.
 pub(crate) fn markdown_with_asset_links(
-    entry_id: i64,
     html: &str,
-    attachments: &AttachmentsMap,
+    list: &[AttachmentSummary],
     counter: &mut usize,
 ) -> (String, String, Vec<AttachmentAsset>) {
-    let list = entry_attachments(attachments, entry_id);
     let mut assets = Vec::with_capacity(list.len());
     let mut filenames: HashMap<i64, String> = HashMap::new();
     for a in list {
@@ -117,7 +113,6 @@ pub(crate) fn markdown_with_asset_links(
         let filename = attachment_asset_filename(*counter, &a.name);
         filenames.insert(a.id, filename.clone());
         assets.push(AttachmentAsset {
-            entry_id,
             attachment_id: a.id,
             filename,
         });
@@ -136,12 +131,7 @@ pub(crate) fn markdown_with_asset_links(
 }
 
 /// Markdown without assets: ref spans become `📎 name`, the section lists names and sizes.
-pub(crate) fn markdown_metadata_only(
-    entry_id: i64,
-    html: &str,
-    attachments: &AttachmentsMap,
-) -> (String, String) {
-    let list = entry_attachments(attachments, entry_id);
+pub(crate) fn markdown_metadata_only(html: &str, list: &[AttachmentSummary]) -> (String, String) {
     let html = rewrite_refs_by_summary(html, list, |a| escape_html(&format!("📎 {}", a.name)));
     let section = markdown_section(list, |a| {
         format!(
@@ -237,13 +227,10 @@ mod tests {
 
     #[test]
     fn test_markdown_with_asset_links_plans_assets_and_rewrites_refs() {
-        let map = HashMap::from([(
-            7i64,
-            vec![summary(1, "a [x].pdf", 10), summary(2, "b.txt", 20)],
-        )]);
+        let list = [summary(1, "a [x].pdf", 10), summary(2, "b.txt", 20)];
         let mut counter = 0;
         let html = r#"<p>See <span data-attachment-ref="2"></span> and <span data-attachment-ref="99"></span></p>"#;
-        let (out, section, assets) = markdown_with_asset_links(7, html, &map, &mut counter);
+        let (out, section, assets) = markdown_with_asset_links(html, &list, &mut counter);
 
         assert_eq!(counter, 2);
         assert_eq!(assets.len(), 2);
@@ -255,9 +242,9 @@ mod tests {
 
     #[test]
     fn test_markdown_metadata_only_lists_names_and_sizes() {
-        let map = HashMap::from([(1i64, vec![summary(5, "clip.mp4", 2 * 1024 * 1024)])]);
+        let list = [summary(5, "clip.mp4", 2 * 1024 * 1024)];
         let (out, section) =
-            markdown_metadata_only(1, r#"<p><span data-attachment-ref="5"></span></p>"#, &map);
+            markdown_metadata_only(r#"<p><span data-attachment-ref="5"></span></p>"#, &list);
         assert_eq!(out, "<p>📎 clip.mp4</p>");
         assert_eq!(section, "*Attachments:*\n- clip.mp4 (2.0 MB)\n");
     }

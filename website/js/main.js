@@ -12,6 +12,27 @@ if (rebrandBanner && rebrandBannerClose) {
   });
 }
 
+// Demo video: starts, and downloads, when it first comes into view. Visitors who
+// prefer reduced motion or save data start it themselves.
+const demoVideo = document.getElementById('demo-video');
+if (
+  demoVideo &&
+  'IntersectionObserver' in window &&
+  !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+  !navigator.connection?.saveData
+) {
+  const demoObserver = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      demoObserver.disconnect();
+      // A browser can refuse to play: the poster and the controls stay available.
+      demoVideo.play().catch(() => {});
+    },
+    { threshold: 0.25 },
+  );
+  demoObserver.observe(demoVideo);
+}
+
 // Mobile nav toggle
 const navToggle = document.getElementById('nav-toggle');
 const navLinks = document.getElementById('nav-links');

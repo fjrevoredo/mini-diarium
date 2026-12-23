@@ -151,11 +151,6 @@
       "skillPath": "skills/rust-trait-explorer/SKILL.md",
       "computedHash": "e3a9f3c4cfdc8534ea0f963e55c5f871e710a9b2fe0ddb09a77701d15dd7ac8a"
     },
-    "tiptap": {
-      "source": "ueberdosis/tiptap",
-      "sourceType": "github",
-      "computedHash": "60765ba8cb8a71503e6f14bb3a7a6ee77b34b1d98cd04b60b1bfcbb7c41ba9c7"
-    },
     "unsafe-checker": {
       "source": "actionbook/rust-skills",
       "sourceType": "github",

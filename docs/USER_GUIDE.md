@@ -29,7 +29,7 @@ You can maintain separate journals for different purposes (personal, work, trave
 
 **Switching journals:** Open the Journal Picker, choose the journal you want, and then unlock it. On a shared device, this lets each person select their own journal before any authentication prompt appears.
 
-**Removing a journal:** Remove a journal entry from the Journal Picker. This only removes it from the configured list; the journal files on disk are not deleted. Removing the last configured journal is allowed and leaves the picker in an empty state.
+**Removing a journal:** Remove a journal entry from the Journal Picker. This only removes it from the configured list; the journal files on disk are not deleted. If backups of the journal still wait on this device for a backup folder that is not available, Fenmark shows how many there are and where they are, and deletes them only after you confirm. Removing the last configured journal is allowed and leaves the picker in an empty state.
 
 If you only have one journal, the Journal Picker simply shows that single journal as the only choice.
 
@@ -113,7 +113,7 @@ Click the **⋮** menu in the header and select **Import...**.
 - **Day One TXT**: the plain-text export from Day One
 - **jrnl JSON**: the JSON export from jrnl
 
-Imports are additive. If an imported entry falls on a date that already has entries, Fenmark creates another entry for that date instead of merging content heuristically.
+Imports are additive. If an imported entry falls on a date that already has entries, Fenmark creates another entry for that date instead of merging content heuristically. An import stores all entries or none, so you can try again after an error or after **Cancel** without duplicates. The size of the file has no limit. If the journal locks during the import, the import stops and nothing is imported.
 
 ## Export
 
@@ -124,46 +124,54 @@ Click the **⋮** menu in the header and select **Export...**:
 
 JSON is the structural export format and preserves entry IDs. Markdown is a readable, best-effort conversion of the stored HTML editor content.
 
+The size of the journal has no limit. An older file with the same name is replaced only when the export is complete, so **Cancel**, an error or a lock leaves it unchanged. After a crash of the computer, a file or folder named `fenmark-incomplete-export-….tmp` can stay next to the export file. It contains readable text, so delete it.
+
 ## Custom Import/Export Plugins
 
-You can add custom import and export formats by writing Rhai scripts and placing them in the `plugins/` folder inside your journal directory.
+You can add custom import and export formats as Rhai scripts. Open **Preferences → Plugins** (or **Plugins** on the unlock screen) and click **Install from file…**. The same screen removes and reloads plugins. A restart is not necessary.
 
-An official example script is included in the repository at `docs/user-plugins/plain-text-timeline.rhai`.
+An official example script is included in the repository at `docs/user-plugins/plain-text-timeline.rhai`. Reviewed plugins are in the [plugin catalog](https://fenmark.app/plugins/).
 
 ### Where is the plugins folder?
 
-The `plugins/` folder is created automatically next to your `diary.db` file:
+The `plugins/` folder is created automatically. All journals share it:
 
 - **Windows**: `%APPDATA%\com.minidiarium\plugins\`
 - **macOS**: `~/Library/Application Support/com.minidiarium/plugins/`
 - **Linux**: `~/.local/share/com.minidiarium/plugins/`
+- **Linux (Flatpak)**: `~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/plugins/`
 
-If you have changed your journal location, the plugins folder is `{your chosen directory}/plugins/`.
+The folder does not move when you change your journal location.
 
-A `README.md` file with templates and API documentation is auto-generated in the plugins folder on first launch.
+A `README.md` file with templates and API documentation is in the plugins folder. Fenmark generates it and keeps it up to date.
 
 ### Writing a plugin
 
 Each plugin is a single `.rhai` file with a metadata comment header and one entry-point function.
 
-**Import plugin example** (`plugins/my-format.rhai`):
+**Import plugin example** (`plugins/json-lines.rhai`):
 
 ```rhai
-// @name: My Custom Format
+// @name: JSON Lines
 // @type: import
-// @extensions: json
+// @extensions: jsonl
+// @min_app_version: 0.11.0
 
-fn parse(content) {
-    let data = parse_json(content);
-    let entries = [];
-    for item in data {
-        entries += #{
-            date: item.date,       // must be YYYY-MM-DD
-            title: item.title,
-            text: item.body,       // should be HTML
-        };
+// Each line of the file is one entry, for example:
+// {"date": "2024-01-05", "title": "Friday", "text": "<p>Hello</p>"}
+fn parse() {
+    let line = read_line();
+    while line != () {
+        if line != "" {
+            let item = parse_json(line);
+            add_entry(#{
+                date: item.date,       // must be YYYY-MM-DD
+                title: item.title,
+                text: item.text,       // should be HTML
+            });
+        }
+        line = read_line();
     }
-    entries
 }
 ```
 
@@ -173,14 +181,15 @@ fn parse(content) {
 // @name: Plain Text
 // @type: export
 // @extensions: txt
+// @min_app_version: 0.11.0
 
-fn format_entries(entries) {
-    let output = "";
-    for entry in entries {
-        output += entry.date + " - " + entry.title + "\n";
-        output += html_to_markdown(entry.text) + "\n\n";
+fn format_entries() {
+    let entry = next_entry();
+    while entry != () {
+        write(entry.date + " - " + entry.title + "\n");
+        write(html_to_markdown(entry.text) + "\n\n");
+        entry = next_entry();
     }
-    output
 }
 ```
 
@@ -192,15 +201,20 @@ fn format_entries(entries) {
 | `count_words(string)` | Count words in a string |
 | `now_rfc3339()` | Current timestamp in RFC 3339 format |
 | `html_to_markdown(string)` | Convert HTML to Markdown |
+| `read_line()`, `read(n)`, `add_entry(entry)` | Import scripts: read the file in parts and add one entry |
+| `next_entry()`, `write(text)` | Export scripts: get one entry and write a part of the file |
 
 ### Rules and limitations
 
-- Import scripts must define `fn parse(content)` returning an array of entry maps
-- Export scripts must define `fn format_entries(entries)` returning a string (`export` is a reserved word in Rhai)
-- The `date` field must be in `YYYY-MM-DD` format
-- The `text` field should contain HTML (the editor uses TipTap)
+- Import scripts must define `fn parse()`, and export scripts `fn format_entries()` (`export` is a reserved word in Rhai). Both work with any size
+- The older forms `fn parse(content)` and `fn format_entries(entries)` still work, with up to 100 MB of text. The [plugin guide](user-plugins/USER_PLUGIN_GUIDE.md) explains the difference
+- The `date` field must be a real date in `YYYY-MM-DD` format. One bad date stops the import, and nothing is stored
+- The `text` field should contain HTML (the editor uses TipTap). HTML that the editor does not support is removed, and so are images that are not embedded as `data:` URIs
+- The `tags` field of an imported entry is optional: an array of names, for example `["travel", "work"]`. Fenmark creates missing tags
 - Scripts run in a sandbox: no file system access, no network access
-- Scripts are limited to 1,000,000 operations to prevent infinite loops
+- Fenmark does not load a script that uses `import` or `eval`. `sleep` stops the script with an error, and `print` and `debug` do nothing
+- A script can run as long as it needs. You can cancel it at any time
+- A script file can have up to 1 MiB, and one value can hold up to 100 MB of text and 1,000,000 array items or map fields, nested values included
 - Plugins appear in the Import/Export overlay dropdowns alongside built-in formats
 
 ## Preferences
@@ -249,7 +263,7 @@ file describes is read from the open database.
 | Feature counts | Number of tags, tag links, images, image links, images without a thumbnail, custom font families and files, locked entries, entries with metadata, entries without a stored preview |
 | Unlock methods | For each: its type (password or key file), when it was created, when it was last used |
 | Backups | How many backups exist, the retention limit, the oldest and newest backup filenames, total size on disk |
-| Plugins | Number of `.rhai` script files, and each registered plugin's id, whether it imports or exports, and whether it is built in |
+| Plugins | Number of `.rhai` script files, and each registered plugin's id, whether it imports or exports, and whether it is built in. For a script that did not load: its id and a code for the reason |
 | Spell checking | On Linux only: the resolved dictionary language and whether it is installed |
 | Your settings | Your preferences, theme choice, theme overrides, and experimental flags |
 | Recent activity | The last 200 app log records and the last 200 in-app log records |
@@ -336,13 +350,20 @@ A backup is a **snapshot**: a complete Fenmark database, encrypted with the same
 
 In **Preferences → Backups**, the per-journal switch controls automatic user backups and cleanup. You can still back up manually. Safety copies always continue before migrations, encryption key replacement, whole-journal restore and destructive actions. They remain under `safety/<journal id>/` in app data, with their own history and restore actions.
 
-User backups are stored in a `backups/{journal name}/` subfolder **inside the same directory as your `diary.db`**, where `{journal name}` is the database filename without its extension (`diary` by default). Each journal gets its own folder. The default journal directory by OS:
+By default, user backups are stored in a `backups/{journal name}/` subfolder **inside the same directory as your `diary.db`**, where `{journal name}` is the database filename without its extension (`diary` by default). Each journal gets its own folder. The default journal directory by OS:
 
 - **Windows**: `%APPDATA%\com.minidiarium\` (legacy: `%APPDATA%\com.minidiarium.app\`)
 - **macOS**: `~/Library/Application Support/com.minidiarium/` (legacy: `~/Library/Application Support/com.minidiarium.app/`)
 - **Linux**: `~/.local/share/com.minidiarium/` (legacy: `~/.local/share/com.minidiarium.app/`)
+- **Linux (Flatpak)**: `~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/`
 
 If you have changed your journal location (see *Preferences → Storage Location*), user backups are created in `{your chosen directory}/backups/{journal name}/` instead.
+
+### Choose a backup folder
+
+In **Preferences → Backups → Backup folder**, you can select a folder for the user backups of this journal, for example on an external drive, a network drive or in a cloud-synced folder. Fenmark writes only in its own `fenmark-<id>` folder there and uses the file access of the operating system; it makes no network connection itself.
+
+If the folder is not available, the newest automatic backup and up to five manual backups wait on this device, and Fenmark copies them later. People who can open the folder can see the dates, sizes and reasons of the backups, but cannot read your entries. On Flatpak, first give Fenmark permanent access to the folder, for example with Flatseal.
 
 ### Backup filenames
 
@@ -361,7 +382,9 @@ A storage budget of 2 GB (or three times your journal's size, whichever is large
 
 ### Restoring
 
-Restoring is built into the app, from **Preferences → Backups**, in two forms:
+If the journal is gone, for example on a new computer, click **Recover a journal from a backup file…** in the journal list. Fenmark makes a new journal from a copy; unlock it with the password or key file from the date of the backup.
+
+If the journal still opens, restore from **Preferences → Backups**, in two forms:
 
 - **Restore** rolls the whole journal back to a snapshot. It names the date, warns that entries written since will be replaced, and takes a safety snapshot of the current state first — so it can be undone. No password is asked for; the master key never changes across a password change.
 - **Restore entries…** recovers specific entries from a snapshot without touching the rest of the journal. It flags entries missing from, or shorter in, the live journal, and never overwrites — a recovered entry is added alongside whatever the date already holds.
@@ -370,7 +393,7 @@ Nothing decrypted is written to disk during either kind of restore.
 
 ### Custom journal locations
 
-When you move your journal to a different folder via Preferences, `diary.db` is physically moved to the new location and all future snapshots go into `{new location}/backups/{journal name}/`. If you have existing snapshots, you're asked whether to move them along with the journal.
+When you move your journal to a different folder via Preferences, `diary.db` is physically moved to the new location and all future snapshots go into `{new location}/backups/{journal name}/`. If you have existing snapshots, you're asked whether to move them along with the journal. Backups in a folder that you selected stay there.
 
 **If you decline, existing snapshots stay in the old folder** (you're told where before the move finishes). To keep that history later, copy the old `backups/` folder to the new journal directory by hand.
 
@@ -382,7 +405,7 @@ If you place your journal directory inside a cloud-synced folder (Dropbox, OneDr
 
 - **A snapshot keeps the credentials it was taken with.** After a password change, older snapshots still need the **old** password.
 - **Removing an authentication method does not revoke it retroactively.** A removed key file still unlocks snapshots taken while it was registered.
-- **Local-only journals need this device.** A passwordless journal's key lives in `config.json` in the app data directory, which is *not* part of the backups folder. Copying the backups folder to another machine is not enough to restore it there.
+- **Local-only journals need this device.** A passwordless journal's key lives in `config.json` in the app data directory, which is *not* part of the backups folder. Copying the backups folder to another machine is not enough to restore it there: the backup needs the original installation.
 
 ## FAQ
 

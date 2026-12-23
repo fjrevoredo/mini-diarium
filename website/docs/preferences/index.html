@@ -35,7 +35,7 @@
   <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
   <link rel="icon" href="/favicon-128x128.png" type="image/png" sizes="128x128" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
-  <link rel="stylesheet" href="/css/style.53d7a9cb.css" />
+  <link rel="stylesheet" href="/css/style.21fb6bb2.css" />
   <style>
     .container { max-width: 1400px; }
     .docs-layout {
@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/preferences/#article",
       "headline": "Preferences",
       "description": "Configure Fenmark from the Preferences panel: choose a theme, set auto-lock timeout, adjust editor font and size, manage authentication methods, and more.",
-      "dateModified": "2026-12-15T00:00:00Z",
+      "dateModified": "2026-12-23T00:00:00Z",
       "keywords": "preferences, settings, theme, auto-lock, configuration",
       "publisher": {
         "@type": "Organization",
@@ -396,6 +396,7 @@
       <li><a href="/#security">Security</a></li>
       <li><a href="/blog/">Blog</a></li>
       <li><a href="/docs/" aria-current="page">Docs</a></li>
+      <li><a href="/plugins/">Plugins</a></li>
       <li><a href="/#platforms">Download</a></li>
       <li>
         <a class="nav-github" href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">
@@ -687,7 +688,8 @@
         <p>Fenmark takes a backup first. Then it re-encrypts the journal in one step: if anything fails, or the app closes, the journal stays as it was with the old key. The journal stays unlocked when it is done. A large journal can take some time; do not close the app until the result shows.</p>
         <p>Your password and key files do not change. Backups and copies taken <strong>before</strong> the replacement still use the old key, and the current journal cannot restore them as a whole (see <a href="/docs/backups/#snapshots-are-encrypted-and-what-that-costs-you">Backups</a>). Delete the ones you do not need, including old copies in cloud folders and on other devices.</p>
         <p>Fenmark also locks the journal by itself if an internal task fails unexpectedly, whatever these settings are. The unlock screen then says so. Unlock the journal to continue. Entries that were already saved are not affected.</p>
-        <h2 id="data-settings">Data Settings</h2><p>You can change your journal&#39;s storage location from Preferences. The <code>diary.db</code> file is moved to the new location, and future user backups go into <code>{new location}/backups/</code>.</p>
+        <h2 id="data-settings">Data Settings</h2><p>You can change your journal&#39;s storage location from Preferences. The <code>diary.db</code> file is moved to the new location, and future user backups go into <code>{new location}/backups/</code>. If you <a href="/docs/backups/#choose-a-backup-folder">chose a backup folder</a> in <strong>Preferences → Backups</strong>, the backups stay in that folder.</p>
+        <h2 id="plugins">Plugins</h2><p>The Plugins tab installs, removes and reloads import and export plugins. While the journal is locked, use <strong>Plugins</strong> on the unlock screen. See <a href="/docs/plugins/#install-and-manage-plugins">Plugins</a>.</p>
         <h2 id="advanced-settings">Advanced Settings</h2><table>
         <thead>
         <tr>
@@ -760,7 +762,7 @@
         </tr>
         <tr>
         <td>Plugins</td>
-        <td>Number of <code>.rhai</code> script files, and each registered plugin&#39;s id, whether it imports or exports, and whether it is built in</td>
+        <td>Number of <code>.rhai</code> script files, and each registered plugin&#39;s id, whether it imports or exports, and whether it is built in. For a script that did not load: its id and a code for the reason</td>
         </tr>
         <tr>
         <td>Spell checking</td>
@@ -855,6 +857,7 @@
           <li class="docs-toc-h3"><a href="#replace-a-forgotten-password-with-a-key-file">Replace a forgotten password with a key file</a></li>
           <li class="docs-toc-h3"><a href="#replace-the-encryption-key">Replace the encryption key</a></li>
           <li class="docs-toc-h2"><a href="#data-settings">Data Settings</a></li>
+          <li class="docs-toc-h2"><a href="#plugins">Plugins</a></li>
           <li class="docs-toc-h2"><a href="#advanced-settings">Advanced Settings</a></li>
           <li class="docs-toc-h2"><a href="#debug-dump">Debug dump</a></li>
           <li class="docs-toc-h2"><a href="#recalculate-word-counts">Recalculate Word Counts</a></li>
@@ -891,6 +894,7 @@
       <div class="footer-right">
         <a href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://x.com/MiniDiarium" target="_blank" rel="noopener noreferrer">X</a>
+        <a href="/plugins/">Plugins</a>
         <a href="/privacy/">Privacy</a>
         <a href="/donate/">Donate</a>
         <a href="https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
@@ -904,7 +908,7 @@
     </div>
   </div>
 </footer>
-<script src="/js/main.2b6a819c.js"></script>
+<script src="/js/main.0356be5f.js"></script>
 <!--/email_off-->
 </body>
 </html>
