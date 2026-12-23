@@ -229,6 +229,46 @@ fn visit_rows(
     Ok(())
 }
 
+/// The place of one entry in an export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EntryDay {
+    pub(crate) id: i64,
+    /// Position among the listed entries of the same day, from 0.
+    pub(crate) position: u32,
+    /// Number of listed entries of the same day.
+    pub(crate) count: u32,
+}
+
+/// Lists entries by date and then by id, without their content. Both dates are included.
+pub(crate) fn list_entry_days(
+    db: &DatabaseConnection,
+    date_from: Option<&str>,
+    date_to: Option<&str>,
+) -> Result<Vec<EntryDay>, String> {
+    let failed = |e: rusqlite::Error| format!("Failed to list entries: {e}");
+    let mut stmt = db
+        .conn()
+        .prepare(
+            "SELECT id,
+                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY id) - 1,
+                    COUNT(*) OVER (PARTITION BY date)
+             FROM entries
+             WHERE (?1 IS NULL OR date >= ?1) AND (?2 IS NULL OR date <= ?2)
+             ORDER BY date, id",
+        )
+        .map_err(failed)?;
+    let days = stmt
+        .query_map(params![date_from, date_to], |row| {
+            Ok(EntryDay {
+                id: row.get(0)?,
+                position: row.get(1)?,
+                count: row.get(2)?,
+            })
+        })
+        .map_err(failed)?;
+    days.collect::<Result<_, _>>().map_err(failed)
+}
+
 pub fn get_entries_in_range(
     db: &DatabaseConnection,
     date_from: Option<&str>,

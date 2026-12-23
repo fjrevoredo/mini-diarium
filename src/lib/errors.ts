@@ -166,6 +166,16 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
   if (/^the journal changed during the export$/i.test(raw)) {
     return t('errors.exportJournalChanged');
   }
+  const partly = /^the export replaced (\d+) of (\d+) files in the assets folder/i.exec(raw);
+  if (partly) return t('errors.exportAssetsPartly', { done: partly[1], total: partly[2] });
+  const tooLarge =
+    /^(the entries are|an entry is) too large for .* \((\d+) MB is the limit\)/i.exec(raw);
+  if (tooLarge) {
+    const all = tooLarge[1].toLowerCase() === 'the entries are';
+    return t(all ? 'errors.exportListTooLarge' : 'errors.exportEntryTooLarge', {
+      limit: tooLarge[2],
+    });
+  }
   if (/^the journal changed during the import$/i.test(raw)) {
     return t('errors.importJournalChanged');
   }

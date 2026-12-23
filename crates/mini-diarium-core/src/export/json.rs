@@ -1,82 +1,144 @@
-use super::attachments::AttachmentsMap;
-use crate::db::queries::DiaryEntry;
-use serde_json::{json, Value};
-use std::collections::HashMap;
+//! The JSON export. Its fields are in `website/docs-src/05-export.md`.
 
-/// Exports diary entries to an array-based JSON format with id field
-///
-/// The output format is an array of entries, each with an `id` field:
-/// ```json
-/// {
-///   "metadata": { "exportedAt": "...", "version": "..." },
-///   "entries": [
-///     { "id": 42, "date": "2024-01-15", "title": "...", "text": "...", "dateUpdated": "...",
-///       "tags": [], "attachments": [{ "name": "...", "mime_type": "...", "byte_size": 0 }] }
-///   ]
-/// }
-/// ```
-///
-/// # Arguments
-/// * `entries` - Vector of diary entries to export
-///
-/// # Returns
-/// Pretty-printed JSON string
-pub fn export_entries_to_json(
-    entries: Vec<DiaryEntry>,
-    tags: &HashMap<i64, Vec<String>>,
-    attachments: &AttachmentsMap,
-) -> Result<String, String> {
-    let now = chrono::Utc::now().to_rfc3339();
+use super::run::{ExportEntry, ExportHandle};
+use crate::db::queries::{AttachmentSummary, EntryMetadata};
+use serde::ser::{Error, SerializeSeq};
+use serde::{Serialize, Serializer};
+use std::cell::RefCell;
+use std::io::{self, BufWriter, Write};
 
-    // Build entries array
-    let entries_array: Vec<Value> = entries
-        .iter()
-        .map(|entry| {
-            let mut obj = json!({
-                "id": entry.id,
-                "date": entry.date,
-                "title": entry.title,
-                "text": entry.text,
-                "dateUpdated": entry.date_updated,
-                "tags": tags.get(&entry.id).cloned().unwrap_or_default(),
-                // Metadata only: attachment bytes are never written into JSON.
-                "attachments": attachments
-                    .get(&entry.id)
-                    .map(|list| {
-                        list.iter()
-                            .map(|a| {
-                                json!({
-                                    "name": a.name,
-                                    "mime_type": a.mime_type,
-                                    "byte_size": a.byte_size,
-                                })
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                    .unwrap_or_default(),
-            });
-            if let Some(ref meta) = entry.metadata {
-                obj["metadata"] = serde_json::to_value(meta).unwrap_or(Value::Null);
-            }
-            obj
-        })
-        .collect();
+const BUFFER_BYTES: usize = 64 * 1024;
 
-    let export = json!({
-        "metadata": {
-            "application": "Fenmark",
-            "version": env!("CARGO_PKG_VERSION"),
-            "exportedAt": now,
+pub(crate) fn export(handle: &ExportHandle) -> Result<(), String> {
+    let result = write_json(FileText(handle), || handle.next_entry());
+    // The error of the export itself comes without the text that the JSON writer adds.
+    handle.check()?;
+    result
+}
+
+struct FileText<'a>(&'a ExportHandle);
+
+impl Write for FileText<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.write_bytes(bytes).map_err(io::Error::other)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Writes the entries that `next` gives until `None`. Holds one entry at a time.
+fn write_json(
+    out: impl Write,
+    next: impl FnMut() -> Result<Option<ExportEntry>, String>,
+) -> Result<(), String> {
+    let failed = |e: &dyn std::fmt::Display| format!("Failed to serialize JSON: {e}");
+    let mut out = BufWriter::with_capacity(BUFFER_BYTES, out);
+    let document = Document {
+        entries: Entries(RefCell::new(next)),
+        metadata: FileMetadata {
+            application: "Fenmark",
+            exported_at: chrono::Utc::now().to_rfc3339(),
+            version: env!("CARGO_PKG_VERSION"),
         },
-        "entries": entries_array,
-    });
+    };
+    serde_json::to_writer_pretty(&mut out, &document).map_err(|e| failed(&e))?;
+    out.flush().map_err(|e| failed(&e))
+}
 
-    serde_json::to_string_pretty(&export).map_err(|e| format!("Failed to serialize JSON: {}", e))
+// The fields of all types are in alphabetical order, as in files of earlier versions.
+
+#[derive(Serialize)]
+struct Document<F: FnMut() -> Result<Option<ExportEntry>, String>> {
+    #[serde(bound(serialize = ""))]
+    entries: Entries<F>,
+    metadata: FileMetadata,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileMetadata {
+    application: &'static str,
+    exported_at: String,
+    version: &'static str,
+}
+
+#[derive(Serialize)]
+struct JsonEntry<'a> {
+    attachments: Vec<JsonAttachment<'a>>,
+    date: &'a str,
+    #[serde(rename = "dateUpdated")]
+    date_updated: &'a str,
+    id: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metadata: Option<&'a EntryMetadata>,
+    tags: &'a [String],
+    text: &'a str,
+    title: &'a str,
+}
+
+/// Without the content of the file: that is never part of the JSON.
+#[derive(Serialize)]
+struct JsonAttachment<'a> {
+    byte_size: i64,
+    mime_type: &'a str,
+    name: &'a str,
+}
+
+struct Entries<F>(RefCell<F>);
+
+impl<F: FnMut() -> Result<Option<ExportEntry>, String>> Serialize for Entries<F> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut next = self.0.borrow_mut();
+        let mut list = serializer.serialize_seq(None)?;
+        while let Some(item) = next().map_err(S::Error::custom)? {
+            list.serialize_element(&JsonEntry::from(&item))?;
+        }
+        list.end()
+    }
+}
+
+impl<'a> From<&'a ExportEntry> for JsonEntry<'a> {
+    fn from(item: &'a ExportEntry) -> Self {
+        let attachment = |a: &'a AttachmentSummary| JsonAttachment {
+            byte_size: a.byte_size,
+            mime_type: &a.mime_type,
+            name: &a.name,
+        };
+        Self {
+            attachments: item.attachments.iter().map(attachment).collect(),
+            date: &item.entry.date,
+            date_updated: &item.entry.date_updated,
+            id: item.entry.id,
+            metadata: item.entry.metadata.as_ref(),
+            tags: &item.tags,
+            text: &item.entry.text,
+            title: &item.entry.title,
+        }
+    }
+}
+
+/// The JSON of a list of entries.
+#[cfg(test)]
+pub(crate) fn json_of(
+    entries: Vec<crate::db::queries::DiaryEntry>,
+    tags: &std::collections::HashMap<i64, Vec<String>>,
+    attachments: &super::AttachmentsMap,
+) -> Result<String, String> {
+    let mut entries = super::test_support::export_entries(entries, tags, attachments).into_iter();
+    let mut out = Vec::new();
+    write_json(&mut out, || Ok(entries.next()))?;
+    Ok(String::from_utf8(out).unwrap())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::queries::DiaryEntry;
+    use serde_json::{json, Value};
+    use std::collections::HashMap;
 
     fn create_test_entry(id: i64, date: &str, title: &str, text: &str) -> DiaryEntry {
         DiaryEntry {
@@ -104,7 +166,7 @@ mod tests {
             create_test_entry(2, "2024-01-16", "Without", "<p>y</p>"),
         ];
         let attachments = HashMap::from([(1i64, vec![summary(9, "Report.pdf", 1234)])]);
-        let result = export_entries_to_json(entries, &empty_tags(), &attachments).unwrap();
+        let result = json_of(entries, &empty_tags(), &attachments).unwrap();
         let parsed: Value = serde_json::from_str(&result).unwrap();
 
         let first = &parsed["entries"][0]["attachments"];
@@ -121,7 +183,7 @@ mod tests {
 
     #[test]
     fn test_export_empty_list() {
-        let result = export_entries_to_json(vec![], &empty_tags(), &HashMap::new()).unwrap();
+        let result = json_of(vec![], &empty_tags(), &HashMap::new()).unwrap();
         let parsed: Value = serde_json::from_str(&result).unwrap();
 
         assert_eq!(parsed["metadata"]["application"], "Fenmark");
@@ -141,7 +203,7 @@ mod tests {
             "Entry content here",
         )];
 
-        let result = export_entries_to_json(entries, &empty_tags(), &HashMap::new()).unwrap();
+        let result = json_of(entries, &empty_tags(), &HashMap::new()).unwrap();
         let parsed: Value = serde_json::from_str(&result).unwrap();
 
         let entries_arr = parsed["entries"].as_array().unwrap();
@@ -162,7 +224,7 @@ mod tests {
             create_test_entry(3, "2024-01-03", "Third", "Content three"),
         ];
 
-        let result = export_entries_to_json(entries, &empty_tags(), &HashMap::new()).unwrap();
+        let result = json_of(entries, &empty_tags(), &HashMap::new()).unwrap();
         let parsed: Value = serde_json::from_str(&result).unwrap();
 
         let entries_arr = parsed["entries"].as_array().unwrap();
@@ -179,7 +241,7 @@ mod tests {
             create_test_entry(2, "2024-01-01", "Evening", "Had dinner"),
         ];
 
-        let result = export_entries_to_json(entries, &empty_tags(), &HashMap::new()).unwrap();
+        let result = json_of(entries, &empty_tags(), &HashMap::new()).unwrap();
         let parsed: Value = serde_json::from_str(&result).unwrap();
 
         let entries_arr = parsed["entries"].as_array().unwrap();
@@ -193,7 +255,7 @@ mod tests {
     #[test]
     fn test_export_entries_is_array_not_object() {
         let entries = vec![create_test_entry(1, "2024-01-15", "Test", "Content")];
-        let result = export_entries_to_json(entries, &empty_tags(), &HashMap::new()).unwrap();
+        let result = json_of(entries, &empty_tags(), &HashMap::new()).unwrap();
         let parsed: Value = serde_json::from_str(&result).unwrap();
 
         // entries must be an array, not an object
@@ -212,7 +274,7 @@ mod tests {
             "Some content here",
         )];
 
-        let json_string = export_entries_to_json(entries, &empty_tags(), &HashMap::new()).unwrap();
+        let json_string = json_of(entries, &empty_tags(), &HashMap::new()).unwrap();
         let parsed: Value = serde_json::from_str(&json_string).unwrap();
 
         let entries_arr = parsed["entries"].as_array().unwrap();
@@ -225,7 +287,7 @@ mod tests {
     fn test_export_entry_with_tags() {
         let entries = vec![create_test_entry(42, "2024-01-15", "My Entry", "Content")];
         let tags = HashMap::from([(42i64, vec!["travel".to_string(), "work".to_string()])]);
-        let result = export_entries_to_json(entries, &tags, &HashMap::new()).unwrap();
+        let result = json_of(entries, &tags, &HashMap::new()).unwrap();
         let parsed: Value = serde_json::from_str(&result).unwrap();
         let entry_tags = parsed["entries"][0]["tags"].as_array().unwrap();
         assert_eq!(entry_tags.len(), 2);
@@ -236,7 +298,7 @@ mod tests {
     #[test]
     fn test_export_entry_without_tags_has_empty_array() {
         let entries = vec![create_test_entry(1, "2024-01-15", "Entry", "Content")];
-        let result = export_entries_to_json(entries, &empty_tags(), &HashMap::new()).unwrap();
+        let result = json_of(entries, &empty_tags(), &HashMap::new()).unwrap();
         let parsed: Value = serde_json::from_str(&result).unwrap();
         let entry_tags = parsed["entries"][0]["tags"].as_array().unwrap();
         assert!(entry_tags.is_empty());
@@ -253,7 +315,7 @@ mod tests {
             "Entry",
             r#"<p>See <a href="https://example.com">Visit site</a> please</p>"#,
         )];
-        let result = export_entries_to_json(entries, &empty_tags(), &HashMap::new()).unwrap();
+        let result = json_of(entries, &empty_tags(), &HashMap::new()).unwrap();
 
         // The raw HTML appears verbatim in the JSON. The link's href and label
         // are both present.
@@ -293,7 +355,7 @@ mod tests {
 
         for (name, html) in cases {
             let entries = vec![create_test_entry(1, "2024-01-15", "Entry", html)];
-            let result = export_entries_to_json(entries, &empty_tags(), &HashMap::new()).unwrap();
+            let result = json_of(entries, &empty_tags(), &HashMap::new()).unwrap();
             let parsed: Value = serde_json::from_str(&result).unwrap();
             let text = parsed["entries"][0]["text"].as_str().unwrap();
             assert_eq!(text, *html, "mark '{}' did not survive verbatim", name);
@@ -309,7 +371,7 @@ mod tests {
             font_size: Some(18.0),
         });
 
-        let result = export_entries_to_json(vec![entry], &empty_tags(), &HashMap::new()).unwrap();
+        let result = json_of(vec![entry], &empty_tags(), &HashMap::new()).unwrap();
         let parsed: Value = serde_json::from_str(&result).unwrap();
         let meta = &parsed["entries"][0]["metadata"];
         assert_eq!(meta["fontFamily"], "Merriweather");
@@ -319,7 +381,7 @@ mod tests {
     #[test]
     fn test_export_entry_without_metadata_omits_field() {
         let entry = create_test_entry(1, "2024-01-01", "Plain", "<p>No font</p>");
-        let result = export_entries_to_json(vec![entry], &empty_tags(), &HashMap::new()).unwrap();
+        let result = json_of(vec![entry], &empty_tags(), &HashMap::new()).unwrap();
         let parsed: Value = serde_json::from_str(&result).unwrap();
         assert!(
             parsed["entries"][0]["metadata"].is_null()

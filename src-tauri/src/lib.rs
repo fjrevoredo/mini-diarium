@@ -374,8 +374,6 @@ pub fn run() {
             commands::files::read_text_file,
             commands::files::write_pdf_file,
             // Export
-            commands::export::export_json,
-            commands::export::export_markdown,
             commands::export::print_entries,
             // Plugins
             commands::plugin::list_plugins,

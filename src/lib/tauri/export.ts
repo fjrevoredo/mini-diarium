@@ -25,17 +25,6 @@ export interface ExportOptions {
   dateTo?: string;
 }
 
-export async function exportJson(filePath: string, options?: ExportOptions): Promise<ExportResult> {
-  return await invoke('export_json', { filePath, ...options });
-}
-
-export async function exportMarkdown(
-  filePath: string,
-  options?: ExportOptions,
-): Promise<ExportResult> {
-  return await invoke('export_markdown', { filePath, ...options });
-}
-
 export interface PrintLabels {
   generated_label: string;
   tags_label: string;

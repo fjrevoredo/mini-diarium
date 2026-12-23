@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { createSignal } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import { screen, waitFor } from '@solidjs/testing-library';
 import { fireEvent } from '../../test/fire-event';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
@@ -8,6 +8,8 @@ import { renderWithI18n } from '../../test/i18n-test-utils';
 import * as tauri from '../../lib/tauri';
 import * as pdfLib from '../../lib/pdf';
 import { clearRecentUiLogs, getRecentUiLogs } from '../../lib/logger';
+import { registerCleanupCallback } from '../../state/entries';
+import { interruptedJob, JOB_CANCELLED } from '../../state/jobs';
 import { changePlugins } from '../../state/plugins';
 import ExportOverlay from './ExportOverlay';
 
@@ -546,5 +548,95 @@ describe('ExportOverlay', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/ }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('saves the open entry before the export reads the journal', async () => {
+    const order: string[] = [];
+    const unregister = registerCleanupCallback(async () => {
+      await Promise.resolve();
+      order.push('save');
+    });
+    vi.mocked(tauri.runExportPlugin).mockImplementationOnce(async () => {
+      order.push('export');
+      return mockExportResult;
+    });
+    renderOverlay();
+    await waitForPlugins();
+    await clickExport();
+    await waitFor(() => expect(order).toEqual(['save', 'export']));
+    unregister();
+  });
+
+  describe('while an export runs', () => {
+    let finish!: (result: tauri.ExportResult) => void;
+    let fail!: (reason: unknown) => void;
+
+    async function startExport(onClose = vi.fn()) {
+      vi.mocked(tauri.runExportPlugin).mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          finish = resolve;
+          fail = reject;
+        }),
+      );
+      vi.spyOn(tauri, 'cancelJob').mockResolvedValue(undefined);
+      vi.spyOn(tauri, 'getJobProgress').mockResolvedValue({
+        bytes_read: 0,
+        bytes_total: 0,
+        entries_done: 1234,
+        entries_total: 4936,
+      });
+      renderWithI18n(() => <ExportOverlay isOpen={true} onClose={onClose} />);
+      await waitForPlugins();
+      await screen.findByText(/If the journal locks during the export/);
+      await clickExport();
+      await waitFor(() => expect(tauri.runExportPlugin).toHaveBeenCalled());
+    }
+
+    const clickCancel = async () => {
+      fireEvent.click(screen.getByTestId('export-cancel-button'));
+      const { jobId } = vi.mocked(tauri.runExportPlugin).mock.lastCall![2];
+      expect(tauri.cancelJob).toHaveBeenCalledWith(jobId);
+      await waitFor(() => expect(screen.getByTestId('export-cancel-button')).toBeDisabled());
+      expect(screen.getByText('Stopping…')).toBeInTheDocument();
+    };
+
+    it('shows how many entries are written', async () => {
+      await startExport();
+      const bar = await screen.findByRole('progressbar');
+      await waitFor(() => expect(bar).toHaveAttribute('aria-valuenow', '25'));
+      expect(screen.getByText('Entries: 1,234 of 4,936')).toBeInTheDocument();
+      finish(mockExportResult);
+      await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+    });
+
+    it('says after a cancel that no file was saved', async () => {
+      await startExport();
+      await clickCancel();
+      fail(new Error(JOB_CANCELLED));
+      await screen.findByText('The export was cancelled. No file was saved.');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(interruptedJob()).toBeNull();
+      expect(screen.getByRole('button', { name: /Start Export/ })).toBeEnabled();
+    });
+
+    it('shows the result when the cancel was too late', async () => {
+      await startExport();
+      await clickCancel();
+      finish(mockExportResult);
+      await screen.findByText('Entries exported:');
+      expect(screen.queryByText(/was cancelled/)).not.toBeInTheDocument();
+    });
+
+    it('forgets an interruption that the user has read here', async () => {
+      const onClose = vi.fn();
+      await startExport(onClose);
+      fail(new Error(JOB_CANCELLED));
+      await screen.findByText('The export was cancelled. No file was saved.');
+      expect(interruptedJob()).toBe('export');
+      fireEvent.click(screen.getByTestId('export-cancel-button'));
+      flush();
+      expect(onClose).toHaveBeenCalled();
+      expect(interruptedJob()).toBeNull();
+    });
   });
 });

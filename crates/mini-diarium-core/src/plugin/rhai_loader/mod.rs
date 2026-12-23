@@ -1,19 +1,20 @@
 //! Discovery, loading, installation and removal of user-authored `.rhai` plugins.
 //!
 //! Split by responsibility: [`metadata`] (script header parsing), [`validate`] (the checks of a
-//! script), [`install`] (changes to the plugins folder), [`runtime`] (sandboxed engine and export
-//! scripts) and [`import_script`]. The directory lifecycle and the loader stay here.
+//! script), [`install`] (changes to the plugins folder), [`runtime`] (sandboxed engine),
+//! [`import_script`] and [`export_script`]. The directory lifecycle and the loader stay here.
 
 use super::builtins::register_all;
 use super::registry::PluginRegistry;
 use super::{PluginFailure, PluginKind};
+use export_script::RhaiExportPlugin;
 use import_script::RhaiImportPlugin;
 use log::{info, warn};
-use runtime::RhaiExportPlugin;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+mod export_script;
 mod import_script;
 mod install;
 mod metadata;
@@ -248,6 +249,9 @@ fn register(valid: ValidatedScript, registry: &mut PluginRegistry) {
 mod tests {
     use super::test_support::{sample_entries, PLAIN_TEXT_TIMELINE_FIXTURE};
     use super::*;
+    use crate::db::queries::with_write_transaction;
+    use crate::db::{create_database, insert_entry, DatabaseConnection, DiaryEntry};
+    use crate::export::test_support::export_text;
 
     const APP: &str = "0.11.0";
 
@@ -335,16 +339,25 @@ mod tests {
         load_plugins(dir.path(), APP, &mut registry);
 
         let plugin = registry.find_exporter("rhai:plain-text-timeline").unwrap();
-        let output = plugin
-            .export(sample_entries(), &HashMap::new(), &HashMap::new())
-            .unwrap();
+        let output = export_text(plugin.as_ref(), journal_of(sample_entries())).unwrap();
         let expected = format!(
             "2024-01-01 | (untitled)\n{}\n---\n2024-01-02 | Second\n{}",
             crate::export::markdown::html_to_markdown("<p>First body</p>"),
             crate::export::markdown::html_to_markdown("<p>Second body</p>")
         );
 
-        assert_eq!(output.content, expected);
+        assert_eq!(output, expected);
+    }
+
+    fn journal_of(entries: Vec<DiaryEntry>) -> DatabaseConnection {
+        let db = create_database(":memory:", "test".to_string()).unwrap();
+        with_write_transaction(&db, || {
+            entries
+                .iter()
+                .try_for_each(|entry| insert_entry(&db, entry).map(|_| ()))
+        })
+        .unwrap();
+        db
     }
 
     fn load_script(source: &str) -> PluginRegistry {
@@ -395,12 +408,9 @@ mod tests {
         let registry = load_script(PLAIN_TEXT_TIMELINE_FIXTURE);
         let entry = sample_entries().remove(0);
         let entries = vec![entry; 5_000];
-        let output = registry
-            .find_exporter("rhai:script")
-            .unwrap()
-            .export(entries, &HashMap::new(), &HashMap::new())
-            .unwrap();
-        assert_eq!(output.content.matches("First body").count(), 5_000);
+        let plugin = registry.find_exporter("rhai:script").unwrap();
+        let output = export_text(plugin.as_ref(), journal_of(entries)).unwrap();
+        assert_eq!(output.matches("First body").count(), 5_000);
     }
 
     #[test]

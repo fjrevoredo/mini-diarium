@@ -238,7 +238,7 @@ mod roundtrip_tests {
             r##"<ul><li><p>h</p></li></ul><blockquote><p>i</p></blockquote><hr>"##,
         );
         let exported = vec![entry("2024-01-05", "t", text)];
-        let json = crate::export::export_entries_to_json(
+        let json = crate::export::json::json_of(
             exported,
             &std::collections::HashMap::new(),
             &std::collections::HashMap::new(),
@@ -351,7 +351,7 @@ mod roundtrip_tests {
 
         let exported = get_all_entries(&source_db).unwrap();
         let exported = resolve_image_refs_in_entries(&source_db, exported).unwrap();
-        let json = crate::export::export_entries_to_json(
+        let json = crate::export::json::json_of(
             exported,
             &std::collections::HashMap::new(),
             &std::collections::HashMap::new(),

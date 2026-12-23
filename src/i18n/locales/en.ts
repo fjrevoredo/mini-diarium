@@ -1173,6 +1173,12 @@ const en = {
     importPicture:
       'Fenmark cannot read picture {{ picture }} of entry {{ entry }} ({{ date }}). Nothing was imported.',
     exportJournalChanged: 'The journal changed during the export. Start the export again.',
+    exportAssetsPartly:
+      'The export replaced {{ done }} of {{ total }} files in the assets folder and then failed. The text file was not replaced. Start the export again.',
+    exportListTooLarge:
+      'The entries are too large for this plugin. The limit is {{ limit }} MB. Select a shorter period. Nothing was exported.',
+    exportEntryTooLarge:
+      'An entry is too large for this plugin. The limit is {{ limit }} MB. Nothing was exported.',
     importJournalChanged:
       'The journal changed during the import. Nothing was imported. Start the import again.',
     importInvalidDate:

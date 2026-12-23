@@ -1,19 +1,20 @@
 use crate::commands::auth::{with_same_session, DiaryState};
+use crate::commands::destination::ensure_safe_destination;
 use crate::commands::entries::EditorSession;
 use crate::commands::export::ExportResult;
 use crate::commands::import::ImportResult;
 use crate::commands::platform::reveal_in_file_manager;
 use crate::commands::run_blocking;
-use crate::export::AttachmentAsset;
+use crate::db::DatabaseConnection;
 use crate::plugin::rhai_loader::{self, ScriptPreview};
 use crate::plugin::{PluginDetails, PluginError, PluginFailure, PluginInfo, PluginRegistry};
-use log::{debug, error, info, warn};
+use log::{error, info, warn};
+use mini_diarium_core::export::{run_export, ExportJournal, ExportRequest};
 use mini_diarium_core::import::{ImportRun, Unreadable};
 use mini_diarium_core::job::{JobControl, ERR_CANCELLED};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Manager, State};
-use zeroize::Zeroizing;
 
 const ERR_IMPORT_JOURNAL_CHANGED: &str = "The journal changed during the import";
 /// The translated note is one sentence.
@@ -342,10 +343,11 @@ fn log_plugin_failure(plugin_id: &str) {
     error!("Plugin '{}' failed", plugin_id);
 }
 
-/// Exports entries with an export plugin to `file_path`, plus a Markdown export's `assets/`.
+/// Exports entries with an export plugin to `file_path`. The Markdown export also writes a
+/// folder `assets` next to it.
 ///
-/// `async`: formatting, writing, and decrypting each attachment asset runs off the WebView
-/// event thread (see [`run_blocking`]).
+/// `async`: reading, formatting and writing the entries runs off the WebView event thread (see
+/// [`run_blocking`]).
 #[tauri::command]
 pub async fn run_export_plugin(
     plugin_id: String,
@@ -358,107 +360,82 @@ pub async fn run_export_plugin(
 ) -> Result<ExportResult, String> {
     let job = app.state::<DiaryState>().jobs.begin(job_id)?;
     run_blocking(app, move |app| {
-        job.control.check()?;
-        let state = app.state::<DiaryState>();
-        with_same_session(&state, session.id(), ERR_EXPORT_JOURNAL_CHANGED, |_| Ok(()))?;
-        run_export_plugin_inner(
-            plugin_id,
+        let request = ExportRequest {
+            file: Path::new(&file_path),
+            date_from: date_from.as_deref(),
+            date_to: date_to.as_deref(),
+        };
+        let journal = SessionJournal {
+            state: app.clone(),
+            session: session.id(),
+        };
+        let registry = app.state::<Mutex<PluginRegistry>>();
+        let entries_exported =
+            run_export_plugin_inner(&plugin_id, &request, journal, &job.control, &registry)?;
+        Ok(ExportResult {
+            entries_exported,
             file_path,
-            date_from,
-            date_to,
-            &app.state::<DiaryState>(),
-            &app.state::<Mutex<PluginRegistry>>(),
-        )
+        })
     })
     .await
 }
 
-/// Reads a planned attachment asset, only from the journal session the export read.
-///
-/// The DB lock is released for formatting and re-taken per attachment. The asset plan holds
-/// entry and attachment ids of that session; ids repeat across journals and across a
-/// replaced file, so after a lock, switch, or reopen the same ids could name another
-/// journal's files. The session check and the read share one guard; the file write that
-/// follows runs without it.
-fn read_asset_in_session(
-    state: &DiaryState,
+/// Gives the state of the app to a thread or a plugin that lives longer than one call.
+trait SharedState: Send + Sync + 'static {
+    fn diary(&self) -> &DiaryState;
+}
+
+impl SharedState for AppHandle {
+    fn diary(&self) -> &DiaryState {
+        self.state::<DiaryState>().inner()
+    }
+}
+
+/// The journal of one session. Ids repeat across journals and across a replaced file, so after
+/// a lock and a switch the same id could name an entry of another journal.
+struct SessionJournal<S> {
+    state: S,
     session: u64,
-) -> impl FnMut(&AttachmentAsset) -> Result<Zeroizing<Vec<u8>>, String> + '_ {
-    move |asset| {
+}
+
+impl<S: SharedState> ExportJournal for SessionJournal<S> {
+    fn with_journal(
+        &self,
+        step: &mut dyn FnMut(&DatabaseConnection) -> Result<(), String>,
+    ) -> Result<(), String> {
         with_same_session(
-            state,
-            session,
-            "The journal changed during the export",
-            |db| super::export::read_attachment_asset(db, asset),
+            self.state.diary(),
+            self.session,
+            ERR_EXPORT_JOURNAL_CHANGED,
+            |db| step(db),
         )
+    }
+
+    fn check_destination(&self, path: &Path) -> Result<(), String> {
+        ensure_safe_destination(path, self.state.diary())
     }
 }
 
 fn run_export_plugin_inner(
-    plugin_id: String,
-    file_path: String,
-    date_from: Option<String>,
-    date_to: Option<String>,
-    state: &DiaryState,
+    plugin_id: &str,
+    request: &ExportRequest,
+    journal: impl ExportJournal + 'static,
+    job: &Arc<JobControl>,
     registry: &Mutex<PluginRegistry>,
-) -> Result<ExportResult, String> {
-    info!(
-        "Running export plugin '{}' to file: {}",
-        plugin_id, file_path
-    );
-
-    // `session` pins the open journal session these entries come from, for the asset step.
-    let (session, entries, tags, attachments) = {
-        let db_state = state
-            .db
-            .lock()
-            .map_err(|_| "State lock poisoned".to_string())?;
-        let db = db_state.as_ref().ok_or_else(|| {
-            let err = "Journal must be unlocked to export entries";
-            error!("{}", err);
-            err.to_string()
-        })?;
-        let entries = super::export::fetch_entries(db, date_from.as_deref(), date_to.as_deref())?;
-        let entries = crate::db::resolve_image_refs_in_entries(db, entries)?;
-        let tags = crate::db::get_tags_names_map(db)?;
-        let attachments = crate::db::get_attachments_map(db)?;
-        (db.session_id(), entries, tags, attachments)
-    };
-    let entries_exported = entries.len();
-    debug!(
-        "Exporting {} entries with plugin '{}'...",
-        entries_exported, plugin_id
-    );
-
-    // Format without any lock. The registry guard is dropped at the end of this statement.
+) -> Result<usize, String> {
+    info!("Running export plugin '{}'", plugin_id);
+    // The guard is dropped at the end of this statement, before the plugin runs.
     let plugin = lock_registry(registry)
-        .find_exporter(&plugin_id)
+        .find_exporter(plugin_id)
         .ok_or_else(|| format!("Export plugin '{}' not found", plugin_id))?;
-    let output = plugin
-        .export(entries, &tags, &attachments)
-        .inspect_err(|_| log_plugin_failure(&plugin_id))?;
-
-    std::fs::write(&file_path, &output.content).map_err(|e| {
-        let err = format!("Failed to write file: {}", e);
-        error!("{}", err);
-        err
-    })?;
-
-    super::export::write_export_assets(
-        &file_path,
-        &output.assets,
-        &output.attachment_assets,
-        read_asset_in_session(state, session),
-    )?;
-
-    info!(
-        "Plugin export complete: {} entries exported",
-        entries_exported
-    );
-    Ok(ExportResult {
-        entries_exported,
-        file_path,
-    })
+    let entries = run_export(plugin.as_ref(), request, Arc::new(journal), Arc::clone(job))
+        .inspect_err(|error| {
+            if error != ERR_CANCELLED {
+                log_plugin_failure(plugin_id);
+            }
+        })?;
+    info!("Plugin export complete: {} entries exported", entries);
+    Ok(entries)
 }
 
 #[cfg(test)]
@@ -466,7 +443,8 @@ mod tests {
     use super::*;
     use crate::db::DiaryEntry;
     use crate::import::{EntrySink, ImportReader};
-    use crate::plugin::register_all;
+    use crate::plugin::{register_all, ExportPlugin};
+    use mini_diarium_core::export::ExportHandle;
 
     #[test]
     fn test_list_import_plugins_returns_builtins() {
@@ -508,34 +486,57 @@ mod tests {
         assert!(!registry.is_poisoned(), "the poison must be cleared");
     }
 
+    impl SharedState for Arc<DiaryState> {
+        fn diary(&self) -> &DiaryState {
+            self
+        }
+    }
+
+    fn session_of(state: &DiaryState) -> u64 {
+        state.db.lock().unwrap().as_ref().unwrap().session_id()
+    }
+
+    /// Exports the open journal of `state` to `file`.
+    fn export_to(
+        plugin_id: &str,
+        file: &Path,
+        state: &Arc<DiaryState>,
+        registry: &Mutex<PluginRegistry>,
+    ) -> Result<usize, String> {
+        let request = ExportRequest {
+            file,
+            date_from: None,
+            date_to: None,
+        };
+        let journal = SessionJournal {
+            state: Arc::clone(state),
+            session: session_of(state),
+        };
+        run_export_plugin_inner(plugin_id, &request, journal, &Arc::default(), registry)
+    }
+
     #[test]
     fn test_export_plugin_runs_after_a_panic() {
         let (_fixture, state, db_path, _backups) =
             crate::commands::auth::test_helpers::make_state("plugin_export_poisoned");
         *state.db.lock().unwrap() =
             Some(crate::db::create_database(&db_path, "test".to_string()).unwrap());
-        let registry = poisoned_registry();
         let out_dir = tempfile::tempdir().unwrap();
+        let file = out_dir.path().join("export.json");
 
-        let result = run_export_plugin_inner(
-            "builtin:json".to_string(),
-            out_dir
-                .path()
-                .join("export.json")
-                .to_string_lossy()
-                .to_string(),
-            None,
-            None,
-            &state,
-            &registry,
+        let result = export_to(
+            "builtin:json",
+            &file,
+            &Arc::new(state),
+            &poisoned_registry(),
         );
 
-        assert_eq!(result.unwrap().entries_exported, 0);
+        assert_eq!(result, Ok(0));
     }
 
     /// A journal (password `test`) whose first entry has one attachment with `bytes`, so
-    /// two of them share entry id 1 and attachment id 1.
-    fn journal_with_attachment(bytes: &[u8]) -> (tempfile::NamedTempFile, AttachmentAsset) {
+    /// two of them share all ids.
+    fn journal_with_attachment(bytes: &[u8]) -> tempfile::NamedTempFile {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
         let db =
             crate::db::create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
@@ -554,85 +555,121 @@ mod tests {
             },
         )
         .unwrap();
-        let added = crate::db::add_attachment_to_entry(&db, entry_id, "notes.txt", bytes).unwrap();
-        let asset = AttachmentAsset {
-            entry_id,
-            attachment_id: added.id,
-            filename: "attachment-1-notes.txt".into(),
-        };
-        (tmp, asset)
+        crate::db::add_attachment_to_entry(&db, entry_id, "notes.txt", bytes).unwrap();
+        tmp
     }
 
     fn open(path: &std::path::Path, backups: &std::path::Path) -> crate::db::DatabaseConnection {
         crate::db::open_database(path, "test".to_string(), backups).unwrap()
     }
 
-    /// Runs the asset step of an export planned on journal A, after `switch` changed the open
-    /// session, and returns its result plus every byte string written under `assets/`.
-    fn export_asset_after(
-        switch: impl FnOnce(&DiaryState, &std::path::Path, &std::path::Path, &std::path::Path),
-    ) -> (Result<(), String>, Vec<Vec<u8>>) {
+    /// Runs `then` before it reads the entries.
+    struct WaitingExporter(Box<dyn Fn() + Send + Sync>);
+
+    impl ExportPlugin for WaitingExporter {
+        fn info(&self) -> PluginInfo {
+            PluginInfo {
+                id: "test:waiting".into(),
+                ..Default::default()
+            }
+        }
+
+        fn export(&self, handle: ExportHandle) -> Result<(), String> {
+            handle.write("new")?;
+            (self.0)();
+            while handle.next_entry()?.is_some() {}
+            Ok(())
+        }
+    }
+
+    /// Exports journal A over a file with the text `old`, and runs `during` before the first
+    /// entry is read. Returns the result and the text of the file then.
+    fn export_with(
+        during: impl Fn(&DiaryState, &Path, &Path, &Path) + Send + Sync + 'static,
+    ) -> (Result<usize, String>, String) {
         let (_fixture, state, _db_path, backups) =
             crate::commands::auth::test_helpers::make_state("export_session");
-        let (a, asset_a) = journal_with_attachment(b"journal A bytes");
-        let (b, asset_b) = journal_with_attachment(b"journal B bytes");
-        assert_eq!(
-            (asset_a.entry_id, asset_a.attachment_id),
-            (asset_b.entry_id, asset_b.attachment_id),
-            "both journals must share the ids"
-        );
+        let state = Arc::new(state);
+        let a = journal_with_attachment(b"journal A bytes");
+        let b = journal_with_attachment(b"journal B bytes");
         *state.db.lock().unwrap() = Some(open(a.path(), &backups));
-        let session = state.db.lock().unwrap().as_ref().unwrap().session_id();
-
+        let mut registry = PluginRegistry::new();
+        let shared = Arc::clone(&state);
+        let (path_a, path_b) = (a.path().to_owned(), b.path().to_owned());
+        registry.register_exporter(Box::new(WaitingExporter(Box::new(move || {
+            during(&shared, &path_a, &path_b, &backups)
+        }))));
         let out_dir = tempfile::tempdir().unwrap();
-        let md_path = out_dir.path().join("export.md");
-        let mut read = read_asset_in_session(&state, session);
-        let mut switch = Some(switch);
-        let result = crate::commands::export::write_export_assets(
-            md_path.to_str().unwrap(),
-            &[],
-            &[asset_a],
-            |asset| {
-                if let Some(switch) = switch.take() {
-                    switch(&state, a.path(), b.path(), &backups);
-                }
-                read(asset)
-            },
+        let file = out_dir.path().join("export.txt");
+        std::fs::write(&file, "old").unwrap();
+        let job = state.jobs.begin("1".into()).unwrap();
+        let request = ExportRequest {
+            file: &file,
+            date_from: None,
+            date_to: None,
+        };
+        let journal = SessionJournal {
+            state: Arc::clone(&state),
+            session: session_of(&state),
+        };
+        let registry = Mutex::new(registry);
+        let result =
+            run_export_plugin_inner("test:waiting", &request, journal, &job.control, &registry);
+        assert_eq!(
+            std::fs::read_dir(out_dir.path()).unwrap().count(),
+            1,
+            "no temporary file may stay"
         );
-
-        let written = std::fs::read_dir(out_dir.path().join("assets"))
-            .map(|dir| {
-                dir.map(|e| std::fs::read(e.unwrap().path()).unwrap())
-                    .collect()
-            })
-            .unwrap_or_default();
-        (result, written)
+        *state.db.lock().unwrap() = None;
+        (result, std::fs::read_to_string(&file).unwrap())
     }
 
     #[test]
-    fn test_export_asset_reads_the_planned_session() {
-        let (result, written) = export_asset_after(|_, _, _, _| {});
-        result.unwrap();
-        assert_eq!(written, vec![b"journal A bytes".to_vec()]);
+    fn test_export_reads_the_session_of_its_start() {
+        let (result, text) = export_with(|_, _, _, _| {});
+        assert_eq!((result, text.as_str()), (Ok(1), "new"));
     }
 
     #[test]
-    fn test_export_asset_refuses_after_a_switch_to_another_journal() {
-        let (result, written) = export_asset_after(|state, _a, b, backups| {
+    fn test_export_refuses_another_session() {
+        let switched = export_with(|state, _a, b, backups| {
             *state.db.lock().unwrap() = Some(open(b, backups));
         });
-        assert_eq!(result.unwrap_err(), "The journal changed during the export");
-        assert!(written.is_empty(), "no attachment file may be written");
-    }
-
-    #[test]
-    fn test_export_asset_refuses_after_a_switch_away_and_back() {
-        let (result, written) = export_asset_after(|state, a, b, backups| {
+        let away_and_back = export_with(|state, a, b, backups| {
             *state.db.lock().unwrap() = Some(open(b, backups));
             *state.db.lock().unwrap() = Some(open(a, backups));
         });
-        assert_eq!(result.unwrap_err(), "The journal changed during the export");
-        assert!(written.is_empty(), "no attachment file may be written");
+        for (result, text) in [switched, away_and_back] {
+            assert_eq!(result.unwrap_err(), ERR_EXPORT_JOURNAL_CHANGED);
+            assert_eq!(text, "old");
+        }
+    }
+
+    #[test]
+    fn test_a_lock_during_an_export_cancels_it() {
+        let (result, text) = export_with(|state, _, _, _| {
+            assert!(crate::commands::auth::lock_diary_inner(state).unwrap());
+        });
+        assert_eq!(result.unwrap_err(), ERR_CANCELLED);
+        assert_eq!(text, "old");
+    }
+
+    #[test]
+    fn test_export_refuses_journal_files() {
+        let (_fixture, state, db_path, backups) =
+            crate::commands::auth::test_helpers::make_state("export_protected");
+        *state.db.lock().unwrap() =
+            Some(crate::db::create_database(&db_path, "test".to_string()).unwrap());
+        let state = Arc::new(state);
+        let mut registry = PluginRegistry::new();
+        register_all(&mut registry);
+        let registry = Mutex::new(registry);
+        let wal = PathBuf::from(format!("{}-wal", db_path.display()));
+        for file in [&db_path, &wal, &backups.join("missing/export.json")] {
+            let error = export_to("builtin:json", file, &state, &registry).unwrap_err();
+            assert!(error.contains("used by the journal"), "{error}");
+        }
+        assert!(!backups.join("missing").exists());
     }
 
     #[test]
@@ -646,34 +683,6 @@ mod tests {
         let entries = crate::import::collect_entries(plugin.as_ref(), input).unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].title, "Test");
-    }
-
-    #[test]
-    fn test_run_export_via_registry() {
-        let mut registry = PluginRegistry::new();
-        register_all(&mut registry);
-
-        let plugin = registry.find_exporter("builtin:json").unwrap();
-        let entries = vec![DiaryEntry {
-            id: 1,
-            date: "2024-01-01".into(),
-            title: "Test".into(),
-            text: "Hello".into(),
-            word_count: 1,
-            date_created: "2024-01-01T00:00:00Z".into(),
-            date_updated: "2024-01-01T00:00:00Z".into(),
-            metadata: None,
-            locked: false,
-        }];
-        let output = plugin
-            .export(
-                entries,
-                &std::collections::HashMap::new(),
-                &std::collections::HashMap::new(),
-            )
-            .unwrap();
-        assert!(output.content.contains("Test"));
-        assert!(output.content.contains("2024-01-01"));
     }
 
     #[test]
@@ -704,17 +713,9 @@ mod tests {
 
         let out_dir = tempfile::tempdir().unwrap();
         let md_path = out_dir.path().join("export.md");
-        let result = run_export_plugin_inner(
-            "builtin:markdown".to_string(),
-            md_path.to_string_lossy().to_string(),
-            None,
-            None,
-            &state,
-            &registry,
-        )
-        .unwrap();
+        let result = export_to("builtin:markdown", &md_path, &Arc::new(state), &registry);
 
-        assert_eq!(result.entries_exported, 1);
+        assert_eq!(result, Ok(1));
         assert!(std::fs::read_to_string(&md_path)
             .unwrap()
             .contains("With file"));
@@ -747,14 +748,7 @@ mod tests {
         );
         assert_eq!(result.unwrap_err(), "Import plugin 'nope' not found");
 
-        let result = run_export_plugin_inner(
-            "nope".to_string(),
-            "unused".to_string(),
-            None,
-            None,
-            &state,
-            &registry,
-        );
+        let result = export_to("nope", Path::new("unused"), &Arc::new(state), &registry);
         assert_eq!(result.unwrap_err(), "Export plugin 'nope' not found");
     }
 
@@ -796,7 +790,7 @@ mod tests {
         let (_fixture, state, _db_path, backups) =
             crate::commands::auth::test_helpers::make_state("import_session");
         let state = Arc::new(state);
-        let (journal, _) = journal_with_attachment(b"A");
+        let journal = journal_with_attachment(b"A");
         *state.db.lock().unwrap() = Some(open(journal.path(), &backups));
         let session = state.db.lock().unwrap().as_ref().unwrap().session_id();
         let job = state.jobs.begin("1".into()).unwrap();

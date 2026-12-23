@@ -1,21 +1,13 @@
-//! Sandboxed Rhai engine and the wrapper of an export script. [`super::import_script`] has the
-//! import scripts.
+//! The sandboxed Rhai engine of all scripts.
 
-use crate::db::queries::DiaryEntry;
-use crate::plugin::{ExportOutput, ExportPlugin, PluginInfo};
-use rhai::{Array, Dynamic, Engine, EvalAltResult, ImmutableString, Map, Position, Scope, AST};
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-/// Steps of one run of an export script.
-const MAX_OPERATIONS: u64 = 1_000_000;
+use rhai::{Dynamic, Engine, EvalAltResult, ImmutableString, Position};
 
 /// Largest number of array items, and of map fields, in one value. Rhai adds up nested
 /// values, so a list of 5,000 entries with 8 fields counts as 40,000 fields.
 const MAX_COLLECTION_SIZE: usize = 1_000_000;
 
 /// Largest number of bytes of text in one value, nested values added up.
-const MAX_STRING_SIZE: usize = 100 * 1024 * 1024;
+pub(super) const MAX_STRING_SIZE: usize = 100 * 1024 * 1024;
 
 /// Create a sandboxed Rhai engine with host-provided helper functions.
 ///
@@ -91,16 +83,11 @@ pub(super) fn create_sandboxed_engine(
     engine
 }
 
-/// Stops one run after [`MAX_OPERATIONS`] steps, so use it for one engine and one run.
-///
-/// Rhai gives each callback of `map`, `filter`, `sort` and similar functions its own copy of its
-/// operation counter, so `Engine::set_max_operations` does not limit them together.
-fn operation_limit() -> impl Fn() -> Option<Dynamic> + Send + Sync + 'static {
-    let operations = AtomicU64::new(0);
-    move || {
-        (operations.fetch_add(1, Ordering::Relaxed) >= MAX_OPERATIONS)
-            .then(|| "too many operations".into())
-    }
+/// Ends the script after an error of Fenmark. `try` cannot catch `ErrorTerminated`, so a script
+/// cannot skip a part that Fenmark refused. The caller keeps the error itself, because Rhai
+/// reports only that the script ended.
+pub(super) fn end_script<T>(result: Result<T, String>) -> Result<T, Box<EvalAltResult>> {
+    result.map_err(|_| EvalAltResult::ErrorTerminated(Dynamic::UNIT, Position::NONE).into())
 }
 
 fn sleep_refused() -> Result<(), Box<EvalAltResult>> {
@@ -168,205 +155,13 @@ fn check_json_size(json: &str) -> Result<(), Box<EvalAltResult>> {
     Ok(())
 }
 
-/// Convert `Vec<DiaryEntry>` into a Rhai-compatible array of maps.
-fn entries_to_rhai_array(entries: Vec<DiaryEntry>) -> Array {
-    entries
-        .into_iter()
-        .map(|e| {
-            let mut map = Map::new();
-            map.insert("date".into(), Dynamic::from(e.date));
-            map.insert("title".into(), Dynamic::from(e.title));
-            map.insert("text".into(), Dynamic::from(e.text));
-            map.insert("word_count".into(), Dynamic::from(e.word_count as i64));
-            map.insert("date_created".into(), Dynamic::from(e.date_created));
-            map.insert("date_updated".into(), Dynamic::from(e.date_updated));
-            if let Some(ref meta) = e.metadata {
-                if let Some(ref ff) = meta.font_family {
-                    map.insert("font_family".into(), Dynamic::from(ff.clone()));
-                }
-                if let Some(fs) = meta.font_size {
-                    map.insert("font_size".into(), Dynamic::from(fs));
-                }
-            }
-            Dynamic::from(map)
-        })
-        .collect()
-}
-
-// --- Wrapper structs ---
-//
-// Two threads can run the same script at the same time. The AST does not change after
-// compilation, each run has its own engine, and the `sync` feature of the crate
-// (see `Cargo.toml`) makes the reference counters inside the AST atomic.
-
-pub(super) struct RhaiExportPlugin {
-    pub(super) info: PluginInfo,
-    pub(super) script: AST,
-}
-
-impl ExportPlugin for RhaiExportPlugin {
-    fn info(&self) -> PluginInfo {
-        self.info.clone()
-    }
-
-    fn export(
-        &self,
-        entries: Vec<DiaryEntry>,
-        _tags: &HashMap<i64, Vec<String>>,
-        // User scripts do not receive attachments yet; they see raw ref spans in `text`.
-        _attachments: &crate::export::AttachmentsMap,
-    ) -> Result<ExportOutput, String> {
-        let engine = create_sandboxed_engine(operation_limit());
-        let mut scope = Scope::new();
-        let arr = entries_to_rhai_array(entries);
-        // "export" is a reserved keyword in Rhai, so scripts use "format_entries" instead
-        let content: String = engine
-            .call_fn(&mut scope, &self.script, "format_entries", (arr,))
-            .map_err(|e| format!("Rhai script error: {}", e))?;
-        Ok(ExportOutput {
-            content,
-            ..Default::default()
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_rhai_export_plugin_basic() {
-        let source = r#"
-// @name: Test Export
-// @type: export
-// @extensions: txt
-
-fn format_entries(entries) {
-    let out = "";
-    for e in entries {
-        out += e.date + ": " + e.title + "\n";
-    }
-    out
-}
-"#;
-        let engine = create_sandboxed_engine(operation_limit());
-        let ast = engine.compile(source).unwrap();
-        let plugin = RhaiExportPlugin {
-            info: PluginInfo {
-                id: "test:rhai-export".into(),
-                name: "Test Export".into(),
-                file_extensions: vec!["txt".into()],
-                builtin: false,
-                ..Default::default()
-            },
-            script: ast,
-        };
-
-        let entries = vec![DiaryEntry {
-            id: 1,
-            date: "2024-06-15".into(),
-            title: "My Day".into(),
-            text: "<p>content</p>".into(),
-            word_count: 1,
-            date_created: "2024-06-15T00:00:00Z".into(),
-            date_updated: "2024-06-15T00:00:00Z".into(),
-            metadata: None,
-            locked: false,
-        }];
-
-        let result = plugin
-            .export(entries, &HashMap::new(), &HashMap::new())
-            .unwrap();
-        assert_eq!(result.content, "2024-06-15: My Day\n");
-    }
-
-    #[test]
-    fn test_rhai_export_plugin_html_to_markdown_with_link() {
-        // Any Rhai export plugin that calls the `html_to_markdown` host function
-        // automatically gets the named-link → `[label](url)` conversion for free
-        // once the Rust converter understands `<a>` tags. This test locks in
-        // that contract so the host function never regresses.
-        let source = r#"
-// @name: Link Test Export
-// @type: export
-// @extensions: md
-
-fn format_entries(entries) {
-    let out = "";
-    for e in entries {
-        out += html_to_markdown(e.text) + "\n";
-    }
-    out
-}
-"#;
-        let engine = create_sandboxed_engine(operation_limit());
-        let ast = engine.compile(source).unwrap();
-        let plugin = RhaiExportPlugin {
-            info: PluginInfo {
-                id: "test:rhai-link".into(),
-                name: "Link Test Export".into(),
-                file_extensions: vec!["md".into()],
-                builtin: false,
-                ..Default::default()
-            },
-            script: ast,
-        };
-
-        let entries = vec![DiaryEntry {
-            id: 1,
-            date: "2024-06-15".into(),
-            title: "Title".into(),
-            text: r#"<p>See <a href="https://example.com">Visit site</a> please</p>"#.into(),
-            word_count: 4,
-            date_created: "2024-06-15T00:00:00Z".into(),
-            date_updated: "2024-06-15T00:00:00Z".into(),
-            metadata: None,
-            locked: false,
-        }];
-
-        let result = plugin
-            .export(entries, &HashMap::new(), &HashMap::new())
-            .unwrap();
-        assert!(
-            result.content.contains("[Visit site](https://example.com)"),
-            "expected link in Rhai plugin output: {}",
-            result.content
-        );
-    }
-
-    #[test]
-    fn test_entries_to_rhai_array_includes_metadata_fields() {
-        let entries = vec![DiaryEntry {
-            id: 1,
-            date: "2024-01-01".into(),
-            title: "Styled".into(),
-            text: "<p>Content</p>".into(),
-            word_count: 1,
-            date_created: "2024-01-01T00:00:00Z".into(),
-            date_updated: "2024-01-01T00:00:00Z".into(),
-            metadata: Some(crate::db::queries::EntryMetadata {
-                font_family: Some("Georgia".to_string()),
-                font_size: Some(16.0),
-            }),
-            locked: false,
-        }];
-        let arr = entries_to_rhai_array(entries);
-        let map = arr[0].clone().try_cast::<Map>().unwrap();
-        assert_eq!(
-            map.get("font_family")
-                .and_then(|v| v.clone().into_string().ok())
-                .as_deref(),
-            Some("Georgia")
-        );
-        assert_eq!(
-            map.get("font_size")
-                .and_then(|v| v.clone().try_cast::<f64>()),
-            Some(16.0)
-        );
-    }
+    use rhai::Scope;
 
     fn eval_error(script: &str) -> String {
-        create_sandboxed_engine(operation_limit())
+        create_sandboxed_engine(|| None)
             .eval::<Dynamic>(script)
             .expect_err("the script must fail")
             .to_string()
@@ -408,7 +203,7 @@ fn format_entries(entries) {
         // be observed from outside the process that runs it.
         if std::env::var_os(PROBE).is_some() {
             println!("probe-control");
-            create_sandboxed_engine(operation_limit())
+            create_sandboxed_engine(|| None)
                 .run(r#"print("probe-print"); debug("probe-debug");"#)
                 .unwrap();
             return;
@@ -436,7 +231,7 @@ fn format_entries(entries) {
         let error = eval_error("let a = []; a.pad(1_000_001, 0); a");
         assert!(error.contains("Size of array"), "{error}");
 
-        let engine = create_sandboxed_engine(operation_limit());
+        let engine = create_sandboxed_engine(|| None);
         let parse = |json: String| {
             let mut scope = Scope::new();
             scope.push("json", json);
@@ -467,19 +262,6 @@ fn format_entries(entries) {
     }
 
     #[test]
-    fn test_callbacks_share_the_operation_limit() {
-        // Each callback stays below the limit, all of them together do not.
-        // The loops change a variable, because the optimizer removes a loop without effect.
-        for script in [
-            "[1, 2, 3, 4, 5].map(|x| { let n = 0; while n < 60_000 { n += 1; } x })",
-            "[1, 2, 3, 4, 5].filter(|x| { let n = 0; while n < 60_000 { n += 1; } true })",
-            "let a = [5, 4, 3, 2, 1]; a.sort(|x, y| { let n = 0; while n < 60_000 { n += 1; } x - y }); a",
-        ] {
-            eval_error(script);
-        }
-    }
-
-    #[test]
     fn test_replace_checks_the_size_before_it_builds_the_text() {
         // The result would have 4 TB, so a check after the call comes too late.
         let build = "let s = \"a\"; for i in 0..21 { s += s; }";
@@ -505,7 +287,7 @@ fn format_entries(entries) {
             (r#"s.replace("z", "y")"#, "hello"),
         ] {
             let script = format!(r#"let s = "hello"; {call}; s"#);
-            let result = create_sandboxed_engine(operation_limit())
+            let result = create_sandboxed_engine(|| None)
                 .eval::<String>(&script)
                 .unwrap();
             assert_eq!(result, expected, "{call}");

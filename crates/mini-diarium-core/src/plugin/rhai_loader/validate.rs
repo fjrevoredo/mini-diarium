@@ -183,8 +183,7 @@ pub fn validate_script(
         .compile(source)
         .map_err(|e| PluginError::DoesNotCompile(e.to_string()))?;
     let entry_point = plugin.kind.entry_point();
-    let streams = plugin.kind == PluginKind::Import && has_function(&ast, entry_point, 0);
-    if !streams && !has_function(&ast, entry_point, 1) {
+    if !(0..=1).any(|parameters| has_function(&ast, entry_point, parameters)) {
         return Err(PluginError::MissingEntryPoint(entry_point.to_string()));
     }
     Ok(ValidatedScript {

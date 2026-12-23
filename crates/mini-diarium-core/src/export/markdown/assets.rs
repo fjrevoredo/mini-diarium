@@ -148,9 +148,9 @@ fn mime_type_to_ext(mime: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::super::test_support::{
-        create_test_entry, empty_tags, tiny_png_img_tag, TINY_PNG_B64,
+        create_test_entry, empty_tags, markdown_inline, markdown_with_assets, tiny_png_img_tag,
+        TINY_PNG_B64,
     };
-    use super::super::{export_entries_to_markdown_inline, export_entries_to_markdown_with_assets};
     use super::*;
     use std::collections::HashMap;
 
@@ -257,8 +257,7 @@ mod tests {
             "My Entry",
             &format!("<p>Hello</p>{}", img_tag),
         )];
-        let (markdown, assets, _) =
-            export_entries_to_markdown_with_assets(entries, &empty_tags(), &HashMap::new());
+        let (markdown, assets, _) = markdown_with_assets(entries, &empty_tags(), &HashMap::new());
 
         assert!(markdown.contains("## 2024-01-15"));
         assert!(markdown.contains("![Image 1](assets/image-1.png)"));
@@ -269,8 +268,7 @@ mod tests {
     #[test]
     fn test_export_entries_with_assets_no_images() {
         let entries = vec![create_test_entry("2024-01-15", "Entry", "<p>Text only</p>")];
-        let (markdown, assets, _) =
-            export_entries_to_markdown_with_assets(entries, &empty_tags(), &HashMap::new());
+        let (markdown, assets, _) = markdown_with_assets(entries, &empty_tags(), &HashMap::new());
 
         assert!(markdown.contains("Text only"));
         assert!(assets.is_empty());
@@ -313,7 +311,7 @@ mod tests {
             "",
             &format!("<p>Hi</p>{}", img_tag),
         )];
-        let markdown = export_entries_to_markdown_inline(entries, &empty_tags(), &HashMap::new());
+        let markdown = markdown_inline(entries, &empty_tags(), &HashMap::new());
 
         assert!(markdown.contains("## 2024-01-15"));
         assert!(
@@ -329,7 +327,7 @@ mod tests {
     #[test]
     fn test_export_entries_inline_no_images() {
         let entries = vec![create_test_entry("2024-01-15", "T", "<p>Text</p>")];
-        let markdown = export_entries_to_markdown_inline(entries, &empty_tags(), &HashMap::new());
+        let markdown = markdown_inline(entries, &empty_tags(), &HashMap::new());
         assert!(markdown.contains("Text"));
         // no data: URI in output
         assert!(!markdown.contains("data:"));

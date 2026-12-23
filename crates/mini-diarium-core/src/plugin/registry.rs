@@ -71,9 +71,7 @@ impl PluginRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::queries::DiaryEntry;
     use crate::import::{EntrySink, ImportReader};
-    use std::collections::HashMap;
 
     struct DummyImporter;
     impl ImportPlugin for DummyImporter {
@@ -102,16 +100,8 @@ mod tests {
                 ..Default::default()
             }
         }
-        fn export(
-            &self,
-            _entries: Vec<DiaryEntry>,
-            _tags: &HashMap<i64, Vec<String>>,
-            _attachments: &crate::export::AttachmentsMap,
-        ) -> Result<crate::plugin::ExportOutput, String> {
-            Ok(crate::plugin::ExportOutput {
-                content: String::new(),
-                ..Default::default()
-            })
+        fn export(&self, _handle: crate::export::ExportHandle) -> Result<(), String> {
+            Ok(())
         }
     }
 

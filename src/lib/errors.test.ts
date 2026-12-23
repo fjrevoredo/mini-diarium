@@ -141,6 +141,23 @@ describe('mapTauriError', () => {
       );
     });
 
+    it('localizes the size limits and the partly replaced assets of an export', () => {
+      const partly =
+        'The export replaced 3 of 9 files in the assets folder and then failed: os error 5';
+      expect(mapTauriError(partly)).toContain('replaced 3 of 9 files in the assets folder');
+      expect(mapTauriError(partly)).not.toContain('os error');
+      const list =
+        'The entries are too large for this plugin (100 MB is the limit). Select a shorter period, or ask';
+      expect(mapTauriError(list)).toContain(
+        'entries are too large for this plugin. The limit is 100 MB',
+      );
+      const entry =
+        'An entry is too large for a plugin (99 MB is the limit). Nothing was exported.';
+      expect(mapTauriError(entry)).toContain(
+        'An entry is too large for this plugin. The limit is 99',
+      );
+    });
+
     it('localizes the invalid import date and keeps the position of the entry', () => {
       const message = mapTauriError(
         'Entry 12 of the import has an invalid date. Dates must be real dates in the format YYYY-MM-DD. Nothing was imported.',

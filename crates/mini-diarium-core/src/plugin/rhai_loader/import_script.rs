@@ -4,12 +4,12 @@
 //! has no limit. `parse(content)` gets the complete text and returns a list. If a script has
 //! both, `parse()` runs, so one file can support older versions of Fenmark.
 
-use super::runtime::create_sandboxed_engine;
+use super::runtime::{create_sandboxed_engine, end_script};
 use super::validate::has_function;
 use crate::db::queries::{DiaryEntry, EntryMetadata};
 use crate::import::{EntrySink, ImportReader, MAX_READ_CHARS};
 use crate::plugin::{ImportPlugin, PluginInfo, PluginKind};
-use rhai::{Array, Dynamic, Engine, EvalAltResult, FuncArgs, Map, Position, Scope, AST};
+use rhai::{Array, Dynamic, Engine, EvalAltResult, FuncArgs, Map, Scope, AST};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 pub(super) struct RhaiImportPlugin {
@@ -85,13 +85,10 @@ impl Host {
         (self.failed.get().is_some() || self.sink.check().is_err()).then_some(Dynamic::UNIT)
     }
 
-    /// Ends the script after an error. `try` cannot catch `ErrorTerminated`, so a script cannot
-    /// skip a part that Fenmark refused.
     fn required<T>(&self, result: Result<T, String>) -> Result<T, Box<EvalAltResult>> {
-        result.map_err(|error| {
-            self.failed.get_or_init(|| error);
-            EvalAltResult::ErrorTerminated(Dynamic::UNIT, Position::NONE).into()
-        })
+        end_script(result.inspect_err(|error| {
+            self.failed.get_or_init(|| error.clone());
+        }))
     }
 }
 

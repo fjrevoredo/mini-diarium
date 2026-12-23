@@ -209,9 +209,9 @@ This appears verbatim in 10+ files. Extracting it into a helper is complicated b
 ---
 
 ### AT-10 — Legacy export commands coexist with the plugin system
-**Status:** By design (backward compatibility)
+**Status:** Resolved (2026-12)
 
-The legacy export commands (`export_json`, `export_markdown`) remain registered in `generate_handler![]` alongside the plugin-based `run_export_plugin`. The UI uses the plugin system; these two commands exist for backward compatibility with external tooling or scripts that may call them directly. The legacy import commands were removed in the 2026-04 cleanup (review finding B1/B2) because no consumer other than the deleted frontend wrappers called them.
+`export_json` and `export_markdown` were removed. No caller was left, and they did not have the progress, Cancel and all-or-nothing result of `run_export_plugin`, which is now the only file export command.
 
 ---
 

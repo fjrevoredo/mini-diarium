@@ -18,7 +18,16 @@ import {
 import { mapTauriError } from '../../lib/errors';
 import { createPluginListLoader } from '../../lib/createPluginListLoader';
 import { useI18n } from '../../i18n';
-import { runJob } from '../../state/jobs';
+import { editorSession } from '../../state/editorSession';
+import { executeCleanupCallbacks } from '../../state/entries';
+import {
+  cancelJobByUser,
+  clearInterruptedJob,
+  isJobCancelled,
+  jobState,
+  runJob,
+} from '../../state/jobs';
+import JobProgress from './JobProgress';
 import { preferences } from '../../state/preferences';
 import { isValidDate, addMonths, addDays } from '../../lib/dates';
 import { X, FileDown, CheckCircle, AlertCircle, Printer } from '@lucide/solid';
@@ -38,10 +47,17 @@ export default function ExportOverlay(props: ExportOverlayProps) {
   const [exporting, setExporting] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [result, setResult] = createSignal<ExportResult | null>(null);
+  const [cancelled, setCancelled] = createSignal(false);
   const [filterMode, setFilterMode] = createSignal<'all' | 'range' | 'month'>('all');
   const [dateFrom, setDateFrom] = createSignal('');
   const [dateTo, setDateTo] = createSignal('');
   const [selectedMonth, setSelectedMonth] = createSignal('');
+
+  const clearOutcome = () => {
+    setError(null);
+    setResult(null);
+    setCancelled(false);
+  };
 
   const isPrint = () => selectedPluginId() === 'print';
 
@@ -126,8 +142,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
     () => props.isOpen,
     (isOpen) => {
       if (isOpen) {
-        setError(null);
-        setResult(null);
+        clearOutcome();
         resetFilterState();
       }
     },
@@ -138,6 +153,8 @@ export default function ExportOverlay(props: ExportOverlayProps) {
   // so the exporting guard and the call are never duplicated.
   const handleClose = () => {
     if (exporting()) return;
+    // The user has read here that the export stopped, so the unlock screen does not repeat it.
+    clearInterruptedJob();
     props.onClose();
   };
 
@@ -157,8 +174,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
 
   const handlePrint = async () => {
     setExporting(true);
-    setError(null);
-    setResult(null);
+    clearOutcome();
 
     try {
       const printResult = await printEntries(buildPrintLabels(), computedExportOptions());
@@ -211,8 +227,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
     if (!plugin) return;
 
     setExporting(true);
-    setError(null);
-    setResult(null);
+    clearOutcome();
 
     try {
       const ext = plugin.file_extensions[0] ?? 'txt';
@@ -233,11 +248,19 @@ export default function ExportOverlay(props: ExportOverlayProps) {
         return;
       }
 
+      const session = editorSession();
+      // A waiting save would change the journal during the export and stop it.
+      await executeCleanupCallbacks();
+      if (session !== editorSession()) return;
       const exportResult = await runJob('export', (job) =>
         runExportPlugin(plugin.id, filePath, job, computedExportOptions()),
       );
       setResult(exportResult);
     } catch (err) {
+      if (isJobCancelled(err)) {
+        setCancelled(true);
+        return;
+      }
       // Without the error: a script can put journal text into its message, and this log goes
       // into the debug dump.
       log.error('Export failed, plugin:', plugin.id);
@@ -306,8 +329,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
                 disabled={exporting()}
                 onChange={(id) => {
                   setSelectedPluginId(id);
-                  setError(null);
-                  setResult(null);
+                  clearOutcome();
                 }}
               />
             </div>
@@ -425,24 +447,41 @@ export default function ExportOverlay(props: ExportOverlayProps) {
               </div>
             </Show>
 
+            <Show when={cancelled()}>
+              <p role="status" class="mb-4 rounded-md bg-tertiary p-4 text-sm text-secondary">
+                {t('jobs.exportCancelled')}
+              </p>
+            </Show>
+
             {/* Export Progress */}
             <Show when={exporting()}>
-              <div class="mb-4 flex items-center justify-center py-4" aria-busy="true">
-                <div
-                  class="animate-spin rounded-full h-8 w-8 border-b-2 spinner-border"
-                  aria-hidden="true"
-                />
-                <span class="ml-3 text-sm text-secondary" role="status">
-                  {isPrint() ? t('export.printing') : t('export.exporting')}
-                </span>
-              </div>
+              <Show
+                when={jobState()}
+                fallback={
+                  <div class="mb-4 flex items-center justify-center py-4" aria-busy="true">
+                    <div
+                      class="animate-spin rounded-full h-8 w-8 border-b-2 spinner-border"
+                      aria-hidden="true"
+                    />
+                    <span class="ml-3 text-sm text-secondary" role="status">
+                      {isPrint() ? t('export.printing') : t('export.exporting')}
+                    </span>
+                  </div>
+                }
+              >
+                <JobProgress label={t('export.exporting')} />
+              </Show>
+            </Show>
+            <Show when={!isPrint() && !result()}>
+              <p class="mb-4 text-xs text-tertiary">{t('jobs.exportLockHint')}</p>
             </Show>
 
             {/* Action Buttons */}
             <div class="flex justify-end gap-3">
               <button
-                onClick={handleClose}
-                disabled={exporting()}
+                data-testid="export-cancel-button"
+                onClick={() => (exporting() ? cancelJobByUser() : handleClose())}
+                disabled={exporting() && jobState() !== 'running'}
                 class="px-4 py-2 text-sm font-medium text-secondary hover:bg-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {result() ? t('common.close') : t('common.cancel')}
