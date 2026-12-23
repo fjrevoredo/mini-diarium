@@ -137,6 +137,7 @@ The `plugins/` folder is created automatically. All journals share it:
 - **Windows**: `%APPDATA%\com.minidiarium\plugins\`
 - **macOS**: `~/Library/Application Support/com.minidiarium/plugins/`
 - **Linux**: `~/.local/share/com.minidiarium/plugins/`
+- **Linux (Flatpak)**: `~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/plugins/`
 
 The folder does not move when you change your journal location.
 
@@ -343,6 +344,7 @@ By default, user backups are stored in a `backups/{journal name}/` subfolder **i
 - **Windows**: `%APPDATA%\com.minidiarium\` (legacy: `%APPDATA%\com.minidiarium.app\`)
 - **macOS**: `~/Library/Application Support/com.minidiarium/` (legacy: `~/Library/Application Support/com.minidiarium.app/`)
 - **Linux**: `~/.local/share/com.minidiarium/` (legacy: `~/.local/share/com.minidiarium.app/`)
+- **Linux (Flatpak)**: `~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/`
 
 If you have changed your journal location (see *Preferences → Storage Location*), user backups are created in `{your chosen directory}/backups/{journal name}/` instead.
 

@@ -554,12 +554,13 @@
         <p><strong>An export plugin can read every entry that you export with it</strong>, and it decides what goes into the export file. Install a plugin only if you trust its source.</p>
         <p>To remove a plugin, click <strong>Remove</strong> in its row and confirm. Fenmark deletes every file with the ID of the plugin from the plugins folder, and the question names the other files. You cannot remove built-in plugins.</p>
         <p>If you add, change or delete files in the plugins folder yourself, click <strong>Reload plugins</strong>. Fenmark does not watch the folder.</p>
-        <h2 id="where-is-the-plugins-folder">Where Is the Plugins Folder?</h2><p>Click <strong>Open plugins folder</strong> in <strong>Preferences → Plugins</strong> to open it. In the Flatpak version, this button may do nothing. <strong>Install from file</strong> works without the folder.</p>
+        <h2 id="where-is-the-plugins-folder">Where Is the Plugins Folder?</h2><p>Click <strong>Open plugins folder</strong> in <strong>Preferences → Plugins</strong> to open it. In the Flatpak version, this button may show an error. Open the folder from the list below in your file manager, or use <strong>Install from file</strong>, which works without the folder.</p>
         <p>The <code>plugins/</code> folder is shared across all journals and lives in the app data directory (this location is fixed and does not change when you configure a different journal path in Preferences):</p>
         <ul>
         <li><strong>Windows</strong>: <code>%APPDATA%\com.minidiarium\plugins\</code></li>
         <li><strong>macOS</strong>: <code>~/Library/Application Support/com.minidiarium/plugins/</code></li>
         <li><strong>Linux</strong>: <code>~/.local/share/com.minidiarium/plugins/</code></li>
+        <li><strong>Linux (Flatpak)</strong>: <code>~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/plugins/</code></li>
         </ul>
         <p>A <code>README.md</code> file with templates and API documentation is in the plugins folder. Fenmark generates it and keeps it up to date, so do not keep your own notes in it. If you previously had <code>.rhai</code> scripts in a per-journal <code>plugins/</code> folder, they are copied to this central location one time, on first launch after upgrading. Fenmark does not look in the per-journal folder again.</p>
         <h2 id="writing-a-plugin">Writing a Plugin</h2><p>Each plugin is a single <code>.rhai</code> file with a metadata comment header and one entry-point function.</p>

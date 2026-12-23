@@ -50,6 +50,7 @@ By default, user backups are stored in a `backups/{journal name}/` subfolder ins
 - **Windows**: `%APPDATA%\com.minidiarium\backups\diary\`
 - **macOS**: `~/Library/Application Support/com.minidiarium/backups/diary/`
 - **Linux**: `~/.local/share/com.minidiarium/backups/diary/`
+- **Linux (Flatpak)**: `~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/backups/diary/`
 
 If you have changed your journal location in Preferences, user backups are created in `{your chosen directory}/backups/{journal name}/` instead.
 

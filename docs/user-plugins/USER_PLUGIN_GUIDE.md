@@ -130,6 +130,7 @@ While you write a script, you can also edit it in the plugins folder and click *
 - Windows: `%APPDATA%\com.minidiarium\plugins\`
 - macOS: `~/Library/Application Support/com.minidiarium/plugins/`
 - Linux: `~/.local/share/com.minidiarium/plugins/`
+- Linux (Flatpak): `~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/plugins/`
 
 ## How To Test the Official Export Example Plugin
 
