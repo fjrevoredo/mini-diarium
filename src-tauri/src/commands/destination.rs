@@ -74,9 +74,7 @@ fn lower(path: &Path) -> PathBuf {
 pub(super) fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result<(), String> {
     let app = &state.app_data_dir;
     let dest = absolute(dest).map_err(|_| ERR_UNRESOLVED)?;
-    // On Windows, `diary.db:name` is a part of the file `diary.db`.
-    let has_stream = |part: Component| matches!(part, Component::Normal(name) if name.to_string_lossy().contains(':'));
-    if cfg!(windows) && dest.components().any(has_stream) {
+    if names_a_stream(&dest) {
         return Err(ERR_UNRESOLVED.to_string());
     }
     // The selected backup folder comes first, because the other checks read the destination,
@@ -89,6 +87,12 @@ pub(super) fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result
         return Err(ERR_PROTECTED.to_string());
     }
     Ok(())
+}
+
+/// On Windows, `diary.db:name` is a part of the file `diary.db`.
+fn names_a_stream(path: &Path) -> bool {
+    let has_colon = |part: Component| matches!(part, Component::Normal(name) if name.to_string_lossy().contains(':'));
+    cfg!(windows) && path.components().any(has_colon)
 }
 
 fn is_backup_store(app: &Path, path: &Path) -> bool {
