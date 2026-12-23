@@ -130,7 +130,7 @@ You are the authoritative expert on these 17 files/areas:
 - Part II: how each principle maps to actual code (architecture examples, file references)
 - Justifications for justified complexity (Rhai scripting, OS integration)
 
-**Update triggers:** New architectural principles, significant philosophy clarifications, new non-negotiables, changes to extension system, scope changes.
+**Never edit this file unless the user explicitly asks for it.** For new principles, non-negotiables or scope changes, propose the text and wait.
 
 **Cross-references must match:** Principle 2 (Boring Security) implementation details must match SECURITY.md. Principle 3 (Testing Pyramid) must never cite hardcoded test counts — describe the shape, not the numbers. Principle 4 (Easy In, Easy Out) import formats must match available formats.
 
@@ -268,8 +268,8 @@ When asked where information should be placed, apply these rules:
 - **Vulnerability disclosure process change?** → SECURITY.md (Reporting Vulnerabilities)
 
 **Design/philosophy changes:**
-- **New design principle or non-negotiable?** → PHILOSOPHY.md (Part I + Part II) + CLAUDE.md (if affects conventions) + SECURITY.md (if affects crypto decisions)
-- **Architecture decision with tradeoffs?** → PHILOSOPHY.md (Part I decision framework + Part II implementation) + MEMORY.md (cross-session decision context)
+- **New design principle or non-negotiable?** → propose the PHILOSOPHY.md text to the user (do not edit the file) + CLAUDE.md (if affects conventions) + SECURITY.md (if affects crypto decisions)
+- **Architecture decision with tradeoffs?** → an ADR in `docs/decisions/` + a pointer in root CLAUDE.md
 
 **Contributing/developer guidance:**
 - **Contributing guide update?** → CONTRIBUTING.md + check CLAUDE.md Conventions for duplication
@@ -387,7 +387,7 @@ When you change a primary doc, check and sync these related docs:
 4. Spot-check domain guide gotchas against current code (schema version in `src-tauri/CLAUDE.md` gotcha #1, `data-testid` table in `src/CLAUDE.md`)
 5. Check CHANGELOG.md for missing entries (check git log for recent commits)
 6. Check MEMORY.md for outdated or conflicting information
-7. Check PHILOSOPHY.md Part II implementation details against actual code
+7. Check PHILOSOPHY.md Part II implementation details against actual code (report differences, do not edit the file)
 8. Check SECURITY.md crypto params against the constants in `crates/mini-diarium-crypto/src/crypto/password.rs`
 9. Check `website/docs-src/` pages for features changed since their last edit (stale docs are a bug)
 10. Report all discrepancies with specific line-level detail and proposed fixes

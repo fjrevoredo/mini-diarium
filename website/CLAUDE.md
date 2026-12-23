@@ -35,6 +35,8 @@ When editing any of the static manual pages above, ensure these elements stay co
 - **Navigation** — every manual page shares the same nav structure. If you add or remove a nav item, update all of them plus the generator's `buildNav()` in `scripts/generate-website-blog.mjs`.
 - **Footer** — the footer is duplicated the same way the nav is: once per manual page, plus `buildFooter()` in **both** `scripts/generate-website-blog.mjs` and `scripts/generate-website-docs.mjs` (those two are byte-identical, so any footer edit goes into both). Changing a footer link means editing every manual page and both generators, then re-running `bun run website:build-static` so `blog/` and `docs/` pick it up.
 - **Email guard** — keep all body content between `<!--email_off-->` and `<!--/email_off-->`. Without them, Cloudflare rewrites `mailto:` links to `/cdn-cgi/l/email-protection`, which returns 404 to crawlers.
+- **Stylesheet** — load the site CSS with a blocking `<link rel="stylesheet">`. Do not use the async preload/`onload` pattern: it caused a layout shift (CLS) of 0.562.
+- **External resources** — the privacy page says that the SourceForge badge is the only external resource. Host all other images on the site, including the Microsoft Store badge (`assets/ms-store-badge.svg`).
 - **Hreflang** — every page must have `<link rel="alternate" hreflang="x-default" href="...">` pointing to its canonical URL. The generators handle this for blog and docs pages automatically.
 
 ---

@@ -91,6 +91,11 @@ Command groups: `auth` (journal lifecycle, auth slots, multi-auth), `entries`, `
 - Backend returns `Result<T, String>`; frontend wraps `invoke()` calls with `try/catch` and sets error signals.
 - User-facing frontend errors must be sanitized with `mapTauriError()`; backend commands must validate IPC input and security invariants themselves. See [Tauri best practices](docs/best-practices/TAURI_BEST_PRACTICES.md) and [Frontend best practices](docs/best-practices/FRONTEND_BEST_PRACTICES.md).
 
+### Comments
+
+- Every lint or type suppression (`#[allow]`, `eslint-disable`, `@ts-expect-error`) has a comment that gives the reason.
+- Comments say what the code does and why, in the present tense. Put the history of a bug or a change in the commit message or `CHANGELOG.md`.
+
 ## Verification Commands
 
 For the per-task completion checklist (scope assessment, tests, type-check, formatting, CHANGELOG, TODO, summary template), see [Post-Task Completion Best Practices](docs/best-practices/POST_TASK_BEST_PRACTICES.md). The commands below cover broader verification needs not specific to a single task.
@@ -169,6 +174,7 @@ See [Backend guide](src-tauri/CLAUDE.md) for the full auth architecture and per-
    - New `data-testid` used by E2E tests → add to the canonical table in `src/CLAUDE.md`.
    - New schema migration → update the schema version and any new active rule in `src-tauri/CLAUDE.md` Gotcha #1, add the version to [docs/SCHEMA_HISTORY.md](docs/SCHEMA_HISTORY.md), update the migration range comment, and follow the forward-compatibility checklist in `crates/mini-diarium-core/src/db/schema/compat.rs` (Gotcha #13: decide `min_reader_version`).
    - New Tauri command group → add the group name to the Command Registry paragraph in root `CLAUDE.md`.
+8. **Never change `PHILOSOPHY.md` unless the user explicitly asks for it.** If a change needs a new principle, propose the text and wait.
 
 ## Common Task Checklists
 
