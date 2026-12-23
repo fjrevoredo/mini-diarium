@@ -1,7 +1,7 @@
 //! Image validation and row-level CRUD against the `images` / `entry_images` tables.
 
 use super::thumbnail::{persist_image_storage_metadata, prepare_image_storage_metadata};
-use super::ImageData;
+use super::{ImageData, PictureError};
 use crate::crypto::cipher;
 use crate::db::queries::with_write_transaction;
 use crate::db::schema::DatabaseConnection;
@@ -10,6 +10,32 @@ use rusqlite::params;
 use std::collections::BTreeSet;
 
 use crate::db::queries::MAX_STORED_BLOB_BYTES;
+
+/// Limits of a new picture. Phone panoramas are about 16,000 pixels wide, and the largest camera
+/// pictures have 108 million pixels.
+const MAX_IMAGE_SIDE: u32 = 32_768;
+const MAX_IMAGE_PIXELS: u64 = 120_000_000;
+
+/// Refuses a picture whose header declares too many pixels, before a decode reserves memory for
+/// them. A file of a few hundred bytes can declare gigabytes.
+fn check_image_dimensions(plaintext_bytes: &[u8]) -> Result<(), String> {
+    let (width, height) = image::ImageReader::new(std::io::Cursor::new(plaintext_bytes))
+        .with_guessed_format()
+        .map_err(|e| format!("Failed to read image header: {e}"))?
+        .into_dimensions()
+        .map_err(|e| format!("Failed to read image header: {e}"))?;
+    if width > MAX_IMAGE_SIDE
+        || height > MAX_IMAGE_SIDE
+        || u64::from(width) * u64::from(height) > MAX_IMAGE_PIXELS
+    {
+        return Err(format!(
+            "Image has too many pixels. The maximum is {MAX_IMAGE_SIDE} pixels for each side \
+             and {} million pixels in total.",
+            MAX_IMAGE_PIXELS / 1_000_000
+        ));
+    }
+    Ok(())
+}
 
 fn validate_image_for_storage(mime_type: &str, plaintext_bytes: &[u8]) -> Result<(), String> {
     if plaintext_bytes.is_empty() {
@@ -76,18 +102,34 @@ fn detect_image_mime_type(plaintext_bytes: &[u8]) -> Option<&'static str> {
 }
 
 /// Stores a new image (or returns the existing one if an identical image is already stored).
-///
-/// Computes an HKDF-SHA256 fingerprint of the plaintext bytes, encrypts the bytes,
-/// and `INSERT OR IGNORE`s into `images`. Returns the id of the existing or newly inserted row.
+#[cfg(test)]
 pub fn upsert_image(
     db: &DatabaseConnection,
     mime_type: &str,
     plaintext_bytes: &[u8],
 ) -> Result<i64, String> {
-    validate_image_for_storage(mime_type, plaintext_bytes)?;
+    Ok(store_picture(db, mime_type, plaintext_bytes)?)
+}
+
+/// Stores a new image (or returns the existing one if an identical image is already stored).
+///
+/// Computes an HKDF-SHA256 fingerprint of the plaintext bytes, encrypts the bytes,
+/// and `INSERT OR IGNORE`s into `images`. Returns the id of the existing or newly inserted row.
+/// The error tells whether the picture itself is the reason.
+pub(super) fn store_picture(
+    db: &DatabaseConnection,
+    mime_type: &str,
+    plaintext_bytes: &[u8],
+) -> Result<i64, PictureError> {
+    validate_image_for_storage(mime_type, plaintext_bytes).map_err(PictureError::Unreadable)?;
+    let fingerprint = cipher::image_fingerprint(db.key(), plaintext_bytes);
+    // An entry whose picture is already stored must stay editable, also if the picture is from
+    // a version without these limits.
+    if !is_stored(db, &fingerprint)? {
+        check_image_dimensions(plaintext_bytes).map_err(PictureError::Unreadable)?;
+    }
     let metadata = prepare_image_storage_metadata(db, plaintext_bytes)?;
 
-    let fingerprint = cipher::image_fingerprint(db.key(), plaintext_bytes);
     let encrypted = super::super::encrypt_for_storage(db.key(), plaintext_bytes, "image")?;
     let now = chrono::Utc::now().to_rfc3339();
 
@@ -134,6 +176,17 @@ pub fn upsert_image(
 
         Ok(id)
     })
+    .map_err(PictureError::Failed)
+}
+
+fn is_stored(db: &DatabaseConnection, fingerprint: &str) -> Result<bool, String> {
+    db.conn()
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM images WHERE fingerprint = ?1)",
+            [fingerprint],
+            |row| row.get(0),
+        )
+        .map_err(|e| format!("Failed to look up image: {e}"))
 }
 
 /// Capture references before changing links or cascading an entry deletion.
@@ -322,6 +375,114 @@ mod tests {
     use super::super::thumbnail::{THUMBNAIL_GENERATION_VERSION, THUMBNAIL_MIME_TYPE};
     use super::*;
     use image::GenericImageView;
+
+    /// Files with a valid header and almost no pixel data.
+    fn declared(width: u32, height: u32) -> Vec<(&'static str, Vec<u8>)> {
+        let mut png = valid_png_bytes();
+        png[16..20].copy_from_slice(&width.to_be_bytes());
+        png[20..24].copy_from_slice(&height.to_be_bytes());
+        let crc = png[12..29].iter().fold(!0u32, |crc, byte| {
+            (0..8).fold(crc ^ u32::from(*byte), |c, _| {
+                (c >> 1) ^ (0xEDB8_8320 * (c & 1))
+            })
+        });
+        png[29..33].copy_from_slice(&(!crc).to_be_bytes());
+
+        let mut bmp = valid_bmp_bytes();
+        bmp[18..22].copy_from_slice(&width.to_le_bytes());
+        bmp[22..26].copy_from_slice(&height.to_le_bytes());
+
+        // These two headers hold only 16 bits for each side.
+        let (w, h) = (width as u16, height as u16);
+        let mut gif = valid_gif_bytes();
+        gif[6..8].copy_from_slice(&w.to_le_bytes());
+        gif[8..10].copy_from_slice(&h.to_le_bytes());
+
+        let mut jpeg = valid_jpeg_bytes();
+        let frame = jpeg.windows(2).position(|m| m == [0xFF, 0xC0]).unwrap();
+        jpeg[frame + 5..frame + 7].copy_from_slice(&h.to_be_bytes());
+        jpeg[frame + 7..frame + 9].copy_from_slice(&w.to_be_bytes());
+
+        vec![
+            ("image/png", png),
+            ("image/bmp", bmp),
+            ("image/gif", gif),
+            ("image/jpeg", jpeg),
+        ]
+    }
+
+    #[test]
+    fn test_dimension_limits_are_exact_for_each_format() {
+        // Both have exactly the limit: one for the side, the other for the area.
+        for (width, height) in [(MAX_IMAGE_SIDE, 1), (12_000, 10_000)] {
+            for (mime, bytes) in declared(width, height) {
+                assert_eq!(check_image_dimensions(&bytes), Ok(()), "{mime}");
+            }
+        }
+        for (width, height) in [
+            (MAX_IMAGE_SIDE + 1, 1),
+            (1, MAX_IMAGE_SIDE + 1),
+            (12_001, 10_000),
+        ] {
+            for (mime, bytes) in declared(width, height) {
+                let error = check_image_dimensions(&bytes).unwrap_err();
+                assert!(error.contains("too many pixels"), "{mime}: {error}");
+            }
+        }
+    }
+
+    #[test]
+    fn test_webp_over_the_area_limit_is_refused() {
+        let mut bytes = valid_webp_bytes();
+        // VP8L: 14 bits for the width and 14 bits for the height, each minus one.
+        // image-webp 0.2.4 reads the largest value as zero, so this uses one less.
+        assert_eq!(&bytes[12..16], b"VP8L");
+        let bits = u32::from_le_bytes(bytes[21..25].try_into().unwrap()) & 0xF000_0000;
+        bytes[21..25].copy_from_slice(&(bits | 16_382 | (16_382 << 14)).to_le_bytes());
+        let error = check_image_dimensions(&bytes).unwrap_err();
+        assert!(error.contains("too many pixels"), "{error}");
+    }
+
+    #[test]
+    fn test_upsert_refuses_a_small_file_that_declares_a_huge_picture() {
+        let (_tmp, db) = make_db();
+        for (mime, bytes) in declared(60_000, 60_000) {
+            assert!(bytes.len() < 2_000);
+            let error = upsert_image(&db, mime, &bytes).unwrap_err();
+            assert!(error.contains("too many pixels"), "{mime}: {error}");
+        }
+        let stored: i64 = db
+            .conn()
+            .query_row("SELECT COUNT(*) FROM images", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(stored, 0);
+    }
+
+    #[test]
+    fn test_a_stored_picture_above_the_limits_stays_usable() {
+        let (_tmp, db) = make_db();
+        let mut wide = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_luma8(MAX_IMAGE_SIDE + 1, 1)
+            .write_to(&mut wide, image::ImageFormat::Png)
+            .unwrap();
+        let bytes = wide.into_inner();
+        assert!(upsert_image(&db, "image/png", &bytes).is_err());
+
+        // As an older version stored it.
+        let id = upsert_image(&db, "image/png", &valid_png_bytes()).unwrap();
+        db.conn()
+            .execute(
+                "UPDATE images SET fingerprint = ?1, data = ?2 WHERE id = ?3",
+                params![
+                    cipher::image_fingerprint(db.key(), &bytes),
+                    crate::db::queries::encrypt_for_storage(db.key(), &bytes, "image").unwrap(),
+                    id
+                ],
+            )
+            .unwrap();
+        assert!(get_image_by_id(&db, id).unwrap().is_some());
+        assert_eq!(upsert_image(&db, "image/png", &bytes).unwrap(), id);
+    }
 
     #[test]
     fn test_upsert_image_returns_same_id_for_same_bytes() {

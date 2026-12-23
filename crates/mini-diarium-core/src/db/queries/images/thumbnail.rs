@@ -3,6 +3,7 @@
 //! The thumbnail is encrypted with the same master key as the full image, so a
 //! picker listing never touches plaintext on disk.
 
+use super::PictureError;
 use crate::db::schema::DatabaseConnection;
 use image::codecs::png::PngEncoder;
 use image::{GenericImageView, ImageEncoder};
@@ -25,9 +26,12 @@ pub(super) struct ImageStorageMetadata {
 pub(super) fn prepare_image_storage_metadata(
     db: &DatabaseConnection,
     plaintext_bytes: &[u8],
-) -> Result<ImageStorageMetadata, String> {
-    let decoded = image::load_from_memory(plaintext_bytes)
-        .map_err(|e| format!("Failed to decode image for thumbnail generation: {}", e))?;
+) -> Result<ImageStorageMetadata, PictureError> {
+    let decoded = image::load_from_memory(plaintext_bytes).map_err(|e| {
+        PictureError::Unreadable(format!(
+            "Failed to decode image for thumbnail generation: {e}"
+        ))
+    })?;
     let (width, height) = decoded.dimensions();
     let thumbnail = if width > THUMBNAIL_MAX_EDGE || height > THUMBNAIL_MAX_EDGE {
         decoded.thumbnail(THUMBNAIL_MAX_EDGE, THUMBNAIL_MAX_EDGE)
