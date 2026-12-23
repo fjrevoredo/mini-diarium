@@ -3,7 +3,7 @@ use log::{info, warn};
 #[cfg(any(target_os = "windows", target_os = "macos", test))]
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::{atomic::AtomicBool, Arc, Mutex};
+use std::sync::{atomic::AtomicBool, Arc, Mutex, MutexGuard};
 #[cfg(any(target_os = "windows", target_os = "macos", test))]
 use std::sync::{atomic::Ordering, mpsc, PoisonError};
 #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -72,6 +72,7 @@ impl JournalPaths {
 /// Shared state for the database connection
 pub struct DiaryState {
     pub(crate) searches: super::search::SearchGeneration,
+    pub(crate) jobs: super::jobs::Jobs,
     pub db: Mutex<Option<DatabaseConnection>>,
     pub(crate) paths: Mutex<JournalPaths>,
     /// App data directory — always the fixed system location, used for config.json.
@@ -134,6 +135,7 @@ impl DiaryState {
     pub fn new(db_path: PathBuf, backups_dir: PathBuf, app_data_dir: PathBuf) -> Self {
         Self {
             searches: Default::default(),
+            jobs: Default::default(),
             db: Mutex::new(None),
             paths: Mutex::new(
                 JournalPaths::build(&app_data_dir, db_path, backups_dir, None)
@@ -226,6 +228,9 @@ fn lock_diary_inner_for_session(
     completion: LockCompletion,
     connection_taken: Option<&AtomicBool>,
 ) -> Result<bool, String> {
+    // A lock for one session must not cancel a job of a newer session. Its caller,
+    // `auto_lock_after_flush_core`, holds this guard already.
+    let _no_jobs = expected_session.is_none().then(|| state.jobs.close());
     if expected_session.is_none() {
         state.searches.cancel();
         // First, and unconditionally: a snapshot opened for inspection holds a decrypted database
@@ -462,6 +467,8 @@ where
     L: FnOnce(&DiaryState, u64, &AtomicBool) -> Result<bool, String>,
     N: FnOnce(OsLockOutcome),
 {
+    // Before the first `db` access, because a job can hold it. An OS lock ends every job.
+    let _no_jobs = state.jobs.close();
     let target_session = state
         .db
         .lock()
@@ -631,6 +638,7 @@ pub(crate) fn auto_lock_diary_if_unlocked(
     app: AppHandle<Wry>,
     reason: &str,
 ) -> Result<bool, String> {
+    let _no_jobs = state.jobs.close();
     state.searches.cancel();
     emit_diary_locking(&app, reason);
     let did_lock = lock_diary_inner(&state)?;
@@ -643,17 +651,66 @@ pub(crate) fn auto_lock_diary_if_unlocked(
     Ok(did_lock)
 }
 
+/// Access to the journal, optionally only to the one that was open at an earlier moment.
+#[derive(Clone, Copy)]
+pub(crate) struct JournalRef<'a> {
+    state: &'a DiaryState,
+    /// [`super::jobs::Jobs::transitions`] at that moment. The outer `None` accepts any journal.
+    called: Option<Option<u64>>,
+}
+
+impl<'a> From<&'a DiaryState> for JournalRef<'a> {
+    fn from(state: &'a DiaryState) -> Self {
+        Self {
+            state,
+            called: None,
+        }
+    }
+}
+
+impl std::ops::Deref for JournalRef<'_> {
+    type Target = DiaryState;
+    fn deref(&self) -> &DiaryState {
+        self.state
+    }
+}
+
+impl<'a> JournalRef<'a> {
+    pub(crate) fn called_at(state: &'a DiaryState, transitions: Option<u64>) -> Self {
+        Self {
+            state,
+            called: Some(transitions),
+        }
+    }
+
+    /// Every path that takes the journal away counts itself before it waits for `db`, so an
+    /// equal number under this guard means that the journal is still the same.
+    pub(crate) fn lock_db(self) -> Result<MutexGuard<'a, Option<DatabaseConnection>>, String> {
+        let guard = self
+            .state
+            .db
+            .lock()
+            .map_err(|_| "Journal state lock failed".to_string())?;
+        match self.called {
+            Some(called) if called.is_none() || called != self.state.jobs.transitions() => {
+                Err("Journal session changed".to_string())
+            }
+            _ => Ok(guard),
+        }
+    }
+}
+
 /// Acquires the DB lock, checks that the journal is unlocked, then calls `f` with a
 /// reference to the connection.  Centralises the 4-line preamble that every command
 /// that reads or writes entries would otherwise repeat.
-pub(crate) fn with_unlocked_db<F, T>(state: &DiaryState, f: F) -> Result<T, String>
+pub(crate) fn with_unlocked_db<'a, F, T>(
+    journal: impl Into<JournalRef<'a>>,
+    f: F,
+) -> Result<T, String>
 where
     F: FnOnce(&DatabaseConnection) -> Result<T, String>,
 {
-    let db_state = state
-        .db
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?;
+    let db_state = journal.into().lock_db()?;
     let db = db_state.as_ref().ok_or("Journal must be unlocked")?;
     f(db)
 }
@@ -728,6 +785,30 @@ mod tests {
     use crate::db::create_database;
     use std::time::Duration;
     use test_helpers::make_state;
+
+    #[test]
+    fn an_os_lock_cancels_the_job_before_it_reads_the_session() {
+        let (_fixture, state, db_path, _) = test_helpers::make_state("os_lock_job");
+        *state.db.lock().unwrap() = Some(create_database(&db_path, "test".to_string()).unwrap());
+        let outcome = crate::commands::jobs::tests::assert_cancels_job(&state, |state| {
+            auto_lock_after_flush_core(
+                state,
+                Instant::now() + Duration::from_secs(1),
+                |_, _| true,
+                |state, session, taken| {
+                    lock_diary_inner_for_session(
+                        state,
+                        Some(session),
+                        LockCompletion::Detached,
+                        Some(taken),
+                    )
+                },
+                |_| {},
+            )
+        });
+        assert!(matches!(outcome.unwrap(), OsLockOutcome::Locked { .. }));
+        assert!(state.db.lock().unwrap().is_none());
+    }
 
     #[test]
     fn test_with_unlocked_db_locked_returns_error() {

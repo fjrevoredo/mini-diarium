@@ -118,6 +118,7 @@ pub(crate) fn finish_inner(
             .map(|r| Arc::clone(&r.prepared))
             .ok_or(ERR_NO_RECOVERY)?
     };
+    let _no_jobs = state.jobs.close();
     lock_open_journal()?;
 
     let (app, dir, file) = (

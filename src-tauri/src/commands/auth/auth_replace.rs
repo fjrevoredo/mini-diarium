@@ -6,10 +6,10 @@
 //! fail-closed read of the legacy `config.json` policy flag.
 
 use log::info;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager};
 use zeroize::Zeroizing;
 
-use super::{with_same_session, with_unlocked_db, DiaryState};
+use super::{with_same_session, with_unlocked_db, DiaryState, JournalRef};
 use crate::commands::run_blocking;
 
 /// Extensions the replacement picker and command accept (DEC-002). The unlock paths keep
@@ -155,9 +155,12 @@ pub async fn replace_password_with_key_file(
 
 /// Reads the policy and the slots under one guard. An unreadable legacy flag reads as
 /// "not available".
-pub(crate) fn can_replace_password_with_key_file_inner(state: &DiaryState) -> Result<bool, String> {
+pub(crate) fn can_replace_password_with_key_file_inner<'a>(
+    journal: impl Into<JournalRef<'a>>,
+) -> Result<bool, String> {
+    let state = journal.into();
     with_unlocked_db(state, |db| {
-        match session_legacy_config_requires_all(state) {
+        match session_legacy_config_requires_all(&state) {
             Ok(legacy) => crate::auth::can_replace_password_with_key_file(db, legacy),
             Err(_) => Ok(false),
         }
@@ -166,8 +169,11 @@ pub(crate) fn can_replace_password_with_key_file_inner(state: &DiaryState) -> Re
 
 /// Whether the open session can offer password replacement with a key file. Read-only.
 #[tauri::command]
-pub fn can_replace_password_with_key_file(state: State<DiaryState>) -> Result<bool, String> {
-    can_replace_password_with_key_file_inner(&state)
+pub async fn can_replace_password_with_key_file(app: AppHandle) -> Result<bool, String> {
+    super::super::run_journal_command(app, move |journal| {
+        can_replace_password_with_key_file_inner(journal)
+    })
+    .await
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@ use crate::db::{self, DatabaseConnection, DiaryEntry};
 use crate::export::AttachmentAsset;
 pub use crate::export::PrintLabels;
 use log::{debug, error, info};
-use tauri::State;
+use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
 /// Export result containing the number of entries exported
@@ -92,7 +92,7 @@ pub fn export_json(
     state: State<DiaryState>,
 ) -> Result<ExportResult, String> {
     info!("Starting JSON export to file: {}", file_path);
-    with_unlocked_db(&state, |db| {
+    with_unlocked_db(state.inner(), |db| {
         let entries = fetch_entries(db, date_from.as_deref(), date_to.as_deref())?;
         let entries = db::resolve_image_refs_in_entries(db, entries)?;
         let tags = db::get_tags_names_map(db)?;
@@ -127,7 +127,7 @@ pub fn export_markdown(
     state: State<DiaryState>,
 ) -> Result<ExportResult, String> {
     info!("Starting Markdown export to file: {}", file_path);
-    with_unlocked_db(&state, |db| {
+    with_unlocked_db(state.inner(), |db| {
         let entries = fetch_entries(db, date_from.as_deref(), date_to.as_deref())?;
         let entries = db::resolve_image_refs_in_entries(db, entries)?;
         let tags = db::get_tags_names_map(db)?;
@@ -157,37 +157,40 @@ pub fn export_markdown(
 
 /// Generates print-optimized HTML for one or more entries; caller triggers window.print()
 #[tauri::command]
-pub fn print_entries(
+pub async fn print_entries(
     date_from: Option<String>,
     date_to: Option<String>,
     labels: PrintLabels,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<PrintResult, String> {
     if labels.months.len() != 12 {
         return Err("labels.months must have exactly 12 entries".to_string());
     }
     info!("Starting print export");
-    with_unlocked_db(&state, |db| {
-        let entries = fetch_entries(db, date_from.as_deref(), date_to.as_deref())?;
-        let entries = db::resolve_image_refs_in_entries(db, entries)?;
-        let tags = db::get_tags_names_map(db)?;
-        let attachments = db::get_attachments_map(db)?;
-        let entries_exported = entries.len();
-        let generated_at = chrono::Utc::now().format("%Y-%m-%d").to_string();
-        debug!("Generating print HTML for {} entries", entries_exported);
-        let html_output = crate::export::generate_print_html(
-            entries,
-            &tags,
-            &attachments,
-            &generated_at,
-            &labels,
-        );
-        info!("Print HTML generated: {} entries", entries_exported);
-        Ok(PrintResult {
-            entries_exported,
-            html: html_output,
+    super::run_journal_command(app, move |journal| {
+        with_unlocked_db(journal, |db| {
+            let entries = fetch_entries(db, date_from.as_deref(), date_to.as_deref())?;
+            let entries = db::resolve_image_refs_in_entries(db, entries)?;
+            let tags = db::get_tags_names_map(db)?;
+            let attachments = db::get_attachments_map(db)?;
+            let entries_exported = entries.len();
+            let generated_at = chrono::Utc::now().format("%Y-%m-%d").to_string();
+            debug!("Generating print HTML for {} entries", entries_exported);
+            let html_output = crate::export::generate_print_html(
+                entries,
+                &tags,
+                &attachments,
+                &generated_at,
+                &labels,
+            );
+            info!("Print HTML generated: {} entries", entries_exported);
+            Ok(PrintResult {
+                entries_exported,
+                html: html_output,
+            })
         })
     })
+    .await
 }
 
 #[cfg(test)]

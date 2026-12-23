@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Serialize)]
 pub struct DebugDumpResult {
@@ -147,61 +147,65 @@ struct DebugDumpContent {
 }
 
 #[tauri::command]
-pub fn generate_debug_dump(
+pub async fn generate_debug_dump(
     file_path: String,
     client_state_json: String,
-    state: State<DiaryState>,
-    registry: State<Mutex<PluginRegistry>>,
+    app: AppHandle,
 ) -> Result<DebugDumpResult, String> {
-    // Registry before DB. `run_import_plugin`/`run_export_plugin` are careful never to
-    // hold both at once, so no ordering is established by precedent — but this command
-    // does hold both, so it fixes one: registry is the outer lock. Taking the DB first
-    // here would be the inversion half of a deadlock the moment any future command holds
-    // the registry across a DB access.
-    let registry = crate::commands::plugin::lock_registry(&registry);
+    super::run_blocking(app, move |app| {
+        let state = app.state::<DiaryState>();
+        let registry = app.state::<Mutex<PluginRegistry>>();
+        // Registry before DB. `run_import_plugin`/`run_export_plugin` are careful never to
+        // hold both at once, so no ordering is established by precedent — but this command
+        // does hold both, so it fixes one: registry is the outer lock. Taking the DB first
+        // here would be the inversion half of a deadlock the moment any future command holds
+        // the registry across a DB access.
+        let registry = crate::commands::plugin::lock_registry(&registry);
 
-    let db_state = state
-        .db
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
-    let db = db_state
-        .as_ref()
-        .ok_or("Journal must be unlocked to generate a debug dump")?;
+        let db_state = state
+            .db
+            .lock()
+            .map_err(|_| "State lock poisoned".to_string())?;
+        let db = db_state
+            .as_ref()
+            .ok_or("Journal must be unlocked to generate a debug dump")?;
 
-    let paths = state.paths()?;
-    let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
+        let paths = state.paths()?;
+        let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
 
-    let client: ClientState = serde_json::from_str(&client_state_json).unwrap_or_default();
+        let client: ClientState = serde_json::from_str(&client_state_json).unwrap_or_default();
 
-    let mut content = build_debug_dump(
-        db,
-        &db_path,
-        &backups_dir,
-        &state.app_data_dir,
-        &registry,
-        client,
-    )?;
-    content.safety_backups = read_backup_stats(&paths.safety_backups);
-    content.safety_backup_health = Some(crate::backup::store_health(
-        &paths.safety_backups,
-        &db_path,
-        crate::backup::StoreKind::Safety,
-    ));
-    content.automatic_backups =
-        crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref());
-    if let Some(store) = &paths.external {
-        content.use_external_store(store, &db_path);
-    }
-    let json = serde_json::to_string_pretty(&content)
-        .map_err(|e| format!("Failed to serialize dump: {}", e))?;
+        let mut content = build_debug_dump(
+            db,
+            &db_path,
+            &backups_dir,
+            &state.app_data_dir,
+            &registry,
+            client,
+        )?;
+        content.safety_backups = read_backup_stats(&paths.safety_backups);
+        content.safety_backup_health = Some(crate::backup::store_health(
+            &paths.safety_backups,
+            &db_path,
+            crate::backup::StoreKind::Safety,
+        ));
+        content.automatic_backups =
+            crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref());
+        if let Some(store) = &paths.external {
+            content.use_external_store(store, &db_path);
+        }
+        let json = serde_json::to_string_pretty(&content)
+            .map_err(|e| format!("Failed to serialize dump: {}", e))?;
 
-    std::fs::write(&file_path, json).map_err(|e| format!("Failed to write dump: {}", e))?;
-    info!("Debug dump written to: {}", file_path);
+        std::fs::write(&file_path, json).map_err(|e| format!("Failed to write dump: {}", e))?;
+        info!("Debug dump written to: {}", file_path);
 
-    Ok(DebugDumpResult {
-        file_path,
-        generated_at: content.generated_at,
+        Ok(DebugDumpResult {
+            file_path,
+            generated_at: content.generated_at,
+        })
     })
+    .await
 }
 
 impl DebugDumpContent {

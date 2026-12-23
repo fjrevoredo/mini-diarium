@@ -3,7 +3,7 @@ use crate::db::{
     open_database_with_keypair,
 };
 use log::{info, warn};
-use tauri::{AppHandle, State, Wry};
+use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
 
 use super::DiaryState;
@@ -348,14 +348,18 @@ pub fn unlock_diary_with_keypair(key_path: String, state: State<DiaryState>) -> 
 
 /// Locks the diary (closes the database connection)
 #[tauri::command]
-pub fn lock_diary(state: State<DiaryState>, app: AppHandle<Wry>) -> Result<(), String> {
-    if !super::lock_diary_inner(&state)? {
-        return Err("Journal is not unlocked".to_string());
-    }
+pub async fn lock_diary(app: AppHandle) -> Result<(), String> {
+    super::super::run_blocking(app, move |app| {
+        let state = app.state::<DiaryState>();
+        if !super::lock_diary_inner(&state)? {
+            return Err("Journal is not unlocked".to_string());
+        }
 
-    info!("Journal locked");
-    super::emit_diary_locked(&app, "manual");
-    Ok(())
+        info!("Journal locked");
+        super::emit_diary_locked(app, "manual");
+        Ok(())
+    })
+    .await
 }
 
 /// Stateless check — returns true if the given file path exists on disk.
@@ -375,12 +379,15 @@ pub fn diary_exists(state: State<DiaryState>) -> Result<bool, String> {
 
 /// Checks if the diary is currently unlocked
 #[tauri::command]
-pub fn is_diary_unlocked(state: State<DiaryState>) -> Result<bool, String> {
-    let db_state = state
-        .db
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
-    Ok(db_state.is_some())
+pub async fn is_diary_unlocked(app: AppHandle) -> Result<bool, String> {
+    super::super::run_editor_command(app, move |state| {
+        let db_state = state
+            .db
+            .lock()
+            .map_err(|_| "State lock poisoned".to_string())?;
+        Ok(db_state.is_some())
+    })
+    .await
 }
 
 /// Gets the current diary file path
@@ -398,21 +405,21 @@ pub fn get_diary_path(state: State<DiaryState>) -> Result<String, String> {
 /// In v3, this re-wraps the master key with the new password — no entry
 /// re-encryption is needed, making it O(1) instead of O(n).
 #[tauri::command]
-pub fn change_password(
+pub async fn change_password(
     old_password: String,
     new_password: String,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    let db_state = state
-        .db
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
-    let db = db_state
-        .as_ref()
-        .ok_or("Journal must be unlocked to change password")?;
-    change_password_in(db, old_password, new_password)?;
-    info!("Password changed successfully");
-    Ok(())
+    super::super::run_journal_command(app, move |journal| {
+        let db_state = journal.lock_db()?;
+        let db = db_state
+            .as_ref()
+            .ok_or("Journal must be unlocked to change password")?;
+        change_password_in(db, old_password, new_password)?;
+        info!("Password changed successfully");
+        Ok(())
+    })
+    .await
 }
 
 /// Verifies `old_password` against the password slot and re-wraps the master key with
@@ -446,29 +453,41 @@ fn change_password_in(
 /// Resets the diary (deletes the database file)
 /// WARNING: This permanently deletes all data!
 #[tauri::command]
-pub fn reset_diary(state: State<DiaryState>, app: AppHandle<Wry>) -> Result<(), String> {
+pub async fn reset_diary(app: AppHandle) -> Result<(), String> {
+    super::super::run_blocking(app, move |app| {
+        let state = app.state::<DiaryState>();
+        if reset_diary_inner(&state)? {
+            super::emit_diary_locked(app, "manual");
+        }
+
+        let db_path = state.paths()?.db_path;
+
+        if !db_path.exists() {
+            return Err("No journal found to reset".to_string());
+        }
+
+        std::fs::remove_file(&db_path).map_err(|e| format!("Failed to delete journal: {}", e))?;
+
+        info!("Journal reset");
+        Ok(())
+    })
+    .await
+}
+
+/// Returns whether a journal was open.
+pub(crate) fn reset_diary_inner(state: &DiaryState) -> Result<bool, String> {
+    let _no_jobs = state.jobs.close();
     // Snapshot *before* the lock: locking takes the connection away, and `VACUUM INTO`
     // needs it. This is the last recoverable copy of a journal the user is about to delete.
-    crate::commands::backup_triggers::snapshot_before_destructive(&state, "reset_diary");
+    crate::commands::backup_triggers::snapshot_before_destructive(state, "reset_diary");
 
-    // Wait for the connection to actually close — `remove_file` below fails on Windows
+    // Wait for the connection to actually close: `remove_file` in the caller fails on Windows
     // while any handle to `diary.db` is still open.
-    let did_lock = super::lock_diary_inner_with(&state, super::LockCompletion::AwaitFileRelease)?;
+    let did_lock = super::lock_diary_inner_with(state, super::LockCompletion::AwaitFileRelease)?;
     if did_lock {
         info!("Journal locked");
-        super::emit_diary_locked(&app, "manual");
     }
-
-    let db_path = state.paths()?.db_path;
-
-    if !db_path.exists() {
-        return Err("No journal found to reset".to_string());
-    }
-
-    std::fs::remove_file(&db_path).map_err(|e| format!("Failed to delete journal: {}", e))?;
-
-    info!("Journal reset");
-    Ok(())
+    Ok(did_lock)
 }
 
 /// Creates a new local-only journal (no user password).

@@ -19,6 +19,7 @@ import { resetSessionState } from './session';
 import { loadAllTags } from './tags';
 import { loadDailyHeadings } from './templates';
 import { startOnboarding } from './onboarding';
+import { cancelJobForTransition, clearInterruptedJob } from './jobs';
 
 const log = createLogger('Auth');
 
@@ -80,6 +81,7 @@ async function prepareUnlockedSession(): Promise<void> {
   resetSessionState();
   resetAuthTransientState();
   setLockNotice(null);
+  clearInterruptedJob();
   setAuthState('unlocked');
   // Populate the locked-entry indicators for the freshly unlocked journal.
   // A cosmetic read failure must never send an open journal back to the lock screen.
@@ -196,6 +198,7 @@ export function goToJournalPicker(): void {
   invalidateEditorSession();
   resetAuthTransientState();
   setLockNotice(null);
+  clearInterruptedJob();
   setAuthState('journal-select');
 }
 
@@ -320,6 +323,7 @@ export function lockJournal(mode: LockMode = 'manual'): Promise<void> {
 
 async function flushForLock(attempt: LockAttempt) {
   // Dispatch before cleanup. Waiting for cancellation itself would introduce a new lock dependency.
+  cancelJobForTransition();
   void tauri.cancelSearch().catch(() => log.warn('Search cancellation unavailable'));
   const cleanup = executeCleanupCallbacks().then(() => true);
   try {

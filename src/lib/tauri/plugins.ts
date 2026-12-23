@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { ImportResult, ExportResult, ExportOptions } from './export';
+import type { JobRef } from './jobs';
 
 // Plugin commands
 /** Of a script, everything except `id` and `builtin` is an unverified claim of the file. */
@@ -84,14 +85,19 @@ export async function listExportPlugins(): Promise<PluginInfo[]> {
   return await invoke('list_export_plugins');
 }
 
-export async function runImportPlugin(pluginId: string, filePath: string): Promise<ImportResult> {
-  return await invoke('run_import_plugin', { pluginId, filePath });
+export async function runImportPlugin(
+  pluginId: string,
+  filePath: string,
+  job: JobRef,
+): Promise<ImportResult> {
+  return await invoke('run_import_plugin', { pluginId, filePath, ...job });
 }
 
 export async function runExportPlugin(
   pluginId: string,
   filePath: string,
+  job: JobRef,
   options?: ExportOptions,
 ): Promise<ExportResult> {
-  return await invoke('run_export_plugin', { pluginId, filePath, ...options });
+  return await invoke('run_export_plugin', { pluginId, filePath, ...job, ...options });
 }

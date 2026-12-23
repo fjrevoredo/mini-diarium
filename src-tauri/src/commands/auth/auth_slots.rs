@@ -1,7 +1,7 @@
 use log::info;
-use tauri::State;
+use tauri::AppHandle;
 
-use super::{with_unlocked_db, DiaryState};
+use super::{with_unlocked_db, JournalRef};
 
 /// Generates a new X25519 keypair.
 ///
@@ -46,25 +46,29 @@ pub fn write_key_file(path: String, private_key_hex: String) -> Result<(), Strin
 /// Fails if a password slot already exists — use `change_password` to update it.
 /// No existing password is required: being unlocked is the authentication.
 #[tauri::command]
-pub fn register_password(new_password: String, state: State<DiaryState>) -> Result<(), String> {
-    if new_password.is_empty() {
-        return Err("Password cannot be empty".to_string());
-    }
-
-    with_unlocked_db(&state, |db| {
-        // Reject if a password slot already exists
-        if crate::db::get_password_slot(db)?.is_some() {
-            return Err(
-                "A password method already exists. Use 'Change Password' to update it.".to_string(),
-            );
+pub async fn register_password(new_password: String, app: AppHandle) -> Result<(), String> {
+    super::super::run_journal_command(app, move |journal| {
+        if new_password.is_empty() {
+            return Err("Password cannot be empty".to_string());
         }
 
-        // Wrap the master key (already in memory) with the new password and store the slot.
-        crate::auth::add_password_slot(db, "Password", &new_password)?;
+        with_unlocked_db(journal, |db| {
+            // Reject if a password slot already exists
+            if crate::db::get_password_slot(db)?.is_some() {
+                return Err(
+                    "A password method already exists. Use 'Change Password' to update it."
+                        .to_string(),
+                );
+            }
 
-        info!("Password auth method registered");
-        Ok(())
+            // Wrap the master key (already in memory) with the new password and store the slot.
+            crate::auth::add_password_slot(db, "Password", &new_password)?;
+
+            info!("Password auth method registered");
+            Ok(())
+        })
     })
+    .await
 }
 
 /// Registers a new keypair auth method.
@@ -73,58 +77,59 @@ pub fn register_password(new_password: String, state: State<DiaryState>) -> Resu
 /// If no password slot exists, being unlocked is sufficient (same model as register_password).
 /// The master key is wrapped for the given public key and stored in auth_slots.
 #[tauri::command]
-pub fn register_keypair(
+pub async fn register_keypair(
     current_password: Option<String>,
     public_key_hex: String,
     label: String,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    with_unlocked_db(&state, |db| {
-        // Identity gate: require password verification only when a password slot exists.
-        // If no password slot, being unlocked is sufficient (same model as register_password).
-        let password_slot = crate::db::get_password_slot(db)?;
-        if let Some((_, wrapped_key)) = password_slot {
-            let pwd = current_password
-                .ok_or("Password required to add a key file when a password method exists")?;
-            let method = crate::auth::PasswordMethod::new(pwd);
-            method
-                .unwrap_master_key(&wrapped_key)
-                .map_err(|_| "Incorrect password".to_string())?;
-        }
+    super::super::run_journal_command(app, move |journal| {
+        with_unlocked_db(journal, |db| {
+            // Identity gate: require password verification only when a password slot exists.
+            // If no password slot, being unlocked is sufficient (same model as register_password).
+            let password_slot = crate::db::get_password_slot(db)?;
+            if let Some((_, wrapped_key)) = password_slot {
+                let pwd = current_password
+                    .ok_or("Password required to add a key file when a password method exists")?;
+                let method = crate::auth::PasswordMethod::new(pwd);
+                method
+                    .unwrap_master_key(&wrapped_key)
+                    .map_err(|_| "Incorrect password".to_string())?;
+            }
 
-        // Decode public key
-        let pub_key_vec =
-            hex::decode(&public_key_hex).map_err(|_| "Invalid public key hex".to_string())?;
-        if pub_key_vec.len() != 32 {
-            return Err("Invalid public key: expected 32 bytes".to_string());
-        }
-        let mut pub_key = [0u8; 32];
-        pub_key.copy_from_slice(&pub_key_vec);
+            // Decode public key
+            let pub_key_vec =
+                hex::decode(&public_key_hex).map_err(|_| "Invalid public key hex".to_string())?;
+            if pub_key_vec.len() != 32 {
+                return Err("Invalid public key: expected 32 bytes".to_string());
+            }
+            let mut pub_key = [0u8; 32];
+            pub_key.copy_from_slice(&pub_key_vec);
 
-        // Reject duplicate public key registrations
-        if crate::db::get_keypair_slot_by_pubkey(db, &pub_key_vec)?.is_some() {
-            return Err("A keypair with this public key is already registered".to_string());
-        }
+            // Reject duplicate public key registrations
+            if crate::db::get_keypair_slot_by_pubkey(db, &pub_key_vec)?.is_some() {
+                return Err("A keypair with this public key is already registered".to_string());
+            }
 
-        // Wrap master_key for the new keypair using the session key and store the slot.
-        crate::auth::add_keypair_slot(db, &label, pub_key)?;
+            // Wrap master_key for the new keypair using the session key and store the slot.
+            crate::auth::add_keypair_slot(db, &label, pub_key)?;
 
-        // The label is user-supplied and these records are captured into the debug dump.
-        info!("Keypair auth method registered");
-        Ok(())
+            // The label is user-supplied and these records are captured into the debug dump.
+            info!("Keypair auth method registered");
+            Ok(())
+        })
     })
+    .await
 }
 
 /// Pure inner of `remove_auth_method` — takes `&DiaryState` so it can be tested without Tauri.
-pub(crate) fn remove_auth_method_inner(
+pub(crate) fn remove_auth_method_inner<'a>(
     slot_id: i64,
     current_password: Option<String>,
-    state: &DiaryState,
+    journal: impl Into<JournalRef<'a>>,
 ) -> Result<(), String> {
-    let db_state = state
-        .db
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
+    let state = journal.into();
+    let db_state = state.lock_db()?;
     let db = db_state.as_ref().ok_or("Journal must be unlocked")?;
 
     // Look up the type of the slot being removed (must happen before deletion)
@@ -191,17 +196,23 @@ pub(crate) fn remove_auth_method_inner(
 /// If no password slot exists, being unlocked is sufficient.
 /// Refuses to remove the last auth method.
 #[tauri::command]
-pub fn remove_auth_method(
+pub async fn remove_auth_method(
     slot_id: i64,
     current_password: Option<String>,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    // Removing a credential is irreversible and locks the user out of one way in. Snapshot
-    // first — note that the snapshot keeps the slot being removed, which is a disclosure the
-    // Backups panel has to make rather than a bug.
-    crate::commands::backup_triggers::snapshot_before_destructive(&state, "remove_auth_method");
+    super::super::run_journal_command(app, move |journal| {
+        // Removing a credential is irreversible and locks the user out of one way in. Snapshot
+        // first — note that the snapshot keeps the slot being removed, which is a disclosure the
+        // Backups panel has to make rather than a bug.
+        crate::commands::backup_triggers::snapshot_before_destructive(
+            &journal,
+            "remove_auth_method",
+        );
 
-    remove_auth_method_inner(slot_id, current_password, &state)
+        remove_auth_method_inner(slot_id, current_password, journal)
+    })
+    .await
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────

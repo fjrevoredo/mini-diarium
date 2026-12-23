@@ -740,6 +740,18 @@
     "selectFilePlease": "请先选择文件",
     "selectFormatPlease": "请先选择导入格式"
   },
+  "jobs": {
+    "progressBytes": "{{ read }} / {{ total }}",
+    "progressEntries": "条目：{{ count }}",
+    "progressEntriesOf": "条目：{{ count }} / {{ total }}",
+    "stopping": "正在停止…",
+    "importLockHint": "如果日记在导入期间锁定，导入会停止，并且不会导入任何内容。",
+    "exportLockHint": "如果日记在导出期间锁定，导出会停止，并且不会保存任何文件。",
+    "importCancelled": "导入已取消。未导入任何内容。",
+    "exportCancelled": "导出已取消。未保存任何文件。",
+    "importInterrupted": "由于日记被锁定或关闭，导入已停止。未导入任何内容。",
+    "exportInterrupted": "由于日记被锁定或关闭，导出已停止。未保存任何文件。"
+  },
   "plugins": {
     "title": "插件",
     "intro": "插件为导入和导出添加格式，对此设备上的所有日记都有效。",
@@ -954,6 +966,10 @@
     "attachmentNotFound": "此附件已不存在。",
     "attachmentExtensionMismatch": "请使用与附件相同的文件扩展名保存副本。",
     "attachmentProtectedDestination": "此位置属于日记，无法覆盖。请选择其他位置。",
+    "jobCancelled": "操作已取消。",
+    "jobRunning": "另一个导入或导出仍在进行。请在其完成后重试。",
+    "diskSpace": "磁盘可用空间不足。请释放一些空间，然后重试。",
+    "sessionChanged": "日记在此期间已锁定或已更改。请重试。",
     "exportJournalChanged": "导出期间日记发生了变化。请重新运行导出。",
     "importJournalChanged": "导入期间日记发生了变化。未导入任何内容。请重新运行导入。",
     "importInvalidDate": "文件中的第 {{ entry }} 个条目的日期无效。日期必须是 YYYY-MM-DD 格式的真实日期。未导入任何内容。",

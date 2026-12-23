@@ -17,7 +17,7 @@
 //! writing.
 
 use log::{info, warn};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager};
 
 use super::backup::{BackupRef, LockedStore};
 use crate::backup::{
@@ -208,8 +208,8 @@ fn current_inspection<'a>(
 /// path already closes the inspection, so this is belt-and-braces against a future caller
 /// that populates `inspection` by some other route.
 #[tauri::command]
-pub fn list_backup_entries(state: State<DiaryState>) -> Result<Vec<SnapshotEntry>, String> {
-    list_backup_entries_inner(&state)
+pub async fn list_backup_entries(app: AppHandle) -> Result<Vec<SnapshotEntry>, String> {
+    super::run_editor_command(app, list_backup_entries_inner).await
 }
 
 /// The testable core of [`list_backup_entries`]. See [`open_backup_readonly_inner`].
@@ -232,10 +232,10 @@ pub(crate) fn list_backup_entries_inner(state: &DiaryState) -> Result<Vec<Snapsh
 /// one additionally needs live entry content (word counts) to compare against, not just the
 /// snapshot's.
 #[tauri::command]
-pub fn list_backup_entries_with_status(
-    state: State<DiaryState>,
+pub async fn list_backup_entries_with_status(
+    app: AppHandle,
 ) -> Result<Vec<SnapshotEntryDiff>, String> {
-    list_backup_entries_with_status_inner(&state)
+    super::run_editor_command(app, list_backup_entries_with_status_inner).await
 }
 
 /// The testable core of [`list_backup_entries_with_status`]. See

@@ -14,6 +14,7 @@ import { useI18n } from '../../i18n';
 import { mapTauriError } from '../../lib/errors';
 import { createPluginListLoader } from '../../lib/createPluginListLoader';
 import { editorSession } from '../../state/editorSession';
+import { runJob } from '../../state/jobs';
 import { preferences } from '../../state/preferences';
 import { X, FileUp, CheckCircle, AlertCircle } from '@lucide/solid';
 
@@ -106,7 +107,7 @@ export default function ImportOverlay(props: ImportOverlayProps) {
 
     try {
       const session = editorSession();
-      const importResult = await runImportPlugin(pluginId, file);
+      const importResult = await runJob('import', (job) => runImportPlugin(pluginId, file, job));
       if (session !== editorSession()) return;
       setResult(importResult);
       if (importResult.entries_imported > 0) props.onImportComplete?.();

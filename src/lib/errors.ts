@@ -37,6 +37,10 @@ const EXACT_MESSAGES: Readonly<Record<string, Parameters<T>[0] | undefined>> = {
   'The journal cannot be saved in this folder': 'errors.recovery.cannotSave',
   'This recovery is no longer open. Select the backup file again': 'errors.recovery.expired',
   'The plugins folder could not be opened': 'errors.plugin.folderNotOpened',
+  'The operation was cancelled': 'errors.jobCancelled',
+  'Another import or export is running': 'errors.jobRunning',
+  'There is not enough free disk space': 'errors.diskSpace',
+  'Journal session changed': 'errors.sessionChanged',
 };
 
 /** Whether a folder change failed only because the list of backups in the folder is damaged. */

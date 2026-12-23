@@ -1,0 +1,347 @@
+//! Admits one import or export at a time and cancels it before the journal goes away.
+//!
+//! Nothing here uses the `db` mutex, because a running job can hold it. See
+//! `docs/decisions/2026-12-imports-exports-any-size.md`.
+
+use super::auth::DiaryState;
+use mini_diarium_core::job::{JobControl, JobProgress, ERR_CANCELLED};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use tauri::State;
+
+pub(crate) const ERR_JOB_RUNNING: &str = "Another import or export is running";
+
+#[derive(Default)]
+struct Slots {
+    /// The number of [`AdmissionClosed`] guards that exist.
+    closers: usize,
+    running: Option<(String, Arc<JobControl>)>,
+    /// A cancel can overtake the start of its job, because both are separate IPC calls.
+    last_cancelled: Option<String>,
+    /// Counts the calls of [`Jobs::close`]. An equal number means the same open journal.
+    transitions: u64,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Jobs(Arc<Mutex<Slots>>);
+
+impl Jobs {
+    fn slots(&self) -> MutexGuard<'_, Slots> {
+        // Each change of `Slots` is one assignment, so a panic cannot leave it half done.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Admits a job. Call this before the work is scheduled, so that a lock between the two
+    /// cancels it.
+    pub(crate) fn begin(&self, id: String) -> Result<RunningJob, String> {
+        let mut slots = self.slots();
+        if slots.closers > 0 || slots.last_cancelled.as_ref() == Some(&id) {
+            return Err(ERR_CANCELLED.to_string());
+        }
+        if slots.running.is_some() {
+            return Err(ERR_JOB_RUNNING.to_string());
+        }
+        let control = Arc::new(JobControl::default());
+        slots.running = Some((id, Arc::clone(&control)));
+        Ok(RunningJob {
+            jobs: self.clone(),
+            control,
+        })
+    }
+
+    /// Cancels the running job and refuses new ones until the guard drops.
+    ///
+    /// Every path that locks, switches, replaces, moves or closes the journal calls this
+    /// before it waits for `backup_ops` or `db`.
+    #[must_use = "the admission opens again when the guard drops"]
+    pub(crate) fn close(&self) -> AdmissionClosed {
+        let mut slots = self.slots();
+        slots.closers += 1;
+        slots.transitions += 1;
+        if let Some((_, control)) = &slots.running {
+            control.cancel();
+        }
+        AdmissionClosed(self.clone())
+    }
+
+    /// The number of lock, switch and similar paths until now, or `None` while one runs.
+    pub(crate) fn transitions(&self) -> Option<u64> {
+        let slots = self.slots();
+        (slots.closers == 0).then_some(slots.transitions)
+    }
+
+    fn cancel(&self, id: String) {
+        let mut slots = self.slots();
+        match &slots.running {
+            Some((running, control)) if *running == id => {
+                control.cancel();
+            }
+            _ => slots.last_cancelled = Some(id),
+        }
+    }
+
+    fn progress(&self, id: &str) -> Option<JobProgress> {
+        self.slots()
+            .running
+            .as_ref()
+            .filter(|(running, _)| running == id)
+            .map(|(_, control)| control.progress())
+    }
+}
+
+/// Ends the job when it drops.
+pub(crate) struct RunningJob {
+    jobs: Jobs,
+    pub(crate) control: Arc<JobControl>,
+}
+
+impl Drop for RunningJob {
+    fn drop(&mut self) {
+        self.jobs.slots().running = None;
+    }
+}
+
+pub(crate) struct AdmissionClosed(Jobs);
+
+impl Drop for AdmissionClosed {
+    fn drop(&mut self) {
+        self.0.slots().closers -= 1;
+    }
+}
+
+/// Cancels the job, or refuses it if it has not started yet.
+#[tauri::command]
+pub fn cancel_job(job_id: String, state: State<DiaryState>) {
+    state.jobs.cancel(job_id);
+}
+
+/// The progress of a job, or nothing if it does not run.
+#[tauri::command]
+pub fn get_job_progress(job_id: String, state: State<DiaryState>) -> Option<JobProgress> {
+    state.jobs.progress(&job_id)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::commands::auth::test_helpers::make_state;
+    use crate::commands::auth::{self, lock_diary_inner};
+    use crate::db::{create_database, create_database_auto};
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    /// How long a path may wait for a job that holds the journal. The job polls every 5 ms;
+    /// the rest is for a busy test machine.
+    const BOUND: Duration = Duration::from_secs(10);
+
+    /// Runs `path` while a job holds `db` until it is cancelled. Fails if the job was not
+    /// cancelled in time.
+    pub(crate) fn assert_cancels_job<T: Send>(
+        state: &DiaryState,
+        path: impl FnOnce(&DiaryState) -> T + Send,
+    ) -> T {
+        let job = state.jobs.begin("held".into()).unwrap();
+        let (holds, held) = mpsc::channel();
+        let result = std::thread::scope(|scope| {
+            let worker = scope.spawn(move || {
+                let _db = state.db.lock().unwrap();
+                holds.send(()).unwrap();
+                let start = Instant::now();
+                while !job.control.is_cancelled() {
+                    if start.elapsed() > BOUND {
+                        return false;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                true
+            });
+            held.recv().unwrap();
+            let result = path(state);
+            assert!(worker.join().unwrap(), "the path must cancel the job first");
+            result
+        });
+        // The admission is open again after the path, also when it failed.
+        drop(state.jobs.begin("next".into()).unwrap());
+        result
+    }
+
+    fn open_state(name: &str) -> (auth::test_helpers::TestFixture, DiaryState) {
+        let (fixture, state, db_path, _) = make_state(name);
+        *state.db.lock().unwrap() = Some(create_database(&db_path, "test".into()).unwrap());
+        (fixture, state)
+    }
+
+    #[test]
+    fn a_lock_cancels_the_job_that_holds_the_journal() {
+        let (_fixture, state) = open_state("jobs_lock");
+        assert!(assert_cancels_job(&state, lock_diary_inner).unwrap());
+        assert!(state.db.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_job_that_was_queued_before_a_lock_does_not_run_in_the_next_journal() {
+        let (fixture, state) = open_state("jobs_queued");
+        let job = state.jobs.begin("queued".into()).unwrap();
+        lock_diary_inner(&state).unwrap();
+        *state.db.lock().unwrap() =
+            Some(create_database_auto(fixture.path().join("other.db"), &rand::random()).unwrap());
+        assert_eq!(job.control.check().unwrap_err(), ERR_CANCELLED);
+        assert_eq!(job.control.begin_commit().unwrap_err(), ERR_CANCELLED);
+    }
+
+    #[test]
+    fn a_command_that_waited_for_a_job_does_not_run_in_another_journal() {
+        let (fixture, state) = open_state("jobs_waiting");
+        let open = |state: &DiaryState| {
+            let path = fixture.path().join("other.db");
+            *state.db.lock().unwrap() = Some(create_database_auto(path, &rand::random()).unwrap());
+        };
+        let create_tag = |called| {
+            auth::with_unlocked_db(auth::JournalRef::called_at(&state, called), |db| {
+                crate::db::create_tag(db, "tag").map(|_| ())
+            })
+        };
+        create_tag(state.jobs.transitions()).unwrap();
+
+        let called = state.jobs.transitions();
+        lock_diary_inner(&state).unwrap();
+        open(&state);
+        assert_eq!(create_tag(called).unwrap_err(), "Journal session changed");
+
+        // A call in the middle of a lock or switch belongs to no journal.
+        let closing = state.jobs.close();
+        let called = state.jobs.transitions();
+        assert!(create_tag(called).is_err());
+        drop(closing);
+        assert!(create_tag(called).is_err());
+
+        create_tag(state.jobs.transitions()).unwrap();
+    }
+
+    #[test]
+    fn one_job_runs_at_a_time() {
+        let jobs = Jobs::default();
+        let first = jobs.begin("1".into()).unwrap();
+        assert_eq!(jobs.begin("2".into()).err().unwrap(), ERR_JOB_RUNNING);
+        drop(first);
+        jobs.begin("3".into()).unwrap();
+    }
+
+    #[test]
+    fn admission_stays_closed_until_the_last_guard_drops() {
+        let jobs = Jobs::default();
+        let outer = jobs.close();
+        drop(jobs.close());
+        assert_eq!(jobs.begin("1".into()).err().unwrap(), ERR_CANCELLED);
+        drop(outer);
+        jobs.begin("2".into()).unwrap();
+    }
+
+    #[test]
+    fn a_cancel_that_overtakes_its_job_refuses_only_that_job() {
+        let jobs = Jobs::default();
+        jobs.cancel("early".into());
+        assert_eq!(jobs.begin("early".into()).err().unwrap(), ERR_CANCELLED);
+        let job = jobs.begin("other".into()).unwrap();
+        jobs.cancel("unrelated".into());
+        assert!(!job.control.is_cancelled());
+        jobs.cancel("other".into());
+        assert!(job.control.is_cancelled());
+    }
+
+    #[test]
+    fn progress_is_visible_only_for_the_running_job() {
+        let jobs = Jobs::default();
+        assert_eq!(jobs.progress("1"), None);
+        let job = jobs.begin("1".into()).unwrap();
+        job.control.add_entry();
+        assert_eq!(jobs.progress("1").unwrap().entries_done, 1);
+        assert_eq!(jobs.progress("2"), None);
+    }
+
+    #[test]
+    fn a_job_ends_when_its_thread_panics() {
+        let jobs = Jobs::default();
+        let job = jobs.begin("1".into()).unwrap();
+        let panicked = std::thread::spawn(move || {
+            let _job = job;
+            panic!("deliberately panicking in a job for a test");
+        })
+        .join();
+        assert!(panicked.is_err());
+        jobs.begin("2".into()).unwrap();
+    }
+
+    #[test]
+    fn a_folder_move_cancels_the_job() {
+        let (fixture, state) = open_state("jobs_move");
+        let target = fixture.path().join("moved");
+        std::fs::create_dir(&target).unwrap();
+        assert_cancels_job(&state, |state| {
+            auth::change_diary_directory_with_auto_lock_inner(target.to_str().unwrap(), state, true)
+        })
+        .unwrap();
+        assert!(state.db.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_reset_cancels_the_job() {
+        let (_fixture, state) = open_state("jobs_reset");
+        assert!(assert_cancels_job(&state, auth::reset_diary_inner).unwrap());
+        assert!(state.db.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_restore_cancels_the_job_also_when_it_fails() {
+        let (_fixture, state) = open_state("jobs_restore");
+        assert_cancels_job(&state, |state| {
+            crate::commands::backup::restore_backup_inner("missing.db".to_string(), state)
+        })
+        .unwrap_err();
+    }
+
+    #[test]
+    fn a_switch_cancels_the_job() {
+        let (_fixture, state) = open_state("jobs_switch");
+        assert_cancels_job(&state, |state| {
+            auth::switch_journal_inner("missing".into(), state)
+        })
+        .unwrap_err();
+    }
+
+    #[test]
+    fn removing_the_open_journal_cancels_the_job() {
+        let (_fixture, state) = open_state("jobs_remove");
+        state.paths.lock().unwrap().journal_id = Some("j1".into());
+        assert_cancels_job(&state, |state| {
+            auth::remove_registration("j1", false, 0, state, || {
+                lock_diary_inner(state).map(|_| ())
+            })
+        })
+        // The test journal is open but not in the list.
+        .unwrap_err();
+        assert!(state.db.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_window_close_cancels_the_job() {
+        let (_fixture, state) = open_state("jobs_exit");
+        assert_cancels_job(&state, |state| {
+            let _no_jobs = crate::exit::cancel_work(state);
+            drop(state.db.lock().unwrap());
+        });
+    }
+
+    #[test]
+    fn the_admission_is_open_after_each_path_that_opens_a_journal() {
+        let (_fixture, state, _, _) = make_state("jobs_open");
+        let admits = || drop(state.jobs.begin("1".into()).unwrap());
+        auth::perform_unlock(auth::UnlockMode::Password("wrong".into()), &state).unwrap_err();
+        admits();
+        *state.db.lock().unwrap() =
+            Some(create_database(&state.paths().unwrap().db_path, "test".into()).unwrap());
+        lock_diary_inner(&state).unwrap();
+        admits();
+        auth::perform_unlock(auth::UnlockMode::Password("test".into()), &state).unwrap();
+        admits();
+    }
+}

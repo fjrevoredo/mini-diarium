@@ -1,7 +1,7 @@
 use log::info;
-use tauri::State;
+use tauri::AppHandle;
 
-use super::DiaryState;
+use super::JournalRef;
 
 /// Enables or disables the require-all-auth flag for the active journal.
 ///
@@ -10,15 +10,19 @@ use super::DiaryState;
 /// non-auto auth methods to be registered. The flag is stored in `db_settings` inside
 /// the database file (schema v6+) so it cannot be stripped by config manipulation.
 #[tauri::command]
-pub fn set_require_all_auth(enabled: bool, state: State<DiaryState>) -> Result<(), String> {
-    set_require_all_auth_inner(enabled, &state)
+pub async fn set_require_all_auth(enabled: bool, app: AppHandle) -> Result<(), String> {
+    super::super::run_journal_command(app, move |journal| {
+        set_require_all_auth_inner(enabled, journal)
+    })
+    .await
 }
 
-pub(crate) fn set_require_all_auth_inner(enabled: bool, state: &DiaryState) -> Result<(), String> {
-    let db_state = state
-        .db
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
+pub(crate) fn set_require_all_auth_inner<'a>(
+    enabled: bool,
+    journal: impl Into<JournalRef<'a>>,
+) -> Result<(), String> {
+    let state = journal.into();
+    let db_state = state.lock_db()?;
     let db = db_state.as_ref().ok_or("Journal must be unlocked")?;
 
     if enabled {

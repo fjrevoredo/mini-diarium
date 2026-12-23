@@ -18,6 +18,7 @@ import {
 import { mapTauriError } from '../../lib/errors';
 import { createPluginListLoader } from '../../lib/createPluginListLoader';
 import { useI18n } from '../../i18n';
+import { runJob } from '../../state/jobs';
 import { preferences } from '../../state/preferences';
 import { isValidDate, addMonths, addDays } from '../../lib/dates';
 import { X, FileDown, CheckCircle, AlertCircle, Printer } from '@lucide/solid';
@@ -232,7 +233,9 @@ export default function ExportOverlay(props: ExportOverlayProps) {
         return;
       }
 
-      const exportResult = await runExportPlugin(plugin.id, filePath, computedExportOptions());
+      const exportResult = await runJob('export', (job) =>
+        runExportPlugin(plugin.id, filePath, job, computedExportOptions()),
+      );
       setResult(exportResult);
     } catch (err) {
       // Without the error: a script can put journal text into its message, and this log goes

@@ -8,12 +8,12 @@
 //! `read_file_bytes` / `write_pdf_file` in `files.rs`; each command still validates what it
 //! can on its own (regular file, size, extension match).
 
-use crate::commands::auth::{with_same_session, with_unlocked_db, DiaryState};
+use crate::commands::auth::{with_same_session, with_unlocked_db, DiaryState, JournalRef};
 use crate::commands::run_blocking;
 use crate::db::{self, AttachmentSummary};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager};
 use zeroize::Zeroizing;
 
 const ERR_NOT_FOUND: &str = "Attachment not found";
@@ -200,13 +200,13 @@ pub async fn add_entry_attachment(
     .await
 }
 
-pub(crate) fn remove_entry_attachment_inner(
+pub(crate) fn remove_entry_attachment_inner<'a>(
     entry_id: i64,
     attachment_id: i64,
-    state: &DiaryState,
+    journal: impl Into<JournalRef<'a>>,
 ) -> Result<(), String> {
     // Core refuses a locked entry with `db::ERR_ENTRY_LOCKED` (TODO-0071).
-    with_unlocked_db(state, |db| {
+    with_unlocked_db(journal, |db| {
         if !db::remove_attachment_from_entry(db, entry_id, attachment_id)? {
             return Err(ERR_NOT_FOUND.to_string());
         }
@@ -217,22 +217,26 @@ pub(crate) fn remove_entry_attachment_inner(
 /// Detaches an attachment from the entry; the encrypted blob is deleted once no entry
 /// links it any more.
 #[tauri::command]
-pub fn remove_entry_attachment(
+pub async fn remove_entry_attachment(
     entry_id: i64,
     attachment_id: i64,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    remove_entry_attachment_inner(entry_id, attachment_id, &state)
+    super::run_journal_command(app, move |journal| {
+        remove_entry_attachment_inner(entry_id, attachment_id, journal)
+    })
+    .await
 }
 
-pub(crate) fn save_attachment_copy_inner(
+pub(crate) fn save_attachment_copy_inner<'a>(
     entry_id: i64,
     attachment_id: i64,
     dest_path: &str,
-    state: &DiaryState,
+    journal: impl Into<JournalRef<'a>>,
 ) -> Result<(), String> {
+    let state = journal.into();
     let dest = Path::new(dest_path);
-    ensure_safe_destination(dest, state)?;
+    ensure_safe_destination(dest, &state)?;
     // Decrypt under the DB lock, write after releasing it. Saving a copy is a read, so it
     // stays allowed on a locked entry.
     let bytes = with_unlocked_db(state, |db| {
@@ -261,13 +265,16 @@ pub(crate) fn save_attachment_copy_inner(
 /// Decrypts an attachment straight to `dest_path` (chosen in the frontend save dialog).
 /// No temporary plaintext file is created.
 #[tauri::command]
-pub fn save_attachment_copy(
+pub async fn save_attachment_copy(
     entry_id: i64,
     attachment_id: i64,
     dest_path: String,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    save_attachment_copy_inner(entry_id, attachment_id, &dest_path, &state)
+    super::run_journal_command(app, move |journal| {
+        save_attachment_copy_inner(entry_id, attachment_id, &dest_path, journal)
+    })
+    .await
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@ import { createSignal } from 'solid-js';
 import { createImmediateBoolean } from '../lib/createImmediateValue';
 import * as tauri from '../lib/tauri';
 import { executeCleanupCallbacks } from './entries';
+import { cancelJobForTransition } from './jobs';
 
 const [journals, setJournals] = createSignal<tauri.JournalConfig[]>([]);
 const [activeJournalId, setActiveJournalId] = createSignal<string | null>(null);
@@ -20,6 +21,7 @@ export async function switchJournal(id: string): Promise<void> {
   switchInFlight = true;
   setIsSwitching(true);
   try {
+    cancelJobForTransition();
     await drainEditor(async () => {
       await executeCleanupCallbacks();
       await tauri.switchJournal(id);
@@ -49,6 +51,7 @@ export async function recoverJournal(
   path: string,
   dbFilename: string,
 ): Promise<void> {
+  cancelJobForTransition();
   await tauri.finishJournalRecovery(token, name, path, dbFilename);
   invalidateEditorSession();
   await loadJournals();

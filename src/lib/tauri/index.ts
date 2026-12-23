@@ -5,6 +5,7 @@ export * from './search';
 export * from './navigation';
 export * from './statistics';
 export * from './export';
+export * from './jobs';
 export * from './plugins';
 export * from './files';
 export * from './backup';

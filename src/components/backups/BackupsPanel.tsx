@@ -11,6 +11,7 @@ import { executeCleanupCallbacks } from '../../state/entries';
 import { refreshAfterRestore } from '../../state/session';
 import { drainEditor, reconcileRestore } from '../../state/editorSession';
 import { sessionLost } from '../../state/auth';
+import { cancelJobForTransition } from '../../state/jobs';
 import { confirmInApp } from '../../state/confirm-dialog';
 import { createLogger } from '../../lib/logger';
 import BackupPlace from './BackupPlace';
@@ -280,6 +281,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
         // Flush any pending edit into the live journal first, so it is captured by the safety
         // snapshot the backend takes before swapping the file. Without this, unsaved typing
         // would simply vanish — captured by neither the restored content nor the safety copy.
+        cancelJobForTransition();
         const result = await drainEditor(async () => {
           await executeCleanupCallbacks();
           return reconcileRestore(() => tauri.restoreBackup(ref), refreshAfterRestore, sessionLost);

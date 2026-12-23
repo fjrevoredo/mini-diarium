@@ -463,20 +463,26 @@ pub(crate) fn backup_places(id: &str, state: &DiaryState) -> Result<BackupPlaces
 /// `delete_waiting_backups` is the number of waiting backups that the user agreed to delete.
 /// The removal is refused when more of them wait.
 #[tauri::command]
-pub fn remove_journal(
+pub async fn remove_journal(
     id: String,
     delete_safety_backups: Option<bool>,
     delete_waiting_backups: Option<usize>,
-    state: State<DiaryState>,
-    app: AppHandle<Wry>,
+    app: AppHandle,
 ) -> Result<bool, String> {
-    remove_registration(
-        &id,
-        delete_safety_backups.unwrap_or_default(),
-        delete_waiting_backups.unwrap_or_default(),
-        &state,
-        || super::auto_lock_diary_if_unlocked(state.clone(), app, "journal removal").map(|_| ()),
-    )
+    super::super::run_blocking(app, move |app| {
+        let state = app.state::<DiaryState>();
+        remove_registration(
+            &id,
+            delete_safety_backups.unwrap_or_default(),
+            delete_waiting_backups.unwrap_or_default(),
+            &state,
+            || {
+                super::auto_lock_diary_if_unlocked(state.clone(), app.clone(), "journal removal")
+                    .map(|_| ())
+            },
+        )
+    })
+    .await
 }
 
 pub(crate) fn remove_registration(
@@ -486,11 +492,13 @@ pub(crate) fn remove_registration(
     state: &DiaryState,
     lock: impl FnOnce() -> Result<(), String>,
 ) -> Result<bool, String> {
-    if is_selected(
+    let selected = is_selected(
         state,
         id,
         config::load_active_journal_id(&state.app_data_dir).as_deref(),
-    )? {
+    )?;
+    let _no_jobs = selected.then(|| state.jobs.close());
+    if selected {
         lock()?;
     }
     let _ops = state
@@ -541,6 +549,7 @@ pub fn rename_journal(id: String, name: String, state: State<DiaryState>) -> Res
 }
 
 pub(crate) fn switch_journal_inner(id: String, state: &DiaryState) -> Result<(), String> {
+    let _no_jobs = state.jobs.close();
     let _ops = state
         .backup_ops
         .lock()
@@ -559,14 +568,16 @@ pub(crate) fn switch_journal_inner(id: String, state: &DiaryState) -> Result<(),
 }
 
 #[tauri::command]
-pub fn switch_journal(
-    id: String,
-    state: State<DiaryState>,
-    app: AppHandle<Wry>,
-) -> Result<(), String> {
-    // Auto-lock if unlocked
-    super::auto_lock_diary_if_unlocked(state.clone(), app, "journal switch")?;
-    switch_journal_inner(id, &state)
+pub async fn switch_journal(id: String, app: AppHandle) -> Result<(), String> {
+    super::super::run_blocking(app, move |app| {
+        let state = app.state::<DiaryState>();
+        // One guard for both steps, so that no job starts between them.
+        let _no_jobs = state.jobs.close();
+        // Auto-lock if unlocked
+        super::auto_lock_diary_if_unlocked(state.clone(), app.clone(), "journal switch")?;
+        switch_journal_inner(id, &state)
+    })
+    .await
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────

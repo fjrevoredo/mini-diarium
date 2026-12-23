@@ -886,6 +886,24 @@ const en = {
     selectFormatPlease: 'Please select an import format',
   },
 
+  /** Progress and end of an import or export */
+  jobs: {
+    progressBytes: '{{ read }} of {{ total }}',
+    progressEntries: 'Entries: {{ count }}',
+    progressEntriesOf: 'Entries: {{ count }} of {{ total }}',
+    stopping: 'Stopping…',
+    importLockHint:
+      'If the journal locks during the import, the import stops and nothing is imported.',
+    exportLockHint:
+      'If the journal locks during the export, the export stops and no file is saved.',
+    importCancelled: 'The import was cancelled. Nothing was imported.',
+    exportCancelled: 'The export was cancelled. No file was saved.',
+    importInterrupted:
+      'The import stopped because the journal was locked or closed. Nothing was imported.',
+    exportInterrupted:
+      'The export stopped because the journal was locked or closed. No file was saved.',
+  },
+
   /** PluginsPanel and InstallPluginDialog */
   plugins: {
     title: 'Plugins',
@@ -1144,6 +1162,10 @@ const en = {
     attachmentExtensionMismatch: 'Save the copy with the same file extension as the attachment.',
     attachmentProtectedDestination:
       'This location belongs to the journal and cannot be overwritten. Choose another location.',
+    jobCancelled: 'The operation was cancelled.',
+    jobRunning: 'Another import or export is still running. Try again when it is finished.',
+    diskSpace: 'There is not enough free disk space. Free some space, then try again.',
+    sessionChanged: 'The journal was locked or changed in the meantime. Try again.',
     exportJournalChanged: 'The journal changed during the export. Start the export again.',
     importJournalChanged:
       'The journal changed during the import. Nothing was imported. Start the import again.',

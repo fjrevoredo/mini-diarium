@@ -7,6 +7,11 @@ import { clearRecentUiLogs, getRecentUiLogs } from '../../lib/logger';
 import { changePlugins } from '../../state/plugins';
 import ImportOverlay from './ImportOverlay';
 
+vi.mock('../../state/editorSession', async (original) => ({
+  ...(await original<typeof import('../../state/editorSession')>()),
+  captureEditorSession: () => '7',
+}));
+
 const mockPlugins: tauri.PluginInfo[] = [
   {
     id: 'builtin:json',

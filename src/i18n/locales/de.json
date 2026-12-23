@@ -740,6 +740,18 @@
     "selectFilePlease": "Bitte wähle zuerst eine Datei aus",
     "selectFormatPlease": "Bitte wähle ein Importformat aus"
   },
+  "jobs": {
+    "progressBytes": "{{ read }} von {{ total }}",
+    "progressEntries": "Einträge: {{ count }}",
+    "progressEntriesOf": "Einträge: {{ count }} von {{ total }}",
+    "stopping": "Wird angehalten…",
+    "importLockHint": "Wenn das Journal während des Imports gesperrt wird, bricht der Import ab und nichts wird importiert.",
+    "exportLockHint": "Wenn das Journal während des Exports gesperrt wird, bricht der Export ab und keine Datei wird gespeichert.",
+    "importCancelled": "Der Import wurde abgebrochen. Es wurde nichts importiert.",
+    "exportCancelled": "Der Export wurde abgebrochen. Es wurde keine Datei gespeichert.",
+    "importInterrupted": "Der Import wurde abgebrochen, weil das Journal gesperrt oder geschlossen wurde. Es wurde nichts importiert.",
+    "exportInterrupted": "Der Export wurde abgebrochen, weil das Journal gesperrt oder geschlossen wurde. Es wurde keine Datei gespeichert."
+  },
   "plugins": {
     "title": "Plugins",
     "intro": "Plugins fügen Formate zu Import und Export hinzu. Sie gelten für alle Tagebücher auf diesem Gerät.",
@@ -954,6 +966,10 @@
     "attachmentNotFound": "Dieser Anhang existiert nicht mehr.",
     "attachmentExtensionMismatch": "Speichern Sie die Kopie mit derselben Dateiendung wie der Anhang.",
     "attachmentProtectedDestination": "Dieser Speicherort gehört zum Tagebuch und kann nicht überschrieben werden. Wählen Sie einen anderen Ort.",
+    "jobCancelled": "Der Vorgang wurde abgebrochen.",
+    "jobRunning": "Ein anderer Import oder Export läuft noch. Versuche es danach erneut.",
+    "diskSpace": "Es ist nicht genug Speicherplatz frei. Gib Speicherplatz frei und versuche es erneut.",
+    "sessionChanged": "Das Journal wurde inzwischen gesperrt oder gewechselt. Versuche es erneut.",
     "exportJournalChanged": "Das Tagebuch wurde während des Exports gewechselt. Starten Sie den Export erneut.",
     "importJournalChanged": "Das Tagebuch wurde während des Imports gewechselt. Es wurde nichts importiert. Starten Sie den Import erneut.",
     "importInvalidDate": "Der Eintrag {{ entry }} der Datei hat ein ungültiges Datum. Jedes Datum muss ein echtes Datum im Format JJJJ-MM-TT sein. Es wurde nichts importiert.",

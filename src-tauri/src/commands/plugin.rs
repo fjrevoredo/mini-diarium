@@ -1,4 +1,5 @@
-use crate::commands::auth::{with_same_session, with_unlocked_db, DiaryState};
+use crate::commands::auth::{with_same_session, DiaryState};
+use crate::commands::entries::EditorSession;
 use crate::commands::export::ExportResult;
 use crate::commands::import::ImportResult;
 use crate::commands::platform::reveal_in_file_manager;
@@ -8,10 +9,14 @@ use crate::export::AttachmentAsset;
 use crate::plugin::rhai_loader::{self, ScriptPreview};
 use crate::plugin::{PluginDetails, PluginError, PluginFailure, PluginInfo, PluginRegistry};
 use log::{debug, error, info, warn};
+use mini_diarium_core::job::JobControl;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
+
+const ERR_IMPORT_JOURNAL_CHANGED: &str = "The journal changed during the import";
+const ERR_EXPORT_JOURNAL_CHANGED: &str = "The journal changed during the export";
 
 /// Locks the plugin registry, recovering it when a panic poisoned the mutex.
 ///
@@ -254,12 +259,17 @@ fn list_export_plugins_inner(registry: &Mutex<PluginRegistry>) -> Result<Vec<Plu
 pub async fn run_import_plugin(
     plugin_id: String,
     file_path: String,
+    job_id: String,
+    session: EditorSession,
     app: AppHandle,
 ) -> Result<ImportResult, String> {
+    let job = app.state::<DiaryState>().jobs.begin(job_id)?;
     run_blocking(app, move |app| {
         run_import_plugin_inner(
             &plugin_id,
             &file_path,
+            session.id(),
+            &job.control,
             &app.state::<DiaryState>(),
             &app.state::<Mutex<PluginRegistry>>(),
         )
@@ -270,9 +280,12 @@ pub async fn run_import_plugin(
 fn run_import_plugin_inner(
     plugin_id: &str,
     file_path: &str,
+    session: u64,
+    job: &JobControl,
     state: &DiaryState,
     registry: &Mutex<PluginRegistry>,
 ) -> Result<ImportResult, String> {
+    job.check()?;
     info!(
         "Running import plugin '{}' on file: {}",
         plugin_id, file_path
@@ -280,7 +293,7 @@ fn run_import_plugin_inner(
 
     // The user can lock or switch the journal while the plugin runs. The session makes sure
     // that the entries go only into the journal that was open at the start.
-    let session = with_unlocked_db(state, |db| Ok(db.session_id()))?;
+    with_same_session(state, session, ERR_IMPORT_JOURNAL_CHANGED, |_| Ok(()))?;
 
     // An import writes an unbounded number of entries and has no undo. Snapshot before
     // parsing so a malformed file that half-imports is recoverable.
@@ -293,14 +306,14 @@ fn run_import_plugin_inner(
     let entries = parse_with_plugin(registry, plugin_id, &content)?;
     debug!("Parsed {} entries", entries.len());
 
+    job.check()?;
     // Import with DB lock only
     debug!("Importing entries...");
-    let result = with_same_session(
-        state,
-        session,
-        "The journal changed during the import",
-        |db| super::import::import_entries(db, entries),
-    )
+    let result = with_same_session(state, session, ERR_IMPORT_JOURNAL_CHANGED, |db| {
+        super::import::import_entries(db, entries)
+    })
+    // A lock closes the journal, and that is not the reason that the user must see.
+    .map_err(|error| job.check().err().unwrap_or(error))
     .inspect_err(|e| error!("Import error: {}", e))?;
 
     // Search index hook: call search module's bulk_reindex() here when implemented.
@@ -343,9 +356,15 @@ pub async fn run_export_plugin(
     file_path: String,
     date_from: Option<String>,
     date_to: Option<String>,
+    job_id: String,
+    session: EditorSession,
     app: AppHandle,
 ) -> Result<ExportResult, String> {
+    let job = app.state::<DiaryState>().jobs.begin(job_id)?;
     run_blocking(app, move |app| {
+        job.control.check()?;
+        let state = app.state::<DiaryState>();
+        with_same_session(&state, session.id(), ERR_EXPORT_JOURNAL_CHANGED, |_| Ok(()))?;
         run_export_plugin_inner(
             plugin_id,
             file_path,
@@ -775,6 +794,7 @@ mod tests {
         *state.db.lock().unwrap() = Some(open(a.path(), &backups));
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), "text").unwrap();
+        let session = state.db.lock().unwrap().as_ref().unwrap().session_id();
 
         let paths = (a.path().to_owned(), b.path().to_owned(), backups.clone());
         let mut registry = PluginRegistry::new();
@@ -785,6 +805,8 @@ mod tests {
         let result = run_import_plugin_inner(
             "test:switching",
             file.path().to_str().unwrap(),
+            session,
+            &JobControl::default(),
             &state,
             &Mutex::new(registry),
         );

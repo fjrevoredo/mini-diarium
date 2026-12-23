@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
   lockNotice: vi.fn((): string | null => null),
 }));
 
+vi.mock('../../state/editorSession', async (original) => ({
+  ...(await original<typeof import('../../state/editorSession')>()),
+  captureEditorSession: () => '7',
+}));
 vi.mock('../../state/auth', () => ({
   unlockJournal: mocks.unlockJournal,
   unlockWithKeypair: mocks.unlockWithKeypair,
@@ -41,6 +45,7 @@ vi.mock('../../state/journals', () => ({
 // ──────────────────────────────────────────────────────────────────────────────
 
 import PasswordPrompt from './PasswordPrompt';
+import { clearInterruptedJob, JOB_CANCELLED, runJob } from '../../state/jobs';
 
 describe('PasswordPrompt component', () => {
   beforeEach(() => {
@@ -109,6 +114,20 @@ describe('PasswordPrompt component', () => {
     renderWithI18n(() => <PasswordPrompt />);
 
     expect(screen.getByRole('status')).toHaveTextContent(/journal was locked to keep it safe/);
+  });
+
+  it('says that a lock stopped an import', async () => {
+    await expect(runJob('import', () => Promise.reject(new Error(JOB_CANCELLED)))).rejects.toThrow(
+      JOB_CANCELLED,
+    );
+    renderWithI18n(() => <PasswordPrompt />);
+    expect(screen.getByTestId('interrupted-job-notice')).toHaveTextContent(
+      /import stopped because the journal was locked or closed\. Nothing was imported/,
+    );
+    clearInterruptedJob();
+    await vi.waitFor(() =>
+      expect(screen.queryByTestId('interrupted-job-notice')).not.toBeInTheDocument(),
+    );
   });
 
   it('shows no lock notice after an ordinary lock', () => {

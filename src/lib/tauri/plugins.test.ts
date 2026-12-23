@@ -24,6 +24,8 @@ const PLUGIN: PluginInfo = {
   builtin: true,
 };
 
+const JOB = { jobId: 'job-1', session: '7' };
+
 describe('plugins command wrappers (IPC contract)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -63,10 +65,11 @@ describe('plugins command wrappers (IPC contract)', () => {
   it('runImportPlugin → run_import_plugin { pluginId, filePath } (camelCase)', async () => {
     const result = { entries_imported: 3, entries_skipped: 1 };
     mockInvoke.mockResolvedValue(result);
-    await expect(runImportPlugin('obsidian', '/in.md')).resolves.toEqual(result);
+    await expect(runImportPlugin('obsidian', '/in.md', JOB)).resolves.toEqual(result);
     expect(mockInvoke).toHaveBeenCalledWith('run_import_plugin', {
       pluginId: 'obsidian',
       filePath: '/in.md',
+      ...JOB,
     });
   });
 
@@ -74,21 +77,23 @@ describe('plugins command wrappers (IPC contract)', () => {
     const result = { entries_exported: 4, file_path: '/out.md' };
     mockInvoke.mockResolvedValue(result);
     await expect(
-      runExportPlugin('obsidian', '/out.md', { dateFrom: '2024-01-01' }),
+      runExportPlugin('obsidian', '/out.md', JOB, { dateFrom: '2024-01-01' }),
     ).resolves.toEqual(result);
     expect(mockInvoke).toHaveBeenCalledWith('run_export_plugin', {
       pluginId: 'obsidian',
       filePath: '/out.md',
+      ...JOB,
       dateFrom: '2024-01-01',
     });
   });
 
   it('runExportPlugin omits option keys when no options are given', async () => {
     mockInvoke.mockResolvedValue({ entries_exported: 0, file_path: '/out.md' });
-    await runExportPlugin('obsidian', '/out.md');
+    await runExportPlugin('obsidian', '/out.md', JOB);
     expect(mockInvoke).toHaveBeenCalledWith('run_export_plugin', {
       pluginId: 'obsidian',
       filePath: '/out.md',
+      ...JOB,
     });
   });
 });

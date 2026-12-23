@@ -22,7 +22,7 @@
 use std::path::{Path, PathBuf};
 
 use log::{info, warn};
-use tauri::{AppHandle, Emitter, Manager, State, Wry};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use super::backup_inspect::require_unlocked;
 use super::external_backups::FolderOp;
@@ -248,8 +248,8 @@ fn external_overview(state: &DiaryState, store: &ExternalStore, db_path: &Path) 
 
 /// Lists the active journal's snapshots, newest first.
 #[tauri::command]
-pub fn list_backups(state: State<DiaryState>) -> Result<Vec<CatalogSnapshot>, String> {
-    list_backups_inner(&state)
+pub async fn list_backups(app: AppHandle) -> Result<Vec<CatalogSnapshot>, String> {
+    super::run_editor_command(app, list_backups_inner).await
 }
 
 pub(crate) fn list_backups_inner(state: &DiaryState) -> Result<Vec<CatalogSnapshot>, String> {
@@ -262,8 +262,8 @@ pub(crate) fn list_backups_inner(state: &DiaryState) -> Result<Vec<CatalogSnapsh
 
 /// Aggregate state of the active journal's user backups.
 #[tauri::command]
-pub fn get_backup_health(state: State<DiaryState>) -> Result<BackupHealth, String> {
-    get_backup_health_inner(&state)
+pub async fn get_backup_health(app: AppHandle) -> Result<BackupHealth, String> {
+    super::run_editor_command(app, get_backup_health_inner).await
 }
 
 pub(crate) fn get_backup_health_inner(state: &DiaryState) -> Result<BackupHealth, String> {
@@ -281,8 +281,8 @@ pub(crate) fn get_backup_health_inner(state: &DiaryState) -> Result<BackupHealth
 /// asserting that it must work against a journal that cannot be unlocked. `db_path` is only
 /// ever `stat`ed here, never opened.
 #[tauri::command]
-pub fn list_backups_unauthenticated(state: State<DiaryState>) -> Result<BackupOverview, String> {
-    backup_overview(&state)
+pub async fn list_backups_unauthenticated(app: AppHandle) -> Result<BackupOverview, String> {
+    super::run_editor_command(app, backup_overview).await
 }
 
 pub(super) fn backup_overview(state: &DiaryState) -> Result<BackupOverview, String> {
@@ -350,17 +350,20 @@ pub(super) fn require_journal(
 }
 
 #[tauri::command]
-pub fn set_user_backups_enabled(
+pub async fn set_user_backups_enabled(
     journal_id: String,
     enabled: bool,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    let _ops = state
-        .backup_ops
-        .lock()
-        .map_err(|_| "Journal state lock failed")?;
-    require_journal(&state, &journal_id)?;
-    crate::config::set_user_backups_enabled(&state.app_data_dir, &journal_id, enabled)
+    super::run_editor_command(app, move |state| {
+        let _ops = state
+            .backup_ops
+            .lock()
+            .map_err(|_| "Journal state lock failed")?;
+        require_journal(state, &journal_id)?;
+        crate::config::set_user_backups_enabled(&state.app_data_dir, &journal_id, enabled)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -683,6 +686,7 @@ fn restore_and_report(
     app: &AppHandle<Wry>,
 ) -> Result<RestoreSummary, String> {
     let state = app.state::<DiaryState>();
+    let _no_jobs = state.jobs.close();
     let was_open = state.db.lock().is_ok_and(|db| db.is_some());
     let result = restore_backup_inner(reference, &state);
 
@@ -718,6 +722,7 @@ pub(crate) fn restore_backup_inner(
     state: &DiaryState,
 ) -> Result<RestoreSummary, String> {
     let reference = reference.into();
+    let _no_jobs = state.jobs.close();
     let store = reference.resolve_unlocked(state)?;
     let safety = backup::SafetyBackupsDir::from_path(store.paths.safety_backups.clone());
     let file_name = reference.file_name;

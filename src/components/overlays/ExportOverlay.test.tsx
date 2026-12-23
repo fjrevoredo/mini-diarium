@@ -11,6 +11,13 @@ import { clearRecentUiLogs, getRecentUiLogs } from '../../lib/logger';
 import { changePlugins } from '../../state/plugins';
 import ExportOverlay from './ExportOverlay';
 
+vi.mock('../../state/editorSession', async (original) => ({
+  ...(await original<typeof import('../../state/editorSession')>()),
+  captureEditorSession: () => '7',
+}));
+
+const JOB = { jobId: expect.any(String), session: '7' };
+
 const mockPlugins = [
   {
     id: 'builtin:markdown',
@@ -139,6 +146,7 @@ describe('ExportOverlay', () => {
       expect(tauri.runExportPlugin).toHaveBeenCalledWith(
         'builtin:markdown',
         '/test/export.md',
+        JOB,
         undefined,
       );
     });
@@ -181,10 +189,15 @@ describe('ExportOverlay', () => {
     await clickExport();
 
     await waitFor(() => {
-      expect(tauri.runExportPlugin).toHaveBeenCalledWith('builtin:markdown', '/test/export.md', {
-        dateFrom: '2026-01-01',
-        dateTo: '2026-03-31',
-      });
+      expect(tauri.runExportPlugin).toHaveBeenCalledWith(
+        'builtin:markdown',
+        '/test/export.md',
+        JOB,
+        {
+          dateFrom: '2026-01-01',
+          dateTo: '2026-03-31',
+        },
+      );
     });
   });
 
@@ -219,10 +232,15 @@ describe('ExportOverlay', () => {
     await clickExport();
 
     await waitFor(() => {
-      expect(tauri.runExportPlugin).toHaveBeenCalledWith('builtin:markdown', '/test/export.md', {
-        dateFrom: '2026-03-01',
-        dateTo: '2026-03-31',
-      });
+      expect(tauri.runExportPlugin).toHaveBeenCalledWith(
+        'builtin:markdown',
+        '/test/export.md',
+        JOB,
+        {
+          dateFrom: '2026-03-01',
+          dateTo: '2026-03-31',
+        },
+      );
     });
   });
 
@@ -238,10 +256,15 @@ describe('ExportOverlay', () => {
     await clickExport();
 
     await waitFor(() => {
-      expect(tauri.runExportPlugin).toHaveBeenCalledWith('builtin:markdown', '/test/export.md', {
-        dateFrom: '2024-02-01',
-        dateTo: '2024-02-29',
-      });
+      expect(tauri.runExportPlugin).toHaveBeenCalledWith(
+        'builtin:markdown',
+        '/test/export.md',
+        JOB,
+        {
+          dateFrom: '2024-02-01',
+          dateTo: '2024-02-29',
+        },
+      );
     });
   });
 

@@ -25,5 +25,6 @@ pub use mini_diarium_crypto::format;
 pub mod db;
 pub mod export;
 pub mod import;
+pub mod job;
 pub mod plugin;
 pub mod search;

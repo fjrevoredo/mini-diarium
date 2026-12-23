@@ -740,6 +740,18 @@
     "selectFilePlease": "Veuillez d'abord sélectionner un fichier",
     "selectFormatPlease": "Veuillez sélectionner un format d'importation"
   },
+  "jobs": {
+    "progressBytes": "{{ read }} sur {{ total }}",
+    "progressEntries": "Entrées : {{ count }}",
+    "progressEntriesOf": "Entrées : {{ count }} sur {{ total }}",
+    "stopping": "Arrêt en cours…",
+    "importLockHint": "Si le journal se verrouille pendant l'import, l'import s'arrête et rien n'est importé.",
+    "exportLockHint": "Si le journal se verrouille pendant l'export, l'export s'arrête et aucun fichier n'est enregistré.",
+    "importCancelled": "L'import a été annulé. Rien n'a été importé.",
+    "exportCancelled": "L'export a été annulé. Aucun fichier n'a été enregistré.",
+    "importInterrupted": "L'import s'est arrêté car le journal a été verrouillé ou fermé. Rien n'a été importé.",
+    "exportInterrupted": "L'export s'est arrêté car le journal a été verrouillé ou fermé. Aucun fichier n'a été enregistré."
+  },
   "plugins": {
     "title": "Plugins",
     "intro": "Les plugins ajoutent des formats à l’importation et à l’exportation. Ils servent à tous les journaux de cet appareil.",
@@ -954,6 +966,10 @@
     "attachmentNotFound": "Cette pièce jointe n'existe plus.",
     "attachmentExtensionMismatch": "Enregistrez la copie avec la même extension de fichier que la pièce jointe.",
     "attachmentProtectedDestination": "Cet emplacement appartient au journal et ne peut pas être écrasé. Choisissez un autre emplacement.",
+    "jobCancelled": "L'opération a été annulée.",
+    "jobRunning": "Un autre import ou export est encore en cours. Réessayez lorsqu'il sera terminé.",
+    "diskSpace": "L'espace disque libre est insuffisant. Libérez de l'espace, puis réessayez.",
+    "sessionChanged": "Le journal a été verrouillé ou changé entre-temps. Réessayez.",
     "exportJournalChanged": "Le journal a changé pendant l'export. Relancez l'export.",
     "importJournalChanged": "Le journal a changé pendant l'import. Rien n'a été importé. Relancez l'import.",
     "importInvalidDate": "L'entrée {{ entry }} du fichier a une date non valide. Chaque date doit être une date réelle au format AAAA-MM-JJ. Rien n'a été importé.",

@@ -1,8 +1,8 @@
-use crate::commands::auth::{with_same_session, with_unlocked_db, DiaryState};
+use crate::commands::auth::{with_same_session, with_unlocked_db, DiaryState, JournalRef};
 use crate::db::{self, DiaryEntry, EntryMetadata};
 use log::debug;
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::AppHandle;
 
 /// A lightweight, read-only row for the timeline list view.
 ///
@@ -38,6 +38,10 @@ impl TryFrom<String> for EditorSession {
 }
 
 impl EditorSession {
+    pub(super) fn id(self) -> u64 {
+        self.0
+    }
+
     pub(super) fn access<T>(
         self,
         state: &DiaryState,
@@ -284,20 +288,20 @@ pub async fn get_all_entry_dates(app: AppHandle) -> Result<Vec<String>, String> 
 }
 
 /// Pure inner of `recalculate_word_counts` — takes `&DiaryState` so it can be tested without Tauri.
-pub(crate) fn recalculate_word_counts_inner(
-    state: &DiaryState,
+pub(crate) fn recalculate_word_counts_inner<'a>(
+    journal: impl Into<JournalRef<'a>>,
 ) -> Result<db::WordCountRecalculationResult, String> {
-    with_unlocked_db(state, db::recalculate_all_word_counts)
+    with_unlocked_db(journal, db::recalculate_all_word_counts)
 }
 
 /// Recomputes `word_count` for every entry in the journal, skipping locked entries.
 ///
 /// Manual, on-demand only (TODO-0111) — no automatic/background recalculation.
 #[tauri::command]
-pub fn recalculate_word_counts(
-    state: State<DiaryState>,
+pub async fn recalculate_word_counts(
+    app: AppHandle,
 ) -> Result<db::WordCountRecalculationResult, String> {
-    recalculate_word_counts_inner(&state)
+    super::run_journal_command(app, move |journal| recalculate_word_counts_inner(journal)).await
 }
 
 /// Gets a lightweight, newest-first list of all entries for the timeline view.

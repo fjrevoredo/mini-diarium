@@ -1,10 +1,13 @@
-use crate::commands::auth::{with_unlocked_db, DiaryState};
+use crate::commands::auth::{with_unlocked_db, JournalRef};
 use crate::db::{self, Tag};
-use tauri::{AppHandle, State};
+use tauri::AppHandle;
 
 #[tauri::command]
-pub fn create_tag(name: String, state: State<DiaryState>) -> Result<Tag, String> {
-    with_unlocked_db(&state, |db| db::create_tag(db, &name))
+pub async fn create_tag(name: String, app: AppHandle) -> Result<Tag, String> {
+    super::run_journal_command(app, move |journal| {
+        with_unlocked_db(journal, |db| db::create_tag(db, &name))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -13,51 +16,61 @@ pub async fn get_all_tags(app: AppHandle) -> Result<Vec<Tag>, String> {
 }
 
 #[tauri::command]
-pub fn rename_tag(id: i64, name: String, state: State<DiaryState>) -> Result<(), String> {
-    with_unlocked_db(&state, |db| db::rename_tag(db, id, &name))
+pub async fn rename_tag(id: i64, name: String, app: AppHandle) -> Result<(), String> {
+    super::run_journal_command(app, move |journal| {
+        with_unlocked_db(journal, |db| db::rename_tag(db, id, &name))
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn delete_tag(id: i64, state: State<DiaryState>) -> Result<(), String> {
-    with_unlocked_db(&state, |db| db::delete_tag(db, id))
+pub async fn delete_tag(id: i64, app: AppHandle) -> Result<(), String> {
+    super::run_journal_command(app, move |journal| {
+        with_unlocked_db(journal, |db| db::delete_tag(db, id))
+    })
+    .await
 }
 
 /// Pure inner of `add_tag_to_entry` — takes `&DiaryState` so it can be tested without Tauri.
-pub(crate) fn add_tag_to_entry_inner(
+pub(crate) fn add_tag_to_entry_inner<'a>(
     entry_id: i64,
     tag_id: i64,
-    state: &DiaryState,
+    journal: impl Into<JournalRef<'a>>,
 ) -> Result<(), String> {
     // Core refuses a locked entry with `db::ERR_ENTRY_LOCKED` (TODO-0071).
-    with_unlocked_db(state, |db| db::add_tag_to_entry(db, entry_id, tag_id))
+    with_unlocked_db(journal, |db| db::add_tag_to_entry(db, entry_id, tag_id))
 }
 
 #[tauri::command]
-pub fn add_tag_to_entry(
-    entry_id: i64,
-    tag_id: i64,
-    state: State<DiaryState>,
-) -> Result<(), String> {
-    add_tag_to_entry_inner(entry_id, tag_id, &state)
+pub async fn add_tag_to_entry(entry_id: i64, tag_id: i64, app: AppHandle) -> Result<(), String> {
+    super::run_journal_command(app, move |journal| {
+        add_tag_to_entry_inner(entry_id, tag_id, journal)
+    })
+    .await
 }
 
 /// Pure inner of `remove_tag_from_entry` — takes `&DiaryState` so it can be tested without Tauri.
-pub(crate) fn remove_tag_from_entry_inner(
+pub(crate) fn remove_tag_from_entry_inner<'a>(
     entry_id: i64,
     tag_id: i64,
-    state: &DiaryState,
+    journal: impl Into<JournalRef<'a>>,
 ) -> Result<(), String> {
     // Core refuses a locked entry with `db::ERR_ENTRY_LOCKED` (TODO-0071).
-    with_unlocked_db(state, |db| db::remove_tag_from_entry(db, entry_id, tag_id))
+    with_unlocked_db(journal, |db| {
+        db::remove_tag_from_entry(db, entry_id, tag_id)
+    })
 }
 
 #[tauri::command]
-pub fn remove_tag_from_entry(
+pub async fn remove_tag_from_entry(
     entry_id: i64,
     tag_id: i64,
-    state: State<DiaryState>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    remove_tag_from_entry_inner(entry_id, tag_id, &state)
+    super::run_journal_command(app, move |journal| {
+        remove_tag_from_entry_inner(entry_id, tag_id, journal)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -79,6 +92,7 @@ pub async fn get_entry_dates_by_tag(tag_id: i64, app: AppHandle) -> Result<Vec<S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::auth::DiaryState;
     use crate::db::{create_database, DiaryEntry};
     use std::path::PathBuf;
 

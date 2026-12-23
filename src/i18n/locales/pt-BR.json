@@ -740,6 +740,18 @@
     "selectFilePlease": "Por favor, selecione um arquivo primeiro",
     "selectFormatPlease": "Por favor, selecione um formato de importação"
   },
+  "jobs": {
+    "progressBytes": "{{ read }} de {{ total }}",
+    "progressEntries": "Entradas: {{ count }}",
+    "progressEntriesOf": "Entradas: {{ count }} de {{ total }}",
+    "stopping": "Parando…",
+    "importLockHint": "Se o diário for bloqueado durante a importação, ela será interrompida e nada será importado.",
+    "exportLockHint": "Se o diário for bloqueado durante a exportação, ela será interrompida e nenhum arquivo será salvo.",
+    "importCancelled": "A importação foi cancelada. Nada foi importado.",
+    "exportCancelled": "A exportação foi cancelada. Nenhum arquivo foi salvo.",
+    "importInterrupted": "A importação parou porque o diário foi bloqueado ou fechado. Nada foi importado.",
+    "exportInterrupted": "A exportação parou porque o diário foi bloqueado ou fechado. Nenhum arquivo foi salvo."
+  },
   "plugins": {
     "title": "Plugins",
     "intro": "Os plugins adicionam formatos a Importar e Exportar. Eles funcionam em todos os diários deste dispositivo.",
@@ -954,6 +966,10 @@
     "attachmentNotFound": "Este anexo não existe mais.",
     "attachmentExtensionMismatch": "Salve a cópia com a mesma extensão de arquivo do anexo.",
     "attachmentProtectedDestination": "Este local pertence ao diário e não pode ser substituído. Escolha outro local.",
+    "jobCancelled": "A operação foi cancelada.",
+    "jobRunning": "Outra importação ou exportação ainda está em andamento. Tente novamente quando ela terminar.",
+    "diskSpace": "Não há espaço livre suficiente no disco. Libere espaço e tente novamente.",
+    "sessionChanged": "O diário foi bloqueado ou mudou nesse meio-tempo. Tente novamente.",
     "exportJournalChanged": "O diário mudou durante a exportação. Inicie a exportação novamente.",
     "importJournalChanged": "O diário mudou durante a importação. Nada foi importado. Inicie a importação novamente.",
     "importInvalidDate": "A entrada {{ entry }} do arquivo tem uma data inválida. Cada data deve ser uma data real no formato AAAA-MM-DD. Nada foi importado.",

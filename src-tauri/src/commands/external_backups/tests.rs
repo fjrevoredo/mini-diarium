@@ -1151,6 +1151,16 @@ fn a_backup_file_on_a_drive_that_does_not_answer_stops() {
 }
 
 #[test]
+fn a_recovery_cancels_the_job_that_holds_the_open_journal() {
+    let r = Recovery::new(|_| {});
+    let state = &r.journal.state;
+    let token = prepare_inner(r.source.clone(), state).unwrap().token;
+    crate::commands::jobs::tests::assert_cancels_job(state, |_| r.finish(&token, "back.db"))
+        .unwrap();
+    assert!(state.db.lock().unwrap().is_none());
+}
+
+#[test]
 fn an_error_after_the_registration_is_not_a_failed_recovery() {
     let r = Recovery::new(|_| {});
     let state = &r.journal.state;
