@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798063515295,
+  "lastUpdate": 1798064565886,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42308,6 +42308,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 525000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "5805351b2334cd34d670432ee2bf8ace3fe9f97d",
+          "message": "refactor(files): move the check for Windows file streams to its own function",
+          "timestamp": "2026-12-23T23:11:35+01:00",
+          "tree_id": "6b380a939596c0bfcf0df28dc39ac503ba284c33",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/5805351b2334cd34d670432ee2bf8ace3fe9f97d"
+        },
+        "date": 1798064564100,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 516000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
