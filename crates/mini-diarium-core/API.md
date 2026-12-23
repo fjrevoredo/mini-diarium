@@ -90,7 +90,7 @@ Blanket rules, so individual entries below do not repeat them:
   under one lock (the app's `with_same_session`).
 - **Transactions.** Every composed write runs as one atomic write unit through the
   crate-private `with_write_transaction` (`db/queries/transaction.rs`):
-  `insert_entry_with_images`, `update_entry_with_images`, `save_editor_entry` (returns `SaveOutcome::Saved` or `ProtectedClear`), `delete_blank_entry`, `delete_entry_by_id`,
+  `insert_entry_with_images`, `insert_entries_with_images` (the whole list is one unit), `update_entry_with_images`, `save_editor_entry` (returns `SaveOutcome::Saved` or `ProtectedClear`), `delete_blank_entry`, `delete_entry_by_id`,
   `recalculate_all_word_counts`, `add_tag_to_entry`, `remove_tag_from_entry`,
   `add_attachment_to_entry`, `remove_attachment_from_entry`, and each entry of
   `backup::restore_entries_from_snapshot`. Called alone, a unit opens `BEGIN IMMEDIATE` and
@@ -210,7 +210,8 @@ sealed (`pub(crate)`); the names below are re-exported at `db`.
 Entry edits and deletions check only the image links they remove. The last reference releases the encrypted image in the same transaction. Unrelated orphan rows are left untouched.
 
 - `insert_entry_with_images` → **`Result<i64, String>`** (returns the new AUTOINCREMENT row
-  id), `update_entry_with_images`
+  id), `insert_entries_with_images` → `Result<(), String>` (all entries or none; imports use it),
+  `update_entry_with_images`
 - `get_entry_by_id`, `get_entries_by_date`, `get_all_entries`, `get_entries_in_range`
 - `get_all_entry_dates`, `get_locked_entry_dates`, `get_entries_for_timeline`
 - `delete_entry_by_id`, `is_entry_locked`, `set_entry_locked`, `count_words`

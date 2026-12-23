@@ -36,6 +36,8 @@ pub struct ImportResult {
 ///
 /// Each entry always creates a new row (AUTOINCREMENT id). No merge logic. Every date is
 /// checked before the first insert, and markup that the editor cannot store is removed.
+/// All entries are stored in one transaction: after an error the journal is unchanged, so a
+/// second try makes no duplicates.
 pub(crate) fn import_entries(
     db: &DatabaseConnection,
     entries: Vec<DiaryEntry>,
@@ -45,25 +47,16 @@ pub(crate) fn import_entries(
 
 fn store_entries(
     db: &DatabaseConnection,
-    entries: Vec<DiaryEntry>,
+    mut entries: Vec<DiaryEntry>,
 ) -> Result<ImportResult, String> {
-    let mut entries_imported = 0;
-    let mut entries_skipped = 0;
-
-    for entry in entries {
-        // Skip entries with no meaningful content
-        if entry.title.trim().is_empty() && entry.text.trim().is_empty() {
-            entries_skipped += 1;
-            continue;
-        }
-        // Always insert a new row — AUTOINCREMENT assigns the id
-        db::insert_entry_with_images(db, &entry)?;
-        entries_imported += 1;
-    }
+    let total = entries.len();
+    // Skip entries with no meaningful content
+    entries.retain(|entry| !entry.title.trim().is_empty() || !entry.text.trim().is_empty());
+    db::insert_entries_with_images(db, &entries)?;
 
     Ok(ImportResult {
-        entries_imported,
-        entries_skipped,
+        entries_imported: entries.len(),
+        entries_skipped: total - entries.len(),
     })
 }
 
@@ -101,6 +94,31 @@ mod tests {
 
         assert_eq!(result.entries_imported, 2);
         assert_eq!(result.entries_skipped, 0);
+    }
+
+    #[test]
+    fn test_import_stores_nothing_when_one_entry_fails() {
+        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
+        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        import_entries(&db, vec![create_test_entry("2024-01-01", "Old", "Old")]).unwrap();
+
+        // Valid base64, but not an image: storing the second entry fails.
+        let entries = vec![
+            create_test_entry("2024-01-02", "Good", "Text"),
+            create_test_entry(
+                "2024-01-03",
+                "Bad",
+                r#"<p><img src="data:image/png;base64,bm90IGFuIGltYWdl" alt=""></p>"#,
+            ),
+        ];
+        import_entries(&db, entries).unwrap_err();
+
+        let stored = db::get_all_entries(&db).unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].title, "Old");
+        // The connection stays usable for the next try.
+        let retry = vec![create_test_entry("2024-01-02", "Good", "Text")];
+        assert_eq!(import_entries(&db, retry).unwrap().entries_imported, 1);
     }
 
     #[test]

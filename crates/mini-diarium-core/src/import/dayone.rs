@@ -1,3 +1,4 @@
+use super::extract_title_and_text;
 use crate::db::queries::DiaryEntry;
 use serde::{Deserialize, Serialize};
 
@@ -131,49 +132,6 @@ fn parse_iso8601_to_timestamp(iso_str: &str) -> Option<String> {
 
     // Format as YYYY-MM-DD HH:MM:SS (UTC)
     Some(dt.format("%Y-%m-%d %H:%M:%S").to_string())
-}
-
-/// Extract title and text from Day One entry content
-///
-/// Strategy:
-/// 1. If text contains "\n\n", split at first occurrence:
-///    - First part = title
-///    - Rest = body text
-/// 2. If no "\n\n", split at first "\n":
-///    - First line = title
-///    - Rest = body text
-/// 3. If no newline at all, use first 100 chars as title, rest as body
-/// 4. Trim whitespace from both parts
-fn extract_title_and_text(content: &str) -> (String, String) {
-    let content = content.trim();
-
-    if content.is_empty() {
-        return (String::new(), String::new());
-    }
-
-    // Try splitting on double newline first (paragraph break)
-    if let Some(pos) = content.find("\n\n") {
-        let title = content[..pos].trim().to_string();
-        let text = content[pos + 2..].trim().to_string();
-        return (title, text);
-    }
-
-    // Try splitting on single newline (line break)
-    if let Some(pos) = content.find('\n') {
-        let title = content[..pos].trim().to_string();
-        let text = content[pos + 1..].trim().to_string();
-        return (title, text);
-    }
-
-    // No newlines - use first 100 chars as title if long enough
-    if content.len() > 100 {
-        let title = content[..100].trim().to_string();
-        let text = content[100..].trim().to_string();
-        return (title, text);
-    }
-
-    // Short content - use as title, empty body
-    (content.to_string(), String::new())
 }
 
 #[cfg(test)]

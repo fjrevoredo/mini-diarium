@@ -113,7 +113,7 @@ Click the **⋮** menu in the header and select **Import...**.
 - **Day One TXT**: the plain-text export from Day One
 - **jrnl JSON**: the JSON export from jrnl
 
-Imports are additive. If an imported entry falls on a date that already has entries, Fenmark creates another entry for that date instead of merging content heuristically.
+Imports are additive. If an imported entry falls on a date that already has entries, Fenmark creates another entry for that date instead of merging content heuristically. An import stores all entries or none, so you can try again after an error without duplicates.
 
 ## Export
 

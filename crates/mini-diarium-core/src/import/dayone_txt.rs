@@ -1,3 +1,4 @@
+use super::extract_title_and_text;
 use crate::db::queries::DiaryEntry;
 use chrono::{Datelike, NaiveDate, Utc};
 use log::warn;
@@ -136,43 +137,6 @@ fn strip_metadata_lines(rest: &str) -> String {
         .unwrap_or(lines.len());
 
     lines[content_start..].join("\n").trim().to_string()
-}
-
-/// Extract title and text from Day One entry content
-///
-/// Strategy (same as Day One JSON):
-/// 1. If content has paragraph break (\n\n), first paragraph is title
-/// 2. Otherwise, if content has line break (\n), first line is title
-/// 3. Otherwise, if content is > 100 chars, first 100 chars is title
-/// 4. Otherwise, entire content is title (text is empty)
-fn extract_title_and_text(content: &str) -> (String, String) {
-    if content.is_empty() {
-        return (String::new(), String::new());
-    }
-
-    // Try paragraph break first
-    if let Some(pos) = content.find("\n\n") {
-        let title = content[..pos].trim().to_string();
-        let text = content[pos + 2..].trim().to_string();
-        return (title, text);
-    }
-
-    // Try line break
-    if let Some(pos) = content.find('\n') {
-        let title = content[..pos].trim().to_string();
-        let text = content[pos + 1..].trim().to_string();
-        return (title, text);
-    }
-
-    // Try 100-char limit
-    if content.len() > 100 {
-        let title = content[..100].trim().to_string();
-        let text = content[100..].trim().to_string();
-        return (title, text);
-    }
-
-    // Entire content is title
-    (content.to_string(), String::new())
 }
 
 #[cfg(test)]

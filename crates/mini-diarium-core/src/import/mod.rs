@@ -48,6 +48,27 @@ fn is_iso_date(date: &str) -> bool {
     })
 }
 
+/// The longest title that is cut from an entry without a line break, in characters.
+const MAX_CUT_TITLE_CHARS: usize = 100;
+
+/// Splits the content of a Day One entry (JSON or TXT) into title and text.
+///
+/// The title ends at the first paragraph break, else at the first line break, else after
+/// [`MAX_CUT_TITLE_CHARS`]. Shorter content is the title, with an empty text.
+fn extract_title_and_text(content: &str) -> (String, String) {
+    let content = content.trim();
+    let (title, text) = content
+        .split_once("\n\n")
+        .or_else(|| content.split_once('\n'))
+        .or_else(|| {
+            // Cut between characters: a byte offset can be inside of an umlaut or an emoji.
+            let (cut, _) = content.char_indices().nth(MAX_CUT_TITLE_CHARS)?;
+            Some(content.split_at(cut))
+        })
+        .unwrap_or((content, ""));
+    (title.trim().to_string(), text.trim().to_string())
+}
+
 /// Turns the plain text of an import file into entry HTML, so that `<name@example.com>` or
 /// `a<b` stays text and is not read as a tag.
 fn escape_plain_text(text: &str) -> String {
@@ -131,6 +152,31 @@ mod roundtrip_tests {
             );
             assert!(!error.contains("secret"), "{error}");
         }
+    }
+
+    #[test]
+    fn day_one_title_cut_never_splits_a_character() {
+        for c in ["\u{e4}", "\u{65e5}", "\u{1f600}"] {
+            let title = format!("{}{c}", "a".repeat(99));
+            let json = serde_json::json!({
+                "entries": [{"creationDate": "2024-01-05T10:00:00Z", "text": format!("{title}rest")}],
+            });
+            let txt = format!("\tDate:\t05 January 2024\n\n{title}rest\n");
+            for parsed in [
+                super::dayone::parse_dayone_json(&json.to_string()),
+                super::dayone_txt::parse_dayone_txt(&txt),
+            ] {
+                let entries = parsed.unwrap();
+                assert_eq!(entries[0].title, title);
+                assert_eq!(entries[0].text, "rest");
+            }
+        }
+        // 100 characters, but more than 100 bytes: nothing to cut.
+        let short = "\u{e4}".repeat(100);
+        assert_eq!(
+            super::extract_title_and_text(&short),
+            (short, String::new())
+        );
     }
 
     #[test]

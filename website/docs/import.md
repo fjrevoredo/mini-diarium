@@ -33,6 +33,8 @@ Fenmark keeps the formatting that its editor supports and removes all other HTML
 
 Every entry needs a real date. If one entry in the file has an invalid date, Fenmark tells you which entry it is and imports nothing. Correct the date in the file and start the import again.
 
+An import stores all entries or none. If an error occurs, your journal stays as it was, and you can try again without duplicates.
+
 ## Migrating from Mini Diary
 
 Mini Diary users can migrate all their entries to Fenmark:
