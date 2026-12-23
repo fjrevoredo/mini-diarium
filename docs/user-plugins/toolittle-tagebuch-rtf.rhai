@@ -1,9 +1,15 @@
+// @id: toolittle-tagebuch-rtf
 // @name: toolittle Tagebuch (RTF)
 // @type: import
 // @extensions: rtf
+// @version: 1.0.0
+// @author: Francisco J. Revoredo
+// @description: Imports the German RTF export of the Windows diary toolittle Tagebuch.
+// @homepage: https://github.com/fjrevoredo/fenmark-plugins/tree/main/plugins/toolittle-tagebuch-rtf
+// @min_app_version: 0.11.0
 //
 // Imports the German RTF export of the Windows diary "toolittle Tagebuch".
-// Installation, supported layout and limitations: docs/user-plugins/TOOLITTLE_TAGEBUCH.md
+// Supported layout and limitations: see the README of this plugin.
 //
 // The layout that this script reads, one block per diary entry:
 //
