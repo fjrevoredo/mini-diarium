@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798068478691,
+  "lastUpdate": 1798069061294,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42368,6 +42368,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 550000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39350477+fjrevoredo@users.noreply.github.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2c0343b007a626c7ea0aac2465b0440583c86ca4",
+          "message": "Ignore the ._ files that macOS makes on exFAT drives (#445)\n\n## Summary\n\nmacOS keeps file attributes in a second file, `._name`, on drives that\ndo not support them, for example exFAT USB drives. Three places read\nthese files as real ones. I found this while testing the unreleased\nfeatures on macOS.\n\n## Changes\n\n- **Backup folder:** an empty `fenmark-<id>` folder stayed on the drive\nafter a failed or cancelled folder change, because the cleanup saw\n`._manifest.json` as another file. It now removes both files. A folder\nwith any other file still stays.\n- **Plugins:** `._name.rhai` showed under \"Not loaded\" as a broken\nplugin, and the one-time copy from journal folders could bring such\nfiles along. Both now skip them.\n- **Fonts:** `._Name.ttf` showed as a font when Fenmark ran from an\nexFAT drive.\n- **Flaky test:**\n`removal_is_refused_when_the_waiting_backups_cannot_be_counted` raced\nthe backup that a lock takes on its own thread. The test now closes the\njournal without that backup. No app code changed for this.\n\n## Testing\n\nRun on macOS (Apple Silicon):\n\n- [x] `cargo test --workspace` passes (1,449 tests). The new tests write\nthe `._` files by hand, so they run on every OS.\n- [x] The tests for the backup folder and the fonts that failed on a\nreal exFAT volume now pass there. Other tests still fail on exFAT,\nbecause they count the files in a folder and macOS adds its own.\n- [x] The flaky test: 43 of 80 runs failed under load before, 80 of 80\npass now.\n- [x] `cargo fmt --all --check` passes\n- [x] `cargo clippy --workspace --all-targets -- -D warnings` passes\ntogether with the `screen_lock.rs` change of #442. Without #442, clippy\nfails on macOS on `master` too.\n\nNot run: the local coverage and CRAP gates (the tools are not installed\non this Mac), so CI is the first check for them. E2E does not run on\nmacOS.\n\n## Related Issues\n\nNone. Merges cleanly with #442.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-24T00:18:34+01:00",
+          "tree_id": "a6a4f79dae5218f484aa7232dfb071e70fc71a6b",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/2c0343b007a626c7ea0aac2465b0440583c86ca4"
+        },
+        "date": 1798069059261,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 562000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
