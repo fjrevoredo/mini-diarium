@@ -966,9 +966,8 @@ fn removal_deletes_waiting_backups_only_after_consent() {
 #[test]
 fn removal_is_refused_when_the_waiting_backups_cannot_be_counted() {
     let j = Journal::external();
-    lock_diary_inner(&j.state).unwrap();
-    j.state.external.wait("test");
-    let _ = std::fs::remove_dir_all(j.store.local_dir().join("outbox"));
+    // A real lock takes a backup on its own thread, which can make the outbox at any time.
+    *j.state.db.lock().unwrap() = None;
     std::fs::create_dir_all(j.store.local_dir()).unwrap();
     std::fs::write(j.store.local_dir().join("outbox"), "not a folder").unwrap();
     assert!(count_waiting_backups_inner("test", &j.state).is_err());
