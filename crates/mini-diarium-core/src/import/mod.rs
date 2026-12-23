@@ -55,6 +55,12 @@ impl From<DiaryEntry> for ImportedEntry {
     }
 }
 
+/// The memory of a tag name. Without the `String` itself, a list of many short names would seem
+/// to be small.
+fn tag_bytes(name: &str) -> usize {
+    std::mem::size_of::<String>() + name.len()
+}
+
 /// Takes one entry of a parser. An error ends the import.
 pub(crate) type AddEntry<'a> = dyn FnMut(ImportedEntry) -> Result<(), String> + 'a;
 

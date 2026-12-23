@@ -3,7 +3,7 @@
 //!
 //! See `docs/decisions/2026-12-imports-exports-any-size.md`.
 
-use super::{escape_plain_text, prepare_entry, ImportReader, ImportedEntry};
+use super::{escape_plain_text, prepare_entry, tag_bytes, ImportReader, ImportedEntry};
 use crate::db::queries::{insert_entry_with_pictures, with_write_transaction};
 #[cfg(any(test, feature = "test-support"))]
 use crate::db::DiaryEntry;
@@ -140,7 +140,7 @@ impl Queue {
 }
 
 fn size_of(item: &ImportedEntry) -> usize {
-    let tags: usize = item.tags.iter().map(String::len).sum();
+    let tags: usize = item.tags.iter().map(|name| tag_bytes(name)).sum();
     item.entry.title.len() + item.entry.text.len() + tags
 }
 
@@ -305,7 +305,7 @@ impl ImportRun {
                         error!("Import error: {}", e);
                     }
                 })?;
-                store_tags(db, entry_id, tags, &mut tag_ids)?;
+                store_tags(db, &self.queue.job, entry_id, tags, &mut tag_ids)?;
                 entries_imported += 1;
                 self.queue.job.add_entry();
             }
@@ -321,20 +321,23 @@ impl ImportRun {
     }
 }
 
-/// Gives the entry its tags. `ids` holds the tags that this import used before, by their name in
-/// the file.
+/// Gives the entry its tags. `ids` holds the tags that this import used before.
 fn store_tags(
     db: &DatabaseConnection,
+    job: &JobControl,
     entry_id: i64,
     names: Vec<String>,
     ids: &mut HashMap<String, i64>,
 ) -> Result<(), String> {
     for name in names {
-        let tag_id = match ids.get(&name) {
+        job.check()?;
+        // As `create_tag` compares names, so that there is one item for each tag.
+        let key = name.trim().to_lowercase();
+        let tag_id = match ids.get(&key) {
             Some(id) => *id,
             None => {
                 let id = create_tag(db, &name)?.id;
-                ids.insert(name, id);
+                ids.insert(key, id);
                 id
             }
         };

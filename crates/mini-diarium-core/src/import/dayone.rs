@@ -1,4 +1,4 @@
-use super::json_stream::{only_once, parse_error, read_object, EntryList, Root};
+use super::json_stream::{only_once, parse_error, read_object, EntryList, Root, TagNames};
 use super::{extract_title_and_text, AddEntry, ImportReader, ImportedEntry};
 use crate::db::queries::DiaryEntry;
 use serde::de::MapAccess;
@@ -37,7 +37,8 @@ struct DayOneEntry {
     text: String,
 
     /// Missing for an entry without tags.
-    tags: Option<Vec<String>>,
+    #[serde(default)]
+    tags: TagNames,
 }
 
 const FORMAT: &str = "Day One JSON";
@@ -79,7 +80,7 @@ fn to_entry(entry: DayOneEntry) -> Option<ImportedEntry> {
     }
     let (title, text) = extract_title_and_text(&entry.text);
     let timestamp = parse_iso8601_to_timestamp(&entry.creation_date).unwrap_or_default();
-    let tags = entry.tags.unwrap_or_default();
+    let tags = entry.tags.0;
     let entry = DiaryEntry {
         id: 0,
         // Without a valid timestamp the date stays empty, and `import::prepare_entry` refuses
@@ -317,7 +318,7 @@ mod tests {
         // Real-world-shaped fixture (issue #294): mixes normal entries with a
         // blank entry that omits "text" entirely and one with whitespace-only
         // text, plus fields Day One includes that we don't import (timeZone,
-        // starred, tags) to prove they're safely ignored.
+        // starred) to prove they're safely ignored. `pipeline/tests.rs` checks the tags.
         let json = include_str!("../../test-fixtures/dayone-sample.json");
         let result = parse(json);
 

@@ -122,7 +122,7 @@ independent Day One JSON parsers — see the format reference below), which used
 fail `serde_json` deserialization for the *whole file* since `text` was a required
 `String`. Also covers a whitespace-only `"text": "   "` entry (same "blank entry"
 shape, different encoding) and fields we intentionally don't import (`timeZone`,
-`starred`, `tags`) to prove they're safely ignored rather than rejected.
+`starred`) to prove they're safely ignored rather than rejected.
 
 **Do not change this file without updating the matching assertions in
 `test_parse_dayone_sample_fixture`.**
@@ -185,8 +185,8 @@ Key properties:
 - `tags` in each entry are a subset of the root `tags` keys.
 - `time` is always 24-hour `HH:MM` (no seconds).
 - `date` is always `YYYY-MM-DD`.
-- Mini Diarium imports `title`, `body` → `text`, and `date`. `time`, `tags`, and
-  `starred` are present in the JSON but are not imported.
+- Mini Diarium imports `title`, `body` → `text`, `date` and `tags` (without the
+  first `@` or `#`). `time` and `starred` are present in the JSON but are not imported.
 
 ## Day One JSON format reference
 
@@ -212,7 +212,7 @@ one only documents (or defensively handles) the subset of fields it imports:
   export settings say otherwise).
 
 Per-entry fields observed across those sources, beyond what Mini Diarium imports
-(`creationDate`, `text`): `uuid`, `modifiedDate`, `timeZone`, `tags`, `starred`,
+(`creationDate`, `text`, `tags`): `uuid`, `modifiedDate`, `timeZone`, `starred`,
 `isPinned`, `isAllDay`, `duration`, `editingTime`, `richText` (a JSON-encoded rich
 body, preferred by some importers over `text` when present), `location` (with a
 nested `region`), `weather`, `userActivity`, `creationDevice*`/`creationOS*`

@@ -1,7 +1,7 @@
 //! Reads a JSON import file one entry at a time, so that the memory for it does not depend on
 //! the size of the file.
 
-use super::{text_too_large, AddEntry, ImportReader, ImportedEntry, MAX_TEXT_BYTES};
+use super::{tag_bytes, text_too_large, AddEntry, ImportReader, ImportedEntry, MAX_TEXT_BYTES};
 use serde::de::{DeserializeSeed, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use std::fmt;
@@ -160,6 +160,45 @@ impl<R: Read> Read for TextLimit<R> {
     }
 }
 
+/// The tag names of an entry. `null` means none, and blank names are left out.
+#[derive(Default)]
+pub(super) struct TagNames(pub(super) Vec<String>);
+
+impl<'de> Deserialize<'de> for TagNames {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct TagsVisitor;
+        impl<'de> Visitor<'de> for TagsVisitor {
+            type Value = TagNames;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a list of tag names")
+            }
+            fn visit_unit<E: Error>(self) -> Result<TagNames, E> {
+                Ok(TagNames::default())
+            }
+            /// The default error would contain the text, which can be a tag name.
+            fn visit_str<E: Error>(self, _: &str) -> Result<TagNames, E> {
+                Err(E::custom("the tags of an entry are not a list"))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<TagNames, A::Error> {
+                let mut names = Vec::new();
+                let mut bytes = 0;
+                while let Some(name) = items.next_element::<String>()? {
+                    if name.trim().is_empty() {
+                        continue;
+                    }
+                    bytes += tag_bytes(&name);
+                    if bytes > MAX_TEXT_BYTES {
+                        return Err(A::Error::custom(text_too_large()));
+                    }
+                    names.push(name);
+                }
+                Ok(TagNames(names))
+            }
+        }
+        deserializer.deserialize_any(TagsVisitor)
+    }
+}
+
 /// A text that a format requires but the import does not use. It keeps nothing in memory.
 pub(super) struct UnusedText;
 
@@ -269,5 +308,35 @@ mod tests {
             let error = title_lengths(json.to_string()).unwrap_err();
             assert!(error.starts_with("Failed to parse JSON: "), "{error}");
         }
+    }
+
+    fn tags(json: &str) -> Result<Vec<String>, String> {
+        let tags = serde_json::from_str::<TagNames>(json);
+        tags.map(|tags| tags.0).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn tags_that_are_not_a_list_are_refused_without_their_text() {
+        assert_eq!(tags(r#"["a", " ", "", "b"]"#).unwrap(), ["a", "b"]);
+        assert!(tags("null").unwrap().is_empty());
+        let error = tags(r#""private name""#).unwrap_err();
+        assert!(
+            error.starts_with("the tags of an entry are not a list"),
+            "{error}"
+        );
+        assert!(!error.contains("private"), "{error}");
+        assert!(tags("[1]").is_err());
+    }
+
+    #[test]
+    fn a_list_of_many_short_tags_is_refused() {
+        let count = MAX_TEXT_BYTES / tag_bytes("a");
+        let list = |count: usize| format!("[{}]", vec![r#""a""#; count].join(","));
+        assert_eq!(tags(&list(count)).unwrap().len(), count);
+        assert!(tags(&list(count + 1))
+            .unwrap_err()
+            .starts_with(&text_too_large()));
+        // Blank names use no memory.
+        assert!(tags(&list(count + 1).replace('a', " ")).unwrap().is_empty());
     }
 }

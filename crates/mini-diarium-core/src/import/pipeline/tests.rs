@@ -543,7 +543,7 @@ fn built_in_formats_import_tags() {
             Arc::new(JrnlImporter),
             r##"{"tags":{"@work":1,"#travel":1},"entries":[
                 {"title":"A","body":"","date":"2024-01-01","time":"10:00","starred":false,
-                 "tags":["@work","#travel","@"]},
+                 "tags":["@work","#travel","@"," "]},
                 {"title":"B","body":"","date":"2024-01-01","time":"10:00","starred":false,
                  "tags":[]}]}"##,
         ),
@@ -561,4 +561,27 @@ fn built_in_formats_import_tags() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn only_the_first_symbol_of_a_jrnl_tag_is_removed() {
+    let f = Fixture::new();
+    let json = r##"{"tags":{},"entries":[{"title":"A","body":"","date":"2024-01-01",
+        "time":"10:00","starred":false,"tags":["@work","@#work"]}]}"##;
+    std::fs::write(f.file.path(), json).unwrap();
+    let plugin = Arc::new(crate::plugin::builtins::JrnlImporter);
+    let run = ImportRun::start(plugin, f.file.path(), Arc::clone(&f.job)).unwrap();
+    run.store(&f.db, Unreadable::Refuse).unwrap();
+    let expected = vec!["#work".to_string(), "work".to_string()];
+    assert_eq!(tags_by_title(&f.db), [("A".to_string(), expected)]);
+}
+
+#[test]
+fn a_cancel_stops_a_long_list_of_tags() {
+    let f = Fixture::new();
+    f.job.cancel();
+    let names = vec!["a".to_string()];
+    let result = store_tags(&f.db, &f.job, 1, names, &mut HashMap::new());
+    assert_eq!(result.unwrap_err(), ERR_CANCELLED);
+    assert_eq!(f.counts()[3], 0);
 }

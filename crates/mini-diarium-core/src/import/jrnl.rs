@@ -1,4 +1,6 @@
-use super::json_stream::{only_once, parse_error, read_object, EntryList, Root, UnusedText};
+use super::json_stream::{
+    only_once, parse_error, read_object, EntryList, Root, TagNames, UnusedText,
+};
 use super::{AddEntry, ImportReader, ImportedEntry};
 use crate::db::queries::DiaryEntry;
 use chrono::Utc;
@@ -35,7 +37,7 @@ struct JrnlEntry {
     _time: UnusedText,
     /// With the symbol that marks a tag in the text. The user of jrnl can select other symbols
     /// than `@`.
-    tags: Vec<String>,
+    tags: TagNames,
     #[serde(rename = "starred")]
     _starred: bool,
 }
@@ -81,8 +83,9 @@ pub(crate) fn read_jrnl_json(input: ImportReader, add: &mut AddEntry) -> Result<
 
 fn to_entry(entry: JrnlEntry) -> Option<ImportedEntry> {
     let now = Utc::now().to_rfc3339();
-    let name = |tag: &String| tag.trim_start_matches(['@', '#']).to_string();
-    let tags = entry.tags.iter().map(name).collect();
+    // Only the first symbol: `@#work` is another tag of jrnl than `@work`.
+    let name = |tag: &String| tag.strip_prefix(['@', '#']).unwrap_or(tag).to_string();
+    let tags = entry.tags.0.iter().map(name).collect();
     let entry = DiaryEntry {
         id: 0,
         date: pad_date(entry.date),
@@ -378,7 +381,7 @@ mod tests {
 
         let entries = result.unwrap();
         assert_eq!(entries.len(), 1);
-        // Tags are not imported, but shouldn't cause errors
+        // `pipeline/tests.rs` checks the tags.
         assert_eq!(entries[0].title, "Tagged Entry");
         assert_eq!(entries[0].text, "This entry has tags.");
     }

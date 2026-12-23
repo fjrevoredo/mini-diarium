@@ -149,7 +149,7 @@ The other plugins still load. **Preferences → Plugins** shows each script that
 - The older forms still work: `fn parse(content)` returns an array of entry maps, and `fn format_entries(entries)` returns a string. They can use up to 100 MB of text. If a script has both forms, Fenmark uses the one without a parameter.
 - The `date` field must be a real date in `YYYY-MM-DD` format. One bad date stops the import, and nothing is stored.
 - The `text` field should contain HTML (the editor uses HTML internally). HTML that the editor does not support is removed, and so are images that are not embedded as `data:` URIs.
-- The `tags` field of an imported entry is optional. It is an array of names, for example `["travel", "work"]`. Fenmark creates missing tags. Any other value stops the import.
+- The `tags` field of an imported entry is optional. It is an array of names, for example `["travel", "work"]`. Fenmark creates missing tags. `()` means no tags, and any other value stops the import.
 - Scripts run in a sandbox: no file system access, no network access.
 - Fenmark does not load a script that uses `import` or `eval`. `sleep` stops the script with an error, and `print` and `debug` do nothing.
 - A script can run as long as it needs. You see the progress and can cancel, and a lock of the journal also stops the script.
