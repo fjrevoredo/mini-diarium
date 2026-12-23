@@ -399,6 +399,15 @@ If `agent:dev:stop` fails during sandbox deletion with a transient WebView file 
 - A retained local-only journal unlocks automatically. Verify the selected file before using it.
 - Never use `--use-real-config` for automated testing. It exposes real data to the debug session.
 
+## Release Build With Its Own Data
+
+Use this for a speed or memory measurement, or for a try by the user.
+
+- `bun run tauri build --no-bundle` makes `target/release/mini-diarium.exe` with the frontend inside. Start a copy in a scratch folder, so that a later build does not find the file in use.
+- Set `MINI_DIARIUM_APP_DIR`, `MINI_DIARIUM_WEBVIEW_DATA_DIR` and `MINI_DIARIUM_FONTS_DIR` to folders in the scratch folder, set `MINI_DIARIUM_E2E=1`, and remove an inherited `MINI_DIARIUM_DATA_DIR`. Without `MINI_DIARIUM_APP_DIR` the app opens the user's real data.
+- `MINI_DIARIUM_E2E=1` keeps the window state out of the real app folder. The window starts at 800×660.
+- For CDP, also set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-address=127.0.0.1 --remote-debugging-port=<port>'`.
+
 ## Troubleshooting
 
 - Cold builds can take minutes. Use status to see the last phase.
