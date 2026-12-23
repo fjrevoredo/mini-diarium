@@ -28,6 +28,16 @@ Use this guide when touching any of the following:
 | `.github/workflows/flathub-publish.yml` | Release automation that prepares the Flathub update PR. |
 | `flatpak/rewrite-manifest.py` | Rewrites the local manifest from `type: dir` to a pinned `type: git` source for Flathub. |
 
+## Generative AI Policy
+
+Flathub's [Generative AI policy](https://docs.flathub.org/docs/for-app-authors/requirements#generative-ai-policy) (read on 2026-12-23) says:
+
+- "Flathub manifests must not contain AI-generated or AI-assisted content." Disclosure does not change this.
+- AI agents must not open or automate Flathub submission pull requests, or write their commit messages, descriptions, review comments or replies.
+- Submitters must disclose AI-generated code, documentation and packaging that the application contains.
+
+So the maintainer edits `flatpak/*.yml` and writes all text and commits in the Flathub repository by hand. An agent can read logs, find the cause and explain it.
+
 ## Current Invariants
 
 These are not optional unless there is a deliberate, documented reason to change them.
