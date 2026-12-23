@@ -215,6 +215,34 @@ The user can already select a date range, so a smaller PDF is possible today.
 
 If an entry has no line break and more than 100 bytes, `extract_title_and_text` cuts the text at byte 100. If a character such as "ä" or an emoji crosses this position, the program panics. A run confirmed it in `dayone.rs:170` and `dayone_txt.rs:169`. Nothing is stored, and Fenmark locks the journal, because a background task failed. The correction is one line in each file and does not need this design.
 
+### F13: The finished code
+
+Release build of commit a146063b, 2026-12-23, AMD64 desktop with Windows 11, generated journals. Text entries have about 4 KB, picture entries have one random PNG picture of 0.7 MB. "Peak" is the largest working set of the process.
+
+| Path | 30 MB: time, peak | 300 MB: time, peak |
+|---|---|---|
+| Import Mini Diary JSON, text | 0.2 s, 72 MB | 2.3 s, 72 MB |
+| Import Mini Diary JSON, old form with dates as keys | 0.2 s, 72 MB | 2.3 s, 72 MB |
+| Import Day One JSON | 0.2 s, 72 MB | 2.3 s, 72 MB |
+| Import jrnl JSON | 0.2 s, 72 MB | 2.4 s, 72 MB |
+| Import Day One text | 0.2 s, 72 MB | 2.5 s, 72 MB |
+| Import script, `parse()` | 0.2 s, 72 MB | 2.5 s, 72 MB |
+| Import Mini Diary JSON, pictures | 0.8 s, 72 MB | 9.3 s, 72 MB |
+| Import script, `parse()`, pictures | 0.8 s, 72 MB | 8.8 s, 74 MB |
+| Export JSON, text | 0.4 s, 72 MB | 4.2 s, 72 MB |
+| Export Markdown, text | 0.7 s, 72 MB | 7.0 s, 72 MB |
+| Export Markdown with inline images, text | 0.7 s, 72 MB | 7.0 s, 72 MB |
+| Export script, `format_entries()`, text | 0.5 s, 72 MB | 4.4 s, 72 MB |
+| Export JSON, pictures | 0.1 s, 72 MB | 1.0 s, 72 MB |
+| Export Markdown, pictures in `assets/` | 0.2 s, 72 MB | 1.6 s, 72 MB |
+| Export Markdown with inline images, pictures | 0.8 s, 72 MB | 6.3 s, 72 MB |
+| Export script, `format_entries()`, pictures | 0.1 s, 72 MB | 1.2 s, 72 MB |
+
+- **The peak does not grow with the journal.** The 72 MB are the password step when the journal opens (Argon2 uses 64 MB). The import or export itself stays below that.
+- **Exceptions.** The two old script forms hold everything in memory, so they keep a limit of 100 MB. `parse(content)`: 30 MB in 0.6 s with 77 MB, and 95 MB in 4.3 s with 226 MB. `format_entries(entries)`: 30 MB in 0.5 s with 88 MB (text) or 103 MB (pictures). At 300 MB, both stop with the message about the limit.
+- Day One and jrnl files carry no embedded pictures, so there is no picture row for them.
+- The check of a destination takes about 2 ms in a debug build. A Markdown export does it once for each file in `assets/`.
+
 ## Recommendation
 
 One shared path. A format, built-in or script, only knows how to read or write **one entry**. Fenmark does the rest.
