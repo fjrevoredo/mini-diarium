@@ -1,6 +1,8 @@
 import { defaultT, type T } from '../i18n';
+import { visibleText } from './untrusted-text';
+import { describePluginMessage } from './plugin-errors';
 
-/** Backend messages about the backup folder and journal recovery, which have fixed texts. */
+/** Backend messages that have fixed texts. */
 const EXACT_MESSAGES: Readonly<Record<string, Parameters<T>[0] | undefined>> = {
   'The backup folder is not available': 'errors.backupFolder.unavailable',
   'The backup folder does not answer': 'errors.backupFolder.unavailable',
@@ -34,6 +36,7 @@ const EXACT_MESSAGES: Readonly<Record<string, Parameters<T>[0] | undefined>> = {
   'The backup file cannot be read': 'errors.recovery.unreadable',
   'The journal cannot be saved in this folder': 'errors.recovery.cannotSave',
   'This recovery is no longer open. Select the backup file again': 'errors.recovery.expired',
+  'The plugins folder could not be opened': 'errors.plugin.folderNotOpened',
 };
 
 /** Whether a folder change failed only because the list of backups in the folder is damaged. */
@@ -74,6 +77,11 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
 
   const exact = EXACT_MESSAGES[raw];
   if (exact) return t(exact);
+
+  // Before the patterns below: the message of a script that does not compile can hold any text,
+  // also slashes and words such as "schema". It shows as it is, because the user needs it.
+  const plugin = describePluginMessage(raw, t);
+  if (plugin) return plugin;
 
   if (/backup disk full/i.test(raw)) return t('prefs.backups.diskFull');
   // Forward-compatibility guard (TODO-0122): a journal or backup written by a newer app.
@@ -195,7 +203,7 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
   }
   // File-size error from import size limit — already user-friendly, pass through
   if (/file is too large/i.test(raw)) {
-    return raw;
+    return visibleText(raw);
   }
 
   // Journal-location rejections from add_journal — specific causes, not permission problems
@@ -237,7 +245,8 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
 
   // If no sensitive patterns found, pass the message through as-is
   if (!(/[/\\]/.test(raw) || /os error/i.test(raw))) {
-    return raw;
+    // The message can be the error of a plugin script.
+    return visibleText(raw);
   }
 
   return t('errors.unexpectedError');

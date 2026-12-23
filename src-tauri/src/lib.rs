@@ -379,6 +379,7 @@ pub fn run() {
             commands::plugin::install_plugin,
             commands::plugin::remove_plugin,
             commands::plugin::reload_plugins,
+            commands::plugin::reveal_plugins_folder,
             commands::plugin::list_import_plugins,
             commands::plugin::list_export_plugins,
             commands::plugin::run_import_plugin,

@@ -185,6 +185,7 @@ const en = {
       backToJournals: '← Back to Journals',
       toolsAria: 'Tools available without unlocking',
       viewBackups: 'View backups',
+      managePlugins: 'Plugins',
       sendFeedback: 'Send feedback',
       passwordMode: 'Password',
       keyFileMode: 'Key File',
@@ -402,6 +403,7 @@ const en = {
     tabSecurity: 'Security',
     tabData: 'Data',
     tabBackups: 'Backups',
+    tabPlugins: 'Plugins',
     tabAdvanced: 'Advanced',
     general: {
       themeLabel: 'Theme',
@@ -884,6 +886,55 @@ const en = {
     selectFormatPlease: 'Please select an import format',
   },
 
+  /** PluginsPanel and InstallPluginDialog */
+  plugins: {
+    title: 'Plugins',
+    intro: 'Plugins add formats to Import and Export. They work for all journals on this device.',
+    installedTitle: 'Installed',
+    noneInstalled: 'No plugins installed.',
+    failedTitle: 'Not loaded',
+    builtInTitle: 'Built in',
+    typeImport: 'Import',
+    typeExport: 'Export',
+    nameLabel: 'Name',
+    typeLabel: 'Type',
+    versionLabel: 'Version',
+    authorLabel: 'Author',
+    extensionsLabel: 'File types',
+    descriptionLabel: 'Description',
+    homepageLabel: 'Website',
+    idLabel: 'ID',
+    notStated: 'Not stated',
+    exportAccess: 'Can read every entry that you export.',
+    installFromFile: 'Install from file…',
+    openFolder: 'Open plugins folder',
+    reload: 'Reload plugins',
+    reloadHint: 'If you change files in the plugins folder yourself, reload the plugins.',
+    flatpakHint:
+      'In the Flatpak version, the plugins folder may not open. “Install from file” works without it.',
+    remove: 'Remove',
+    removeAria: 'Remove {{ name }}',
+    confirmRemove: 'Remove “{{ name }}”? Fenmark deletes its file from the plugins folder.',
+    confirmRemoveDuplicate:
+      'Remove “{{ name }}”? Fenmark deletes all files with this plugin ID, also: {{ others }}.',
+    installed: 'Installed: {{ name }}',
+    removed: 'Removed: {{ name }}',
+    reloaded: 'Plugins reloaded.',
+    fileDialogTitle: 'Select a plugin file',
+    installTitle: 'Install this plugin?',
+    replaceTitle: 'Replace the installed plugin?',
+    unverified:
+      'Not verified: these details come from the file itself. Install a plugin only if you trust its source.',
+    exportWarning:
+      'This plugin can read every entry that you export with it. It decides what goes into the export file.',
+    replaces: 'Installed now: {{ name }}, version: {{ version }}',
+    replacesBroken: 'Installed now: {{ file }} (not loaded)',
+    showScript: 'View script',
+    hideScript: 'Hide script',
+    install: 'Install',
+    replace: 'Replace',
+  },
+
   /** AboutOverlay */
   about: {
     title: 'About',
@@ -1162,6 +1213,36 @@ const en = {
       unreadable: 'The backup file could not be read. Check that the file is available.',
       cannotSave: 'The journal could not be saved in this folder. Choose another location.',
       expired: 'This recovery is no longer open. Select the backup file again.',
+    },
+    plugin: {
+      unreadable:
+        'The plugin file could not be read. It must be a UTF-8 text file that you can open.',
+      tooLarge: 'The plugin file is larger than 1 MiB.',
+      missingName: 'The script has no @name line.',
+      missingType: 'The script has no @type line.',
+      unknownType: 'The script has an unknown @type: {{ detail }}',
+      invalidId:
+        'The @id of the plugin is not valid. Use 1 to 64 lowercase letters, digits and hyphens, and no name that Windows reserves.',
+      builtinId: 'The plugin uses the ID of a built-in plugin.',
+      invalidHomepage: 'The @homepage of the plugin is not a web address.',
+      invalidMinAppVersion:
+        'The @min_app_version of the plugin is not a version with three numbers.',
+      needsNewerApp: 'The plugin needs Fenmark {{ detail }} or newer.',
+      doesNotCompile: 'The script has an error: {{ detail }}',
+      missingEntryPoint: 'The script has no function “{{ detail }}” with one parameter.',
+      duplicateId: 'The file “{{ detail }}” has the same plugin ID and is loaded instead.',
+      notAScriptFile: 'A plugin must be a .rhai file.',
+      invalidFileName: 'The name of the plugin file is not valid on all systems. Rename the file.',
+      changedSinceInspection: 'The plugin file changed after you checked it. Select it again.',
+      alreadyInstalled: 'A plugin with this ID is already installed.',
+      typeChanged: 'The installed plugin with this ID has another type. Remove that plugin first.',
+      fileNameTaken: 'Another plugin already uses the file name “{{ detail }}”.',
+      notInstalled: 'This plugin is not installed.',
+      builtinPlugin: 'Built-in plugins cannot be removed.',
+      notSaved:
+        'The plugin could not be saved. Check the free space and the permissions of the plugins folder.',
+      notRemoved: 'The plugin could not be removed. Check the permissions of the plugins folder.',
+      folderNotOpened: 'The plugins folder could not be opened.',
     },
     saveUnconfirmed:
       'The journal locked before the last save could be confirmed. Check your latest changes after unlocking.',

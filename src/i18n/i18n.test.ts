@@ -158,6 +158,11 @@ describe('mapTauriError', () => {
     expect(result).toBe(raw);
   });
 
+  it('puts values into a text unchanged', () => {
+    const params = { name: '$& {{ version }}', version: '2.0' };
+    expect(defaultT('plugins.replaces', params)).toContain('$& {{ version }}, version: 2.0');
+  });
+
   it('strips path-containing errors → errors.unexpectedError', () => {
     const result = mapTauriError('error at C:/Users/foo/diary.db', defaultT);
     expect(result).toBe(en.errors.unexpectedError);

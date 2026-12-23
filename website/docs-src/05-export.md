@@ -3,7 +3,7 @@ title: Exporting Data
 slug: export
 description: Export your journal as JSON, Markdown, or PDF. JSON preserves IDs, tags, and metadata; Markdown is human-readable; PDF creates a formatted A4 document.
 order: 6
-updated: 2026-12-15
+updated: 2026-12-23
 tags: export, backup, JSON, Markdown, PDF, print, portability, tags
 ---
 
@@ -95,4 +95,4 @@ An export contains your entries. It does not contain the list of [daily headings
 
 ## Custom Export Formats via Plugins
 
-If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin. See the [Plugins](/docs/plugins/) section for details. Custom Rhai export plugins do not receive attachment data.
+If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin and install it in **Preferences → Plugins**. See the [Plugins](/docs/plugins/) section for details. Custom Rhai export plugins do not receive attachment data.

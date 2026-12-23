@@ -14,7 +14,8 @@ const MAX_ID_LENGTH: usize = 64;
 /// Why a script is not loaded, or why an installation or a removal is refused.
 ///
 /// The message (`Display`) can go to the screen. The log and the debug dump get only
-/// [`PluginError::code`], because a detail can hold text of the script.
+/// [`PluginError::code`], because a detail can hold text of the script. `src/lib/plugin-errors.ts`
+/// recognizes the messages, and its test compares them with this file.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "code", content = "detail", rename_all = "snake_case")]
 pub enum PluginError {

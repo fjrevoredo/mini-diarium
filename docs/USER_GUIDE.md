@@ -126,7 +126,7 @@ JSON is the structural export format and preserves entry IDs. Markdown is a read
 
 ## Custom Import/Export Plugins
 
-You can add custom import and export formats by writing Rhai scripts and placing them in the `plugins/` folder of the app data directory.
+You can add custom import and export formats as Rhai scripts. Open **Preferences → Plugins** (or **Plugins** on the unlock screen) and click **Install from file…**. The same screen removes and reloads plugins. A restart is not necessary.
 
 An official example script is included in the repository at `docs/user-plugins/plain-text-timeline.rhai`.
 
@@ -140,7 +140,7 @@ The `plugins/` folder is created automatically. All journals share it:
 
 The folder does not move when you change your journal location.
 
-A `README.md` file with templates and API documentation is auto-generated in the plugins folder on first launch.
+A `README.md` file with templates and API documentation is in the plugins folder. Fenmark generates it and keeps it up to date.
 
 ### Writing a plugin
 

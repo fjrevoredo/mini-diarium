@@ -98,6 +98,26 @@ impl PluginStore {
         self.change(registry, |_| Ok(()))
     }
 
+    /// The file that [`reveal_plugins_folder`] selects. It is always inside the folder, because
+    /// `reveal_item_in_dir` opens the parent of its argument.
+    fn reveal_target(&self) -> Result<PathBuf, String> {
+        // A change can write the README at the same time.
+        let _changes = self.lock_changes();
+        rhai_loader::ensure_plugins_dir(&self.dir);
+        let readme = self.dir.join(rhai_loader::README_FILE);
+        if readme.is_file() {
+            Ok(readme)
+        } else {
+            Err(FOLDER_NOT_OPENED.to_string())
+        }
+    }
+
+    /// Only one change of the plugins folder runs at a time.
+    fn lock_changes(&self) -> MutexGuard<'_, ()> {
+        // The lock protects no data, so a poisoned one is safe to use.
+        self.changes.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Runs `change` on the plugins folder and replaces the registry with a new one.
     ///
     /// The registry is also replaced when `change` fails, because a failed change can have
@@ -107,8 +127,7 @@ impl PluginStore {
         registry: &Mutex<PluginRegistry>,
         change: impl FnOnce(&Path) -> Result<(), PluginError>,
     ) -> Result<PluginOverview, String> {
-        // The lock protects no data, so a poisoned one is safe to use.
-        let _changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        let _changes = self.lock_changes();
         let result = change(&self.dir);
         let new = self.build_registry();
         let overview = PluginOverview::of(&new);
@@ -117,6 +136,9 @@ impl PluginStore {
         result.map(|()| overview).map_err(refused)
     }
 }
+
+/// `mapTauriError` matches this text.
+const FOLDER_NOT_OPENED: &str = "The plugins folder could not be opened";
 
 /// The version that a script's `@min_app_version` is compared with.
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -171,6 +193,19 @@ pub async fn remove_plugin(plugin_id: String, app: AppHandle) -> Result<PluginOv
 #[tauri::command]
 pub async fn reload_plugins(app: AppHandle) -> Result<PluginOverview, String> {
     with_store(app, PluginStore::reload).await
+}
+
+/// Opens the plugins folder in the file manager of the system.
+#[tauri::command]
+pub async fn reveal_plugins_folder(app: AppHandle) -> Result<(), String> {
+    run_blocking(app, |app| {
+        let target = app.state::<PluginStore>().reveal_target()?;
+        tauri_plugin_opener::reveal_item_in_dir(target).map_err(|e| {
+            warn!("The plugins folder was not opened: {}", e);
+            FOLDER_NOT_OPENED.to_string()
+        })
+    })
+    .await
 }
 
 async fn with_store(
@@ -808,6 +843,24 @@ mod tests {
     fn version_of(registry: &Mutex<PluginRegistry>, id: &str) -> Option<String> {
         let plugin = lock_registry(registry).find_importer(id)?;
         plugin.info().version
+    }
+
+    #[test]
+    fn test_reveal_target_is_inside_the_folder() {
+        let (_root, store, _registry) = empty_store();
+        // The user can delete the folder while the app runs.
+        std::fs::remove_dir_all(&store.dir).unwrap();
+        let target = store.reveal_target().unwrap();
+        assert!(target.is_file());
+        assert_eq!(target.parent(), Some(store.dir.as_path()));
+    }
+
+    #[test]
+    fn test_reveal_target_fails_without_a_folder() {
+        let (_root, store, _registry) = empty_store();
+        std::fs::remove_dir_all(&store.dir).unwrap();
+        std::fs::write(&store.dir, "a file in place of the folder").unwrap();
+        assert_eq!(store.reveal_target().unwrap_err(), FOLDER_NOT_OPENED);
     }
 
     #[test]

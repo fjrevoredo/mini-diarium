@@ -1,5 +1,7 @@
-import { createSignal, createEffect, onSettled, Show, For } from 'solid-js';
+import { createSignal, createEffect, Show } from 'solid-js';
 import { Dialog } from '../ui/Dialog';
+import PluginSelect from '../plugins/PluginSelect';
+import { visibleText } from '../../lib/untrusted-text';
 import { save as saveDialog } from '../../lib/dialog';
 import { createLogger } from '../../lib/logger';
 import { generatePdfFromElement } from '../../lib/pdf';
@@ -14,6 +16,7 @@ import {
   type PrintLabels,
 } from '../../lib/tauri';
 import { mapTauriError } from '../../lib/errors';
+import { createPluginListLoader } from '../../lib/createPluginListLoader';
 import { useI18n } from '../../i18n';
 import { preferences } from '../../state/preferences';
 import { isValidDate, addMonths, addDays } from '../../lib/dates';
@@ -53,23 +56,21 @@ export default function ExportOverlay(props: ExportOverlayProps) {
     ),
   });
 
-  onSettled(() => {
-    void (async () => {
-      const printOption: PluginInfo = {
-        id: 'print',
-        name: t('export.printFormat'),
-        file_extensions: [],
-        builtin: true,
-      };
-      try {
-        const list = await listExportPlugins();
-        setPlugins([printOption, ...list]);
-      } catch (err) {
-        log.error('Failed to load export plugins:', err);
-        setPlugins([printOption]);
-      }
-      setSelectedPluginId('print');
-    })();
+  const showPlugins = (list: PluginInfo[]) => {
+    const printOption: PluginInfo = {
+      id: 'print',
+      name: t('export.printFormat'),
+      file_extensions: [],
+      builtin: true,
+    };
+    setPlugins([printOption, ...list]);
+    if (!list.some((plugin) => plugin.id === selectedPluginId())) setSelectedPluginId('print');
+  };
+
+  createPluginListLoader(listExportPlugins, exporting, showPlugins, (err) => {
+    log.error('Failed to load export plugins:', err);
+    // Keeps the list of an earlier load.
+    if (plugins().length === 0) showPlugins([]);
   });
 
   const selectedPlugin = () => plugins().find((p) => p.id === selectedPluginId());
@@ -220,7 +221,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
         defaultPath,
         filters: [
           {
-            name: plugin.name,
+            name: visibleText(plugin.name),
             extensions: plugin.file_extensions,
           },
         ],
@@ -295,21 +296,17 @@ export default function ExportOverlay(props: ExportOverlayProps) {
               <label for="export-format" class="block text-sm font-medium text-secondary mb-2">
                 {t('export.formatLabel')}
               </label>
-              <select
+              <PluginSelect
                 id="export-format"
+                plugins={plugins()}
                 value={selectedPluginId()}
-                onChange={(e) => {
-                  setSelectedPluginId(e.currentTarget.value);
+                disabled={exporting()}
+                onChange={(id) => {
+                  setSelectedPluginId(id);
                   setError(null);
                   setResult(null);
                 }}
-                disabled={exporting()}
-                class="w-full rounded-md border border-primary px-3 py-2 text-sm text-primary bg-primary focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-tertiary disabled:cursor-not-allowed"
-              >
-                <For each={plugins()}>
-                  {(plugin) => <option value={plugin.id}>{plugin.name}</option>}
-                </For>
-              </select>
+              />
             </div>
 
             {/* Date Range Filter */}

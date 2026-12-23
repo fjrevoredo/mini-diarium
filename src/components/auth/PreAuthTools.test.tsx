@@ -35,6 +35,8 @@ vi.mock('../../lib/tauri', () => ({
   verifyBackup: mockVerifyBackup,
   deleteBackup: mockDeleteBackup,
   revealBackupsFolder: mockRevealBackupsFolder,
+  isFlatpakSandbox: async () => false,
+  listPlugins: async () => ({ plugins: [], failures: [] }),
 }));
 
 vi.mock('../../state/journals', () => ({
@@ -125,6 +127,13 @@ describe('PreAuthTools', () => {
     await waitFor(() => expect(screen.getByTestId('backups-list-item')).toBeInTheDocument());
     expect(screen.queryByText(/2 entries/)).not.toBeInTheDocument();
     expect(screen.queryByText(/2024-01-15 to 2024-03-20/)).not.toBeInTheDocument();
+  });
+
+  it('opens the plugins with no journal unlocked', async () => {
+    renderWithI18n(() => <PreAuthTools />);
+    fireEvent.click(screen.getByTestId('pre-auth-plugins-button'));
+    expect(await screen.findByText('No plugins installed.')).toBeInTheDocument();
+    expect(screen.getByTestId('plugins-overlay')).toBeInTheDocument();
   });
 
   it('opens the Feedback dialog with no journal unlocked', () => {

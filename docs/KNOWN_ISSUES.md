@@ -49,13 +49,6 @@ When importing from any format (Mini Diary JSON, Day One, jrnl, etc.), the impor
 
 ---
 
-### KI-5 — Plugins load once at startup; changes require a restart
-**Status:** By design
-
-The Rhai plugin registry is built once during app initialization by scanning `{diary_dir}/plugins/*.rhai`. Adding, removing, or editing a plugin script takes effect only after restarting the app. This is a deliberate simplification — hot-reloading Rhai scripts would require re-compiling ASTs and invalidating cached state across threads.
-
----
-
 ### KI-6 — Large images significantly inflate entry size
 **Status:** By design (known consequence)
 
@@ -182,13 +175,6 @@ A future media storage layer would require: a separate table or file system stor
 `commands/search.rs` is a stub that always returns `[]`. The FTS5 table was dropped in schema v4 because it stored plaintext. `// Search index hook:` comments in `db/queries/entries/{insert,update,delete}.rs` and `commands/import.rs` mark the exact integration points.
 
 Any implementation must satisfy: (1) no plaintext on disk, (2) schema migration (bump `SCHEMA_VERSION`), (3) UI placement is unspecified — the existing `SearchBar.tsx` / `SearchResults.tsx` / `state/search.ts` are preserved as interface contracts but their placement is not decided.
-
----
-
-### AT-5 — Plugin registry is initialized once at startup
-**Status:** By design
-
-See KI-5. From the developer perspective: `PluginRegistry` is built in `lib.rs`'s `.setup()` closure and stored as `State<Mutex<PluginRegistry>>`. If the user changes the active journal directory, plugins from the new directory are not loaded until the next app start. This is consistent with the existing behavior but means plugin registration cannot be triggered reactively.
 
 ---
 

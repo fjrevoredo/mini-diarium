@@ -47,7 +47,7 @@ pub(super) fn parse_header(source: &str) -> ScriptHeader {
 fn split_list(value: &str) -> Vec<String> {
     value
         .split(',')
-        .map(|s| s.trim().to_string())
+        .map(|s| s.trim().trim_start_matches('.').to_string())
         .filter(|s| !s.is_empty())
         .collect()
 }
@@ -60,7 +60,7 @@ mod tests {
     fn test_parse_header_reads_every_key() {
         let header = parse_header(
             "// @id: my-plugin\n// @name: My Plugin\n\n// @type: Import\n\
-             // A normal comment: with a colon\n// @extensions: json, txt,\n// @version: 1.2\n\
+             // A normal comment: with a colon\n// @extensions: json, .txt,\n// @version: 1.2\n\
              // @author: Ada\n// @description: Reads: things\n\
              // @homepage: https://example.com/x\n// @min_app_version: 0.11.0\n\
              // @unknown: value\nfn parse(c) { [] }",

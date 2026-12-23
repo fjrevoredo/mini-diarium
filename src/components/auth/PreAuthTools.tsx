@@ -1,5 +1,6 @@
 import { createSignal } from 'solid-js';
 import BackupsOverlay from '../backups/BackupsOverlay';
+import PluginsOverlay from '../plugins/PluginsOverlay';
 import { useI18n } from '../../i18n';
 import { setIsFeedbackOpen } from '../../state/ui';
 
@@ -17,6 +18,7 @@ import { setIsFeedbackOpen } from '../../state/ui';
 export default function PreAuthTools() {
   const t = useI18n();
   const [isBackupsOpen, setIsBackupsOpen] = createSignal(false);
+  const [isPluginsOpen, setIsPluginsOpen] = createSignal(false);
 
   return (
     <>
@@ -34,6 +36,14 @@ export default function PreAuthTools() {
         >
           {t('auth.prompt.viewBackups')}
         </button>
+        <button
+          type="button"
+          onClick={() => setIsPluginsOpen(true)}
+          data-testid="pre-auth-plugins-button"
+          class="text-sm text-tertiary hover:text-secondary underline focus:outline-none"
+        >
+          {t('auth.prompt.managePlugins')}
+        </button>
         {/* Opens the app-wide FeedbackOverlay mounted in App.tsx; it needs no journal. */}
         <button
           type="button"
@@ -46,6 +56,7 @@ export default function PreAuthTools() {
       </div>
 
       <BackupsOverlay isOpen={isBackupsOpen()} onClose={() => setIsBackupsOpen(false)} reduced />
+      <PluginsOverlay isOpen={isPluginsOpen()} onClose={() => setIsPluginsOpen(false)} />
     </>
   );
 }

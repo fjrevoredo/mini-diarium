@@ -485,7 +485,7 @@ All your entries will be imported with their original dates preserved.
 
 ## Custom Import Formats via Plugins
 
-If your source application is not in the built-in list, you can write a custom Rhai import plugin. See the [Plugins](https://fenmark.app/docs/plugins/) section for details.
+If your source application is not in the built-in list, you can write a custom Rhai import plugin and install it in **Preferences → Plugins**. See the [Plugins](https://fenmark.app/docs/plugins/) section for details.
 
 ---
 
@@ -583,7 +583,7 @@ An export contains your entries. It does not contain the list of [daily headings
 
 ## Custom Export Formats via Plugins
 
-If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin. See the [Plugins](https://fenmark.app/docs/plugins/) section for details. Custom Rhai export plugins do not receive attachment data.
+If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin and install it in **Preferences → Plugins**. See the [Plugins](https://fenmark.app/docs/plugins/) section for details. Custom Rhai export plugins do not receive attachment data.
 
 ---
 
@@ -601,7 +601,28 @@ Plugins appear in the Import and Export overlay dropdowns alongside the built-in
 
 ![Export Entries dialog with a custom plugin format, "Plain Text Timeline", selected in the Format dropdown](https://fenmark.app/assets/docs/plugins-01-export-dropdown.webp "A Rhai plugin listed alongside the built-in export formats")
 
+## Install and Manage Plugins
+
+Open **Preferences → Plugins**. You can also click **Plugins** on the unlock screen, because plugins belong to the app and not to a journal. The screen lists the installed plugins, the built-in plugins, and the scripts that did not load.
+
+To install a plugin:
+
+1. Click **Install from file…** and select the `.rhai` file.
+2. Check the details: name, type, version, author, file types, description, website and ID. They come from the file itself. **Fenmark does not verify them.**
+3. Click **View script** to read the script. Hidden characters, for example characters that change the reading direction, show as codes such as `[U+202E]`.
+4. Click **Install**. If a plugin with the same ID is installed, the button is **Replace**, and the dialog shows the name and the version of the installed plugin.
+
+Fenmark copies the file into the plugins folder. The plugin is available in the Import and Export dialogs at once.
+
+**An export plugin can read every entry that you export with it**, and it decides what goes into the export file. Install a plugin only if you trust its source.
+
+To remove a plugin, click **Remove** in its row and confirm. Fenmark deletes every file with the ID of the plugin from the plugins folder, and the question names the other files. You cannot remove built-in plugins.
+
+If you add, change or delete files in the plugins folder yourself, click **Reload plugins**. Fenmark does not watch the folder.
+
 ## Where Is the Plugins Folder?
+
+Click **Open plugins folder** in **Preferences → Plugins** to open it. In the Flatpak version, this button may do nothing. **Install from file** works without the folder.
 
 The `plugins/` folder is shared across all journals and lives in the app data directory (this location is fixed and does not change when you configure a different journal path in Preferences):
 
@@ -609,7 +630,7 @@ The `plugins/` folder is shared across all journals and lives in the app data di
 - **macOS**: `~/Library/Application Support/com.minidiarium/plugins/`
 - **Linux**: `~/.local/share/com.minidiarium/plugins/`
 
-A `README.md` file with templates and API documentation is auto-generated in the plugins folder on first launch. If you previously had `.rhai` scripts in a per-journal `plugins/` folder, they are copied to this central location one time, on first launch after upgrading. Fenmark does not look in the per-journal folder again.
+A `README.md` file with templates and API documentation is in the plugins folder. Fenmark generates it and keeps it up to date, so do not keep your own notes in it. If you previously had `.rhai` scripts in a per-journal `plugins/` folder, they are copied to this central location one time, on first launch after upgrading. Fenmark does not look in the per-journal folder again.
 
 ## Writing a Plugin
 
@@ -673,7 +694,7 @@ Fenmark does not verify these values. They are claims of the file.
 
 ## When a Plugin Does Not Load
 
-Fenmark reads the plugins folder when it starts. It leaves out a script that:
+Fenmark reads the plugins folder when it starts and after each change in **Preferences → Plugins**. It leaves out a script that:
 
 - has no `@name` or `@type`, or has a key with a value that is not valid
 - has a syntax error, or does not define its entry-point function with one parameter
@@ -681,7 +702,7 @@ Fenmark reads the plugins folder when it starts. It leaves out a script that:
 - has an `@id` that is the ID of a built-in plugin, for example `json`, or that starts with `builtin`
 - has the same ID as another script. Fenmark then loads the file that is named after the ID (`my-plugin.rhai` for `my-plugin`), or else the first file by name
 
-The other plugins still load. The [debug dump](https://fenmark.app/docs/preferences/#debug-dump) lists the ID of each script that did not load and a code for the reason.
+The other plugins still load. **Preferences → Plugins** shows each script that did not load, with the reason. The [debug dump](https://fenmark.app/docs/preferences/#debug-dump) lists the ID of each script that did not load and a code for the reason.
 
 ## Available Helper Functions
 
@@ -839,6 +860,10 @@ Fenmark also locks the journal by itself if an internal task fails unexpectedly,
 ## Data Settings
 
 You can change your journal's storage location from Preferences. The `diary.db` file is moved to the new location, and future user backups go into `{new location}/backups/`. If you [chose a backup folder](https://fenmark.app/docs/backups/#choose-a-backup-folder) in **Preferences → Backups**, the backups stay in that folder.
+
+## Plugins
+
+The Plugins tab installs, removes and reloads import and export plugins. While the journal is locked, use **Plugins** on the unlock screen. See [Plugins](https://fenmark.app/docs/plugins/#install-and-manage-plugins).
 
 ## Advanced Settings
 

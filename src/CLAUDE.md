@@ -13,6 +13,8 @@ The mounted editor captures its connection identity from `state/editorSession.ts
 
 **Key invariant:** `session.ts:resetSessionState()` orchestrates lock cleanup — it calls reset functions from `entries`, `search`, `ui`, `tags`, `templates`, and `entryAttachments` (also reset by `refreshAfterRestore()`). If you add a module that holds session-scoped data, add its reset call there.
 
+**Plugins:** run every install, remove or reload through `changePlugins()` (`state/plugins.ts`), so that the open lists load again. Show text of a script through `visibleText()` (`lib/untrusted-text.ts`), and never log an error of a plugin command.
+
 The `Preferences` interface (fields, types, defaults) is the source of truth in `src/state/preferences.ts`. Stored in `localStorage`.
 
 `feature-flags.ts` holds runtime feature flags (Tier 2 of the feature-flag strategy) in a **migration-free** open `Record<string, boolean>` under its own `localStorage['feature-flags']` key. `isFeatureEnabled(flag)` is a reactive read (drives `<Show>`); `setFeatureFlag(flag, enabled)` persists. Adding/retiring a flag is just editing the `FeatureFlag` union, `DEFAULTS`, and the `FEATURE_FLAGS` registry — there is deliberately no migration block. Use this (not the `Preferences` interface) to gate in-progress features that need a runtime toggle. **The union and registry are currently empty**: `inAppMenu`, the only flag that ever existed, graduated in TODO-0065, and the module is kept as dormant infra. **To flip a flag:** in-app via **Preferences → Advanced → Experimental Features** (unlocked-only, reactive — the section renders from `FEATURE_FLAGS` and hides itself while that list is empty, which is the state today), or in dev/E2E by seeding `localStorage['feature-flags']` before load (e.g. `localStorage.setItem('feature-flags', JSON.stringify({ someFlag: true }))`). Every flag defaults off. See [`docs/decisions/2026-06-feature-flags.md`](../docs/decisions/2026-06-feature-flags.md) (Tier 2 → "Enabling / disabling a flag at runtime") for the full how-to and current-flag inventory.
@@ -219,6 +221,11 @@ These are used by E2E tests — **do not remove** from components.
 | `BackupInspectDialog.tsx` | Restore success message | `backup-inspect-success` |
 | `PreAuthTools.tsx` | Row of tools reachable without unlocking | `pre-auth-tools` |
 | `PreAuthTools.tsx` | View-backups entry point on the unlock screen | `pre-auth-backups-button` |
+| `PreAuthTools.tsx` | Plugins entry point on the unlock screen (opens `PluginsOverlay`) | `pre-auth-plugins-button` |
+| `PluginsOverlay.tsx` | Standalone plugins dialog (pre-auth) | `plugins-overlay` |
+| `PluginsPanel.tsx` | Panel root, buttons, result lines and Flatpak hint | `plugins-panel`, `plugins-install`, `plugins-open-folder`, `plugins-reload`, `plugins-error`, `plugins-notice`, `plugins-flatpak` |
+| `PluginRows.tsx` | Row of a loaded plugin, row of a script that is not loaded, and the Remove button | `plugins-item`, `plugins-failure`, `plugins-remove` |
+| `InstallPluginDialog.tsx` | Install question: root, replaced plugin, export warning, script and its toggle, confirm button | `plugin-install-dialog`, `plugin-install-replaces`, `plugin-install-export-warning`, `plugin-install-script`, `plugin-install-view-script`, `plugin-install-confirm` |
 | `PreAuthTools.tsx` | Send-feedback entry point on the unlock screen (opens `FeedbackOverlay`) | `pre-auth-feedback-button` |
 | `StatsOverlay.tsx` | Statistics dialog content | `stats-overlay` |
 | `ImportOverlay.tsx` | Import dialog content | `import-overlay` |

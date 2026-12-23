@@ -176,7 +176,7 @@ fn fingerprint(source: &str) -> String {
 
 /// Writes a temporary file next to `target` and renames it, so that `target` is never a part of
 /// a script. A link at `target` is replaced, not followed.
-fn write_atomic(dir: &Path, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(super) fn write_atomic(dir: &Path, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let temp = dir.join(format!(".{}.tmp", hex::encode(rand::random::<[u8; 8]>())));
     let write = || {
         let mut file = std::fs::OpenOptions::new()

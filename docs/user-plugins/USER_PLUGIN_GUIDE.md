@@ -2,7 +2,7 @@
 
 This guide is for users writing local `.rhai` import/export plugins.
 
-This file is also the source used to generate `{app_data_dir}/plugins/README.md` at runtime.
+This file is also the source of `{app_data_dir}/plugins/README.md`. Fenmark writes that copy and replaces it when it is different, so do not keep your own notes in it.
 
 This guide covers both plugin types:
 
@@ -116,19 +116,28 @@ Important:
 1. Exported files are plaintext unless you encrypt them separately.
 2. Keep secrets out of exported files and logs.
 
+## Install a Plugin
+
+1. Open **Preferences → Plugins**. On the unlock screen, click **Plugins**.
+2. Click **Install from file…** and select the `.rhai` file.
+3. Check the details. They come from the file, and Fenmark does not verify them. Click **View script** to read the script.
+4. Click **Install**, or **Replace** if a plugin with the same ID is installed.
+
+A restart is not necessary. If the script has an error, Fenmark shows the reason and installs nothing.
+
+While you write a script, you can also edit it in the plugins folder and click **Reload plugins** after each change. **Open plugins folder** opens the folder:
+
+- Windows: `%APPDATA%\com.minidiarium\plugins\`
+- macOS: `~/Library/Application Support/com.minidiarium/plugins/`
+- Linux: `~/.local/share/com.minidiarium/plugins/`
+
 ## How To Test the Official Export Example Plugin
 
 Use this flow to validate `plain-text-timeline.rhai` end-to-end.
 
-1. Find your app data directory (this location is fixed and does not change when you configure a different journal path in Preferences):
-   - Windows: `%APPDATA%\\com.minidiarium\\`
-   - macOS: `~/Library/Application Support/com.minidiarium/`
-   - Linux: `~/.local/share/com.minidiarium/`
-2. Create a `plugins/` folder there if it does not exist.
-3. Copy `docs/user-plugins/plain-text-timeline.rhai` into that `plugins/` folder.
-4. Restart Mini Diarium (plugins load at startup).
-5. Open **Diary → Export...** and select **Plain Text Timeline** from the format list.
-6. Export to a `.txt` file and verify:
+1. Install `docs/user-plugins/plain-text-timeline.rhai` (see [Install a Plugin](#install-a-plugin)).
+2. Click the **⋮** menu in the header, select **Export...**, and select **Plain Text Timeline** as the format.
+3. Export to a `.txt` file and verify:
    - each block starts with `YYYY-MM-DD | title`
    - empty titles show `(untitled)`
    - entry body is Markdown-converted text
@@ -138,16 +147,15 @@ Use this flow to validate `plain-text-timeline.rhai` end-to-end.
 
 Use this flow to validate any import plugin you create.
 
-1. Copy your import `.rhai` file into `{app_data_dir}/plugins/` (see above for the path on your OS).
+1. Install your import `.rhai` file (see [Install a Plugin](#install-a-plugin)).
 2. Prepare a small input file matching your plugin's expected format (start with 1-2 entries).
-3. Restart Mini Diarium (plugins load at startup).
-4. Open **Diary → Import...**.
-5. Select your import plugin from the format dropdown.
-6. Select your input file and run import.
-7. Verify results:
+3. Click the **⋮** menu in the header and select **Import...**.
+4. Select your import plugin from the format dropdown.
+5. Select your input file and run import.
+6. Verify results:
    - imported dates appear in the calendar
    - titles/content match expected transformation
-   - merge behavior is correct when a date already exists
+   - a date that already has an entry gets one more entry, and the old entry does not change
    - no malformed/empty entries were unexpectedly created
 
 Safety recommendation:
@@ -170,7 +178,7 @@ Before regular use (import or export):
 For import plugins specifically:
 
 1. Start with one-entry fixtures, then larger files.
-2. Verify date format and merge behavior when dates already exist.
+2. Verify the date format. An import always adds new entries, so a second import of the same file makes duplicates.
 
 ## Adapt the Official Example
 

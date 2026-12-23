@@ -6,6 +6,7 @@ import {
   installPlugin,
   removePlugin,
   reloadPlugins,
+  revealPluginsFolder,
   listImportPlugins,
   listExportPlugins,
   runImportPlugin,
@@ -32,6 +33,7 @@ describe('plugins command wrappers (IPC contract)', () => {
   it.each([
     ['list_plugins', () => listPlugins(), undefined],
     ['reload_plugins', () => reloadPlugins(), undefined],
+    ['reveal_plugins_folder', () => revealPluginsFolder(), undefined],
     ['remove_plugin', () => removePlugin('rhai:mine'), { pluginId: 'rhai:mine' }],
     ['inspect_plugin_file', () => inspectPluginFile('/a.rhai'), { filePath: '/a.rhai' }],
     [

@@ -542,13 +542,26 @@
         <p>Fenmark supports custom import and export formats through Rhai script plugins. Rhai is a simple, sandboxed scripting language that runs inside the app. You can write a plugin to handle any file format that the built-in options do not cover.</p>
         <p>Plugins appear in the Import and Export overlay dropdowns alongside the built-in formats.</p>
         <figure class="prose-figure"><img src="/assets/docs/plugins-01-export-dropdown.webp" alt="Export Entries dialog with a custom plugin format, &quot;Plain Text Timeline&quot;, selected in the Format dropdown" loading="lazy" width="560" height="480" /><figcaption>A Rhai plugin listed alongside the built-in export formats</figcaption></figure>
-        <h2 id="where-is-the-plugins-folder">Where Is the Plugins Folder?</h2><p>The <code>plugins/</code> folder is shared across all journals and lives in the app data directory (this location is fixed and does not change when you configure a different journal path in Preferences):</p>
+        <h2 id="install-and-manage-plugins">Install and Manage Plugins</h2><p>Open <strong>Preferences → Plugins</strong>. You can also click <strong>Plugins</strong> on the unlock screen, because plugins belong to the app and not to a journal. The screen lists the installed plugins, the built-in plugins, and the scripts that did not load.</p>
+        <p>To install a plugin:</p>
+        <ol>
+        <li>Click <strong>Install from file…</strong> and select the <code>.rhai</code> file.</li>
+        <li>Check the details: name, type, version, author, file types, description, website and ID. They come from the file itself. <strong>Fenmark does not verify them.</strong></li>
+        <li>Click <strong>View script</strong> to read the script. Hidden characters, for example characters that change the reading direction, show as codes such as <code>[U+202E]</code>.</li>
+        <li>Click <strong>Install</strong>. If a plugin with the same ID is installed, the button is <strong>Replace</strong>, and the dialog shows the name and the version of the installed plugin.</li>
+        </ol>
+        <p>Fenmark copies the file into the plugins folder. The plugin is available in the Import and Export dialogs at once.</p>
+        <p><strong>An export plugin can read every entry that you export with it</strong>, and it decides what goes into the export file. Install a plugin only if you trust its source.</p>
+        <p>To remove a plugin, click <strong>Remove</strong> in its row and confirm. Fenmark deletes every file with the ID of the plugin from the plugins folder, and the question names the other files. You cannot remove built-in plugins.</p>
+        <p>If you add, change or delete files in the plugins folder yourself, click <strong>Reload plugins</strong>. Fenmark does not watch the folder.</p>
+        <h2 id="where-is-the-plugins-folder">Where Is the Plugins Folder?</h2><p>Click <strong>Open plugins folder</strong> in <strong>Preferences → Plugins</strong> to open it. In the Flatpak version, this button may do nothing. <strong>Install from file</strong> works without the folder.</p>
+        <p>The <code>plugins/</code> folder is shared across all journals and lives in the app data directory (this location is fixed and does not change when you configure a different journal path in Preferences):</p>
         <ul>
         <li><strong>Windows</strong>: <code>%APPDATA%\com.minidiarium\plugins\</code></li>
         <li><strong>macOS</strong>: <code>~/Library/Application Support/com.minidiarium/plugins/</code></li>
         <li><strong>Linux</strong>: <code>~/.local/share/com.minidiarium/plugins/</code></li>
         </ul>
-        <p>A <code>README.md</code> file with templates and API documentation is auto-generated in the plugins folder on first launch. If you previously had <code>.rhai</code> scripts in a per-journal <code>plugins/</code> folder, they are copied to this central location one time, on first launch after upgrading. Fenmark does not look in the per-journal folder again.</p>
+        <p>A <code>README.md</code> file with templates and API documentation is in the plugins folder. Fenmark generates it and keeps it up to date, so do not keep your own notes in it. If you previously had <code>.rhai</code> scripts in a per-journal <code>plugins/</code> folder, they are copied to this central location one time, on first launch after upgrading. Fenmark does not look in the per-journal folder again.</p>
         <h2 id="writing-a-plugin">Writing a Plugin</h2><p>Each plugin is a single <code>.rhai</code> file with a metadata comment header and one entry-point function.</p>
         <h3 id="import-plugin">Import Plugin</h3><pre><code class="language-rhai">// @name: My Custom Format
         // @type: import
@@ -636,7 +649,7 @@
         </tr>
         </tbody></table>
         <p>Fenmark does not verify these values. They are claims of the file.</p>
-        <h2 id="when-a-plugin-does-not-load">When a Plugin Does Not Load</h2><p>Fenmark reads the plugins folder when it starts. It leaves out a script that:</p>
+        <h2 id="when-a-plugin-does-not-load">When a Plugin Does Not Load</h2><p>Fenmark reads the plugins folder when it starts and after each change in <strong>Preferences → Plugins</strong>. It leaves out a script that:</p>
         <ul>
         <li>has no <code>@name</code> or <code>@type</code>, or has a key with a value that is not valid</li>
         <li>has a syntax error, or does not define its entry-point function with one parameter</li>
@@ -644,7 +657,7 @@
         <li>has an <code>@id</code> that is the ID of a built-in plugin, for example <code>json</code>, or that starts with <code>builtin</code></li>
         <li>has the same ID as another script. Fenmark then loads the file that is named after the ID (<code>my-plugin.rhai</code> for <code>my-plugin</code>), or else the first file by name</li>
         </ul>
-        <p>The other plugins still load. The <a href="/docs/preferences/#debug-dump">debug dump</a> lists the ID of each script that did not load and a code for the reason.</p>
+        <p>The other plugins still load. <strong>Preferences → Plugins</strong> shows each script that did not load, with the reason. The <a href="/docs/preferences/#debug-dump">debug dump</a> lists the ID of each script that did not load and a code for the reason.</p>
         <h2 id="available-helper-functions">Available Helper Functions</h2><table>
         <thead>
         <tr>
@@ -693,6 +706,7 @@
         <p class="docs-toc-label">On this page</p>
         <ul>
           <li class="docs-toc-h2"><a href="#what-are-plugins">What Are Plugins?</a></li>
+          <li class="docs-toc-h2"><a href="#install-and-manage-plugins">Install and Manage Plugins</a></li>
           <li class="docs-toc-h2"><a href="#where-is-the-plugins-folder">Where Is the Plugins Folder?</a></li>
           <li class="docs-toc-h2"><a href="#writing-a-plugin">Writing a Plugin</a></li>
           <li class="docs-toc-h3"><a href="#import-plugin">Import Plugin</a></li>

@@ -28,6 +28,9 @@ pub use validate::{validate_script, PluginError, ValidatedScript};
 // is a direct copy of this repository guide.
 const PLUGINS_README: &str = include_str!("../../../../../docs/user-plugins/USER_PLUGIN_GUIDE.md");
 
+/// The guide in the plugins folder.
+pub const README_FILE: &str = "README.md";
+
 /// Largest script file that is loaded. A script is hand-written text of some kilobytes.
 const MAX_SCRIPT_BYTES: u64 = 1024 * 1024;
 
@@ -57,7 +60,9 @@ fn is_script(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("rhai"))
 }
 
-/// Ensure the plugins directory exists and contains a README.md.
+/// Makes the plugins folder, and writes [`PLUGINS_README`] when the file is missing or old.
+///
+/// The README is a generated file, so a change that a user made to it is lost.
 pub fn ensure_plugins_dir(plugins_dir: &Path) {
     if let Err(e) = std::fs::create_dir_all(plugins_dir) {
         warn!(
@@ -67,12 +72,20 @@ pub fn ensure_plugins_dir(plugins_dir: &Path) {
         );
         return;
     }
-    let readme_path = plugins_dir.join("README.md");
-    if !readme_path.exists() {
-        if let Err(e) = std::fs::write(&readme_path, PLUGINS_README) {
-            warn!("Failed to write plugins README: {}", e);
-        }
+    let readme = plugins_dir.join(README_FILE);
+    if is_current_readme(&readme) {
+        return;
     }
+    if let Err(e) = install::write_atomic(plugins_dir, &readme, PLUGINS_README.as_bytes()) {
+        warn!("Failed to write plugins README: {}", e.kind());
+    }
+}
+
+/// Reads the file only when it is a normal file of the correct size.
+fn is_current_readme(readme: &Path) -> bool {
+    std::fs::symlink_metadata(readme)
+        .is_ok_and(|meta| meta.is_file() && meta.len() == PLUGINS_README.len() as u64)
+        && std::fs::read(readme).is_ok_and(|text| text == PLUGINS_README.as_bytes())
 }
 
 /// One-time migration: copies `.rhai` files from the `plugins` folder of each journal folder to
@@ -256,6 +269,35 @@ mod tests {
 
         // README.md should be created
         assert!(dir.path().join("README.md").exists());
+    }
+
+    #[test]
+    fn test_old_readme_is_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let readme = dir.path().join(README_FILE);
+        std::fs::write(&readme, "Restart Mini Diarium").unwrap();
+
+        ensure_plugins_dir(dir.path());
+
+        assert_eq!(std::fs::read_to_string(&readme).unwrap(), PLUGINS_README);
+        // No temporary file stays.
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn test_current_readme_is_not_written_again() {
+        let dir = tempfile::tempdir().unwrap();
+        ensure_plugins_dir(dir.path());
+        let readme = dir.path().join(README_FILE);
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        let file = std::fs::File::options().write(true).open(&readme).unwrap();
+        file.set_modified(old).unwrap();
+        drop(file);
+
+        ensure_plugins_dir(dir.path());
+
+        let modified = std::fs::metadata(&readme).unwrap().modified().unwrap();
+        assert_eq!(modified, old);
     }
 
     #[test]

@@ -8,6 +8,7 @@ import { renderWithI18n } from '../../test/i18n-test-utils';
 import * as tauri from '../../lib/tauri';
 import * as pdfLib from '../../lib/pdf';
 import { clearRecentUiLogs, getRecentUiLogs } from '../../lib/logger';
+import { changePlugins } from '../../state/plugins';
 import ExportOverlay from './ExportOverlay';
 
 const mockPlugins = [
@@ -61,6 +62,41 @@ function ToggleWrapper() {
     </>
   );
 }
+
+describe('ExportOverlay after a change of the plugins', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows the new list, and goes back to print when the selected plugin is gone', async () => {
+    const list = vi.spyOn(tauri, 'listExportPlugins').mockResolvedValue(mockPlugins);
+    renderOverlay();
+    await waitForPlugins();
+    const select = screen.getByLabelText('Format') as HTMLSelectElement;
+
+    const added = { id: 'rhai:mine', name: 'Mi\u202Ene', file_extensions: ['txt'], builtin: false };
+    list.mockResolvedValue([added, { ...mockPlugins[0] }]);
+    await changePlugins(async () => ({ plugins: [], failures: [] }));
+    await waitFor(() => expect(select.options.length).toBe(3));
+    expect(select.value).toBe('builtin:markdown');
+    expect(screen.getByText('Mi[U+202E]ne')).toBeInTheDocument();
+
+    list.mockResolvedValue([added]);
+    await changePlugins(async () => ({ plugins: [], failures: [] }));
+    await waitFor(() => expect(select.options.length).toBe(2));
+    expect(select.value).toBe('print');
+  });
+
+  it('keeps the list when a later load fails', async () => {
+    const list = vi.spyOn(tauri, 'listExportPlugins').mockResolvedValue(mockPlugins);
+    renderOverlay();
+    await waitForPlugins();
+    list.mockRejectedValue('failed');
+    await changePlugins(async () => ({ plugins: [], failures: [] }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Markdown')).toBeInTheDocument();
+  });
+});
 
 describe('ExportOverlay', () => {
   beforeEach(() => {

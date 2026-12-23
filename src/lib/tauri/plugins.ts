@@ -71,6 +71,11 @@ export async function reloadPlugins(): Promise<PluginOverview> {
   return await invoke('reload_plugins');
 }
 
+/** Opens the plugins folder in the file manager of the system. */
+export async function revealPluginsFolder(): Promise<void> {
+  return await invoke('reveal_plugins_folder');
+}
+
 export async function listImportPlugins(): Promise<PluginInfo[]> {
   return await invoke('list_import_plugins');
 }

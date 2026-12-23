@@ -10,7 +10,8 @@
 - Open decisions: none.
 - TODO-0186 is done (2026-12-22): see the [decision record](../decisions/2026-12-plugin-catalog.md).
 - TODO-0187 is done (2026-12-23). F9 and the App design section describe the state before it.
-- Next step: plan TODO-0188 to TODO-0190 with `manual-planning`.
+- TODO-0188 is done (2026-12-23).
+- Next step: plan TODO-0189 and TODO-0190 with `manual-planning`.
 
 ## Summary
 

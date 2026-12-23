@@ -4,6 +4,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import * as tauri from '../../lib/tauri';
 import { clearRecentUiLogs, getRecentUiLogs } from '../../lib/logger';
+import { changePlugins } from '../../state/plugins';
 import ImportOverlay from './ImportOverlay';
 
 const mockPlugins: tauri.PluginInfo[] = [
@@ -52,6 +53,78 @@ describe('ImportOverlay', () => {
     const select = screen.getByRole('combobox') as HTMLSelectElement;
     expect(select.options.length).toBe(1);
     expect(select.options[0].text).toBe('Mini Diarium JSON');
+  });
+
+  describe('after a change of the plugins', () => {
+    const added: tauri.PluginInfo = {
+      id: 'rhai:mine',
+      name: 'Mine',
+      file_extensions: ['txt'],
+      builtin: false,
+    };
+    const change = (list: tauri.PluginInfo[]) => {
+      vi.mocked(tauri.listImportPlugins).mockResolvedValue(list);
+      return changePlugins(async () => ({ plugins: [], failures: [] }));
+    };
+    const select = () => screen.getByRole('combobox') as HTMLSelectElement;
+
+    it('shows the new list and keeps the selection and the file', async () => {
+      vi.mocked(openDialog).mockResolvedValue('/some/export.json');
+      renderOverlay();
+      await waitForPlugins();
+      fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+      await waitFor(() => expect(screen.getByText('export.json')).toBeInTheDocument());
+
+      await change([added, { ...mockPlugins[0] }]);
+
+      await waitFor(() => expect(select().options.length).toBe(2));
+      expect(select().value).toBe('builtin:json');
+      expect(screen.getByText('export.json')).toBeInTheDocument();
+    });
+
+    it('selects another format when the selected one is gone', async () => {
+      vi.mocked(tauri.listImportPlugins).mockResolvedValue([added, ...mockPlugins]);
+      renderOverlay();
+      await waitForPlugins();
+      expect(select().value).toBe('rhai:mine');
+
+      await change(mockPlugins);
+
+      await waitFor(() => expect(select().options.length).toBe(1));
+      expect(select().value).toBe('builtin:json');
+    });
+
+    it('clears the file when the user selects another format', async () => {
+      vi.mocked(tauri.listImportPlugins).mockResolvedValue([...mockPlugins, added]);
+      vi.mocked(openDialog).mockResolvedValue('/some/export.json');
+      renderOverlay();
+      await waitForPlugins();
+      fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+      await screen.findByText('export.json');
+
+      fireEvent.change(select(), { target: { value: 'rhai:mine' } });
+      await waitFor(() => expect(screen.queryByText('export.json')).not.toBeInTheDocument());
+      expect(select().value).toBe('rhai:mine');
+    });
+
+    it('waits for the end of an import', async () => {
+      let finish: (result: tauri.ImportResult) => void = () => {};
+      vi.mocked(tauri.runImportPlugin).mockReturnValue(new Promise((r) => (finish = r)));
+      vi.mocked(openDialog).mockResolvedValue('/some/export.json');
+      renderOverlay();
+      await waitForPlugins();
+      fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+      await waitFor(() => expect(screen.getByText('export.json')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: /Start Import/ }));
+      await waitFor(() => expect(select()).toBeDisabled());
+
+      await change([...mockPlugins, added]);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(select().options.length).toBe(1);
+
+      finish(mockImportResult);
+      await waitFor(() => expect(select().options.length).toBe(2));
+    });
   });
 
   it('shows "No file selected" text initially', async () => {

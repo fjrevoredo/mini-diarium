@@ -1,5 +1,7 @@
-import { createSignal, onSettled, Show, For } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { Dialog } from '../ui/Dialog';
+import PluginSelect from '../plugins/PluginSelect';
+import { visibleText } from '../../lib/untrusted-text';
 import { open as openDialog } from '../../lib/dialog';
 import { createLogger } from '../../lib/logger';
 import {
@@ -10,6 +12,7 @@ import {
 } from '../../lib/tauri';
 import { useI18n } from '../../i18n';
 import { mapTauriError } from '../../lib/errors';
+import { createPluginListLoader } from '../../lib/createPluginListLoader';
 import { editorSession } from '../../state/editorSession';
 import { preferences } from '../../state/preferences';
 import { X, FileUp, CheckCircle, AlertCircle } from '@lucide/solid';
@@ -32,19 +35,17 @@ export default function ImportOverlay(props: ImportOverlayProps) {
   const [error, setError] = createSignal<string | null>(null);
   const [result, setResult] = createSignal<ImportResult | null>(null);
 
-  onSettled(() => {
-    void (async () => {
-      try {
-        const list = await listImportPlugins();
-        setPlugins(list);
-        if (list.length > 0) {
-          setSelectedPluginId(list[0].id);
-        }
-      } catch (err) {
-        log.error('Failed to load import plugins:', err);
-      }
-    })();
-  });
+  createPluginListLoader(
+    listImportPlugins,
+    importing,
+    (list) => {
+      setPlugins(list);
+      if (list.some((plugin) => plugin.id === selectedPluginId())) return;
+      setSelectedPluginId(list[0]?.id ?? '');
+      setSelectedFile(null);
+    },
+    (err) => log.error('Failed to load import plugins:', err),
+  );
 
   const selectedPlugin = () => plugins().find((p) => p.id === selectedPluginId());
 
@@ -71,7 +72,7 @@ export default function ImportOverlay(props: ImportOverlayProps) {
         multiple: false,
         filters: [
           {
-            name: plugin?.name ?? 'File',
+            name: visibleText(plugin?.name ?? 'File'),
             extensions,
           },
         ],
@@ -165,22 +166,18 @@ export default function ImportOverlay(props: ImportOverlayProps) {
               <label for="format" class="block text-sm font-medium text-secondary mb-2">
                 {t('import.formatLabel')}
               </label>
-              <select
+              <PluginSelect
                 id="format"
+                plugins={plugins()}
                 value={selectedPluginId()}
-                onChange={(e) => {
-                  setSelectedPluginId(e.currentTarget.value);
+                disabled={importing()}
+                onChange={(id) => {
+                  setSelectedPluginId(id);
                   setSelectedFile(null);
                   setError(null);
                   setResult(null);
                 }}
-                disabled={importing()}
-                class="w-full rounded-md border border-primary px-3 py-2 text-sm text-primary bg-primary focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-tertiary disabled:cursor-not-allowed"
-              >
-                <For each={plugins()}>
-                  {(plugin) => <option value={plugin.id}>{plugin.name}</option>}
-                </For>
-              </select>
+              />
             </div>
 
             {/* File Selection */}

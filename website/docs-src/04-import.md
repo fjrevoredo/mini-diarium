@@ -3,7 +3,7 @@ title: Importing Data
 slug: import
 description: Import journal entries from Mini Diary, Day One, jrnl, or plain text files. Fenmark includes built-in importers and supports custom Rhai import plugins.
 order: 5
-updated: 2026-12-22
+updated: 2026-12-23
 tags: import, migration, Mini Diary, Day One, jrnl
 ---
 
@@ -49,4 +49,4 @@ All your entries will be imported with their original dates preserved.
 
 ## Custom Import Formats via Plugins
 
-If your source application is not in the built-in list, you can write a custom Rhai import plugin. See the [Plugins](/docs/plugins/) section for details.
+If your source application is not in the built-in list, you can write a custom Rhai import plugin and install it in **Preferences → Plugins**. See the [Plugins](/docs/plugins/) section for details.

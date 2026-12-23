@@ -8,6 +8,7 @@ import PreferencesGeneralTab from './PreferencesGeneralTab';
 import PreferencesWritingTab from './PreferencesWritingTab';
 import PreferencesSecurityTab from './PreferencesSecurityTab';
 import PreferencesDataTab from './PreferencesDataTab';
+import PreferencesPluginsTab from './PreferencesPluginsTab';
 import PreferencesBackupsTab from './PreferencesBackupsTab';
 import PreferencesAdvancedTab from './PreferencesAdvancedTab';
 
@@ -68,6 +69,7 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
       'general',
       ...(isUnlocked() ? (['writing', 'security'] as Tab[]) : []),
       'data',
+      'plugins',
       ...(isUnlocked() ? (['backups', 'advanced'] as Tab[]) : []),
     ];
     const currentIndex = tabs.indexOf(activeTab());
@@ -199,6 +201,19 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                   {t('prefs.tabData')}
                 </button>
 
+                <button
+                  id="pref-tab-plugins"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab() === 'plugins' ? 'true' : 'false'}
+                  aria-controls="pref-panel-plugins"
+                  tabindex={activeTab() === 'plugins' ? 0 : -1}
+                  onClick={() => setActiveTab('plugins')}
+                  class={tabClass('plugins')}
+                >
+                  {t('prefs.tabPlugins')}
+                </button>
+
                 <Show when={isUnlocked()}>
                   <button
                     id="pref-tab-backups"
@@ -248,6 +263,12 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                 </Show>
                 <div hidden={activeTab() !== 'data'}>
                   <PreferencesDataTab isOpen={isOpenAccessor} onClose={props.onClose} />
+                </div>
+                <div hidden={activeTab() !== 'plugins'}>
+                  <PreferencesPluginsTab
+                    isOpen={() => isOpenAccessor() && activeTab() === 'plugins'}
+                    onClose={props.onClose}
+                  />
                 </div>
                 <Show when={isUnlocked()}>
                   <div hidden={activeTab() !== 'backups'}>

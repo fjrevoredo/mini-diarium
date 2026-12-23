@@ -200,11 +200,10 @@ For the full list of known limitations, deliberate tradeoffs, and technical debt
 - No password recovery — losing all credentials is permanent (by design)
 - Full-text search runs as an in-memory scan over decrypted entries (added back after the v0.2.0 FTS removal); nothing searchable is written to disk
 - Importing the same file twice creates duplicate entries (no deduplication)
-- Plugin changes require an app restart to take effect
 
 ## Extending Fenmark
 
-You can add local import/export extensions using Rhai scripts in your journal's `plugins/` folder.
+You can add local import/export extensions as Rhai scripts. Install and remove them in **Preferences → Plugins**; all journals on the device share them.
 See [docs/user-plugins/USER_PLUGIN_GUIDE.md](docs/user-plugins/USER_PLUGIN_GUIDE.md) for requirements, best practices, and a complete example plugin.
 
 ## Performance Benchmarks

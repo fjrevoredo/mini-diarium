@@ -758,5 +758,5 @@ builtin importers).
 - `rhai_loader::{inspect_script, install_script, remove_script}` (+ `ScriptPreview`, `ReplacedPlugin`) —
   changes to the plugins folder. The caller must put calls in sequence.
 - `rhai_loader::{migrate_journal_plugins, ensure_plugins_dir}` — the migration runs once for each app data
-  folder (marker file `journal-plugins-copied`)
+  folder (marker file `journal-plugins-copied`). `ensure_plugins_dir` also replaces an old `README_FILE`
 - (The 7 concrete builtin plugin structs are `pub(crate)`.)
