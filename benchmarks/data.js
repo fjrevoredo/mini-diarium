@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797980089289,
+  "lastUpdate": 1797985359183,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42158,6 +42158,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 461000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "789366893a0fe6d4cb02db1f73577d6ab11b19a5",
+          "message": "feat(plugins): install, remove and reload plugins without a restart (TODO-0187)\n\nAdd the backend commands inspect, install, remove and reload. One core\nvalidator checks scripts when they are loaded, inspected and installed.\nUnsafe file names, built-in IDs and type changes are refused.\n\nBuild a new registry before it replaces the old one, and run plugins\noutside the registry lock. Run plugin imports off the event thread, and\nstore the entries only in the journal that was open at the start.\n\nCopy plugins from journal folders only once, and keep script messages out\nof the log and the debug dump.",
+          "timestamp": "2026-12-23T01:13:44+01:00",
+          "tree_id": "1e84658ee7c1b4fa7a68acff40c3a282f6abcfb7",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/789366893a0fe6d4cb02db1f73577d6ab11b19a5"
+        },
+        "date": 1797985357419,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 515000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
