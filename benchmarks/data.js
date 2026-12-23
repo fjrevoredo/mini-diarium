@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798064565886,
+  "lastUpdate": 1798068478691,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42338,6 +42338,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 516000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39350477+fjrevoredo@users.noreply.github.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a06ff4eed561bb045297f673b507649a9e6199cf",
+          "message": "Fix the macOS development setup and clarify per-OS docs (#442)\n\n## Summary\n\nSetting up the project on macOS exposed scripts that failed there and\ndocs that assumed Windows. This PR fixes the scripts and reorganizes the\ndocs so that each command appears once in plain form, with the OS\ndifferences explained in one place.\n\n## Changes\n\n**Tooling**\n\n- `bump-version.sh` no longer stops halfway on macOS, where BSD `sed`\nrejected one command.\n- A signal sent to `bun run tauri dev` now also stops Vite and the app\non macOS and Linux. Before, they kept running and held port 1420.\n- The pre-commit hook finds Bun and Cargo from mise and Homebrew when a\nGUI client starts Git with a minimal `PATH`.\n- `agent:doctor` skips the WebView2 and port checks outside Windows.\n- The E2E scripts stop at once on macOS with a clear message, because\n`tauri-driver` does not support it.\n- CI runs clippy in the macOS build job. The Linux lint job never\ncompiles the macOS code, so it missed two warnings in `screen_lock.rs`,\nfixed here.\n- The local CRAP gate no longer fails on functions you did not touch.\nWindows-only and macOS-only functions are never in the Linux baseline,\nso the gate reported them as new when another part of the same file\nchanged.\n\n**Docs**\n\n- `CONTRIBUTING.md` has one setup and one troubleshooting section per\nOS. It now lists Node.js, which `pre-commit` needs.\n- `CLAUDE.md` puts the shared commands first, then a table of what does\nnot run on every OS, then the Windows shell rules.\n- Docs and skills drop the `cmd.exe /c` prefix. Only WSL over a Windows\ncheckout needs it, and `CLAUDE.md` says so once.\n- The docs note three PowerShell differences: script execution policy\nfor `npm`, environment variable syntax, and `*.yml` expansion.\n\n## Testing\n\nRun on macOS (Apple Silicon):\n\n- [x] `bun run lint` passes\n- [x] `bun run format:check` passes\n- [x] `bun run type-check` passes\n- [x] `bun run test:run` passes (run with coverage, through\n`pre-commit`)\n- [x] `cargo test --workspace` passes (run with `cargo llvm-cov nextest\n--workspace`, through `pre-commit`)\n- [x] `cargo clippy --workspace --all-targets -- -D warnings` passes\n- [x] Manual testing done on macOS: version bump in a scratch clone,\nhook with a minimal `PATH`, `tauri dev` start and stop, doctor, and E2E\nscripts\n\nRun on Windows, at `42fa5429` (before the last four commits):\n\n- [x] Doctor, dev server, `agent:dev`, hook, and version bump\n- [x] All 8 E2E specs\n- [x] `pre-commit`, except for a false CRAP alarm. The gate fix here\ncovers it with a unit test; the full run was not repeated on Windows.\n\nNot tested: the new docs with an agent in WSL.\n\nNotes for review:\n\n- The local patch-coverage gate fails on macOS for the two changed\n`screen_lock.rs` lines, because only macOS compiles them. Codecov uses\nLinux coverage and should not see them.\n- `backup-restore.spec.ts` (E2E, clean lane) failed in a recent `master`\nrun but passed here in CI and on Windows, so it looks intermittent. This\nPR does not address it.\n\n## Related Issues\n\nNone.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-24T00:18:30+01:00",
+          "tree_id": "92f129bb22185e833a35b4b4534fded2582be18c",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/a06ff4eed561bb045297f673b507649a9e6199cf"
+        },
+        "date": 1798068476477,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 550000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
