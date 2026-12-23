@@ -56,19 +56,20 @@ fn resolve_font_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
     Ok(resolved)
 }
 
+/// The name of a font file without its extension, or `None` for any other file.
+fn font_stem(path: &Path) -> Option<&str> {
+    let ext = path.extension()?.to_str()?.to_lowercase();
+    let stem = path.file_stem()?.to_str()?;
+    // macOS keeps file attributes in `._name` on drives without support for them, for example
+    // exFAT. Such a file has the extension of the font, but is not a font.
+    let is_font = matches!(ext.as_str(), "ttf" | "otf") && !stem.starts_with("._");
+    is_font.then_some(stem)
+}
+
 fn list_fonts_in_dir(dir: &Path) -> Result<Vec<String>, String> {
     let mut families: Vec<String> = std::fs::read_dir(dir)
         .map_err(|e| format!("Cannot read fonts directory '{}': {}", dir.display(), e))?
-        .filter_map(|entry| {
-            let entry = entry.ok()?;
-            let path = entry.path();
-            let ext = path.extension()?.to_str()?.to_lowercase();
-            if ext != "ttf" && ext != "otf" {
-                return None;
-            }
-            let stem = path.file_stem()?.to_str()?;
-            Some(family_from_stem(stem))
-        })
+        .filter_map(|entry| Some(family_from_stem(font_stem(&entry.ok()?.path())?)))
         .collect();
 
     families.sort();

@@ -127,6 +127,7 @@ fn list_fonts_in_dir_nonexistent() {
 fn list_fonts_in_dir_ignores_non_font_files() {
     let dir = tempfile::TempDir::new().expect("temp dir");
     std::fs::write(dir.path().join("README.txt"), b"hello").expect("write txt");
+    std::fs::write(dir.path().join("._FiraMono-Regular.ttf"), b"").expect("write sidecar");
     std::fs::write(dir.path().join("FiraMono-Regular.ttf"), b"").expect("write ttf");
     let result = list_fonts_in_dir(dir.path()).expect("list fonts");
     assert_eq!(result, vec!["FiraMono"]);

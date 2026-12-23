@@ -219,6 +219,10 @@ fn probe(dir: &Path, io: &dyn StoreIo) -> std::io::Result<()> {
     fs::remove_file(&second)
 }
 
+/// The file that macOS makes for the attributes of the manifest on drives without support for
+/// them, for example exFAT.
+const MANIFEST_SIDECAR: &str = "._manifest.json";
+
 /// Removes a store that a cancelled change created. A folder with any other file stays.
 pub(crate) fn remove_empty_store(store: &ExternalStore) {
     let dir = store.dir();
@@ -226,12 +230,17 @@ pub(crate) fn remove_empty_store(store: &ExternalStore) {
         return;
     }
     let only_manifest = fs::read_dir(&dir).is_ok_and(|entries| {
-        entries
-            .flatten()
-            .all(|e| e.file_name().to_str() == Some(MANIFEST_FILE))
+        entries.flatten().all(|e| {
+            matches!(
+                e.file_name().to_str(),
+                Some(MANIFEST_FILE | MANIFEST_SIDECAR)
+            )
+        })
     });
     if only_manifest {
+        // macOS deletes the second file together with the first one. Other systems do not.
         let _ = fs::remove_file(dir.join(MANIFEST_FILE));
+        let _ = fs::remove_file(dir.join(MANIFEST_SIDECAR));
         let _ = fs::remove_dir(&dir);
     }
 }
