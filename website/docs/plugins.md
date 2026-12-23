@@ -16,6 +16,8 @@ Plugins appear in the Import and Export overlay dropdowns alongside the built-in
 
 Open **Preferences → Plugins**. You can also click **Plugins** on the unlock screen, because plugins belong to the app and not to a journal. The screen lists the installed plugins, the built-in plugins, and the scripts that did not load.
 
+To find reviewed plugins, click **Find more plugins**. It opens the [plugin catalog](https://fenmark.app/plugins/) in your browser. Fenmark itself does not connect to it.
+
 To install a plugin:
 
 1. Click **Install from file…** and select the `.rhai` file.
@@ -141,9 +143,9 @@ The other plugins still load. **Preferences → Plugins** shows each script that
 
 ## Reviewed Plugins
 
-The [plugin repository](https://github.com/fjrevoredo/fenmark-plugins) holds free plugins for Fenmark 0.11.0 or later. Every version is reviewed as source code, which lowers the risk but is not a guarantee. Download a `.rhai` file there and install it in **Preferences → Plugins**. Fenmark itself never connects to the repository.
+The [plugin catalog](https://fenmark.app/plugins/) holds free plugins for Fenmark 0.11.0 or later. Every version is reviewed as source code, which lowers the risk but is not a guarantee. Download a `.rhai` file there and install it in **Preferences → Plugins**. Fenmark cannot tell you about a new version, because it never goes online: compare the version in the app with the catalog.
 
-To submit your own plugin, read its [contribution guide](https://github.com/fjrevoredo/fenmark-plugins/blob/main/CONTRIBUTING.md).
+The source of all plugins in the catalog is in the [plugin repository](https://github.com/fjrevoredo/fenmark-plugins). To submit your own plugin, read its [contribution guide](https://github.com/fjrevoredo/fenmark-plugins/blob/main/CONTRIBUTING.md).
 
 ## Official Example
 

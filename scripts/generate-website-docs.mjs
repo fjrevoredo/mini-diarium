@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { marked } from 'marked';
 import { escapeHtml, readImageDimensions, slugify } from './website-generator-utils.mjs';
+import { SITE_URL, buildHead, buildShell } from './website-page-shell.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,9 +14,308 @@ const DOCS_DIR = path.join(WEBSITE_DIR, 'docs');
 const SITEMAP_PATH = path.join(WEBSITE_DIR, 'sitemap.xml');
 const LLMS_PATH = path.join(WEBSITE_DIR, 'llms.txt');
 const LLMS_FULL_PATH = path.join(WEBSITE_DIR, 'llms-full.txt');
-const SITE_URL = 'https://fenmark.app';
-const DEFAULT_AUTHOR = 'Francisco J. Revoredo';
-const DEFAULT_OG_IMAGE = `${SITE_URL}/assets/og-cover.png`;
+
+const DOCS_STYLES = `  <style>
+    .container { max-width: 1400px; }
+    .docs-layout {
+      display: grid;
+      grid-template-columns: 240px 1fr 200px;
+      gap: 2.5rem;
+      align-items: start;
+      padding-top: 2rem;
+      padding-bottom: 4rem;
+    }
+    .docs-layout.no-toc {
+      grid-template-columns: 240px 1fr;
+    }
+    .docs-sidebar {
+      position: sticky;
+      top: 80px;
+      max-height: calc(100vh - 100px);
+      overflow-y: auto;
+    }
+    .docs-sidebar-header {
+      font-size: .75rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--text-primary, #f0ede6);
+      margin-bottom: 1rem;
+      padding: .25rem 0;
+    }
+    .docs-sidebar-group {
+      margin-bottom: 1.25rem;
+    }
+    .docs-sidebar-group-label {
+      font-size: .65rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--text-muted, #666);
+      padding: .25rem .75rem;
+      margin-bottom: .25rem;
+      display: block;
+    }
+    .docs-sidebar ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: .15rem;
+    }
+    .docs-sidebar li a {
+      display: block;
+      padding: .35rem .75rem;
+      font-size: .875rem;
+      color: var(--text-secondary);
+      border-radius: 6px;
+      text-decoration: none;
+      transition: background .15s, color .15s;
+    }
+    .docs-sidebar li a:hover { background: var(--bg-hover, rgba(255,255,255,.06)); color: var(--text-primary); }
+    .docs-sidebar li.active a {
+      background: rgba(245,201,77,.12);
+      color: #f5c94d;
+      font-weight: 600;
+    }
+    .docs-toc {
+      position: sticky;
+      top: 80px;
+      max-height: calc(100vh - 100px);
+      overflow-y: auto;
+    }
+    .docs-toc-label {
+      font-size: .7rem;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--text-muted, #666);
+      margin: 0 0 .75rem;
+    }
+    .docs-toc ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: .2rem;
+    }
+    .docs-toc li a {
+      display: block;
+      font-size: .8rem;
+      color: var(--text-muted, #888);
+      text-decoration: none;
+      padding: .2rem 0;
+      transition: color .15s;
+      line-height: 1.4;
+    }
+    .docs-toc li a:hover { color: var(--text-primary, #f0ede6); }
+    .docs-toc li a.active { color: #f5c94d; }
+    .docs-toc-h3 { padding-left: 1rem; }
+    .docs-sidebar-toggle {
+      display: none;
+      align-items: center;
+      gap: .5rem;
+      font-size: .875rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--bg-card, #161616);
+      border: 1px solid var(--border, #2a2a2a);
+      border-radius: 6px;
+      padding: .5rem .75rem;
+      cursor: pointer;
+      margin-bottom: 1rem;
+      transition: border-color .15s, color .15s;
+    }
+    .docs-sidebar-toggle:hover { border-color: #f5c94d; color: #f5c94d; }
+    .docs-sidebar.open {
+      display: block !important;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 280px;
+      height: 100%;
+      z-index: 200;
+      background: var(--bg, #0e0e0e);
+      padding: 2rem 1.5rem;
+      overflow-y: auto;
+      box-shadow: 4px 0 24px rgba(0,0,0,.5);
+    }
+    .docs-prevnext {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border-primary, #2a2a2a);
+    }
+    .docs-prevnext a {
+      font-size: .875rem;
+      color: var(--text-secondary);
+      text-decoration: none;
+      padding: .5rem .75rem;
+      border: 1px solid var(--border-primary, #2a2a2a);
+      border-radius: 6px;
+      transition: border-color .15s, color .15s;
+    }
+    .docs-prevnext a:hover { border-color: #f5c94d; color: #f5c94d; }
+    .docs-prevnext a.prev { margin-right: auto; }
+    .docs-prevnext a.next { margin-left: auto; }
+    .docs-hub-intro { max-width: 60ch; margin-bottom: 2rem; color: var(--text-secondary); line-height: 1.7; }
+    .docs-hub-intro a { color: #f5c94d; text-decoration: none; }
+    .docs-hub-intro a:hover { text-decoration: underline; }
+    .docs-hub-group { margin-bottom: 2.5rem; }
+    .docs-hub-group-label {
+      font-size: .7rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--text-muted, #666);
+      margin-bottom: 1rem;
+      padding-bottom: .5rem;
+      border-bottom: 1px solid var(--border, #2a2a2a);
+    }
+    .docs-hub-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+    .docs-card {
+      background: var(--bg-card, #161616);
+      border: 1px solid var(--border, #2a2a2a);
+      border-radius: 10px;
+      padding: 1.25rem 1.5rem;
+      text-decoration: none;
+      display: flex;
+      flex-direction: column;
+      gap: .4rem;
+      transition: border-color .15s, transform .15s;
+    }
+    .docs-card:hover { border-color: #f5c94d; transform: translateY(-2px); }
+    .docs-card h2 { font-size: .95rem; font-weight: 700; color: var(--text, #f0ede6); margin: 0; }
+    .docs-card p { font-size: .825rem; color: var(--text-muted, #888); margin: 0; line-height: 1.5; }
+    .docs-card-icon { font-size: 1.1rem; }
+    .post-header .hero-sub { margin: 0; }
+    .docs-copy-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.85rem;
+    }
+    .docs-copy-bar.docs-copy-bar-solo { justify-content: flex-end; }
+    .docs-copy-bar h2,
+    .docs-copy-bar h3 { margin: 0; }
+    .docs-copy-wrap {
+      position: relative;
+      flex-shrink: 0;
+    }
+    .docs-copy-split {
+      display: flex;
+      align-items: stretch;
+      background: var(--bg-card, #161616);
+      border: 1px solid var(--border, #2a2a2a);
+      border-radius: var(--radius, 8px);
+      overflow: hidden;
+    }
+    .docs-copy-main,
+    .docs-copy-chevron {
+      display: flex;
+      align-items: center;
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .docs-copy-main {
+      gap: .4rem;
+      font-size: .8rem;
+      font-weight: 600;
+      padding: .5rem .75rem;
+    }
+    .docs-copy-chevron {
+      padding: .5rem .55rem;
+      border-left: 1px solid var(--border, #2a2a2a);
+    }
+    .docs-copy-main:hover,
+    .docs-copy-chevron:hover,
+    .docs-copy-chevron[aria-expanded="true"] {
+      background: rgba(245,201,77,.1);
+      color: #f5c94d;
+    }
+    .docs-copy-main-icon { width: 14px; height: 14px; flex-shrink: 0; }
+    .docs-copy-menu {
+      position: absolute;
+      top: calc(100% + .5rem);
+      right: 0;
+      min-width: 300px;
+      display: none;
+      flex-direction: column;
+      background: var(--bg-card, #161616);
+      border: 1px solid var(--border, #2a2a2a);
+      border-radius: var(--radius, 8px);
+      padding: .4rem;
+      box-shadow: 0 12px 32px rgba(0,0,0,.5);
+      z-index: 100;
+    }
+    .docs-copy-menu.open { display: flex; }
+    .docs-copy-menu-item {
+      display: flex;
+      align-items: flex-start;
+      gap: .65rem;
+      width: 100%;
+      text-align: left;
+      font: inherit;
+      color: var(--text, #f0ede6);
+      background: none;
+      border: none;
+      border-radius: 6px;
+      padding: .5rem .6rem;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .docs-copy-menu-item:hover { background: rgba(245,201,77,.1); }
+    .docs-copy-menu-icon {
+      flex-shrink: 0;
+      width: 18px;
+      height: 18px;
+      margin-top: .1rem;
+      color: var(--text-muted, #888);
+    }
+    .docs-copy-menu-text {
+      display: flex;
+      flex-direction: column;
+      gap: .15rem;
+      min-width: 0;
+    }
+    .docs-copy-menu-title {
+      display: flex;
+      align-items: center;
+      gap: .3rem;
+      font-size: .825rem;
+      font-weight: 600;
+    }
+    .docs-copy-menu-desc {
+      font-size: .72rem;
+      color: var(--text-muted, #888);
+      line-height: 1.3;
+    }
+    .docs-copy-external { width: 11px; height: 11px; opacity: .6; }
+    @media (max-width: 1099px) {
+      .docs-layout { grid-template-columns: 240px 1fr; }
+      .docs-toc { display: none; }
+    }
+    @media (max-width: 899px) {
+      .docs-layout { grid-template-columns: 1fr; }
+      .docs-sidebar { display: none; position: static; max-height: none; }
+      .docs-sidebar-toggle { display: flex; }
+    }
+  </style>
+`;
 
 const REQUIRED_FIELDS = ['title', 'slug', 'description', 'order', 'updated', 'tags'];
 
@@ -394,454 +694,6 @@ function readSections() {
   return publishedSections.sort((a, b) => a.order - b.order);
 }
 
-function buildNav(activePage = '') {
-  const docsActive = activePage === 'docs' ? ' aria-current="page"' : '';
-  const blogActive = activePage === 'blog' ? ' aria-current="page"' : '';
-
-  return `
-<nav class="nav" aria-label="Main navigation">
-  <div class="container nav-inner">
-    <a class="nav-brand" href="/">
-      <img src="/assets/fenmark-lockup.svg" alt="Fenmark" class="nav-logo" width="143" height="28" />
-    </a>
-
-    <ul class="nav-links" id="nav-links">
-      <li><a href="/#features">Features</a></li>
-      <li><a href="/#security">Security</a></li>
-      <li><a href="/blog/"${blogActive}>Blog</a></li>
-      <li><a href="/docs/"${docsActive}>Docs</a></li>
-      <li><a href="/#platforms">Download</a></li>
-      <li>
-        <a class="nav-github" href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3z"/>
-          </svg>
-          Star on GitHub
-        </a>
-      </li>
-    </ul>
-
-    <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav-links">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        <line x1="3" y1="6" x2="21" y2="6" />
-        <line x1="3" y1="12" x2="21" y2="12" />
-        <line x1="3" y1="18" x2="21" y2="18" />
-      </svg>
-    </button>
-  </div>
-</nav>`;
-}
-
-function buildFooter() {
-  return `
-<footer class="footer">
-  <div class="container">
-    <div class="footer-newsletter">
-      <p class="newsletter-pitch"><strong>Newsletter.</strong> New releases, milestones, and launch news. No spam, unsubscribe anytime.</p>
-      <form class="newsletter-form embeddable-buttondown-form" action="https://buttondown.com/api/emails/embed-subscribe/mini_diarium" method="post">
-        <label for="bd-email-footer">Email address</label>
-        <input type="email" name="email" id="bd-email-footer" placeholder="you@example.com" required />
-        <input type="submit" value="Subscribe" />
-        <span class="newsletter-powered">Powered by <a href="https://buttondown.com/refer/mini_diarium" target="_blank" rel="noopener noreferrer">Buttondown</a></span>
-      </form>
-    </div>
-    <div class="footer-inner">
-      <div class="footer-left">
-        <img src="/assets/logo.svg" alt="" class="footer-logo" width="20" height="20" aria-hidden="true" />
-        <span>Fenmark (formerly Mini Diarium)</span>
-        <span class="footer-sep">·</span>
-        <span>Offline-first</span>
-        <span class="footer-sep">·</span>
-        <span>MIT License</span>
-      </div>
-      <div class="footer-right">
-        <a href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://x.com/MiniDiarium" target="_blank" rel="noopener noreferrer">X</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="/donate/">Donate</a>
-        <a href="https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
-        <a href="https://github.com/fjrevoredo/mini-diarium/blob/master/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
-        <a href="/blog/feed.xml">RSS</a>
-        <a href="/ai-crawlers.txt">AI Crawlers</a>
-        <a href="/llms.txt">LLMs</a>
-        <a href="mailto:minidiarium@gmail.com" aria-label="Email Fenmark">minidiarium@gmail.com</a>
-        <span style="color: var(--text-muted);">fenmark.app</span>
-      </div>
-    </div>
-  </div>
-</footer>`;
-}
-
-function buildHead({
-  pageTitle,
-  description,
-  canonical,
-  ogType,
-  ogImage = DEFAULT_OG_IMAGE,
-  structuredData,
-  extraMeta = '',
-}) {
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="${escapeHtml(description)}" />
-  <meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1" />
-  <meta name="theme-color" content="#0e0e0e" />
-  <meta name="author" content="${escapeHtml(DEFAULT_AUTHOR)}" />
-  <meta property="og:type" content="${escapeHtml(ogType)}" />
-  <meta property="og:site_name" content="Fenmark" />
-  <meta property="og:locale" content="en_US" />
-  <meta property="og:url" content="${escapeHtml(canonical)}" />
-  <meta property="og:title" content="${escapeHtml(pageTitle)}" />
-  <meta property="og:description" content="${escapeHtml(description)}" />
-  <meta property="og:image" content="${escapeHtml(ogImage)}" />
-  <meta property="og:image:type" content="image/png" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Fenmark - encrypted local-first desktop journal" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:site" content="@MiniDiarium" />
-  <meta name="twitter:creator" content="@MiniDiarium" />
-  <meta name="twitter:title" content="${escapeHtml(pageTitle)}" />
-  <meta name="twitter:description" content="${escapeHtml(description)}" />
-  <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
-  ${extraMeta}
-  <title>${escapeHtml(pageTitle)}</title>
-  <link rel="canonical" href="${escapeHtml(canonical)}" />
-  <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />
-  <link rel="alternate" type="application/rss+xml" title="Fenmark Blog" href="${SITE_URL}/blog/feed.xml" />
-  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="icon" href="/favicon.ico" sizes="any" />
-  <link rel="icon" href="/favicon-16x16.png" type="image/png" sizes="16x16" />
-  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
-  <link rel="icon" href="/favicon-128x128.png" type="image/png" sizes="128x128" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
-  <link rel="stylesheet" href="/css/style.css" />
-  <style>
-    .container { max-width: 1400px; }
-    .docs-layout {
-      display: grid;
-      grid-template-columns: 240px 1fr 200px;
-      gap: 2.5rem;
-      align-items: start;
-      padding-top: 2rem;
-      padding-bottom: 4rem;
-    }
-    .docs-layout.no-toc {
-      grid-template-columns: 240px 1fr;
-    }
-    .docs-sidebar {
-      position: sticky;
-      top: 80px;
-      max-height: calc(100vh - 100px);
-      overflow-y: auto;
-    }
-    .docs-sidebar-header {
-      font-size: .75rem;
-      font-weight: 700;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-      color: var(--text-primary, #f0ede6);
-      margin-bottom: 1rem;
-      padding: .25rem 0;
-    }
-    .docs-sidebar-group {
-      margin-bottom: 1.25rem;
-    }
-    .docs-sidebar-group-label {
-      font-size: .65rem;
-      font-weight: 700;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-      color: var(--text-muted, #666);
-      padding: .25rem .75rem;
-      margin-bottom: .25rem;
-      display: block;
-    }
-    .docs-sidebar ul {
-      list-style: none;
-      padding: 0;
-      margin: 0;
-      display: flex;
-      flex-direction: column;
-      gap: .15rem;
-    }
-    .docs-sidebar li a {
-      display: block;
-      padding: .35rem .75rem;
-      font-size: .875rem;
-      color: var(--text-secondary);
-      border-radius: 6px;
-      text-decoration: none;
-      transition: background .15s, color .15s;
-    }
-    .docs-sidebar li a:hover { background: var(--bg-hover, rgba(255,255,255,.06)); color: var(--text-primary); }
-    .docs-sidebar li.active a {
-      background: rgba(245,201,77,.12);
-      color: #f5c94d;
-      font-weight: 600;
-    }
-    .docs-toc {
-      position: sticky;
-      top: 80px;
-      max-height: calc(100vh - 100px);
-      overflow-y: auto;
-    }
-    .docs-toc-label {
-      font-size: .7rem;
-      font-weight: 700;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      color: var(--text-muted, #666);
-      margin: 0 0 .75rem;
-    }
-    .docs-toc ul {
-      list-style: none;
-      padding: 0;
-      margin: 0;
-      display: flex;
-      flex-direction: column;
-      gap: .2rem;
-    }
-    .docs-toc li a {
-      display: block;
-      font-size: .8rem;
-      color: var(--text-muted, #888);
-      text-decoration: none;
-      padding: .2rem 0;
-      transition: color .15s;
-      line-height: 1.4;
-    }
-    .docs-toc li a:hover { color: var(--text-primary, #f0ede6); }
-    .docs-toc li a.active { color: #f5c94d; }
-    .docs-toc-h3 { padding-left: 1rem; }
-    .docs-sidebar-toggle {
-      display: none;
-      align-items: center;
-      gap: .5rem;
-      font-size: .875rem;
-      font-weight: 600;
-      color: var(--text-secondary);
-      background: var(--bg-card, #161616);
-      border: 1px solid var(--border, #2a2a2a);
-      border-radius: 6px;
-      padding: .5rem .75rem;
-      cursor: pointer;
-      margin-bottom: 1rem;
-      transition: border-color .15s, color .15s;
-    }
-    .docs-sidebar-toggle:hover { border-color: #f5c94d; color: #f5c94d; }
-    .docs-sidebar.open {
-      display: block !important;
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 280px;
-      height: 100%;
-      z-index: 200;
-      background: var(--bg, #0e0e0e);
-      padding: 2rem 1.5rem;
-      overflow-y: auto;
-      box-shadow: 4px 0 24px rgba(0,0,0,.5);
-    }
-    .docs-prevnext {
-      display: flex;
-      justify-content: space-between;
-      gap: 1rem;
-      margin-top: 3rem;
-      padding-top: 1.5rem;
-      border-top: 1px solid var(--border-primary, #2a2a2a);
-    }
-    .docs-prevnext a {
-      font-size: .875rem;
-      color: var(--text-secondary);
-      text-decoration: none;
-      padding: .5rem .75rem;
-      border: 1px solid var(--border-primary, #2a2a2a);
-      border-radius: 6px;
-      transition: border-color .15s, color .15s;
-    }
-    .docs-prevnext a:hover { border-color: #f5c94d; color: #f5c94d; }
-    .docs-prevnext a.prev { margin-right: auto; }
-    .docs-prevnext a.next { margin-left: auto; }
-    .docs-hub-intro { max-width: 60ch; margin-bottom: 2rem; color: var(--text-secondary); line-height: 1.7; }
-    .docs-hub-intro a { color: #f5c94d; text-decoration: none; }
-    .docs-hub-intro a:hover { text-decoration: underline; }
-    .docs-hub-group { margin-bottom: 2.5rem; }
-    .docs-hub-group-label {
-      font-size: .7rem;
-      font-weight: 700;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-      color: var(--text-muted, #666);
-      margin-bottom: 1rem;
-      padding-bottom: .5rem;
-      border-bottom: 1px solid var(--border, #2a2a2a);
-    }
-    .docs-hub-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 1rem;
-    }
-    .docs-card {
-      background: var(--bg-card, #161616);
-      border: 1px solid var(--border, #2a2a2a);
-      border-radius: 10px;
-      padding: 1.25rem 1.5rem;
-      text-decoration: none;
-      display: flex;
-      flex-direction: column;
-      gap: .4rem;
-      transition: border-color .15s, transform .15s;
-    }
-    .docs-card:hover { border-color: #f5c94d; transform: translateY(-2px); }
-    .docs-card h2 { font-size: .95rem; font-weight: 700; color: var(--text, #f0ede6); margin: 0; }
-    .docs-card p { font-size: .825rem; color: var(--text-muted, #888); margin: 0; line-height: 1.5; }
-    .docs-card-icon { font-size: 1.1rem; }
-    .post-header .hero-sub { margin: 0; }
-    .docs-copy-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.85rem;
-    }
-    .docs-copy-bar.docs-copy-bar-solo { justify-content: flex-end; }
-    .docs-copy-bar h2,
-    .docs-copy-bar h3 { margin: 0; }
-    .docs-copy-wrap {
-      position: relative;
-      flex-shrink: 0;
-    }
-    .docs-copy-split {
-      display: flex;
-      align-items: stretch;
-      background: var(--bg-card, #161616);
-      border: 1px solid var(--border, #2a2a2a);
-      border-radius: var(--radius, 8px);
-      overflow: hidden;
-    }
-    .docs-copy-main,
-    .docs-copy-chevron {
-      display: flex;
-      align-items: center;
-      background: none;
-      border: none;
-      color: var(--text-secondary);
-      cursor: pointer;
-      transition: background .15s, color .15s;
-    }
-    .docs-copy-main {
-      gap: .4rem;
-      font-size: .8rem;
-      font-weight: 600;
-      padding: .5rem .75rem;
-    }
-    .docs-copy-chevron {
-      padding: .5rem .55rem;
-      border-left: 1px solid var(--border, #2a2a2a);
-    }
-    .docs-copy-main:hover,
-    .docs-copy-chevron:hover,
-    .docs-copy-chevron[aria-expanded="true"] {
-      background: rgba(245,201,77,.1);
-      color: #f5c94d;
-    }
-    .docs-copy-main-icon { width: 14px; height: 14px; flex-shrink: 0; }
-    .docs-copy-menu {
-      position: absolute;
-      top: calc(100% + .5rem);
-      right: 0;
-      min-width: 300px;
-      display: none;
-      flex-direction: column;
-      background: var(--bg-card, #161616);
-      border: 1px solid var(--border, #2a2a2a);
-      border-radius: var(--radius, 8px);
-      padding: .4rem;
-      box-shadow: 0 12px 32px rgba(0,0,0,.5);
-      z-index: 100;
-    }
-    .docs-copy-menu.open { display: flex; }
-    .docs-copy-menu-item {
-      display: flex;
-      align-items: flex-start;
-      gap: .65rem;
-      width: 100%;
-      text-align: left;
-      font: inherit;
-      color: var(--text, #f0ede6);
-      background: none;
-      border: none;
-      border-radius: 6px;
-      padding: .5rem .6rem;
-      text-decoration: none;
-      cursor: pointer;
-      transition: background .15s;
-    }
-    .docs-copy-menu-item:hover { background: rgba(245,201,77,.1); }
-    .docs-copy-menu-icon {
-      flex-shrink: 0;
-      width: 18px;
-      height: 18px;
-      margin-top: .1rem;
-      color: var(--text-muted, #888);
-    }
-    .docs-copy-menu-text {
-      display: flex;
-      flex-direction: column;
-      gap: .15rem;
-      min-width: 0;
-    }
-    .docs-copy-menu-title {
-      display: flex;
-      align-items: center;
-      gap: .3rem;
-      font-size: .825rem;
-      font-weight: 600;
-    }
-    .docs-copy-menu-desc {
-      font-size: .72rem;
-      color: var(--text-muted, #888);
-      line-height: 1.3;
-    }
-    .docs-copy-external { width: 11px; height: 11px; opacity: .6; }
-    @media (max-width: 1099px) {
-      .docs-layout { grid-template-columns: 240px 1fr; }
-      .docs-toc { display: none; }
-    }
-    @media (max-width: 899px) {
-      .docs-layout { grid-template-columns: 1fr; }
-      .docs-sidebar { display: none; position: static; max-height: none; }
-      .docs-sidebar-toggle { display: flex; }
-    }
-  </style>
-  <script type="application/ld+json">
-${JSON.stringify(structuredData, null, 2)}
-  </script>
-</head>`;
-}
-
-function buildShell({ head, content }) {
-  return `${head}
-<body>
-<!-- Stops Cloudflare from rewriting the contact address into a link that returns 404 to crawlers. -->
-<!--email_off-->
-${buildNav('docs')}
-<main class="blog-shell">
-${content}
-</main>
-${buildFooter()}
-<script src="/js/main.js"></script>
-<!--/email_off-->
-</body>
-</html>
-`;
-}
-
 function buildSidebar(sections, activeSlug) {
   const slugToSection = new Map(sections.map((s) => [s.slug, s]));
 
@@ -938,6 +790,7 @@ function renderDocsHub(sections) {
     canonical: `${SITE_URL}/docs/`,
     ogType: 'website',
     structuredData,
+    styles: DOCS_STYLES,
   });
 
   const slugToSection = new Map(sections.map((s) => [s.slug, s]));
@@ -994,7 +847,7 @@ ${groupsHtml
   </div>
 </section>`;
 
-  writeFileSync(path.join(DOCS_DIR, 'index.html'), buildShell({ head, content }));
+  writeFileSync(path.join(DOCS_DIR, 'index.html'), buildShell({ activePage: 'docs', head, content }));
 }
 
 function renderSectionPage(section, sections) {
@@ -1084,6 +937,7 @@ function renderSectionPage(section, sections) {
     canonical: section.canonical,
     ogType: 'article',
     structuredData,
+    styles: DOCS_STYLES,
     extraMeta: `<link rel="alternate" type="text/markdown" href="${escapeHtml(mirrorUrl)}" />`,
   });
 
@@ -1167,7 +1021,7 @@ ${prevNextHtml
 
   const sectionDir = path.join(DOCS_DIR, section.slug);
   mkdirSync(sectionDir, { recursive: true });
-  writeFileSync(path.join(sectionDir, 'index.html'), buildShell({ head, content }));
+  writeFileSync(path.join(sectionDir, 'index.html'), buildShell({ activePage: 'docs', head, content }));
   writeFileSync(path.join(DOCS_DIR, `${section.slug}.md`), buildMarkdownMirror(section));
 }
 

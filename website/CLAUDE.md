@@ -12,6 +12,7 @@ Both the blog and the docs sections are generated from Markdown sources. Editing
 |---------------------|-------------------------------|
 | `posts-src/*.md` | `blog/*/index.html`, `blog/index.html`, `blog/feed.xml`, `sitemap.xml`, `llms.txt` |
 | `docs-src/*.md` | `docs/*/index.html`, `docs/index.html`, `docs/*.md` (per-page Markdown mirror), `llms-full.txt` |
+| `plugins-src/` (written by `bun run website:sync-plugins`, not by hand) | `plugins/` |
 
 The only files you should edit manually are:
 - `posts-src/*.md` — blog post sources (the canonical input)
@@ -32,12 +33,12 @@ content changes, bump its `updated` constant (or `HOMEPAGE_UPDATED`) in the same
 same way `updated:` front matter is bumped for blog posts and docs pages.
 
 When editing any of the static manual pages above, ensure these elements stay consistent:
-- **Navigation** — every manual page shares the same nav structure. If you add or remove a nav item, update all of them plus the generator's `buildNav()` in `scripts/generate-website-blog.mjs`.
-- **Footer** — the footer is duplicated the same way the nav is: once per manual page, plus `buildFooter()` in **both** `scripts/generate-website-blog.mjs` and `scripts/generate-website-docs.mjs` (those two are byte-identical, so any footer edit goes into both). Changing a footer link means editing every manual page and both generators, then re-running `bun run website:build-static` so `blog/` and `docs/` pick it up.
+- **Navigation** — every manual page shares the same nav structure. If you add or remove a nav item, update all of them plus `buildNav()` in `scripts/website-page-shell.mjs`.
+- **Footer** — the footer is duplicated the same way the nav is: once per manual page, plus `buildFooter()` in `scripts/website-page-shell.mjs`, which all generators use. After a change, run `bun run website:build-static`.
 - **Email guard** — keep all body content between `<!--email_off-->` and `<!--/email_off-->`. Without them, Cloudflare rewrites `mailto:` links to `/cdn-cgi/l/email-protection`, which returns 404 to crawlers.
 - **Stylesheet** — load the site CSS with a blocking `<link rel="stylesheet">`. Do not use the async preload/`onload` pattern: it caused a layout shift (CLS) of 0.562.
 - **External resources** — the privacy page says that the SourceForge badge is the only external resource. Host all other images on the site, including the Microsoft Store badge (`assets/ms-store-badge.svg`).
-- **Hreflang** — every page must have `<link rel="alternate" hreflang="x-default" href="...">` pointing to its canonical URL. The generators handle this for blog and docs pages automatically.
+- **Hreflang** — every page must have `<link rel="alternate" hreflang="x-default" href="...">` pointing to its canonical URL. The generators handle this for blog, docs and plugin pages automatically.
 
 ---
 
@@ -228,10 +229,10 @@ The main navigation lives in these places, which must stay in sync (the footer i
 - `website/privacy/index.html` (uses `/#fragment` links)
 - `website/newsletter/index.html` (uses `/#fragment` links)
 - `website/donate/index.html` (uses `/#fragment` links)
-- `scripts/generate-website-blog.mjs` → `buildNav()` (uses `/#fragment` links for blog pages)
-- `scripts/generate-website-docs.mjs` → (uses `/#fragment` links for docs pages)
+- `website/404.html` (uses `/#fragment` links)
+- `scripts/website-page-shell.mjs` → `buildNav()` (all generated pages: blog, docs, plugins)
 
-Current nav order: Features → Security → Blog → Docs → Download
+Current nav order: Features → Security → Blog → Docs → Plugins → Download
 
 ### Generator Map Synchronization
 
@@ -309,7 +310,7 @@ Required front matter: `title`, `slug`, `description`, `order` (integer), `updat
 **Never edit `website/docs/` directly** — all HTML there is auto-generated.
 
 - Dev iteration: `bun run website:docs` (docs only)
-- Full deploy build: `bun run website:build-static` (blog → docs → fingerprinter, in that order)
+- Full deploy build: `bun run website:build-static` (blog → docs → plugins → fingerprinter, in that order)
 
 ### Adding Images to a Docs Page
 
@@ -354,15 +355,35 @@ from an unrelated page context that only looks inert until something restructure
 
 ---
 
+## Plugin Catalog (`plugins-src/`)
+
+`/plugins/` shows the plugins of [fenmark-plugins](https://github.com/fjrevoredo/fenmark-plugins) at one pinned commit. The build never connects to GitHub: the snapshot is in `plugins-src/`.
+
+To publish a new or changed plugin, after its pull request is merged there:
+
+1. Run `bun run website:sync-plugins` (newest commit of `main`) or `bun run website:sync-plugins <full commit ID>`. It accepts only states of `main`, not the single commits of a merged pull request.
+2. Read the diff of `plugins-src/`. This is what the visitor downloads.
+3. Run `bun run website:build-static`, commit, and deploy.
+
+- To remove a plugin, remove it in the plugin repository and do the same steps.
+- Do not edit `plugins-src/`: the build compares each file with the Git object ID in `source.json` and stops on a difference.
+- The README of a plugin is text from other people. `renderReadme()` shows raw HTML as text and turns images into links, so a page loads nothing from another site.
+- `EXPORT_WARNING` must be the text of `plugins.exportWarning` in `src/i18n/locales/en.ts`; a test compares them.
+- Bump `INDEX_UPDATED` in `scripts/generate-website-plugins.mjs` when the text of the index page changes.
+
+---
+
 ## How the build pipeline works
 
-`bun run website:build-static` runs three scripts in sequence:
+`bun run website:build-static` runs four scripts in sequence:
 
 1. **`generate-website-blog.mjs`** — reads all `.md` sources, renders HTML, updates `blog/index.html`, `feed.xml`, `sitemap.xml`, `llms.txt`, and the homepage blog teaser. Outputs unfingerprinted asset references (`style.css`, `main.js`).
 
 2. **`generate-website-docs.mjs`** — reads all `docs-src/*.md` sources, renders HTML for each section and the hub index, updates `sitemap.xml` and `llms.txt` with docs URLs. Outputs unfingerprinted asset references.
 
-3. **`fingerprint-website-assets.mjs`** — hashes `css/style.css` and `js/main.js`, writes the content-addressed copies (`css/style.<hash>.css`, `js/main.<hash>.js`), and rewrites all HTML references to use the new names. Removes stale fingerprinted files when the hash changes.
+3. **`generate-website-plugins.mjs`** — reads `plugins-src/`, writes `plugins/`. The blog generator adds its pages to `sitemap.xml` and `llms.txt` (`catalogPages()`).
+
+4. **`fingerprint-website-assets.mjs`** — hashes `css/style.css` and `js/main.js`, writes the content-addressed copies (`css/style.<hash>.css`, `js/main.<hash>.js`), and rewrites all HTML references to use the new names. Removes stale fingerprinted files when the hash changes.
 
    **Hashing is line-ending-normalized** (`\r\n` → `\n` before the digest, and the hashed copy is written as those same normalized bytes), so the fingerprint is a function of the content and not of which platform checked the repo out. `.gitattributes` additionally pins `website/` css/js/html/xml/txt output to `eol=lf`; the two layers are deliberate belt-and-braces — the same pairing already used for `docs/diagrams/`. Without them a Windows checkout produced different hashes than CI and rotated the `<link>`/`<script>` refs in every generated HTML file on each platform switch.
 
@@ -380,7 +401,8 @@ from an unrelated page context that only looks inert until something restructure
 |------|--------|---------|
 | `posts-src/` | Edit | Blog Markdown sources — one `.md` file per post |
 | `docs-src/` | Edit | Docs Markdown sources — one `.md` file per section (ordered by filename). Link to other sections as `/docs/<slug>/#anchor`: relative links break in the `.md` mirrors and `llms-full.txt` |
-| `blog/`, `docs/` | Generated | Do not edit — overwritten on every build |
+| `plugins-src/` | Synced | Snapshot of the plugin repository; `source.json` holds the commit |
+| `blog/`, `docs/`, `plugins/` | Generated | Do not edit — overwritten on every build |
 | `sitemap.xml`, `llms.txt`, `feed.xml` | Generated | Do not edit — managed by the generator scripts |
 | `index.html` | Edit | Homepage — edit static sections directly; blog teaser block is auto-updated |
 | `encrypted-journal/`, `compare/`, `privacy/`, `newsletter/`, `donate/` | Edit | Static guide / comparison / policy / signup / donation pages |

@@ -35,7 +35,7 @@
   <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
   <link rel="icon" href="/favicon-128x128.png" type="image/png" sizes="128x128" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
-  <link rel="stylesheet" href="/css/style.20804f17.css" />
+  <link rel="stylesheet" href="/css/style.21fb6bb2.css" />
   <style>
     .container { max-width: 1400px; }
     .docs-layout {
@@ -396,6 +396,7 @@
       <li><a href="/#security">Security</a></li>
       <li><a href="/blog/">Blog</a></li>
       <li><a href="/docs/" aria-current="page">Docs</a></li>
+      <li><a href="/plugins/">Plugins</a></li>
       <li><a href="/#platforms">Download</a></li>
       <li>
         <a class="nav-github" href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">
@@ -543,6 +544,7 @@
         <p>Plugins appear in the Import and Export overlay dropdowns alongside the built-in formats.</p>
         <figure class="prose-figure"><img src="/assets/docs/plugins-01-export-dropdown.webp" alt="Export Entries dialog with a custom plugin format, &quot;Plain Text Timeline&quot;, selected in the Format dropdown" loading="lazy" width="560" height="480" /><figcaption>A Rhai plugin listed alongside the built-in export formats</figcaption></figure>
         <h2 id="install-and-manage-plugins">Install and Manage Plugins</h2><p>Open <strong>Preferences → Plugins</strong>. You can also click <strong>Plugins</strong> on the unlock screen, because plugins belong to the app and not to a journal. The screen lists the installed plugins, the built-in plugins, and the scripts that did not load.</p>
+        <p>To find reviewed plugins, click <strong>Find more plugins</strong>. It opens the <a href="/plugins/">plugin catalog</a> in your browser. Fenmark itself does not connect to it.</p>
         <p>To install a plugin:</p>
         <ol>
         <li>Click <strong>Install from file…</strong> and select the <code>.rhai</code> file.</li>
@@ -695,8 +697,8 @@
         <li>A script file can have up to 1 MiB, and one value can hold up to 100 MB of text and 1,000,000 array items or map fields, nested values included.</li>
         <li><strong>Tags are not currently passed to Rhai export scripts.</strong> Each entry map contains <code>date</code>, <code>title</code>, <code>text</code>, <code>word_count</code>, <code>date_created</code>, and <code>date_updated</code>. Tag support for Rhai plugins will be added in a future release.</li>
         </ul>
-        <h2 id="reviewed-plugins">Reviewed Plugins</h2><p>The <a href="https://github.com/fjrevoredo/fenmark-plugins" target="_blank" rel="noopener noreferrer">plugin repository</a> holds free plugins for Fenmark 0.11.0 or later. Every version is reviewed as source code, which lowers the risk but is not a guarantee. Download a <code>.rhai</code> file there and install it in <strong>Preferences → Plugins</strong>. Fenmark itself never connects to the repository.</p>
-        <p>To submit your own plugin, read its <a href="https://github.com/fjrevoredo/fenmark-plugins/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">contribution guide</a>.</p>
+        <h2 id="reviewed-plugins">Reviewed Plugins</h2><p>The <a href="/plugins/">plugin catalog</a> holds free plugins for Fenmark 0.11.0 or later. Every version is reviewed as source code, which lowers the risk but is not a guarantee. Download a <code>.rhai</code> file there and install it in <strong>Preferences → Plugins</strong>. Fenmark cannot tell you about a new version, because it never goes online: compare the version in the app with the catalog.</p>
+        <p>The source of all plugins in the catalog is in the <a href="https://github.com/fjrevoredo/fenmark-plugins" target="_blank" rel="noopener noreferrer">plugin repository</a>. To submit your own plugin, read its <a href="https://github.com/fjrevoredo/fenmark-plugins/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">contribution guide</a>.</p>
         <h2 id="official-example">Official Example</h2><p>An official example plugin is included in the repository at <code>docs/user-plugins/plain-text-timeline.rhai</code>.</p>
         
         
@@ -750,6 +752,7 @@
       <div class="footer-right">
         <a href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://x.com/MiniDiarium" target="_blank" rel="noopener noreferrer">X</a>
+        <a href="/plugins/">Plugins</a>
         <a href="/privacy/">Privacy</a>
         <a href="/donate/">Donate</a>
         <a href="https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>

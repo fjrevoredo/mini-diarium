@@ -1,4 +1,13 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Tells if Node started this module itself, and no other module imported it. */
+export function isDirectRun(moduleUrl) {
+  if (!process.argv[1]) return false;
+  // On Windows, the two paths can have a different case in the drive letter.
+  return path.relative(path.resolve(process.argv[1]), fileURLToPath(moduleUrl)) === '';
+}
 
 function trimEdgeChar(value, char) {
   let start = 0;

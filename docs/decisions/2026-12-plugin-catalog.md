@@ -20,7 +20,7 @@ The rule is a scope rule, not a non-negotiable. "No network access" is a non-neg
 | D4 | Sandbox gaps | Fix them first, as a separate task (TODO-0184) |
 | D5 | Plugins from outside the catalog | Allowed, with the same confirmation screen |
 
-The website is the catalog. The user's browser downloads one `.rhai` file, and the app installs that local file. A link in the app can open the catalog page in the system browser.
+The website is the catalog. It is generated from a snapshot of one commit of the plugin repository, which is stored in this repository (`website/plugins-src/`), so a new plugin version is public only after a commit here. The user's browser downloads one `.rhai` file, and the app installs that local file. A link in the app can open the catalog page in the system browser.
 
 ## Alternatives rejected
 

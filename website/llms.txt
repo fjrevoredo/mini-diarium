@@ -8,6 +8,8 @@
 - [Encrypted Journal App Guide](https://fenmark.app/encrypted-journal/)
 - [Newsletter](https://fenmark.app/newsletter/)
 - [Donate](https://fenmark.app/donate/)
+- [Plugins](https://fenmark.app/plugins/)
+- [Plugin: Plain Text Timeline](https://fenmark.app/plugins/plain-text-timeline/)
 - [Blog](https://fenmark.app/blog/)
 - [RSS feed](https://fenmark.app/blog/feed.xml)
 - [Source code](https://github.com/fjrevoredo/mini-diarium)
@@ -34,6 +36,8 @@
 - [Encrypted Journal App Guide](https://fenmark.app/encrypted-journal/): A direct overview of what an encrypted journal app should do, how Fenmark handles offline storage, and why local-first ownership matters.
 - [Newsletter](https://fenmark.app/newsletter/): Fenmark's email newsletter: occasional new releases, milestones, and launch news for the encrypted offline journal app. No spam, unsubscribe anytime.
 - [Donate](https://fenmark.app/donate/): Ways to support Fenmark: Ko-fi, Monero, Bitcoin, and Bitcoin over Lightning.
+- [Plugins](https://fenmark.app/plugins/): Free, open-source plugins that add import and export formats to Fenmark. Read the source, download one file, and install it. The app never goes online.
+- [Plugin: Plain Text Timeline](https://fenmark.app/plugins/plain-text-timeline/): Plain Text Timeline is a free export plugin for Fenmark, the encrypted offline journal. Writes all entries to one text file, with a date and title line above each entry.
 
 ## Latest Articles
 
