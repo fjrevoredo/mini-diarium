@@ -31,7 +31,7 @@ pub async fn delete_tag(id: i64, app: AppHandle) -> Result<(), String> {
     .await
 }
 
-/// Pure inner of `add_tag_to_entry` — takes `&DiaryState` so it can be tested without Tauri.
+/// Pure inner of `add_tag_to_entry` — takes a [`JournalRef`] so it can be tested without Tauri.
 pub(crate) fn add_tag_to_entry_inner<'a>(
     entry_id: i64,
     tag_id: i64,
@@ -49,7 +49,7 @@ pub async fn add_tag_to_entry(entry_id: i64, tag_id: i64, app: AppHandle) -> Res
     .await
 }
 
-/// Pure inner of `remove_tag_from_entry` — takes `&DiaryState` so it can be tested without Tauri.
+/// Pure inner of `remove_tag_from_entry` — takes a [`JournalRef`] so it can be tested without Tauri.
 pub(crate) fn remove_tag_from_entry_inner<'a>(
     entry_id: i64,
     tag_id: i64,

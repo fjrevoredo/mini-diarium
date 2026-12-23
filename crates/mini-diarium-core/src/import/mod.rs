@@ -119,10 +119,7 @@ fn escape_plain_text(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-// Import → image-normalization round-trip tests. These live here (rather than in the app
-// crate's `commands/import.rs`) because they reach the image-store internals through
-// `insert_entry_with_images` and exercise the `minidiary` parser, which is `pub(crate)`
-// after open-core M2 (TODO-0077). See `commands/import.rs` for the note left behind.
+// Import → image-normalization round-trip tests.
 #[cfg(test)]
 mod roundtrip_tests {
     use crate::db::{

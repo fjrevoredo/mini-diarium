@@ -13,7 +13,7 @@ pub struct Statistics {
     pub avg_words_per_entry: f64,
 }
 
-/// Pure inner of `get_statistics` — takes `&DiaryState` so it can be tested without Tauri.
+/// Pure inner of `get_statistics` — takes a [`JournalRef`] so it can be tested without Tauri.
 pub(crate) fn get_statistics_inner<'a>(
     journal: impl Into<JournalRef<'a>>,
 ) -> Result<Statistics, String> {

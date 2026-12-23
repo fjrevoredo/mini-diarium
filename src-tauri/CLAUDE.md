@@ -21,7 +21,7 @@ bottom-up: `mini-diarium-crypto` (base) → `mini-diarium-core` (depends on cryp
 
 | Path | Purpose |
 |------|---------|
-| `commands/` | One module per command group — all registered via `generate_handler![]` in `lib.rs`. Groups: `auth/` (multi-file), `entries`, `search`, `navigation`, `stats`, `import`, `export`, `plugin`, `debug`, `files`, `fonts`, `images`, `attachments`, `menu`, `tags`, `templates`, `backup*` (snapshots, inspection, triggers, `backup_folder`), `external_backups` (copy worker, no commands), `journal_recovery`. Handlers delegate to the core crate. |
+| `commands/` | One module per command group — all registered via `generate_handler![]` in `lib.rs`. Groups: `auth/` (multi-file), `entries`, `search`, `navigation`, `stats`, `export`, `plugin`, `debug`, `files`, `fonts`, `images`, `attachments`, `menu`, `tags`, `templates`, `backup*` (snapshots, inspection, triggers, `backup_folder`), `external_backups` (copy worker, no commands), `journal_recovery`. Handlers delegate to the core crate. |
 | `webview_security/` | Platform WebView handlers that block external HTTP(S) at the OS level |
 | `menu.rs` | Native menu builder (Preferences + Quit only, plus the macOS `PredefinedMenuItem` Edit/Window submenus) and the `menu-preferences` event emitter |
 | `screen_lock.rs` | OS session-lock listener → auto-lock trigger |

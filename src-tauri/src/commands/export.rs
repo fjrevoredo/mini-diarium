@@ -4,13 +4,6 @@ pub use crate::export::PrintLabels;
 use log::{debug, info};
 use tauri::AppHandle;
 
-/// Export result containing the number of entries exported
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct ExportResult {
-    pub entries_exported: usize,
-    pub file_path: String,
-}
-
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PrintResult {
     pub entries_exported: usize,

@@ -28,7 +28,7 @@ pub async fn verify_password(password: String, app: AppHandle) -> Result<(), Str
     .await
 }
 
-/// Pure inner of `list_auth_methods` — takes `&DiaryState` so it can be tested without Tauri.
+/// Pure inner of `list_auth_methods` — takes a [`JournalRef`] so it can be tested without Tauri.
 pub(crate) fn list_auth_methods_inner<'a>(
     journal: impl Into<JournalRef<'a>>,
 ) -> Result<Vec<crate::auth::AuthMethodInfo>, String> {

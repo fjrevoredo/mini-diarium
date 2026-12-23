@@ -720,13 +720,6 @@ The app admits one job at a time and cancels it before the journal locks (`comma
 
 ---
 
-## `disk` — free disk space
-
-- `DiskGuard::for_file(path)`, `before_write(bytes)` — fails with `ERR_DISK_SPACE` when less than 200 MiB
-  would stay free on the volume. An unknown free space does not block.
-
----
-
 ## `export` — export run and print writer
 
 The `export::{html, json, markdown}` sub-modules are sealed (`pub(crate)`).

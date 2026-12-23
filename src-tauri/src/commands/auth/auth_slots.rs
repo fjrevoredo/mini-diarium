@@ -122,7 +122,7 @@ pub async fn register_keypair(
     .await
 }
 
-/// Pure inner of `remove_auth_method` — takes `&DiaryState` so it can be tested without Tauri.
+/// Pure inner of `remove_auth_method` — takes a [`JournalRef`] so it can be tested without Tauri.
 pub(crate) fn remove_auth_method_inner<'a>(
     slot_id: i64,
     current_password: Option<String>,

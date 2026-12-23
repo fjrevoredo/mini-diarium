@@ -23,7 +23,7 @@ Load when work touches any of:
 - DB schema / migrations: `crates/mini-diarium-core/src/db/schema/mod.rs` (`SCHEMA_VERSION`), `crates/mini-diarium-core/src/db/schema/compat.rs` (forward-compatibility guard), `crates/mini-diarium-core/src/db/schema/migrations/`
 - Backups & rotation: `crates/mini-diarium-core/src/backup/`
 - Journal config: `crates/mini-diarium-core/src/config.rs` (`JournalConfig`, `auto_key`, `require_all_auth`)
-- Import / export: `src-tauri/src/commands/import.rs`, `commands/export.rs`, `import/*.rs`, `export/*.rs`
+- Import / export: `src-tauri/src/commands/plugin.rs`, `commands/export.rs`, `import/*.rs`, `export/*.rs`
 - Plugin sandbox: `crates/mini-diarium-core/src/plugin/rhai_loader/` (`runtime.rs` = engine + limits, `metadata.rs`, `validate.rs` = script checks, `install.rs` = install and remove, `mod.rs` = loader), `plugin/registry.rs`, `plugin/builtins.rs`
 - Search (in-memory scan): `crates/mini-diarium-core/src/search/`, `src-tauri/src/commands/search.rs`, `src/state/search.ts`, `src/components/search/`
 - Debug dump: `src-tauri/src/commands/debug.rs`

@@ -400,3 +400,42 @@ fn a_database_error_ends_an_import_that_leaves_out_pictures() {
     assert!(error.contains("deliberate failure"), "{error}");
     assert_eq!(f.counts(), before);
 }
+
+#[test]
+fn blank_and_cleaned_entries_go_through_the_import() {
+    let journal = Fixture::new();
+    let html = r#"<style>*{}</style><p onclick="x()">a<img src="https://e.example/a.png"></p>"#;
+    let run = journal.start(move |sink| {
+        sink.add(entry("HTML", html))?;
+        sink.add(entry("", "<script>x</script>"))
+    });
+    let result = run.store(&journal.db, Unreadable::Refuse).unwrap();
+    assert_eq!((result.entries_imported, result.entries_skipped), (1, 1));
+    // The journal had an entry on this date already, and both stay.
+    let entries = get_all_entries(&journal.db).unwrap();
+    assert_eq!(entries.len(), 2);
+    assert!(entries.iter().any(|e| e.text == "<p>a</p>"));
+}
+
+/// The numbers in these references name files of the journal that was exported.
+#[test]
+fn references_to_files_of_another_journal_are_removed() {
+    let journal = Fixture::new();
+    let image: i64 = journal
+        .db
+        .conn()
+        .query_row("SELECT id FROM images", [], |row| row.get(0))
+        .unwrap();
+    let before = journal.counts();
+    let text = format!(
+        r#"<p>See <span data-attachment-ref="3"></span>here<img src="image-id://{image}" alt=""></p>"#
+    );
+    let run = journal.start(move |sink| sink.add(entry("Foreign", &text)));
+    run.store(&journal.db, Unreadable::Refuse).unwrap();
+
+    let entries = get_all_entries(&journal.db).unwrap();
+    let imported = entries.iter().find(|e| e.title == "Foreign").unwrap();
+    assert_eq!(imported.text, "<p>See here</p>");
+    let [entries_before, images, links, tags] = before;
+    assert_eq!(journal.counts(), [entries_before + 1, images, links, tags]);
+}

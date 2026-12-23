@@ -287,7 +287,7 @@ pub async fn get_all_entry_dates(app: AppHandle) -> Result<Vec<String>, String> 
     .await
 }
 
-/// Pure inner of `recalculate_word_counts` — takes `&DiaryState` so it can be tested without Tauri.
+/// Pure inner of `recalculate_word_counts` — takes a [`JournalRef`] so it can be tested without Tauri.
 pub(crate) fn recalculate_word_counts_inner<'a>(
     journal: impl Into<JournalRef<'a>>,
 ) -> Result<db::WordCountRecalculationResult, String> {
