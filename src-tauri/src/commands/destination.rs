@@ -22,6 +22,10 @@ fn is_sqlite_file(path: &Path) -> bool {
 fn resolve(path: &Path) -> Result<PathBuf, String> {
     for existing in path.ancestors() {
         if let Ok(resolved) = existing.canonicalize() {
+            if existing == path {
+                // An empty `join` would add a separator to the name of the file.
+                return Ok(resolved);
+            }
             let missing = path.strip_prefix(existing).map_err(|_| ERR_UNRESOLVED)?;
             // `..` after a missing folder has no certain meaning.
             if missing
@@ -45,7 +49,10 @@ fn resolve(path: &Path) -> Result<PathBuf, String> {
 fn names(path: &Path) -> Result<Vec<PathBuf>, String> {
     let mut names = vec![resolve(path)?];
     if let (Some(folder), Some(name)) = (path.parent(), path.file_name()) {
-        names.push(resolve(folder)?.join(name));
+        let in_folder = resolve(folder)?.join(name);
+        if in_folder != names[0] {
+            names.push(in_folder);
+        }
     }
     Ok(names)
 }
@@ -158,6 +165,16 @@ mod tests {
         }
         #[cfg(unix)]
         std::os::unix::fs::symlink(target, link).unwrap();
+    }
+
+    #[test]
+    fn the_side_files_of_the_real_journal_get_their_correct_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let journal = dir.path().join("diary.db");
+        fs::write(&journal, b"").unwrap();
+        for name in names(&journal).unwrap() {
+            assert!(name.to_string_lossy().ends_with("diary.db"), "{name:?}");
+        }
     }
 
     #[test]
