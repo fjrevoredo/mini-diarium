@@ -717,6 +717,7 @@
         <li>The older forms still work: <code>fn parse(content)</code> returns an array of entry maps, and <code>fn format_entries(entries)</code> returns a string. They can use up to 100 MB of text. If a script has both forms, Fenmark uses the one without a parameter.</li>
         <li>The <code>date</code> field must be a real date in <code>YYYY-MM-DD</code> format. One bad date stops the import, and nothing is stored.</li>
         <li>The <code>text</code> field should contain HTML (the editor uses HTML internally). HTML that the editor does not support is removed, and so are images that are not embedded as <code>data:</code> URIs.</li>
+        <li>The <code>tags</code> field of an imported entry is optional. It is an array of names, for example <code>[&quot;travel&quot;, &quot;work&quot;]</code>. Fenmark creates missing tags. Any other value stops the import.</li>
         <li>Scripts run in a sandbox: no file system access, no network access.</li>
         <li>Fenmark does not load a script that uses <code>import</code> or <code>eval</code>. <code>sleep</code> stops the script with an error, and <code>print</code> and <code>debug</code> do nothing.</li>
         <li>A script can run as long as it needs. You see the progress and can cancel, and a lock of the journal also stops the script.</li>

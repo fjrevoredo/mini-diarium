@@ -1,7 +1,7 @@
 //! Reads a JSON import file one entry at a time, so that the memory for it does not depend on
 //! the size of the file.
 
-use super::{text_too_large, AddEntry, ImportReader, MAX_TEXT_BYTES};
+use super::{text_too_large, AddEntry, ImportReader, ImportedEntry, MAX_TEXT_BYTES};
 use serde::de::{DeserializeSeed, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use std::fmt;
@@ -72,16 +72,13 @@ pub(super) fn only_once<E: Error>(seen: &mut bool, name: &'static str) -> Result
 /// Reads an array and gives each item, converted to an entry, to `add`.
 pub(super) struct EntryList<'a, 'b, T> {
     add: &'a mut AddEntry<'b>,
-    convert: fn(T) -> Option<crate::db::DiaryEntry>,
+    convert: fn(T) -> Option<ImportedEntry>,
     item: PhantomData<T>,
 }
 
 impl<'a, 'b, T> EntryList<'a, 'b, T> {
     /// `convert` returns `None` for an item that the import leaves out.
-    pub(super) fn new(
-        add: &'a mut AddEntry<'b>,
-        convert: fn(T) -> Option<crate::db::DiaryEntry>,
-    ) -> Self {
+    pub(super) fn new(add: &'a mut AddEntry<'b>, convert: fn(T) -> Option<ImportedEntry>) -> Self {
         Self {
             add,
             convert,
@@ -205,15 +202,16 @@ mod tests {
             }
             let lengths = &mut self.0;
             map.next_value_seed(EntryList::new(
-                &mut |entry| {
-                    lengths.push(entry.title.len());
+                &mut |item| {
+                    lengths.push(item.entry.title.len());
                     Ok(())
                 },
                 |item: Title| {
-                    Some(crate::db::DiaryEntry {
+                    let entry = crate::db::DiaryEntry {
                         title: item.title,
                         ..Default::default()
-                    })
+                    };
+                    Some(entry.into())
                 },
             ))?;
             Ok(true)

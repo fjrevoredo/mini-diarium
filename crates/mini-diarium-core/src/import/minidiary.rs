@@ -1,5 +1,5 @@
 use super::json_stream::{only_once, parse_error, read_object, EntryList, Root};
-use super::{AddEntry, ImportReader};
+use super::{AddEntry, ImportReader, ImportedEntry};
 use crate::db::queries::{count_words, DiaryEntry, EntryMetadata};
 use serde::de::{DeserializeSeed, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -29,6 +29,8 @@ struct MiniDiariumEntry {
     date_updated: String,
     #[serde(default)]
     metadata: Option<EntryMetadata>,
+    /// Files of early versions have no tags.
+    tags: Option<Vec<String>>,
 }
 
 #[derive(Default)]
@@ -108,15 +110,16 @@ impl<'de> Visitor<'de> for Entries<'_, '_> {
 
     fn visit_map<A: MapAccess<'de>>(self, mut items: A) -> Result<bool, A::Error> {
         while let Some((date, entry)) = items.next_entry()? {
-            (self.0)(from_mini_diary(date, entry)).map_err(A::Error::custom)?;
+            (self.0)(from_mini_diary(date, entry).into()).map_err(A::Error::custom)?;
         }
         Ok(true)
     }
 }
 
-fn from_mini_diarium(entry: MiniDiariumEntry) -> Option<DiaryEntry> {
+fn from_mini_diarium(entry: MiniDiariumEntry) -> Option<ImportedEntry> {
     let now = chrono::Utc::now().to_rfc3339();
-    Some(DiaryEntry {
+    let tags = entry.tags.unwrap_or_default();
+    let entry = DiaryEntry {
         id: 0,
         date: entry.date,
         title: entry.title,
@@ -128,7 +131,8 @@ fn from_mini_diarium(entry: MiniDiariumEntry) -> Option<DiaryEntry> {
         date_created: now,
         metadata: entry.metadata,
         locked: false,
-    })
+    };
+    Some(ImportedEntry { entry, tags })
 }
 
 fn from_mini_diary(date: String, entry: MiniDiaryEntry) -> DiaryEntry {

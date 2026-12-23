@@ -38,7 +38,7 @@ pub(crate) fn read_dayone_txt(mut input: ImportReader, add: &mut AddEntry) -> Re
         let part = read_part(&mut input)?;
         if after_date {
             if let Some(entry) = to_entry(&part.text, &now) {
-                add(entry)?;
+                add(entry.into())?;
             }
         }
         if part.last {

@@ -7,7 +7,7 @@
 use super::runtime::{create_sandboxed_engine, end_script};
 use super::validate::has_function;
 use crate::db::queries::{DiaryEntry, EntryMetadata};
-use crate::import::{EntrySink, ImportReader, MAX_READ_CHARS};
+use crate::import::{EntrySink, ImportReader, ImportedEntry, MAX_READ_CHARS};
 use crate::plugin::{ImportPlugin, PluginInfo, PluginKind};
 use rhai::{Array, Dynamic, Engine, EvalAltResult, FuncArgs, Map, Scope, AST};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -126,7 +126,7 @@ fn register_functions(engine: &mut Engine, input: ImportReader, host: &Arc<Host>
 }
 
 /// Fails with the end of a sentence about the entry.
-fn to_entry(value: Dynamic) -> Result<DiaryEntry, String> {
+fn to_entry(value: Dynamic) -> Result<ImportedEntry, String> {
     let map = value.try_cast::<Map>().ok_or("is not a map")?;
     let text_of = |name: &str| map.get(name).and_then(|v| v.clone().into_string().ok());
 
@@ -140,8 +140,9 @@ fn to_entry(value: Dynamic) -> Result<DiaryEntry, String> {
         font_family,
         font_size,
     });
+    let tags = tags_of(&map).ok_or("has a 'tags' field that is not a list of strings")?;
     let now = chrono::Utc::now().to_rfc3339();
-    Ok(DiaryEntry {
+    let entry = DiaryEntry {
         id: 0,
         word_count: crate::db::queries::count_words(&text),
         date_created: now.clone(),
@@ -151,7 +152,20 @@ fn to_entry(value: Dynamic) -> Result<DiaryEntry, String> {
         text,
         metadata,
         locked: false,
-    })
+    };
+    Ok(ImportedEntry { entry, tags })
+}
+
+/// The tags of an entry map, or `None` for a value that is not a list of strings. No field and
+/// `()`, the `null` of `parse_json`, mean no tags.
+fn tags_of(map: &Map) -> Option<Vec<String>> {
+    match map.get("tags") {
+        Some(tags) if !tags.is_unit() => {
+            let names = tags.clone().try_cast::<Array>()?.into_iter();
+            names.map(|name| name.into_string().ok()).collect()
+        }
+        _ => Some(Vec::new()),
+    }
 }
 
 #[cfg(test)]
@@ -333,6 +347,43 @@ fn parse() {
         assert_eq!(error, "Entry at index 0 has no 'date' string field");
         let error = run("fn parse(c) { 1 }", "").unwrap_err();
         assert!(error.contains("must return a list"), "{error}");
+    }
+
+    #[test]
+    fn a_script_gives_tags() {
+        // `()` is the `null` of `parse_json`.
+        let entries = r##"[
+            #{ date: "2024-01-01", title: "A", tags: ["travel", "work"] },
+            #{ date: "2024-01-01", title: "B", tags: () },
+            #{ date: "2024-01-01", title: "C" }]"##;
+        for source in [
+            format!("fn parse() {{ for entry in {entries} {{ add_entry(entry); }} }}"),
+            format!("fn parse(content) {{ {entries} }}"),
+        ] {
+            let db = create_database(":memory:", "test".to_string()).unwrap();
+            let file = tempfile::NamedTempFile::new().unwrap();
+            let run = ImportRun::start(Arc::new(plugin(&source)), file.path(), Arc::default());
+            let result = run.unwrap().store(&db, Unreadable::Refuse).unwrap();
+            assert_eq!(result.entries_imported, 3);
+            let tags: Vec<_> = crate::db::get_tags_names_map(&db)
+                .unwrap()
+                .into_values()
+                .collect();
+            assert_eq!(tags, [["travel", "work"]], "{source}");
+        }
+    }
+
+    #[test]
+    fn tags_that_are_not_a_list_of_strings_stop_the_import() {
+        for tags in [r#""work""#, "[1]", r#"["work", ()]"#] {
+            let source =
+                format!(r#"fn parse() {{ add_entry(#{{ date: "2024-01-01", tags: {tags} }}); }}"#);
+            assert_eq!(
+                run(&source, "").unwrap_err(),
+                "An entry of the script has a 'tags' field that is not a list of strings. Nothing \
+                 was imported."
+            );
+        }
     }
 
     #[test]

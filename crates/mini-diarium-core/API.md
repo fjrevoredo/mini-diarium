@@ -752,7 +752,8 @@ The `export::{html, json, markdown}` sub-modules are sealed (`pub(crate)`).
 - `Unreadable::{Refuse, LeaveOut { note }}` — what happens with a picture that cannot be read.
 - `ImportResult { entries_imported, entries_skipped, pictures_skipped: Vec<SkippedPicture> }`,
   `SkippedPicture { entry, date, picture }` (numbers from 1)
-- `ImportReader` and `EntrySink::add(entry)` — what an importer gets. `add` checks the date, removes
+- `ImportReader` and `EntrySink::add(entry)` — what an importer gets. `add` takes an
+  `ImportedEntry { entry, tags }`, or a `DiaryEntry` without tags. `store` creates missing tags. `add` checks the date, removes
   foreign attachment and image refs and all HTML that the editor cannot store, and counts the words.
   Importers do not check or skip bad dates themselves.
 - **`test-support` only**: `ImportReader::from_bytes`, `collect_entries`

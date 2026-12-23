@@ -439,3 +439,126 @@ fn references_to_files_of_another_journal_are_removed() {
     let [entries_before, images, links, tags] = before;
     assert_eq!(journal.counts(), [entries_before + 1, images, links, tags]);
 }
+
+fn tagged(title: &str, tags: &[&str]) -> ImportedEntry {
+    ImportedEntry {
+        entry: entry(title, "<p>a</p>"),
+        tags: tags.iter().map(|tag| tag.to_string()).collect(),
+    }
+}
+
+/// The tag names of each entry that has tags, by title.
+fn tags_by_title(db: &DatabaseConnection) -> Vec<(String, Vec<String>)> {
+    let mut names = crate::db::get_tags_names_map(db).unwrap();
+    let entries = get_all_entries(db).unwrap().into_iter();
+    let mut list: Vec<_> = entries
+        .filter_map(|e| Some((e.title, names.remove(&e.id)?)))
+        .collect();
+    list.sort();
+    list
+}
+
+#[test]
+fn tags_are_created_once_and_used_again() {
+    let f = Fixture::new();
+    let work = create_tag(&f.db, "Work").unwrap();
+    let run = f.start(|sink| {
+        sink.add(tagged("A", &["work", " WORK ", "Über uns", ""]))?;
+        sink.add(tagged("B", &["über uns", "  "]))?;
+        sink.add(tagged("C", &[]))?;
+        // A blank entry is left out, and its tag with it.
+        let blank = entry("", "");
+        sink.add(ImportedEntry {
+            entry: blank,
+            tags: vec!["unused".into()],
+        })
+    });
+    run.store(&f.db, Unreadable::Refuse).unwrap();
+    let names = |list: &[&str]| list.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        tags_by_title(&f.db),
+        [
+            ("A".to_string(), names(&["Work", "Über uns"])),
+            ("B".to_string(), names(&["Über uns"])),
+        ]
+    );
+    let tags = crate::db::get_all_tags(&f.db).unwrap();
+    assert_eq!(tags.len(), 2);
+    assert!(tags.iter().any(|t| t.id == work.id && t.name == "Work"));
+}
+
+#[test]
+fn a_failed_or_cancelled_import_leaves_no_tag() {
+    let error = Fixture::new().fails(|sink| {
+        sink.add(tagged("A", &["new"]))?;
+        Err("late error".to_string())
+    });
+    assert_eq!(error, "late error");
+
+    let f = Fixture::new();
+    let job = Arc::clone(&f.job);
+    let error = f.fails(move |sink| {
+        sink.add(tagged("A", &["new"]))?;
+        while job.progress().entries_done == 0 {
+            sink.check()?;
+            std::thread::yield_now();
+        }
+        job.cancel();
+        Ok(())
+    });
+    assert_eq!(error, ERR_CANCELLED);
+}
+
+#[test]
+fn tags_count_for_the_size_of_an_entry() {
+    let error = Fixture::new().fails(|sink| {
+        let mut item = tagged("A", &[]);
+        item.tags = vec!["x".repeat(MAX_ENTRY_BYTES)];
+        sink.add(item)
+    });
+    assert!(error.starts_with("Entry 1 of the import is too large"));
+}
+
+#[test]
+fn built_in_formats_import_tags() {
+    use crate::plugin::builtins::{DayOneJsonImporter, JrnlImporter, MiniDiaryImporter};
+
+    let cases: [(Arc<dyn ImportPlugin>, &str); 3] = [
+        (
+            Arc::new(MiniDiaryImporter),
+            r#"{"entries":[
+                {"id":1,"date":"2024-01-01","title":"A","text":"","tags":["travel","work"]},
+                {"id":2,"date":"2024-01-01","title":"B","text":"","tags":[]},
+                {"id":3,"date":"2024-01-01","title":"C","text":"","tags":null},
+                {"id":4,"date":"2024-01-01","title":"D","text":""}]}"#,
+        ),
+        (
+            Arc::new(DayOneJsonImporter),
+            r#"{"entries":[
+                {"creationDate":"2024-01-01T10:00:00Z","text":"A","tags":["work","travel"]},
+                {"creationDate":"2024-01-01T10:00:00Z","text":"B","tags":null},
+                {"creationDate":"2024-01-01T10:00:00Z","text":"C"}]}"#,
+        ),
+        (
+            Arc::new(JrnlImporter),
+            r##"{"tags":{"@work":1,"#travel":1},"entries":[
+                {"title":"A","body":"","date":"2024-01-01","time":"10:00","starred":false,
+                 "tags":["@work","#travel","@"]},
+                {"title":"B","body":"","date":"2024-01-01","time":"10:00","starred":false,
+                 "tags":[]}]}"##,
+        ),
+    ];
+    for (plugin, json) in cases {
+        let f = Fixture::new();
+        std::fs::write(f.file.path(), json).unwrap();
+        let name = plugin.info().name;
+        let run = ImportRun::start(plugin, f.file.path(), Arc::clone(&f.job)).unwrap();
+        run.store(&f.db, Unreadable::Refuse).unwrap();
+        let expected = vec!["travel".to_string(), "work".to_string()];
+        assert_eq!(
+            tags_by_title(&f.db),
+            [("A".to_string(), expected)],
+            "{name}"
+        );
+    }
+}

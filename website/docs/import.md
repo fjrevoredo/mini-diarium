@@ -29,7 +29,7 @@ This means you can safely import without worrying about overwriting your existin
 
 Images embedded in the import file as `data:` images are stored in your journal's encrypted image store. Two kinds of reference are removed on import, because they name files in a different journal: inline attachment references and stored image references (`image-id://` links). The rest of the entry is imported.
 
-Tags in the import file are not imported.
+The tags of entries are imported from Mini Diary JSON files, which include the JSON exports of Fenmark, from Day One JSON and from jrnl JSON. Fenmark creates the tags that your journal does not have. If a tag with the same name exists, the entry gets that tag; upper and lower case make no difference. For jrnl, the `@` or `#` before the name is left out. A Day One TXT file has no tags.
 
 Fenmark keeps the formatting that its editor supports and removes all other HTML, such as scripts, style sheets and images that point to the internet. This applies to every import format, to plugins and to Markdown files.
 

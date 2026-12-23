@@ -3,14 +3,16 @@
 //!
 //! See `docs/decisions/2026-12-imports-exports-any-size.md`.
 
-use super::{escape_plain_text, prepare_entry, ImportReader};
+use super::{escape_plain_text, prepare_entry, ImportReader, ImportedEntry};
 use crate::db::queries::{insert_entry_with_pictures, with_write_transaction};
-use crate::db::{DatabaseConnection, DiaryEntry};
+#[cfg(any(test, feature = "test-support"))]
+use crate::db::DiaryEntry;
+use crate::db::{add_tag_to_entry, create_tag, DatabaseConnection};
 use crate::disk::DiskGuard;
 use crate::job::{JobControl, ERR_CANCELLED};
 use crate::plugin::ImportPlugin;
 use log::{error, warn};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -65,7 +67,7 @@ pub enum Unreadable<'a> {
 #[derive(Default)]
 struct State {
     /// With the position of each entry in the file.
-    entries: VecDeque<(usize, DiaryEntry)>,
+    entries: VecDeque<(usize, ImportedEntry)>,
     bytes: usize,
     seen: usize,
     skipped: usize,
@@ -112,7 +114,7 @@ impl Queue {
 
     /// The next entry, or `None` after the last one. Only a plugin that returned without an
     /// error gives `None`.
-    fn next(&self) -> Result<Option<(usize, DiaryEntry)>, String> {
+    fn next(&self) -> Result<Option<(usize, ImportedEntry)>, String> {
         let mut state = self.lock();
         loop {
             // First, because a cancel can also make the reading thread fail with an error of
@@ -137,8 +139,9 @@ impl Queue {
     }
 }
 
-fn size_of(entry: &DiaryEntry) -> usize {
-    entry.title.len() + entry.text.len()
+fn size_of(item: &ImportedEntry) -> usize {
+    let tags: usize = item.tags.iter().map(String::len).sum();
+    item.entry.title.len() + item.entry.text.len() + tags
 }
 
 /// Takes the entries of an importer. Clones give their entries to the same import.
@@ -159,7 +162,7 @@ impl EntrySink {
     /// Checks and cleans one entry and hands it over. Waits while the storing side is behind.
     ///
     /// The import fails after the first error, whatever the importer does with it.
-    pub fn add(&self, entry: DiaryEntry) -> Result<(), String> {
+    pub fn add(&self, entry: impl Into<ImportedEntry>) -> Result<(), String> {
         let position = {
             let mut state = self.0.lock();
             if let Some(error) = &state.refused {
@@ -168,35 +171,37 @@ impl EntrySink {
             state.seen += 1;
             state.seen
         };
-        self.check_and_push(entry, position).inspect_err(|error| {
-            self.0
-                .lock()
-                .refused
-                .get_or_insert_with(|| error.to_owned());
-            self.0.changed.notify_all();
-        })
+        self.check_and_push(entry.into(), position)
+            .inspect_err(|error| {
+                self.0
+                    .lock()
+                    .refused
+                    .get_or_insert_with(|| error.to_owned());
+                self.0.changed.notify_all();
+            })
     }
 
-    fn check_and_push(&self, entry: DiaryEntry, position: usize) -> Result<(), String> {
-        if size_of(&entry) > MAX_ENTRY_BYTES {
+    fn check_and_push(&self, mut item: ImportedEntry, position: usize) -> Result<(), String> {
+        if size_of(&item) > MAX_ENTRY_BYTES {
             return Err(format!(
                 "Entry {position} of the import is too large. Maximum supported size is {} MB. \
                  Nothing was imported.",
                 MAX_ENTRY_BYTES / 1_048_576
             ));
         }
-        let entry = prepare_entry(entry, position)?;
-        if entry.title.trim().is_empty() && entry.text.trim().is_empty() {
+        item.entry = prepare_entry(item.entry, position)?;
+        if item.entry.title.trim().is_empty() && item.entry.text.trim().is_empty() {
             self.0.lock().skipped += 1;
             return Ok(());
         }
-        let size = size_of(&entry);
+        item.tags.retain(|name| !name.trim().is_empty());
+        let size = size_of(&item);
         let mut state = self.0.lock();
         loop {
             self.check()?;
             if state.bytes == 0 || state.bytes + size <= QUEUE_BYTES {
                 state.bytes += size;
-                state.entries.push_back((position, entry));
+                state.entries.push_back((position, item));
                 self.0.changed.notify_all();
                 return Ok(());
             }
@@ -270,8 +275,10 @@ impl ImportRun {
         let result = with_write_transaction(db, || {
             let mut entries_imported = 0;
             let mut pictures_skipped = Vec::new();
-            while let Some((position, entry)) = self.queue.next()? {
-                disk.before_write(size_of(&entry))?;
+            let mut tag_ids = HashMap::new();
+            while let Some((position, item)) = self.queue.next()? {
+                disk.before_write(size_of(&item))?;
+                let ImportedEntry { entry, tags } = item;
                 let mut refused = false;
                 let mut on_unreadable = |picture, reason| match unreadable {
                     Unreadable::Refuse => {
@@ -292,12 +299,13 @@ impl ImportRun {
                     }
                 };
                 let stored = insert_entry_with_pictures(db, &entry, &mut on_unreadable);
-                stored.inspect_err(|e| {
+                let entry_id = stored.inspect_err(|e| {
                     // The message about a picture has the date of the entry.
                     if !refused {
                         error!("Import error: {}", e);
                     }
                 })?;
+                store_tags(db, entry_id, tags, &mut tag_ids)?;
                 entries_imported += 1;
                 self.queue.job.add_entry();
             }
@@ -313,6 +321,28 @@ impl ImportRun {
     }
 }
 
+/// Gives the entry its tags. `ids` holds the tags that this import used before, by their name in
+/// the file.
+fn store_tags(
+    db: &DatabaseConnection,
+    entry_id: i64,
+    names: Vec<String>,
+    ids: &mut HashMap<String, i64>,
+) -> Result<(), String> {
+    for name in names {
+        let tag_id = match ids.get(&name) {
+            Some(id) => *id,
+            None => {
+                let id = create_tag(db, &name)?.id;
+                ids.insert(name, id);
+                id
+            }
+        };
+        add_tag_to_entry(db, entry_id, tag_id)?;
+    }
+    Ok(())
+}
+
 impl Drop for ImportRun {
     fn drop(&mut self) {
         self.queue.close();
@@ -322,7 +352,7 @@ impl Drop for ImportRun {
     }
 }
 
-/// Runs an importer on `input` and returns its checked entries.
+/// Runs an importer on `input` and returns its checked entries, without the tags.
 #[cfg(any(test, feature = "test-support"))]
 pub fn collect_entries(
     plugin: &dyn ImportPlugin,
@@ -338,8 +368,8 @@ pub fn collect_entries(
     std::thread::scope(|scope| {
         let sink = EntrySink(Arc::clone(&queue));
         scope.spawn(|| queue.finish(plugin.import(input, sink)));
-        while let Some((_, entry)) = queue.next().inspect_err(|_| queue.close())? {
-            entries.push(entry);
+        while let Some((_, item)) = queue.next().inspect_err(|_| queue.close())? {
+            entries.push(item.entry);
         }
         Ok(entries)
     })

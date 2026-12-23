@@ -36,8 +36,27 @@ fn text_too_large() -> String {
     )
 }
 
+/// An entry of an import file with the names of its tags.
+///
+/// The import creates missing tags. A tag of the journal with the same name is used again; upper
+/// and lower case and spaces at the ends make no difference, as in the editor.
+pub struct ImportedEntry {
+    pub entry: DiaryEntry,
+    pub tags: Vec<String>,
+}
+
+impl From<DiaryEntry> for ImportedEntry {
+    /// An entry without tags.
+    fn from(entry: DiaryEntry) -> Self {
+        Self {
+            entry,
+            tags: Vec::new(),
+        }
+    }
+}
+
 /// Takes one entry of a parser. An error ends the import.
-pub(crate) type AddEntry<'a> = dyn FnMut(DiaryEntry) -> Result<(), String> + 'a;
+pub(crate) type AddEntry<'a> = dyn FnMut(ImportedEntry) -> Result<(), String> + 'a;
 
 /// A parser reads a file and gives each entry to its second parameter.
 #[cfg(test)]
@@ -47,8 +66,8 @@ type Parser = fn(ImportReader, &mut AddEntry) -> Result<(), String>;
 #[cfg(test)]
 fn parse(parser: Parser, text: &str) -> Result<Vec<DiaryEntry>, String> {
     let mut entries = Vec::new();
-    parser(ImportReader::from_bytes(text), &mut |entry| {
-        entries.push(entry);
+    parser(ImportReader::from_bytes(text), &mut |item| {
+        entries.push(item.entry);
         Ok(())
     })?;
     Ok(entries)

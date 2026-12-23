@@ -210,6 +210,7 @@ fn format_entries() {
 - The older forms `fn parse(content)` and `fn format_entries(entries)` still work, with up to 100 MB of text. The [plugin guide](user-plugins/USER_PLUGIN_GUIDE.md) explains the difference
 - The `date` field must be a real date in `YYYY-MM-DD` format. One bad date stops the import, and nothing is stored
 - The `text` field should contain HTML (the editor uses TipTap). HTML that the editor does not support is removed, and so are images that are not embedded as `data:` URIs
+- The `tags` field of an imported entry is optional: an array of names, for example `["travel", "work"]`. Fenmark creates missing tags
 - Scripts run in a sandbox: no file system access, no network access
 - Fenmark does not load a script that uses `import` or `eval`. `sleep` stops the script with an error, and `print` and `debug` do nothing
 - A script can run as long as it needs. You can cancel it at any time

@@ -1,5 +1,5 @@
 use super::json_stream::{only_once, parse_error, read_object, EntryList, Root, UnusedText};
-use super::{AddEntry, ImportReader};
+use super::{AddEntry, ImportReader, ImportedEntry};
 use crate::db::queries::DiaryEntry;
 use chrono::Utc;
 use serde::de::{IgnoredAny, MapAccess};
@@ -33,8 +33,9 @@ struct JrnlEntry {
     date: String,
     #[serde(rename = "time")]
     _time: UnusedText,
-    #[serde(rename = "tags")]
-    _tags: Vec<UnusedText>,
+    /// With the symbol that marks a tag in the text. The user of jrnl can select other symbols
+    /// than `@`.
+    tags: Vec<String>,
     #[serde(rename = "starred")]
     _starred: bool,
 }
@@ -78,9 +79,11 @@ pub(crate) fn read_jrnl_json(input: ImportReader, add: &mut AddEntry) -> Result<
     Ok(())
 }
 
-fn to_entry(entry: JrnlEntry) -> Option<DiaryEntry> {
+fn to_entry(entry: JrnlEntry) -> Option<ImportedEntry> {
     let now = Utc::now().to_rfc3339();
-    Some(DiaryEntry {
+    let name = |tag: &String| tag.trim_start_matches(['@', '#']).to_string();
+    let tags = entry.tags.iter().map(name).collect();
+    let entry = DiaryEntry {
         id: 0,
         date: pad_date(entry.date),
         title: entry.title,
@@ -90,7 +93,8 @@ fn to_entry(entry: JrnlEntry) -> Option<DiaryEntry> {
         date_updated: now,
         metadata: None,
         locked: false,
-    })
+    };
+    Some(ImportedEntry { entry, tags })
 }
 
 /// Adds the missing zeros to a date such as `2024-1-5`. Any other text stays as it is, and

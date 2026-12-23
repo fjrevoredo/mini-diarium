@@ -1,5 +1,5 @@
 use super::json_stream::{only_once, parse_error, read_object, EntryList, Root};
-use super::{extract_title_and_text, AddEntry, ImportReader};
+use super::{extract_title_and_text, AddEntry, ImportReader, ImportedEntry};
 use crate::db::queries::DiaryEntry;
 use serde::de::MapAccess;
 use serde::Deserialize;
@@ -35,6 +35,9 @@ struct DayOneEntry {
     /// (e.g. a blank entry), so it must default rather than fail parsing.
     #[serde(default)]
     text: String,
+
+    /// Missing for an entry without tags.
+    tags: Option<Vec<String>>,
 }
 
 const FORMAT: &str = "Day One JSON";
@@ -69,14 +72,15 @@ pub(crate) fn read_dayone_json(input: ImportReader, add: &mut AddEntry) -> Resul
 }
 
 /// Splits the content into title and text, and takes the date from the creation timestamp.
-fn to_entry(entry: DayOneEntry) -> Option<DiaryEntry> {
+fn to_entry(entry: DayOneEntry) -> Option<ImportedEntry> {
     // Day One omits "text" for blank entries; skip rather than importing an empty entry.
     if entry.text.trim().is_empty() {
         return None;
     }
     let (title, text) = extract_title_and_text(&entry.text);
     let timestamp = parse_iso8601_to_timestamp(&entry.creation_date).unwrap_or_default();
-    Some(DiaryEntry {
+    let tags = entry.tags.unwrap_or_default();
+    let entry = DiaryEntry {
         id: 0,
         // Without a valid timestamp the date stays empty, and `import::prepare_entry` refuses
         // the import.
@@ -88,7 +92,8 @@ fn to_entry(entry: DayOneEntry) -> Option<DiaryEntry> {
         date_updated: timestamp,
         metadata: None,
         locked: false,
-    })
+    };
+    Some(ImportedEntry { entry, tags })
 }
 
 /// Parse ISO 8601 timestamp to YYYY-MM-DD date string

@@ -198,18 +198,24 @@ fn an_exported_json_file_can_be_imported() {
     assert_eq!((result.entries_imported, result.entries_skipped), (4, 1));
 
     let content = |db: &DatabaseConnection| {
+        let mut tags = crate::db::get_tags_names_map(db).unwrap();
         let entries = crate::db::get_all_entries(db).unwrap();
         let entries = crate::db::resolve_image_refs_in_entries(db, entries).unwrap();
         let mut list: Vec<_> = entries
             .into_iter()
             .filter(|e| !e.title.is_empty() || !e.text.is_empty())
             // An export has no attachment files, so the import removes the references.
-            .map(|e| (e.date, e.title, crate::db::strip_attachment_refs(&e.text)))
+            .map(|e| {
+                let text = crate::db::strip_attachment_refs(&e.text);
+                (e.date, e.title, text, tags.remove(&e.id))
+            })
             .collect();
         list.sort();
         list
     };
-    assert_eq!(content(&target), content(&setup.journal.db.lock().unwrap()));
+    let imported = content(&target);
+    assert!(imported.iter().any(|(_, _, _, tags)| tags.is_some()));
+    assert_eq!(imported, content(&setup.journal.db.lock().unwrap()));
 }
 
 /// Reads one entry, runs `then`, and continues with the Markdown export.

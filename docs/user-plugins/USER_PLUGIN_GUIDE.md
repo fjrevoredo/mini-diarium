@@ -104,6 +104,7 @@ Import maps, for `add_entry` and for the list of `parse(content)`:
 1. `date` is required and must be `YYYY-MM-DD`.
 2. `title` should be a string (can be empty).
 3. `text` should be HTML (TipTap-compatible).
+4. `tags` is optional: an array of names, for example `["travel", "work"]`. Fenmark creates missing tags and uses a tag with the same name again, without a difference between upper and lower case. `()` means no tags. Any other value stops the import.
 
 Export entry maps include:
 
