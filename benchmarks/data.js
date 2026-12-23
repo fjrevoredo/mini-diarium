@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797985359183,
+  "lastUpdate": 1797995690318,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42188,6 +42188,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 515000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "cae54d7511c6fe9732dee922717959f694d5cf4d",
+          "message": "fix(flatpak): open the backups and plugins folders through the desktop portal (TODO-0177)",
+          "timestamp": "2026-12-23T04:05:12+01:00",
+          "tree_id": "a4324fc1e9d895a7c7fa0af6d15466c11a70e1a3",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/cae54d7511c6fe9732dee922717959f694d5cf4d"
+        },
+        "date": 1797995688692,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 559000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
