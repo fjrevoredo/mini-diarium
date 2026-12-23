@@ -228,6 +228,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
 
     setExporting(true);
     clearOutcome();
+    const session = editorSession();
 
     try {
       const ext = plugin.file_extensions[0] ?? 'txt';
@@ -248,15 +249,16 @@ export default function ExportOverlay(props: ExportOverlayProps) {
         return;
       }
 
-      const session = editorSession();
       // A waiting save would change the journal during the export and stop it.
       await executeCleanupCallbacks();
       if (session !== editorSession()) return;
       const exportResult = await runJob('export', (job) =>
         runExportPlugin(plugin.id, filePath, job, computedExportOptions()),
       );
+      if (session !== editorSession()) return;
       setResult(exportResult);
     } catch (err) {
+      if (session !== editorSession()) return;
       if (isJobCancelled(err)) {
         setCancelled(true);
         return;

@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from 'solid-js';
+import { createEffect, createSignal, For, Show } from 'solid-js';
 import { Dialog } from '../ui/Dialog';
 import PluginSelect from '../plugins/PluginSelect';
 import { visibleText } from '../../lib/untrusted-text';
@@ -67,12 +67,18 @@ export default function ImportOverlay(props: ImportOverlayProps) {
 
   const selectedPlugin = () => plugins().find((p) => p.id === selectedPluginId());
 
-  const handleOpenChange = (open: boolean) => {
-    if (!open && !importing()) {
+  // On open, because the dialog does not report every close: the parent can close it also.
+  createEffect(
+    () => props.isOpen,
+    (isOpen) => {
+      if (!isOpen) return;
       setSelectedFile(null);
       clearOutcome();
-      handleClose();
-    }
+    },
+  );
+
+  const handleOpenChange = (open: boolean) => {
+    if (!open && !importing()) handleClose();
   };
 
   const handleClose = () => {
@@ -124,9 +130,9 @@ export default function ImportOverlay(props: ImportOverlayProps) {
 
     setImporting(true);
     clearOutcome();
+    const session = editorSession();
 
     try {
-      const session = editorSession();
       const importResult = await runJob('import', (job) =>
         runImportPlugin(pluginId, file, job, skipPictures ? t('jobs.pictureNote') : undefined),
       );
@@ -134,6 +140,7 @@ export default function ImportOverlay(props: ImportOverlayProps) {
       setResult(importResult);
       if (importResult.entries_imported > 0) props.onImportComplete?.();
     } catch (err) {
+      if (session !== editorSession()) return;
       if (isJobCancelled(err)) {
         setCancelled(true);
         return;

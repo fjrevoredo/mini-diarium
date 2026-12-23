@@ -6,7 +6,7 @@ import * as tauri from '../../lib/tauri';
 import { clearRecentUiLogs, getRecentUiLogs } from '../../lib/logger';
 import { changePlugins } from '../../state/plugins';
 import ImportOverlay from './ImportOverlay';
-import { flush } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import { interruptedJob, JOB_CANCELLED } from '../../state/jobs';
 
 vi.mock('../../state/editorSession', async (original) => ({
@@ -310,6 +310,25 @@ describe('ImportOverlay', () => {
       'Entry 40, 2024-02-01, picture 1',
     ]);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows nothing of the last import when it opens again', async () => {
+    vi.mocked(openDialog).mockResolvedValue('/some/export.json');
+    const [open, setOpen] = createSignal(true);
+    renderWithI18n(() => <ImportOverlay isOpen={open()} onClose={() => setOpen(false)} />);
+    await waitForPlugins();
+    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    await screen.findByText('export.json');
+    fireEvent.click(screen.getByRole('button', { name: 'Start Import' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Start Import' })).not.toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByTestId('import-cancel-button'));
+    await waitFor(() => expect(open()).toBe(false));
+
+    setOpen(true);
+    expect(await screen.findByRole('button', { name: 'Start Import' })).toBeDisabled();
+    expect(screen.getByText('No file selected')).toBeInTheDocument();
   });
 
   it('offers no second try after another error', async () => {
