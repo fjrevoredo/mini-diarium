@@ -163,7 +163,7 @@ impl ImportReader {
     }
 }
 
-fn utf8(bytes: Vec<u8>) -> Result<String, String> {
+pub(super) fn utf8(bytes: Vec<u8>) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| {
         "The file is not a UTF-8 text. Save it as UTF-8 and try again. Nothing was imported."
             .to_string()

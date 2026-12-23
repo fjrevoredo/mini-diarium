@@ -1172,6 +1172,12 @@ const en = {
     sessionChanged: 'The journal was locked or changed in the meantime. Try again.',
     importPicture:
       'Fenmark cannot read picture {{ picture }} of entry {{ entry }} ({{ date }}). Nothing was imported.',
+    importNotUtf8:
+      'The file is not a UTF-8 text. Save it as UTF-8 and try again. Nothing was imported.',
+    importTextTooLarge:
+      'A text in the file is too large. The limit is {{ limit }} MB. Nothing was imported.',
+    importEntryTooLarge:
+      'Entry {{ entry }} of the file is too large. The limit is {{ limit }} MB. Nothing was imported.',
     exportJournalChanged: 'The journal changed during the export. Start the export again.',
     exportAssetsPartly:
       'The export replaced {{ done }} of {{ total }} files in the assets folder and then failed. The text file was not replaced. Start the export again.',

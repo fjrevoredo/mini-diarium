@@ -27,7 +27,12 @@ pub(super) fn read_object(
         .and_then(|()| json.end())
         .map_err(|error| {
             if error.is_io() {
-                return super::reader::read_error(error.into());
+                let error = io::Error::from(error);
+                // Only `TextLimit` puts an error of its own into the reader.
+                return match error.get_ref() {
+                    Some(limit) => limit.to_string(),
+                    None => super::reader::read_error(error),
+                };
             }
             parse_error(format, error)
         })
@@ -233,7 +238,7 @@ mod tests {
             [1, MAX_TEXT_BYTES / 2]
         );
         let error = title_lengths(file(MAX_TEXT_BYTES + 4)).unwrap_err();
-        assert!(error.contains("text in the file is too large"), "{error}");
+        assert_eq!(error, text_too_large());
     }
 
     #[test]

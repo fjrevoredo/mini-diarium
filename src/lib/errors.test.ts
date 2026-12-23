@@ -158,6 +158,25 @@ describe('mapTauriError', () => {
       );
     });
 
+    it.each([
+      ['The file is not a UTF-8 text. Save it as UTF-8 and try again.', 'Nothing was imported.'],
+      [
+        'A text in the file is too large. Maximum supported size is 256 MB. Nothing was imported.',
+        'A text in the file is too large. The limit is 256 MB.',
+      ],
+      [
+        'A line in the file is too long. Maximum supported size is 16 MB. Nothing was imported.',
+        'A text in the file is too large. The limit is 16 MB.',
+      ],
+      [
+        'Entry 7 of the import is too large. Maximum supported size is 256 MB. Nothing was imported.',
+        'Entry 7 of the file is too large. The limit is 256 MB.',
+      ],
+      ['The import stopped because of an internal error', en('errors.internalError')],
+    ])('localizes the import error %s', (raw, shown) => {
+      expect(mapTauriError(raw)).toContain(shown);
+    });
+
     it('localizes the invalid import date and keeps the position of the entry', () => {
       const message = mapTauriError(
         'Entry 12 of the import has an invalid date. Dates must be real dates in the format YYYY-MM-DD. Nothing was imported.',

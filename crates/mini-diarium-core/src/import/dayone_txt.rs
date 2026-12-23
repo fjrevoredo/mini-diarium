@@ -1,9 +1,9 @@
-use super::reader::read_error;
+use super::reader::{read_error, utf8};
 use super::{extract_title_and_text, text_too_large, AddEntry, ImportReader, MAX_TEXT_BYTES};
 use crate::db::queries::DiaryEntry;
 use chrono::{Datelike, NaiveDate, Utc};
 use log::warn;
-use std::io::{self, BufRead, Read};
+use std::io::{BufRead, Read};
 
 const DATE_MARK: &str = "\tDate:\t";
 
@@ -75,12 +75,7 @@ fn read_part(input: &mut ImportReader) -> Result<Part, String> {
             break false;
         }
     };
-    let text = String::from_utf8(bytes).map_err(|_| {
-        read_error(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "stream did not contain valid UTF-8",
-        ))
-    })?;
+    let text = utf8(bytes)?;
     Ok(Part { text, last })
 }
 
@@ -473,6 +468,6 @@ mod tests {
     fn bytes_that_are_not_utf8_are_refused() {
         let input = ImportReader::from_bytes(*b"\tDate:\t15 January 2024\nT\xfc");
         let error = read_dayone_txt(input, &mut |_| Ok(())).unwrap_err();
-        assert!(error.contains("valid UTF-8"), "{error}");
+        assert!(error.contains("not a UTF-8 text"), "{error}");
     }
 }

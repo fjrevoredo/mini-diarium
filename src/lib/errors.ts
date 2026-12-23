@@ -176,6 +176,20 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
       limit: tooLarge[2],
     });
   }
+  if (/^the file is not a utf-8 text/i.test(raw)) return t('errors.importNotUtf8');
+  if (/^the import stopped because of an internal error$/i.test(raw)) {
+    return t('errors.internalError');
+  }
+  const longText =
+    /^a (?:text|line) in the file is too (?:large|long)\. maximum supported size is (\d+) MB/i.exec(
+      raw,
+    );
+  if (longText) return t('errors.importTextTooLarge', { limit: longText[1] });
+  const largeEntry =
+    /^entry (\d+) of the import is too large\. maximum supported size is (\d+) MB/i.exec(raw);
+  if (largeEntry) {
+    return t('errors.importEntryTooLarge', { entry: largeEntry[1], limit: largeEntry[2] });
+  }
   if (/^the journal changed during the import$/i.test(raw)) {
     return t('errors.importJournalChanged');
   }
