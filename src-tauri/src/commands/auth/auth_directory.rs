@@ -227,13 +227,7 @@ pub async fn change_diary_directory(
 ) -> Result<(), String> {
     super::super::run_blocking(app, move |app| {
         let state = app.state::<DiaryState>();
-        // Capture lock state first; the inner locks before the file move.
-        let was_unlocked = state
-            .db
-            .lock()
-            .map_err(|_| "State lock poisoned".to_string())?
-            .is_some();
-        let result = change_diary_directory_with_auto_lock_inner(&new_dir, &state, move_backups);
+        let (was_unlocked, result) = move_from_open_journal(&new_dir, &state, move_backups);
         // Emit regardless of move outcome — the DB is already locked at this point if was_unlocked.
         if was_unlocked {
             super::emit_diary_locked(app, "directory change");
@@ -241,6 +235,19 @@ pub async fn change_diary_directory(
         result
     })
     .await
+}
+
+/// Moves the journal and returns whether it was open before.
+pub(crate) fn move_from_open_journal(
+    new_dir: &str,
+    state: &DiaryState,
+    move_backups: bool,
+) -> (bool, Result<(), String>) {
+    // A running job holds the journal, so it must stop before anything reads `db`.
+    let _no_jobs = state.jobs.close();
+    let was_unlocked = state.db.lock().is_ok_and(|db| db.is_some());
+    let result = change_diary_directory_with_auto_lock_inner(new_dir, state, move_backups);
+    (was_unlocked, result)
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────

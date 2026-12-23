@@ -155,13 +155,6 @@ pub async fn generate_debug_dump(
     super::run_blocking(app, move |app| {
         let state = app.state::<DiaryState>();
         let registry = app.state::<Mutex<PluginRegistry>>();
-        // Registry before DB. `run_import_plugin`/`run_export_plugin` are careful never to
-        // hold both at once, so no ordering is established by precedent — but this command
-        // does hold both, so it fixes one: registry is the outer lock. Taking the DB first
-        // here would be the inversion half of a deadlock the moment any future command holds
-        // the registry across a DB access.
-        let registry = crate::commands::plugin::lock_registry(&registry);
-
         let db_state = state
             .db
             .lock()
@@ -169,6 +162,10 @@ pub async fn generate_debug_dump(
         let db = db_state
             .as_ref()
             .ok_or("Journal must be unlocked to generate a debug dump")?;
+        // The journal before the registry, and no command takes them the other way round. The
+        // wait for the journal can be as long as an import, and the commands that list the
+        // plugins run on the window thread and need the registry.
+        let registry = crate::commands::plugin::lock_registry(&registry);
 
         let paths = state.paths()?;
         let (db_path, backups_dir) = (paths.db_path, paths.user_backups);

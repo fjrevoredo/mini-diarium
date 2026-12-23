@@ -276,10 +276,11 @@ pub(crate) mod tests {
         let (fixture, state) = open_state("jobs_move");
         let target = fixture.path().join("moved");
         std::fs::create_dir(&target).unwrap();
-        assert_cancels_job(&state, |state| {
-            auth::change_diary_directory_with_auto_lock_inner(target.to_str().unwrap(), state, true)
-        })
-        .unwrap();
+        let (was_unlocked, result) = assert_cancels_job(&state, |state| {
+            auth::move_from_open_journal(target.to_str().unwrap(), state, true)
+        });
+        result.unwrap();
+        assert!(was_unlocked);
         assert!(state.db.lock().unwrap().is_none());
     }
 
