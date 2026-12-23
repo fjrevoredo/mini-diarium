@@ -2,6 +2,7 @@
 
 import { execSync } from 'child_process';
 import { existsSync, statSync } from 'fs';
+import { removeCoverageObjects } from './clean-coverage-objects.mjs';
 import { runCrapAdvisory } from './crap-advisory.mjs';
 import { packageScript, runChecks } from './parallel-checks.mjs';
 
@@ -131,6 +132,7 @@ async function main() {
   if (existsSync(cargoPath)) {
     const hasCov = run('cargo llvm-cov --version', 'Checking cargo-llvm-cov', { silent: true });
     if (hasCov.success) {
+      removeCoverageObjects(process.cwd());
       const coverageStartedAt = Date.now();
       const backendCov = run(
         // --workspace covers the mini-diarium-core crate too; lcov lands at src-tauri/lcov.info.

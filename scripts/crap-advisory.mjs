@@ -2,7 +2,7 @@
 // Metric and policy logic stay in the pinned cargo-crap 0.6.1 analyzer and
 // check-crap-gate.mjs. On Linux, the full-repository delta mirrors Linux CI
 // directly. On Windows/macOS, comparing untouched files against the Linux
-// baseline has cross-OS LLVM line-mapping noise, so we fail locally on:
+// baseline differs where cfg code differs, so we fail locally on:
 //   1. Any new function in a changed .rs file with CRAP > 30
 //   2. Any new function in a non-Linux-only cfg/module (e.g. #[cfg(windows)])
 //      whose 0%-coverage Linux CRAP (CC^2 + CC) exceeds 30 (i.e. CC > 4)
@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { normalizeReport } from './normalize-crap-baseline.mjs';
+import { findFunctionSpan, readRustSource } from './rust-function-span.mjs';
 
 const DEFAULT_THRESHOLD = 30;
 const DEFAULT_EPSILON = 0.01;
@@ -34,7 +35,8 @@ function toRepoRelative(filePath, root) {
 
 /**
  * Parses `git diff --unified=0` into a Map of repo-relative `.rs` file path -> Set of changed
- * 1-based line numbers in the new file (including anchor lines for pure deletions).
+ * 1-based line numbers in the new file. A pure deletion between the lines N and N+1 is N + 0.5, so
+ * it is inside a function only if both lines are.
  */
 export function parseChangedRustLines(diffText) {
   const byFile = new Map();
@@ -70,9 +72,9 @@ export function parseChangedRustLines(diffText) {
         inHunk = true;
         newLine = parseInt(match[1], 10);
         const newCount = match[2] === undefined ? 1 : parseInt(match[2], 10);
-        // Pure deletion hunk: record the anchor line so the enclosing function is still marked touched.
+        // Pure deletion hunk: record the gap so the enclosing function is still marked touched.
         if (currentFile && newCount === 0 && newLine > 0) {
-          ensure(currentFile).add(newLine);
+          ensure(currentFile).add(newLine + 0.5);
         }
       }
       continue;
@@ -249,7 +251,7 @@ export function evaluateLocalCrapDelta({
     }
   }
 
-  // Group entries by relative file and sort by line so we can approximate each function's span.
+  // Group entries by relative file and sort by line for the approximate span below.
   const entriesByFile = new Map();
   for (const entry of delta.entries) {
     const rel = toRepoRelative(entry.file, root);
@@ -266,6 +268,15 @@ export function evaluateLocalCrapDelta({
       nonLinuxFileCache.set(rel, isNonLinuxRustFile(root, rel));
     }
     return nonLinuxFileCache.get(rel);
+  };
+
+  const rustSourceCache = new Map();
+  const rustSource = (rel) => {
+    if (!rustSourceCache.has(rel)) {
+      const absPath = path.join(root, rel);
+      rustSourceCache.set(rel, existsSync(absPath) ? readRustSource(readFileSync(absPath, 'utf8')) : null);
+    }
+    return rustSourceCache.get(rel);
   };
 
   for (const [rel, entries] of entriesByFile) {
@@ -315,9 +326,13 @@ export function evaluateLocalCrapDelta({
       // Existing function in a changed file: check if any diff line falls inside this function's span.
       let fnTouched = changedLines === null;
       if (!fnTouched && changedLines) {
-        const spanStart = Math.max(1, entry.line - 3);
+        // Without readable source, use a wide approximation: a false alarm is better than a miss.
+        const span = findFunctionSpan(rustSource(rel), entry.line) ?? {
+          start: Math.max(1, entry.line - 3),
+          end: nextLine - 0.5,
+        };
         for (const ln of changedLines) {
-          if (ln >= spanStart && ln < nextLine) {
+          if (ln >= span.start && ln <= span.end) {
             fnTouched = true;
             break;
           }
