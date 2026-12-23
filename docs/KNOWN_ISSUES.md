@@ -181,7 +181,7 @@ Any implementation must satisfy: (1) no plaintext on disk, (2) schema migration 
 ### AT-6 — Rhai export scripts must use `fn format_entries`, not `fn export`
 **Status:** By design (language constraint)
 
-`export` is a reserved keyword in the Rhai scripting language. Export plugin scripts must define `fn format_entries(entries)` instead. The `RhaiExportPlugin` wrapper calls `"format_entries"` internally. This naming inconsistency with "export" is unavoidable without forking Rhai or aliasing the keyword.
+`export` is a reserved keyword in the Rhai scripting language. Export plugin scripts must define `fn format_entries` instead. The `RhaiExportPlugin` wrapper calls `"format_entries"` internally. This naming inconsistency with "export" is unavoidable without forking Rhai or aliasing the keyword.
 
 ---
 

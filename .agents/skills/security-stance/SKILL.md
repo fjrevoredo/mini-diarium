@@ -95,7 +95,7 @@ Compact form of `SECURITY.md`. This is the "what can I honestly promise?" cheat 
 | Password-slot format | v2: `MDP2` header (format, KDF id, Argon2 version, m/t/p, salt) + `nonce ‖ ct ‖ tag`; header is AES-GCM AAD; wrapping key = Argon2id raw output → HKDF-SHA256 (`mini-diarium:password-slot:v2`); bounds checked before the KDF | `crates/mini-diarium-crypto/src/auth/password.rs`, `crypto/password.rs` | Writing any other layout, or storing a password hash in the slot, is a regression. The original layout stays read-only and is upgraded on the next password unlock (`auth/upgrade.rs`) |
 | Master-key generation counter | `db_settings.master_key_generation` (absent = 0), incremented by every rotation | `crates/mini-diarium-core/src/auth/rotate.rs`, `backup/restore.rs` | Whole-journal restore refuses a snapshot with a lower generation or an original-layout password slot |
 | Schema version | `pub const SCHEMA_VERSION: i32` (current value in source) | `crates/mini-diarium-core/src/db/schema/mod.rs` | Bump on every schema change; each bump must decide `min_reader_version` (`db/schema/compat.rs`) |
-| Max import file size | 100 MB (`MAX_IMPORT_FILE_SIZE`) | `src-tauri/src/commands/import.rs:5` | Too high → memory DoS; too low → legitimate imports fail |
+| Import and export limits | 256 MiB for one entry, 32,768 px and 120 million px for one picture, 100 MB for a script that holds everything, 200 MiB free disk space. All values: `docs/decisions/2026-12-imports-exports-any-size.md` | `crates/mini-diarium-core/src/import/`, `disk.rs`, `db/queries/images/storage.rs` | A limit applies to one entry or value, never to the file. Too high → memory DoS; too low → legitimate imports fail |
 | Max text file read | 1 MiB (`MAX_TEXT_FILE_BYTES`) | `src-tauri/src/commands/files.rs` | Same DoS class |
 | Max key file read | 1 KiB (`MAX_KEY_FILE_BYTES`), zeroizing buffer, one shared reader `read_private_key_from_file` | `src-tauri/src/commands/auth/auth_core.rs` | Same DoS class; a second reader would drift from the unlock format |
 | Backup retention policy | tiered: 10 recent + 1/day × 14 d + 1/week × 8 w + 1/month × 12 mo; storage budget `max(2 GiB, 3 × journal size)` | `crates/mini-diarium-core/src/backup/policy.rs:25-37` | Disk-use guarantee, not a crypto invariant; changing it is a user-facing policy change |
@@ -253,14 +253,15 @@ FTS was removed in v0.2.0 (schema v4) because the plaintext `entries_fts` table 
 
 - User scripts live in `{app_data_dir}/plugins/*.rhai`. No filesystem access and no network access. The defaults of `Engine::new()` are **not** a sandbox; `create_sandboxed_engine` (`plugin/rhai_loader/runtime.rs`) and the crate features close it:
   - `import`: removed by the `no_module` feature of `rhai` in `crates/mini-diarium-core/Cargo.toml`. Without it a script can read files by a computed path, network shares included. Never drop this feature.
-  - `eval`: disabled symbol, so the script does not compile. `sleep`: overridden to return an error, because it blocks the thread and escapes the operation limit. `print`/`debug`: silent, because journal text must not reach the standard output.
-  - Limits: 1,000,000 operations, 32 call levels, 100 MB of text and 1,000,000 array items or map fields per value (nested values included, `parse_json` results too), 1 MiB per script file (`MAX_SCRIPT_BYTES` in `mod.rs`).
-  - `on_progress` holds one operation budget for the whole run, because Rhai gives each callback of `map`, `filter` or `sort` a copy of the counter. Never remove it and never reuse an engine for a second run.
+  - `eval`: disabled symbol, so the script does not compile. `sleep`: overridden to return an error, because it blocks the thread, so a cancel could not stop it. `print`/`debug`: silent, because journal text must not reach the standard output.
+  - There is no operation limit. Cancel, a lock, the end of the journal side and the disk reserve stop a script. Limits: 32 call levels, 100 MB of text and 1,000,000 array items or map fields per value (nested values included, `parse_json` results too), 1 MiB per script file (`MAX_SCRIPT_BYTES` in `mod.rs`).
+  - `on_progress` asks before each step if the run must stop, also inside callbacks of `map`, `filter` or `sort`. It is the only thing that ends an endless loop, so never remove it, and never reuse an engine for a second run.
+  - Errors of host functions use `ErrorTerminated`, which `try` cannot catch, and the first one stays the result of the run. Rhai's `sort` ignores errors of its callback, so a script could otherwise skip a refused entry. Register arguments as `Dynamic` and check the type yourself: a wrong type is an error that `try` can catch.
   - Rhai checks sizes after a call returns. `replace` and `parse_json` check first, because one call could end the process. Total memory has no limit: a callback that returns a large array for each item can still use it up. A plugin can therefore crash the app, but it cannot read files or send data.
   - After each `rhai` upgrade, look for new default packages, keywords or features that reach files, time or output.
 - Built-ins and Rhai plugins share the same `ImportPlugin`/`ExportPlugin` traits (`plugin/mod.rs`). There is **no privileged built-in path** — built-ins implement the same interface as user-provided extensions (see `PHILOSOPHY.md:204`).
 - Plugins run outside the registry lock, so two threads can run one script at the same time. The `sync` feature of `rhai` makes `AST` `Send + Sync` for this. **Never drop the feature and never add an `unsafe impl Send`/`Sync` in its place**: without it the AST counts references without atomics. The Engine is created for each run; do not cache one. See `src-tauri/CLAUDE.md` Gotcha #8.
-- Rhai's `export` is a reserved keyword → export scripts must define `fn format_entries(entries)` (not `fn export`). The `RhaiExportPlugin` wrapper calls `"format_entries"` internally. See `src-tauri/CLAUDE.md` Gotcha #7.
+- Rhai's `export` is a reserved keyword → export scripts must define `fn format_entries` (not `fn export`). The `RhaiExportPlugin` wrapper calls `"format_entries"` internally. See `src-tauri/CLAUDE.md` Gotcha #7.
 - **Reload threat model.** The registry is built at startup and again after an explicit user action: install, remove or reload (`PluginStore` in `commands/plugin.rs`). A new registry is built completely and then replaces the old one; a run in progress keeps its version. Plugins have no access to the unlock path, the keys or the database, so a reload cannot change a running unlock. Rules that keep this true:
   - Never watch the plugins folder and never reload without a user action. Another process that writes to the folder must not get code into a running app.
   - Installation goes through `inspect_script`, then `install_script` with the fingerprint, so only the text that the user saw is installed. Never add an installation from a URL.
@@ -273,14 +274,16 @@ FTS was removed in v0.2.0 (schema v4) because the plaintext `entries_fts` table 
 
 - **Imports always create new entries.** There is **no date-conflict merge** (`PHILOSOPHY.md:73`). Re-import = duplicates; that is the correct behaviour.
 - **File-size caps:**
-  - Imports: 100 MB (`MAX_IMPORT_FILE_SIZE` at `src-tauri/src/commands/import.rs:5`).
+  - Imports: no limit for the file. The parser holds one entry, and limits for one entry, text and picture apply while it reads. Never collect a file or a journal in memory.
   - Markdown single-file read: 1 MiB (`MAX_TEXT_FILE_BYTES` at `src-tauri/src/commands/files.rs`).
 - **File-read allowlists** (no wildcards):
   - `read_file_bytes` accepts only `jpg`, `jpeg`, `png`, `gif`, `webp`, `bmp` (`commands/files.rs`).
   - `read_text_file` accepts only `.md` (`commands/files.rs`).
   - **Any new file-read command must add an explicit extension allowlist and a size cap.** No exceptions.
-- **HTML sanitization uses one allowlist in two places.** Every file import, built-in or Rhai, goes through `import::prepare_entries` (core, `import/sanitize.rs`) before the first insert. Markdown import and the print layer go through `sanitizeEntryHtml` (`src/lib/sanitize-html.ts`); the print layer needs it because it has no editor schema and older entries were stored without a cleanup. **Do not bypass either**, and change both lists together when the editor gets a new element, attribute or style. Images must be embedded `data:` URIs of the types in the image store.
-- **Dates:** `import::prepare_entries` refuses the whole import when one date is not a real `YYYY-MM-DD` date. The message names the position of the entry and never the value, because it reaches the plaintext log. Importers must pass a bad date through, not skip the entry silently.
+- **HTML sanitization uses one allowlist in two places.** Every file import, built-in or Rhai, goes through `EntrySink::add` (core, `import/sanitize.rs`) before the insert. Markdown import and the print layer go through `sanitizeEntryHtml` (`src/lib/sanitize-html.ts`); the print layer needs it because it has no editor schema and older entries were stored without a cleanup. **Do not bypass either**, and change both lists together when the editor gets a new element, attribute or style. Images must be embedded `data:` URIs of the types in the image store.
+- **Dates:** `EntrySink::add` refuses the whole import when one date is not a real `YYYY-MM-DD` date. The message names the position of the entry and never the value, because it reaches the plaintext log. Importers must pass a bad date through, not skip the entry silently.
+- **Jobs:** an import or export runs through `Jobs` (`commands/jobs.rs`). Every path that locks, switches, replaces, moves or closes the journal calls `Jobs::close` before it waits for `backup_ops` or `db`. Otherwise a long import delays the lock.
+- **Export files:** only `export::run_export` writes them. It uses a private temporary file next to the target, and every target and temporary path passes `ensure_safe_destination` (`commands/destination.rs`). After a crash the temporary file can stay, with readable text. The user documentation says so.
 - **Export side:** JSON and Markdown are intentionally plaintext (Principle 4). Adding an "encrypted export" format requires explicit design review — it conflicts with Easy In, Easy Out (Principle 4 in `PHILOSOPHY.md:67-88`).
 - The reindex hook in `src-tauri/src/commands/plugin.rs` (`// Search index hook:`) must be preserved when refactoring imports — see Section 9.
 
@@ -383,7 +386,7 @@ Run through this list when modifying anything in Section 1's load-trigger surfac
 - [ ] Does this add a Tauri capability? Is it strictly necessary, scoped, and documented in `SECURITY.md`?
 - [ ] Does this read `MINI_DIARIUM_E2E*` env vars **outside** `src-tauri/src/lib.rs` setup? Move the read to `lib.rs`.
 - [ ] Does this add a new file-read command? Explicit extension allowlist + size cap?
-- [ ] Does this touch import or print? Do file imports still go through `import::prepare_entries`, and Markdown import and the print layer through `sanitizeEntryHtml`?
+- [ ] Does this touch import or print? Do file imports still go through `EntrySink::add`, and Markdown import and the print layer through `sanitizeEntryHtml`?
 - [ ] Does this touch `remove_auth_method`? Is the last-slot guard still intact?
 - [ ] Does this touch `require_all_auth` enforcement? Are **all** single-method unlock paths still guarded?
 - [ ] Does this expand the threat model (sync, share, cloud feature)? **Update `SECURITY.md` *before* shipping.**

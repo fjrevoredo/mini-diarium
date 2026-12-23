@@ -113,7 +113,7 @@ Click the **⋮** menu in the header and select **Import...**.
 - **Day One TXT**: the plain-text export from Day One
 - **jrnl JSON**: the JSON export from jrnl
 
-Imports are additive. If an imported entry falls on a date that already has entries, Fenmark creates another entry for that date instead of merging content heuristically. An import stores all entries or none, so you can try again after an error without duplicates.
+Imports are additive. If an imported entry falls on a date that already has entries, Fenmark creates another entry for that date instead of merging content heuristically. An import stores all entries or none, so you can try again after an error or after **Cancel** without duplicates. The size of the file has no limit. If the journal locks during the import, the import stops and nothing is imported.
 
 ## Export
 
@@ -123,6 +123,8 @@ Click the **⋮** menu in the header and select **Export...**:
 - **Markdown**: human-readable, grouped by date; if a day has multiple entries, each appears under its own sub-heading
 
 JSON is the structural export format and preserves entry IDs. Markdown is a readable, best-effort conversion of the stored HTML editor content.
+
+The size of the journal has no limit. An older file with the same name is replaced only when the export is complete, so **Cancel**, an error or a lock leaves it unchanged. After a crash of the computer, a file or folder named `fenmark-incomplete-export-….tmp` can stay next to the export file. It contains readable text, so delete it.
 
 ## Custom Import/Export Plugins
 
@@ -147,24 +149,29 @@ A `README.md` file with templates and API documentation is in the plugins folder
 
 Each plugin is a single `.rhai` file with a metadata comment header and one entry-point function.
 
-**Import plugin example** (`plugins/my-format.rhai`):
+**Import plugin example** (`plugins/json-lines.rhai`):
 
 ```rhai
-// @name: My Custom Format
+// @name: JSON Lines
 // @type: import
-// @extensions: json
+// @extensions: jsonl
+// @min_app_version: 0.11.0
 
-fn parse(content) {
-    let data = parse_json(content);
-    let entries = [];
-    for item in data {
-        entries += #{
-            date: item.date,       // must be YYYY-MM-DD
-            title: item.title,
-            text: item.body,       // should be HTML
-        };
+// Each line of the file is one entry, for example:
+// {"date": "2024-01-05", "title": "Friday", "text": "<p>Hello</p>"}
+fn parse() {
+    let line = read_line();
+    while line != () {
+        if line != "" {
+            let item = parse_json(line);
+            add_entry(#{
+                date: item.date,       // must be YYYY-MM-DD
+                title: item.title,
+                text: item.text,       // should be HTML
+            });
+        }
+        line = read_line();
     }
-    entries
 }
 ```
 
@@ -174,14 +181,15 @@ fn parse(content) {
 // @name: Plain Text
 // @type: export
 // @extensions: txt
+// @min_app_version: 0.11.0
 
-fn format_entries(entries) {
-    let output = "";
-    for entry in entries {
-        output += entry.date + " - " + entry.title + "\n";
-        output += html_to_markdown(entry.text) + "\n\n";
+fn format_entries() {
+    let entry = next_entry();
+    while entry != () {
+        write(entry.date + " - " + entry.title + "\n");
+        write(html_to_markdown(entry.text) + "\n\n");
+        entry = next_entry();
     }
-    output
 }
 ```
 
@@ -193,16 +201,18 @@ fn format_entries(entries) {
 | `count_words(string)` | Count words in a string |
 | `now_rfc3339()` | Current timestamp in RFC 3339 format |
 | `html_to_markdown(string)` | Convert HTML to Markdown |
+| `read_line()`, `read(n)`, `add_entry(entry)` | Import scripts: read the file in parts and add one entry |
+| `next_entry()`, `write(text)` | Export scripts: get one entry and write a part of the file |
 
 ### Rules and limitations
 
-- Import scripts must define `fn parse(content)` returning an array of entry maps
-- Export scripts must define `fn format_entries(entries)` returning a string (`export` is a reserved word in Rhai)
-- The `date` field must be a real date in `YYYY-MM-DD` format. One bad date stops the import before anything is stored
+- Import scripts must define `fn parse()`, and export scripts `fn format_entries()` (`export` is a reserved word in Rhai). Both work with any size
+- The older forms `fn parse(content)` and `fn format_entries(entries)` still work, with up to 100 MB of text. The [plugin guide](user-plugins/USER_PLUGIN_GUIDE.md) explains the difference
+- The `date` field must be a real date in `YYYY-MM-DD` format. One bad date stops the import, and nothing is stored
 - The `text` field should contain HTML (the editor uses TipTap). HTML that the editor does not support is removed, and so are images that are not embedded as `data:` URIs
 - Scripts run in a sandbox: no file system access, no network access
 - Fenmark does not load a script that uses `import` or `eval`. `sleep` stops the script with an error, and `print` and `debug` do nothing
-- Scripts are limited to 1,000,000 operations to prevent infinite loops
+- A script can run as long as it needs. You can cancel it at any time
 - A script file can have up to 1 MiB, and one value can hold up to 100 MB of text and 1,000,000 array items or map fields, nested values included
 - Plugins appear in the Import/Export overlay dropdowns alongside built-in formats
 

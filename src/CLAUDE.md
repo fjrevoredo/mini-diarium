@@ -163,6 +163,7 @@ These are used by E2E tests — **do not remove** from components.
 | `PasswordCreation.tsx` | Create button | `create-journal-button` |
 | `PasswordPrompt.tsx` | Password input | `password-unlock-input` |
 | `PasswordPrompt.tsx` | Unlock submit button | `unlock-journal-button` |
+| `PasswordPrompt.tsx` | Notice that a lock stopped an import or export | `interrupted-job-notice` |
 | `Header.tsx` | Sidebar toggle (hamburger) | `toggle-sidebar-button` |
 | `Header.tsx` | Search button (opens `SearchOverlay`) | `search-button` |
 | `Header.tsx` | Previous-day button (◀) | `header-prev-day-button` |
@@ -229,7 +230,10 @@ These are used by E2E tests — **do not remove** from components.
 | `PreAuthTools.tsx` | Send-feedback entry point on the unlock screen (opens `FeedbackOverlay`) | `pre-auth-feedback-button` |
 | `StatsOverlay.tsx` | Statistics dialog content | `stats-overlay` |
 | `ImportOverlay.tsx` | Import dialog content | `import-overlay` |
+| `ImportOverlay.tsx` | Cancel or Close button, second try without unreadable pictures, and the list of pictures left out | `import-cancel-button`, `import-skip-pictures-button`, `import-skipped-pictures` |
 | `ExportOverlay.tsx` | Export dialog content | `export-overlay` |
+| `ExportOverlay.tsx` | Cancel or Close button | `export-cancel-button` |
+| `JobProgress.tsx` | Progress of an import or export | `job-progress` |
 | `TitleEditor.tsx` | Title input | `title-input` |
 | `Calendar.tsx` | Each day button | `calendar-day-YYYY-MM-DD` |
 | `EntryNavBar.tsx` | Nav bar container | `entry-nav-bar` |

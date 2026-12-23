@@ -33,8 +33,7 @@ pub(super) fn create_sandboxed_engine(
     // Disabled as a symbol, so the script does not compile.
     engine.disable_symbol("eval");
 
-    // `sleep` blocks the thread and counts as one operation, so the operation limit does not
-    // stop it. These overloads replace the ones of the standard package.
+    // `sleep` blocks the thread inside one step, so a cancel could not stop it. These overloads replace the ones of the standard package.
     engine.register_fn("sleep", |_: i64| sleep_refused());
     engine.register_fn("sleep", |_: f64| sleep_refused());
 

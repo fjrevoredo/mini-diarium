@@ -90,7 +90,7 @@ Blanket rules, so individual entries below do not repeat them:
   under one lock (the app's `with_same_session`).
 - **Transactions.** Every composed write runs as one atomic write unit through the
   crate-private `with_write_transaction` (`db/queries/transaction.rs`):
-  `insert_entry_with_images`, `insert_entries_with_images` (the whole list is one unit), `update_entry_with_images`, `save_editor_entry` (returns `SaveOutcome::Saved` or `ProtectedClear`), `delete_blank_entry`, `delete_entry_by_id`,
+  `insert_entry_with_images`, `import::ImportRun::store` (the whole import is one unit), `update_entry_with_images`, `save_editor_entry` (returns `SaveOutcome::Saved` or `ProtectedClear`), `delete_blank_entry`, `delete_entry_by_id`,
   `recalculate_all_word_counts`, `add_tag_to_entry`, `remove_tag_from_entry`,
   `add_attachment_to_entry`, `remove_attachment_from_entry`, and each entry of
   `backup::restore_entries_from_snapshot`. Called alone, a unit opens `BEGIN IMMEDIATE` and
@@ -162,12 +162,14 @@ Field names of the IPC-visible types **are frozen**: the frontend's TypeScript i
 | `PluginFailure` | `id`, `file_name`, `reason` (a `PluginError`) |
 | `PluginError` | `code` (stable `snake_case` name), `detail` (string, only for some codes; can hold text of the script, so never log it) |
 | `ScriptPreview` | `plugin` (`PluginDetails`), `source`, `fingerprint`, `replaces` (`null` or `file_name` + `plugin`) |
-| `ExportOutput` | not serialized — a plain Rust struct (`Default`) with `content: String`, `assets: Vec<(String, Vec<u8>)>`, and `attachment_assets: Vec<AttachmentAsset>` (attachment files the caller must decrypt and write to `assets/`) |
 | `SearchResult` | `id`, `date`, `title`, `snippet` |
 | `SearchResponse` | **`camelCase`**: `results`, `totalMatches` |
 | `JournalConfig` | `id`, `name`, `path`, `auto_key`, `db_filename`, `require_all_auth` (last three omitted when `None`) — this is the on-disk `config.json` shape, so it is also a **file-format** contract |
 | `JournalInfo` | `id`, `name`, `path`, `auto_protected`, `require_all_auth`, `db_filename` — the IPC-safe DTO; never carries the raw `auto_key` |
 | `PrintLabels` | **deserialize-only** input: `generated_label`, `tags_label`, `no_entries_label`, `months`, `attachments_label` (`#[serde(default)]` → `"Attachments:"`) |
+| `ImportResult` | `entries_imported`, `entries_skipped`, `pictures_skipped` (list of `SkippedPicture`) |
+| `SkippedPicture` | `entry`, `date`, `picture` |
+| `JobProgress` | `bytes_read`, `bytes_total`, `entries_done`, `entries_total` |
 
 ### Change rule
 
@@ -210,8 +212,7 @@ sealed (`pub(crate)`); the names below are re-exported at `db`.
 Entry edits and deletions check only the image links they remove. The last reference releases the encrypted image in the same transaction. Unrelated orphan rows are left untouched.
 
 - `insert_entry_with_images` → **`Result<i64, String>`** (returns the new AUTOINCREMENT row
-  id), `insert_entries_with_images` → `Result<(), String>` (all entries or none; imports use it),
-  `update_entry_with_images`
+  id), `update_entry_with_images`
 - `get_entry_by_id`, `get_entries_by_date`, `get_all_entries`, `get_entries_in_range`
 - `get_all_entry_dates`, `get_locked_entry_dates`, `get_entries_for_timeline`
 - `delete_entry_by_id`, `is_entry_locked`, `set_entry_locked`, `count_words`
@@ -706,37 +707,65 @@ Config: `config::set_user_backups_dir(dir, id, folder)`, `config::default_store_
 
 ---
 
-## `export` — export writers
+## `job` — cancel signal and progress of an import or export
 
-The `export::{html, json, markdown}` sub-modules are sealed (`pub(crate)`).
+- `JobControl` (`Default`): `cancel() -> bool` (`false` when the job already commits), `is_cancelled`,
+  `check` (fails with `ERR_CANCELLED`), `begin_commit`, `progress`, and the setters for the counters.
+  Exactly one of `cancel` and `begin_commit` wins.
+- `JobProgress { bytes_read, bytes_total, entries_done, entries_total }`. `entries_total` is 0 when it is
+  not known.
+- `ERR_CANCELLED` is part of the `mapTauriError` contract.
 
-- `export_entries_to_json(entries, tags, attachments)`,
-  `export_entries_to_markdown_with_assets(entries, tags, attachments) -> MarkdownWithAssets`
-  (`(markdown, image_assets, attachment_assets)`),
-  `generate_print_html(entries, tags, attachments, generated_at, labels)`, `PrintLabels`
-- `AttachmentsMap` (= `HashMap<i64, Vec<AttachmentSummary>>`, from `db::get_attachments_map`),
-  `AttachmentAsset { entry_id, attachment_id, filename }`, `MarkdownWithAssets`
-- Exporters never receive attachment bytes. Inline `<span data-attachment-ref="N">` refs are
-  rewritten before HTML→Markdown conversion: to `[name](assets/attachment-<n>-<name>)` links
-  (Markdown with assets), `📎 name` (inline Markdown, print). JSON adds an additive
-  `attachments: [{name, mime_type, byte_size}]` array per entry.
-- (`export_entries_to_markdown_inline` / `html_to_markdown` remain `pub(crate)` — used only by
-  `plugin::builtins`.)
+The app admits one job at a time and cancels it before the journal locks (`commands/jobs.rs`).
 
 ---
 
-## `import` — import parsers
+## `disk` — free disk space
 
-- `prepare_entries(entries) -> Result<Vec<DiaryEntry>, String>` — call it on the result of every
-  import plugin before the first insert. It refuses the whole list when one entry has a date that is
-  not a real `YYYY-MM-DD` date. It also removes foreign attachment and image refs and all HTML that
-  the editor cannot store, and counts the words again. Importers do not check or skip bad dates
-  themselves.
+- `DiskGuard::for_file(path)`, `before_write(bytes)` — fails with `ERR_DISK_SPACE` when less than 200 MiB
+  would stay free on the volume. An unknown free space does not block.
 
-Nothing else beyond the plugin path is public. The parsers (`parse_minidiary_json`,
-`parse_dayone_json`, `parse_dayone_txt`, `parse_jrnl_json`) and their serde structs are
-`pub(crate)`; consumers import through the plugin registry (`plugin::register_all` wires the
-builtin importers).
+---
+
+## `export` — export run and print writer
+
+The `export::{html, json, markdown}` sub-modules are sealed (`pub(crate)`).
+
+- `run_export(plugin, &ExportRequest, Arc<dyn ExportJournal>, Arc<JobControl>) -> Result<usize, String>`:
+  the only way to write an export file. It writes to a temporary file next to the target and replaces the
+  target at the end. After an error or a cancel the target is unchanged. The exception is an error while
+  the files in `assets/` are moved, which the message reports. A write to the journal during the export
+  ends it.
+- `ExportJournal` — the caller implements it: `with_journal` gives the journal for one step and fails if
+  another session is open, and `check_destination` refuses paths of the journal and its backups.
+- `ExportRequest { file, date_from, date_to }`
+- `ExportHandle` — what an exporter gets: `next_entry() -> Result<Option<ExportEntry>, String>`,
+  `write(text)`, `check()`, `fail(error)`. The first error stays, also when the exporter ignores it.
+- `ExportEntry { entry, tags, attachments, day_position, day_entries }`. Attachments have names, types and
+  sizes, never bytes. Pictures are `data:` URIs in the text.
+- `generate_print_html(entries, tags, attachments, generated_at, labels)`, `PrintLabels`,
+  `AttachmentsMap` (= `HashMap<i64, Vec<AttachmentSummary>>`, from `db::get_attachments_map`)
+- Inline `<span data-attachment-ref="N">` refs are rewritten before HTML→Markdown conversion: to
+  `[name](assets/attachment-<n>-<name>)` links (Markdown with assets), `📎 name` (inline Markdown, print).
+
+---
+
+## `import` — import run
+
+- `ImportRun::start(plugin, path, Arc<JobControl>) -> Result<ImportRun, String>` starts the reading
+  thread. `store(&db, Unreadable) -> Result<ImportResult, String>` stores all entries as one write unit:
+  after an error or a cancel the journal is unchanged. Release the journal before you drop the run, because
+  the drop can wait for the reading thread.
+- `Unreadable::{Refuse, LeaveOut { note }}` — what happens with a picture that cannot be read.
+- `ImportResult { entries_imported, entries_skipped, pictures_skipped: Vec<SkippedPicture> }`,
+  `SkippedPicture { entry, date, picture }` (numbers from 1)
+- `ImportReader` and `EntrySink::add(entry)` — what an importer gets. `add` checks the date, removes
+  foreign attachment and image refs and all HTML that the editor cannot store, and counts the words.
+  Importers do not check or skip bad dates themselves.
+- **`test-support` only**: `ImportReader::from_bytes`, `collect_entries`
+
+The parsers and their serde structs are `pub(crate)`; consumers import through the plugin registry
+(`plugin::register_all` wires the builtin importers).
 
 ---
 
@@ -744,9 +773,9 @@ builtin importers).
 
 - `PluginRegistry` (+ `new`, `register_importer`, `register_exporter`, `list_importers`,
   `list_exporters`, `find_importer`, `find_exporter`)
-- `PluginInfo`, `ImportPlugin`, `ExportPlugin`, `ExportOutput`
-- `ExportPlugin::export(entries, tags, attachments: &AttachmentsMap)` — the attachments map was
-  added in TODO-0114; Rhai export scripts ignore it (they still see no attachment data).
+- `PluginInfo`
+- `ImportPlugin::import(ImportReader, EntrySink)`, `ExportPlugin::export(ExportHandle)` — both run without
+  the key. `Ok` means that the work is complete.
 - `register_all` (re-export of `builtins::register_all`)
 - `PluginDetails`, `PluginKind`, `PluginFailure`, `PluginError` (`code()` for logs, `Display` for the
   screen only)

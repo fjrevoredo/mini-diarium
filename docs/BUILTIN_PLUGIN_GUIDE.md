@@ -53,11 +53,13 @@ For export plugins:
    - accurate `file_extensions`
    - `builtin: true`
 3. Register plugin in `register_all()`.
+4. Read one entry at a time with `ExportHandle::next_entry` and write with `ExportHandle::write`. Do not collect the entries: the journal can be larger than the memory.
 
 For import plugins:
 
 1. Implement parser/module and wrapper plugin in builtins as applicable.
 2. Keep parser behavior strict and explicit for invalid input handling.
+3. Read from `ImportReader` in parts, and give each entry to the sink. Return `Ok` only when the input was complete.
 
 ## Testing Requirements
 

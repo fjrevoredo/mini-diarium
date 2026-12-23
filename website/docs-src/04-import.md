@@ -38,6 +38,21 @@ Every entry needs a real date. If one entry in the file has an invalid date, Fen
 
 An import stores all entries or none. If an error occurs, your journal stays as it was, and you can try again without duplicates.
 
+## Large Files, Cancel and Lock
+
+The size of the file has no limit, so you do not have to split it. The dialog shows how much of the file is read and how many entries are done.
+
+- **Cancel** stops the import. Nothing is imported.
+- **If the journal locks during the import, the import stops and nothing is imported.** This includes the automatic lock. The unlock screen then tells you that the import stopped. Before a long import, check the lock settings in **Preferences → Security**.
+- You can run one import or export at a time.
+- The import stops before your disk is full: at least 200 MB stay free.
+
+One entry, with its pictures, can have up to 256 MB. Import plugins with the older form of a script can read files of up to 100 MB (see [Plugins](/docs/plugins/)).
+
+## Pictures That Cannot Be Read
+
+A picture in the file can be damaged, or larger than 20 MB, 32,768 pixels for each side or 120 million pixels in total. The import then stops, names the entry, and imports nothing. Click **Import without the unreadable pictures** to start again. Fenmark leaves out only these pictures, puts a short note in their place, and lists them at the end.
+
 ## Migrating from Mini Diary
 
 Mini Diary users can migrate all their entries to Fenmark:

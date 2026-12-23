@@ -474,6 +474,21 @@ Every entry needs a real date. If one entry in the file has an invalid date, Fen
 
 An import stores all entries or none. If an error occurs, your journal stays as it was, and you can try again without duplicates.
 
+## Large Files, Cancel and Lock
+
+The size of the file has no limit, so you do not have to split it. The dialog shows how much of the file is read and how many entries are done.
+
+- **Cancel** stops the import. Nothing is imported.
+- **If the journal locks during the import, the import stops and nothing is imported.** This includes the automatic lock. The unlock screen then tells you that the import stopped. Before a long import, check the lock settings in **Preferences → Security**.
+- You can run one import or export at a time.
+- The import stops before your disk is full: at least 200 MB stay free.
+
+One entry, with its pictures, can have up to 256 MB. Import plugins with the older form of a script can read files of up to 100 MB (see [Plugins](https://fenmark.app/docs/plugins/)).
+
+## Pictures That Cannot Be Read
+
+A picture in the file can be damaged, or larger than 20 MB, 32,768 pixels for each side or 120 million pixels in total. The import then stops, names the entry, and imports nothing. Click **Import without the unreadable pictures** to start again. Fenmark leaves out only these pictures, puts a short note in their place, and lists them at the end.
+
 ## Migrating from Mini Diary
 
 Mini Diary users can migrate all their entries to Fenmark:
@@ -504,6 +519,8 @@ Click the **⋮** menu in the header and select **Export...**.
 ![Export Entries dialog with format and filter dropdowns](https://fenmark.app/assets/docs/export-01-dialog.webp "The Export Entries dialog")
 
 ## Built-In Export Formats
+
+Exports to JSON and Markdown, and with plugins, work with a journal of any size. See [Progress, Cancel and Lock](#progress-cancel-and-lock).
 
 ### JSON Export
 
@@ -572,6 +589,20 @@ Date range filtering works the same as for file exports. Select "All entries", a
 
 If you cancel the save dialog, no file is written. PDF generation happens locally and no data leaves the app.
 
+## Progress, Cancel and Lock
+
+This applies to JSON, Markdown and plugin exports.
+
+- The dialog shows how many entries are done. **Cancel** stops the export.
+- An older file with the same name is replaced only when the export is complete. After **Cancel**, an error or a full disk, it is unchanged.
+- **If the journal locks during the export, the export stops and no file is saved.** This includes the automatic lock.
+- If the journal changes during the export, the export stops, so a file never mixes two states of your journal.
+- Fenmark does not replace files that belong to a journal, for example `diary.db` or a backup.
+
+A Markdown export can write many files into `assets/`. Fenmark prepares all of them first and moves them at the end. If this last step fails, some files in `assets/` can already be new, and the message tells you how many. Fenmark never deletes other files in `assets/`.
+
+After a crash or a power failure, a file or folder named `fenmark-incomplete-export-….tmp` can stay next to the export file. **It contains readable text from your journal.** You can delete it.
+
 ## Why Export?
 
 - **Backup**: Export a copy of your entries for safekeeping before changing devices or reinstalling.
@@ -585,7 +616,7 @@ An export contains your entries. It does not contain the list of [daily headings
 
 ## Custom Export Formats via Plugins
 
-If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin and install it in **Preferences → Plugins**. See the [Plugins](https://fenmark.app/docs/plugins/) section for details. Custom Rhai export plugins do not receive attachment data.
+If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin and install it in **Preferences → Plugins**. See the [Plugins](https://fenmark.app/docs/plugins/) section for details. A plugin can list the tags and the names, types and sizes of the attachments of an entry. It never gets the content of an attachment.
 
 ---
 
@@ -644,21 +675,26 @@ Each plugin is a single `.rhai` file with a metadata comment header and one entr
 ### Import Plugin
 
 ```rhai
-// @name: My Custom Format
+// @name: JSON Lines
 // @type: import
-// @extensions: json
+// @extensions: jsonl
+// @min_app_version: 0.11.0
 
-fn parse(content) {
-    let data = parse_json(content);
-    let entries = [];
-    for item in data {
-        entries += #{
-            date: item.date,       // must be YYYY-MM-DD
-            title: item.title,
-            text: item.body,       // should be HTML
-        };
+// Each line of the file is one entry, for example:
+// {"date": "2024-01-05", "title": "Friday", "text": "<p>Hello</p>"}
+fn parse() {
+    let line = read_line();
+    while line != () {
+        if line != "" {
+            let item = parse_json(line);
+            add_entry(#{
+                date: item.date,       // must be YYYY-MM-DD
+                title: item.title,
+                text: item.text,       // should be HTML
+            });
+        }
+        line = read_line();
     }
-    entries
 }
 ```
 
@@ -668,14 +704,15 @@ fn parse(content) {
 // @name: Plain Text
 // @type: export
 // @extensions: txt
+// @min_app_version: 0.11.0
 
-fn format_entries(entries) {
-    let output = "";
-    for entry in entries {
-        output += entry.date + " - " + entry.title + "\n";
-        output += html_to_markdown(entry.text) + "\n\n";
+fn format_entries() {
+    let entry = next_entry();
+    while entry != () {
+        write(entry.date + " - " + entry.title + "\n");
+        write(html_to_markdown(entry.text) + "\n\n");
+        entry = next_entry();
     }
-    output
 }
 ```
 
@@ -702,7 +739,7 @@ Fenmark does not verify these values. They are claims of the file.
 Fenmark reads the plugins folder when it starts and after each change in **Preferences → Plugins**. It leaves out a script that:
 
 - has no `@name` or `@type`, or has a key with a value that is not valid
-- has a syntax error, or does not define its entry-point function with one parameter
+- has a syntax error, or does not define its entry-point function, `parse` or `format_entries`, with at most one parameter
 - needs a newer version of Fenmark
 - has an `@id` that is the ID of a built-in plugin, for example `json`, or that starts with `builtin`
 - has the same ID as another script. Fenmark then loads the file that is named after the ID (`my-plugin.rhai` for `my-plugin`), or else the first file by name
@@ -717,20 +754,25 @@ The other plugins still load. **Preferences → Plugins** shows each script that
 | `count_words(string)` | Count words in a string |
 | `now_rfc3339()` | Current timestamp in RFC 3339 format |
 | `html_to_markdown(string)` | Convert HTML to Markdown |
+| `read_line()` | Import: the next line of the file, or `()` at the end |
+| `read(n)` | Import: the next `n` characters, or `()` at the end |
+| `add_entry(entry)` | Import: add one entry map |
+| `next_entry()` | Export: the next entry map, or `()` after the last entry |
+| `write(text)` | Export: add text to the export file |
 
 ## Rules and Limitations
 
 ![Diagram of the plugin sandbox boundary: a Rhai script has no file system or network access, and can only exchange plain text with the Import and Export dialogs](https://fenmark.app/assets/docs/diagrams/plugins-sandbox-boundary.svg "The plugin sandbox boundary")
 
-- Import scripts must define `fn parse(content)` returning an array of entry maps.
-- Export scripts must define `fn format_entries(entries)` returning a string. (`export` is a reserved word in Rhai, so the function is named `format_entries`.)
-- The `date` field must be a real date in `YYYY-MM-DD` format. One bad date stops the import before anything is stored.
+- Import scripts define `fn parse()`, and export scripts define `fn format_entries()`. (`export` is a reserved word in Rhai.) These forms need Fenmark 0.11.0 and work with files and journals of any size.
+- The older forms still work: `fn parse(content)` returns an array of entry maps, and `fn format_entries(entries)` returns a string. They can use up to 100 MB of text. If a script has both forms, Fenmark uses the one without a parameter.
+- The `date` field must be a real date in `YYYY-MM-DD` format. One bad date stops the import, and nothing is stored.
 - The `text` field should contain HTML (the editor uses HTML internally). HTML that the editor does not support is removed, and so are images that are not embedded as `data:` URIs.
 - Scripts run in a sandbox: no file system access, no network access.
 - Fenmark does not load a script that uses `import` or `eval`. `sleep` stops the script with an error, and `print` and `debug` do nothing.
-- Scripts are limited to 1,000,000 operations to prevent infinite loops.
+- A script can run as long as it needs. You see the progress and can cancel, and a lock of the journal also stops the script.
 - A script file can have up to 1 MiB, and one value can hold up to 100 MB of text and 1,000,000 array items or map fields, nested values included.
-- **Tags are not currently passed to Rhai export scripts.** Each entry map contains `date`, `title`, `text`, `word_count`, `date_created`, and `date_updated`. Tag support for Rhai plugins will be added in a future release.
+- In an export, each entry map contains `date`, `title`, `text`, `word_count`, `date_created` and `date_updated`. Entries from `next_entry()` also contain `tags` and `attachments` (`id`, `name`, `mime_type` and `byte_size`). A script never gets the content of an attachment.
 
 ## Reviewed Plugins
 

@@ -113,7 +113,7 @@ OS-level accelerator (`CmdOrCtrl+,`).
 ### Import Parser Pattern (Built-in)
 
 To add a new **built-in** import format (compiled Rust):
-1. Create `crates/mini-diarium-core/src/import/FORMAT.rs` — parser returning `Vec<DiaryEntry>`
+1. Create `crates/mini-diarium-core/src/import/FORMAT.rs` — parser that reads from `ImportReader` and gives each entry to `AddEntry`. It holds one entry in memory, never the file
 2. Add `pub(crate) mod FORMAT;` to `crates/mini-diarium-core/src/import/mod.rs` (import parsers are sealed to the crate as of open-core M2; the only public import path is via the plugin registry)
 3. Add a builtin wrapper struct in `crates/mini-diarium-core/src/plugin/builtins.rs` implementing `ImportPlugin`, and register it in `register_all()`
 
@@ -170,13 +170,13 @@ The following layers prevent the embedded WebView from making outbound network r
 
 3. **Command registration is two places**: New commands must be added to both `commands/mod.rs` (module declaration) and `generate_handler![]` in `lib.rs`. Missing either causes silent failures or compile errors.
 
-4. **Import behavior (no merge)**: Parsers in `import/*.rs` return `Vec<DiaryEntry>`. Imports always create new entries; there is no date-conflict merging. One import is one transaction (`db::insert_entries_with_images`): after an error nothing is stored. Re-importing the same file creates duplicate entries. The old merge path has been removed from the current codebase.
+4. **Import behavior (no merge)**: Parsers in `import/*.rs` hand over one entry at a time. Imports always create new entries; there is no date-conflict merging. One import is one transaction (`import::ImportRun::store`): after an error or a cancel nothing is stored. Exports go through `export::run_export` only. Both are jobs: see [the decision record](../docs/decisions/2026-12-imports-exports-any-size.md) before you change the order of cancel, lock and commit. Re-importing the same file creates duplicate entries. The old merge path has been removed from the current codebase.
 
 5. **Auth slots (v3 schema):** Each auth method stores its own wrapped copy of the master key in `auth_slots`. `remove_auth_method` refuses to delete the last slot (minimum one required). `change_password` re-wraps the master key in O(1) — no entry re-encryption needed. `verify_password` exists as a side-effect-free check used before multi-step operations. The `require_all_auth` flag (v6 schema) lives in the `db_settings` table inside `diary.db`, written together with an HKDF-SHA256 MAC derived from the master key. The MAC is written but not yet verified at read time, so it does not protect the policy against someone who can modify the journal file. Change the flag only through `db::set_require_all_auth_policy` (flag and MAC in one write unit). See [`docs/decisions/2026-05-settings-storage-taxonomy.md`](../docs/decisions/2026-05-settings-storage-taxonomy.md) for the full settings storage taxonomy and when to use `db_settings` vs. `config.json`.
 
 6. **Plugin registry is built at startup and replaced on install, remove or reload.** It holds the built-ins and the `.rhai` scripts of `{app_data_dir}/plugins/` (shared across all journals), and is stored as `State<Mutex<PluginRegistry>>`. Lock it only through `commands::plugin::lock_registry`, which recovers a poisoned mutex (TODO-0147), and never run a plugin while you hold the guard. Every change to the folder goes through `PluginStore::change`, which puts changes in sequence and swaps the registry. Log only the plugin ID and `PluginError::code()`, never the message of a script. `src/lib/plugin-errors.ts` translates each `PluginError`: a new variant or a changed message needs a change there (its test compares both files).
 
-7. **Rhai's `export` keyword is reserved**: Export plugin scripts must use `fn format_entries(entries)` instead of `fn export(entries)`. The `RhaiExportPlugin` wrapper calls `"format_entries"` internally.
+7. **Rhai's `export` keyword is reserved**: Export plugin scripts must use `fn format_entries` instead of `fn export`. The `RhaiExportPlugin` wrapper calls `"format_entries"` internally.
 
 8. **Rhai needs its `sync` feature**: it makes `rhai::AST` `Send + Sync`, because plugins run outside the registry lock and on more than one thread. Do not replace it with `unsafe impl`. The Engine is created fresh per invocation.
 
@@ -250,7 +250,7 @@ The plugin runner (`run_import_plugin` / `run_export_plugin`) dispatches to the 
 
 **Option B: User-scriptable (Rhai)**
 
-Users drop a `.rhai` file in `{app_data_dir}/plugins/`. The file must have a `// @name` and `// @type` comment header; the other keys are optional. Import scripts define `fn parse(content)` returning an array of entry maps; export scripts define `fn format_entries(entries)` returning a string. See `docs/user-plugins/USER_PLUGIN_GUIDE.md` for templates and `crates/mini-diarium-core/src/plugin/rhai_loader/runtime.rs` for the runtime.
+Users drop a `.rhai` file in `{app_data_dir}/plugins/`. The file must have a `// @name` and `// @type` comment header; the other keys are optional. Import scripts define `fn parse()`, and export scripts define `fn format_entries()`. The older forms with one parameter still work, with a limit of 100 MB. See `docs/user-plugins/USER_PLUGIN_GUIDE.md` for templates and `crates/mini-diarium-core/src/plugin/rhai_loader/` for the runtime (`runtime.rs` holds the engine, `import_script.rs` and `export_script.rs` the functions of each type).
 
 ### Search
 

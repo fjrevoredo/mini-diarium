@@ -499,6 +499,14 @@ mod tests {
     }
 
     #[test]
+    fn a_date_that_is_there_twice_gives_two_entries() {
+        let json = format!(
+            r#"{{"metadata":{{"version":"3"}},"entries":{{"2024-01-02":{ENTRY},"2024-01-02":{ENTRY}}}}}"#
+        );
+        assert_eq!(parse(&json).unwrap().len(), 2);
+    }
+
+    #[test]
     fn a_list_needs_no_header_and_entries_must_exist_once() {
         assert!(parse(r#"{"entries":[],"metadata":3}"#).unwrap().is_empty());
         for (json, message) in [

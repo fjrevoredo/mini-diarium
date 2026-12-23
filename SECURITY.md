@@ -89,11 +89,11 @@ Derived wrapping keys are stored only in Rust stack or heap memory and are **zer
 
 Import and export plugins are Rhai scripts in the `plugins/` folder of the app data directory, and they run inside Fenmark. Older versions kept scripts in a `plugins/` folder next to a journal. Fenmark copies those scripts into that directory one time only, at the first start of a version that does this. After that, a shared or synced journal folder cannot add a plugin. Before you update from an older version, check such a folder for scripts that you did not put there.
 
-**What the sandbox stops.** A script has no way to read or write files or to use the network. The `import` statement and `eval` are not available, `sleep` stops the script with an error, and `print` and `debug` do nothing. Limits on operations, value sizes and script file size stop most scripts that run too long or grow too large.
+**What the sandbox stops.** A script has no way to read or write files or to use the network. The `import` statement and `eval` are not available, `sleep` stops the script with an error, and `print` and `debug` do nothing. A script can run as long as it needs, but you can cancel it at any time, and a lock of the journal stops it. Limits on value sizes and script file size stop most scripts that grow too large, and an import or export stops before the disk is full.
 
 **What the sandbox cannot stop.**
 
-- **An export plugin reads every entry that you export**, and it decides what the output file contains. It can add content that sends your writing out when you open the file in another program, for example a link or a remote image that carries the text in its address.
+- **An export plugin reads every entry that you export**, with its tags and the names of its attachments, but not their content. It decides what the output file contains. It can add content that sends your writing out when you open the file in another program, for example a link or a remote image that carries the text in its address.
 - **An import plugin reads the file that you select** and decides what becomes an entry. It can change or drop text, or add links. Fenmark removes HTML that the editor does not support, but it cannot tell if the text is correct.
 - **A script can use up memory and crash the app**, because the total memory has no limit.
 - **A script can put text into its error message.** Fenmark shows that message on the screen, and it can contain journal or import text, so check a screenshot before you share it. The application log and the debug dump contain only the ID of the plugin and that it failed, or a fixed code for the reason why a script was not loaded. The ID comes from the script header or the file name.

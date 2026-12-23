@@ -252,6 +252,7 @@ mod tests {
     use crate::db::queries::with_write_transaction;
     use crate::db::{create_database, insert_entry, DatabaseConnection, DiaryEntry};
     use crate::export::test_support::export_text;
+    use crate::import::{collect_entries, ImportReader};
 
     const APP: &str = "0.11.0";
 
@@ -358,6 +359,102 @@ mod tests {
         })
         .unwrap();
         db
+    }
+
+    /// The scripts of a Markdown page, in the order of the page.
+    fn templates(page: &str) -> Vec<String> {
+        page.replace("\r\n", "\n")
+            .split("```rhai\n")
+            .skip(1)
+            .map(|rest| rest.split("```").next().unwrap().to_string())
+            .collect()
+    }
+
+    fn import_with(script: &str, input: &str) -> Vec<(String, String, String)> {
+        let registry = load_script(script);
+        let importer = registry
+            .find_importer("rhai:script")
+            .expect("the script loads as an import plugin");
+        collect_entries(importer.as_ref(), ImportReader::from_bytes(input))
+            .unwrap()
+            .into_iter()
+            .map(|entry| (entry.date, entry.title, entry.text))
+            .collect()
+    }
+
+    fn entry(date: &str, title: &str, text: &str) -> (String, String, String) {
+        (date.into(), title.into(), text.into())
+    }
+
+    fn check_lines_template(script: &str) {
+        let input = concat!(
+            r#"{"date": "2024-01-05", "title": "Friday", "text": "<p>Hello</p>"}"#,
+            "\n\n",
+            r#"{"date": "2024-01-06", "title": "Saturday", "text": "<p>Bye</p>"}"#,
+        );
+        assert_eq!(
+            import_with(script, input),
+            [
+                entry("2024-01-05", "Friday", "<p>Hello</p>"),
+                entry("2024-01-06", "Saturday", "<p>Bye</p>"),
+            ]
+        );
+    }
+
+    fn check_export_template(script: &str) {
+        let registry = load_script(script);
+        let exporter = registry
+            .find_exporter("rhai:script")
+            .expect("the script loads as an export plugin");
+        assert_eq!(
+            export_text(exporter.as_ref(), journal_of(sample_entries())).unwrap(),
+            "2024-01-01 - \nFirst body\n\n2024-01-02 - Second\nSecond body\n\n"
+        );
+    }
+
+    #[test]
+    fn every_template_of_the_plugin_guide_works() {
+        let [export, lines, records, json]: [String; 4] = templates(PLUGINS_README)
+            .try_into()
+            .expect("a new template needs a check here");
+        check_export_template(&export);
+        check_lines_template(&lines);
+
+        // The second record starts after the first 100,000 characters, and the parts cut a separator.
+        for padding in 99_970..99_990 {
+            let long = "a".repeat(padding);
+            let input =
+                format!("2024-01-05;Friday;{long}###\n2024-01-06;Saturday;1 < 2; 3 & 4###\n");
+            assert_eq!(
+                import_with(&records, &input),
+                [
+                    entry("2024-01-05", "Friday", &format!("<p>{long}</p>")),
+                    entry("2024-01-06", "Saturday", "<p>1 &lt; 2; 3 &amp; 4</p>"),
+                ]
+            );
+        }
+
+        assert_eq!(
+            import_with(
+                &json,
+                r#"[{"date": "2024-01-05", "title": "Friday", "text": "<p>Hello</p>"}]"#
+            ),
+            [entry("2024-01-05", "Friday", "<p>Hello</p>")]
+        );
+    }
+
+    #[test]
+    fn every_template_of_the_user_documentation_works() {
+        for page in [
+            include_str!("../../../../../docs/USER_GUIDE.md"),
+            include_str!("../../../../../website/docs-src/06-plugins.md"),
+        ] {
+            let [import, export]: [String; 2] = templates(page)
+                .try_into()
+                .expect("a new template needs a check here");
+            check_lines_template(&import);
+            check_export_template(&export);
+        }
     }
 
     fn load_script(source: &str) -> PluginRegistry {

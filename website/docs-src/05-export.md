@@ -15,6 +15,8 @@ Click the **⋮** menu in the header and select **Export...**.
 
 ## Built-In Export Formats
 
+Exports to JSON and Markdown, and with plugins, work with a journal of any size. See [Progress, Cancel and Lock](#progress-cancel-and-lock).
+
 ### JSON Export
 
 The JSON format is the primary structural export. It outputs a `metadata` block and an array of entries under the `"entries"` key:
@@ -82,6 +84,20 @@ Date range filtering works the same as for file exports. Select "All entries", a
 
 If you cancel the save dialog, no file is written. PDF generation happens locally and no data leaves the app.
 
+## Progress, Cancel and Lock
+
+This applies to JSON, Markdown and plugin exports.
+
+- The dialog shows how many entries are done. **Cancel** stops the export.
+- An older file with the same name is replaced only when the export is complete. After **Cancel**, an error or a full disk, it is unchanged.
+- **If the journal locks during the export, the export stops and no file is saved.** This includes the automatic lock.
+- If the journal changes during the export, the export stops, so a file never mixes two states of your journal.
+- Fenmark does not replace files that belong to a journal, for example `diary.db` or a backup.
+
+A Markdown export can write many files into `assets/`. Fenmark prepares all of them first and moves them at the end. If this last step fails, some files in `assets/` can already be new, and the message tells you how many. Fenmark never deletes other files in `assets/`.
+
+After a crash or a power failure, a file or folder named `fenmark-incomplete-export-….tmp` can stay next to the export file. **It contains readable text from your journal.** You can delete it.
+
 ## Why Export?
 
 - **Backup**: Export a copy of your entries for safekeeping before changing devices or reinstalling.
@@ -95,4 +111,4 @@ An export contains your entries. It does not contain the list of [daily headings
 
 ## Custom Export Formats via Plugins
 
-If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin and install it in **Preferences → Plugins**. See the [Plugins](/docs/plugins/) section for details. Custom Rhai export plugins do not receive attachment data.
+If you need a specific export format not covered by the built-in options, you can write a custom Rhai export plugin and install it in **Preferences → Plugins**. See the [Plugins](/docs/plugins/) section for details. A plugin can list the tags and the names, types and sizes of the attachments of an entry. It never gets the content of an attachment.

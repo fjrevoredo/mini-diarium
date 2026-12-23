@@ -337,7 +337,7 @@ fn parse() {
 
     #[test]
     fn a_long_script_is_not_stopped() {
-        // More than the 1,000,000 steps of an export script.
+        // More than a million steps.
         for source in [
             r#"fn parse() { let n = 0; while n < 700_000 { n += 1; } add_entry(#{ date: "2024-01-01", title: `${n}` }); }"#,
             r#"fn parse(c) { let n = 0; while n < 700_000 { n += 1; } [#{ date: "2024-01-01", title: `${n}` }] }"#,

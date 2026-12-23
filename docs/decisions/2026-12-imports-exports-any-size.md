@@ -55,6 +55,10 @@ The storing thread commits only after an explicit success message, which the rea
 
 A panic of the storing thread locks the journal, as for every background task. A panic of the reading thread gives an error, and the journal stays open.
 
+The built-in parsers read their file in parts and hand over each entry when it is complete. The entries keep the order of the file. If a Mini Diary file has the same date key twice, both entries are imported, because one of them would otherwise disappear without a message.
+
+A picture that cannot be read stops the import and names the entry. The user can then start again without such pictures: a note takes the place of each one, and the result lists them. An import never leaves out a picture without this explicit choice.
+
 **Exception:** the rule "no file I/O inside a core write unit" does not apply to this path. The file is read on the other thread, but the write unit stays open during that time. The alternative, to collect all entries first, needs memory for the complete file.
 
 ## Export
