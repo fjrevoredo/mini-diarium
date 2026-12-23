@@ -9,10 +9,11 @@
 //! can on its own (regular file, size, extension match).
 
 use crate::commands::auth::{with_same_session, with_unlocked_db, DiaryState, JournalRef};
+use crate::commands::destination::ensure_safe_destination;
 use crate::commands::run_blocking;
 use crate::db::{self, AttachmentSummary};
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tauri::{AppHandle, Manager};
 use zeroize::Zeroizing;
 
@@ -57,77 +58,6 @@ fn read_source_file(path: &Path) -> Result<(String, Zeroizing<Vec<u8>>), String>
         .map_err(|e| format!("Failed to read file: {}", e))?;
     // The core re-checks empty / too large on the bytes actually read.
     Ok((name, bytes))
-}
-
-const SQLITE_HEADER: &[u8] = b"SQLite format 3\0";
-
-/// Whether an existing file at `path` is a SQLite database (a journal, a backup snapshot).
-fn is_sqlite_file(path: &Path) -> bool {
-    let mut header = [0u8; 16];
-    std::fs::File::open(path)
-        .and_then(|mut f| f.read_exact(&mut header))
-        .map(|_| header == SQLITE_HEADER)
-        .unwrap_or(false)
-}
-
-/// `path` with its parent directory resolved, for comparing a destination that may not
-/// exist yet. Lower-cased: a false match only refuses a save, a missed one could overwrite
-/// the journal, so case-insensitive is the safe side on every OS.
-fn normalized(path: &Path) -> Option<String> {
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty())?;
-    let resolved: PathBuf = std::fs::canonicalize(parent).ok()?.join(path.file_name()?);
-    Some(resolved.to_string_lossy().to_lowercase())
-}
-
-fn is_backup_or_database(dest: &Path, app_data_dir: &Path) -> bool {
-    let resolved = || {
-        let parent = std::fs::canonicalize(dest.parent()?).ok()?;
-        Some(parent.join(dest.file_name()?))
-    };
-    // The selected backup folder comes first, because the other checks read the destination,
-    // and that folder can be a disconnected share.
-    crate::backup::is_external_location(app_data_dir, dest)
-        || crate::backup::is_safety_location(app_data_dir, dest)
-        || is_sqlite_file(dest)
-        || resolved().is_some_and(|p| crate::backup::is_external_location(app_data_dir, &p))
-}
-
-/// Refuses destinations where "save a copy" would destroy journal data: any existing SQLite
-/// database (the open journal, another journal, a snapshot), the open journal's SQLite side
-/// files, anything inside the backups directory, and the app's `config.json`. The save
-/// dialog's "replace?" prompt is not enough: an attachment named `diary.db` saved into the
-/// journal folder would silently replace the journal.
-pub(super) fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result<(), String> {
-    const ERR: &str = "This location is used by the journal and cannot be overwritten";
-    if is_backup_or_database(dest, &state.app_data_dir) {
-        return Err(ERR.to_string());
-    }
-    let Some(dest_norm) = normalized(dest) else {
-        // An unresolvable parent cannot hold the journal; the write reports its own error.
-        return Ok(());
-    };
-
-    let paths = state.paths()?;
-    let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
-
-    if let Some(db_norm) = normalized(&db_path) {
-        for suffix in ["", "-wal", "-shm", "-journal"] {
-            if dest_norm == format!("{}{}", db_norm, suffix) {
-                return Err(ERR.to_string());
-            }
-        }
-    }
-    if let Ok(backups) = std::fs::canonicalize(&backups_dir) {
-        let backups_norm = backups.to_string_lossy().to_lowercase();
-        let sep = std::path::MAIN_SEPARATOR;
-        if dest_norm.starts_with(&format!("{}{}", backups_norm, sep)) {
-            return Err(ERR.to_string());
-        }
-    }
-    if normalized(&state.app_data_dir.join("config.json")).as_deref() == Some(dest_norm.as_str()) {
-        return Err(ERR.to_string());
-    }
-    Ok(())
 }
 
 pub(crate) fn list_entry_attachments_inner(

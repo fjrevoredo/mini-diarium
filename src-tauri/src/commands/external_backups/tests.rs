@@ -987,10 +987,10 @@ fn an_offline_store_is_no_target_for_a_journal_or_a_file() {
             "Path is a backup snapshot"
         );
         let file = dir.join("photo.png");
-        assert!(crate::commands::attachments::ensure_safe_destination(&file, &j.state).is_err());
+        assert!(crate::commands::destination::ensure_safe_destination(&file, &j.state).is_err());
     }
     let beside = j.fixture.path().join("photo.png");
-    crate::commands::attachments::ensure_safe_destination(&beside, &j.state).unwrap();
+    crate::commands::destination::ensure_safe_destination(&beside, &j.state).unwrap();
 }
 
 // ── Recovery of a journal from a file ─────────────────────────────────────────────────

@@ -5,6 +5,7 @@ pub mod backup_folder;
 pub mod backup_inspect;
 pub mod backup_triggers;
 pub mod debug;
+mod destination;
 pub mod entries;
 pub mod export;
 pub(crate) mod external_backups;
