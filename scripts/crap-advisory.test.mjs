@@ -245,6 +245,55 @@ test('Windows local evaluation blocks #[cfg(windows)] new functions with CC > 4 
   assert.match(result.blocking[0].reason, /Linux 0%-coverage CRAP 42 > 30/);
 });
 
+test('Windows local evaluation ignores untouched functions that the Linux baseline does not list', (t) => {
+  const { root } = fixture(t);
+  const file = 'crates/core/src/screen_lock.rs';
+  mkdirSync(join(root, 'crates/core/src'), { recursive: true });
+  writeFileSync(join(root, file), '#[cfg(windows)]\npub fn init() {}\n');
+  const entry = (name, line, cyclomatic, crap) => ({
+    file: join(root, file),
+    function: name,
+    line,
+    cyclomatic,
+    coverage: 0,
+    crap,
+    baseline_crap: null,
+    delta: null,
+    status: 'new',
+  });
+  const evaluate = (changedLines) =>
+    evaluateLocalCrapDelta({
+      delta: {
+        $schema: DELTA_SCHEMA,
+        version: '0.6.1',
+        diagnostics: { matched_files: 1 },
+        removed: [],
+        entries: [entry('init', 28, 7, 56), entry('small', 170, 1, 2)],
+      },
+      baseline: { entries: [] },
+      root,
+      platform: 'win32',
+      changedRustFiles: new Map([[file, changedLines]]),
+    });
+
+  const untouched = evaluate(new Set([179, 199]));
+  assert.deepEqual(untouched.blocking, []);
+  assert.deepEqual(
+    untouched.crossOsNoise.map((item) => item.function),
+    ['init'],
+  );
+
+  // A function that the diff adds or edits still blocks, and so does a whole new file.
+  assert.deepEqual(
+    evaluate(new Set([28, 29])).blocking.map((item) => item.function),
+    ['init'],
+  );
+  assert.deepEqual(
+    evaluate(null).blocking.map((item) => item.function),
+    ['init'],
+  );
+});
+
 test('Windows local evaluation blocks modified regressed functions but ignores untouched cross-OS noise', (t) => {
   const { root } = fixture(t);
   const delta = {

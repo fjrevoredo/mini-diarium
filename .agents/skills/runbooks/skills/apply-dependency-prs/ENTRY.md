@@ -56,7 +56,7 @@ Dependabot PRs), apply each procedure in order: npm → cargo → actions.
 
 | Ecosystem   | Procedure File          | Primary Validation                                 |
 |-------------|-------------------------|----------------------------------------------------|
-| npm         | `procedures/npm.md`     | `cmd.exe /c bun run type-check`                    |
+| npm         | `procedures/npm.md`     | `bun run type-check`                    |
 | cargo       | `procedures/cargo.md`   | `cargo test --workspace`                |
 | actions     | `procedures/actions.md` | `actionlint` on the changed workflows              |
 
@@ -70,8 +70,8 @@ Dependabot PRs), apply each procedure in order: npm → cargo → actions.
   versions won't unify). If a cargo PR touches these crates, **reject the
   PR and let the Tauri upgrade dictate the new version**. See
   `procedures/cargo.md` for the full gotcha and the abort condition.
-- **`bun` and `npm` commands need `cmd.exe /c`.** This repo is worked on from
-  WSL over a Windows checkout. Bare `bun`/`npm` from WSL may fail; `cargo` is fine bare.
+- **Run the commands as written.** Only WSL over a Windows checkout needs a
+  prefix. See "Execution Environment" in the root `CLAUDE.md`.
 
 ## Scope Boundaries
 

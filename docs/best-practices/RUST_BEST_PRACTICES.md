@@ -226,16 +226,16 @@ Current example: legacy `require_all_auth` config migration into `db_settings`.
 
 Run these before accepting Rust backend refactors:
 
-```powershell
+```bash
 cargo test --workspace
-cmd.exe /c bun run check
+bun run check
 ```
 
 For focused diagnosis (`--workspace` filters across all three crates by name; `queries` and
 `schema` live in the `mini-diarium-core` crate, while the `auth` method tests live in the
 `mini-diarium-crypto` crate — the `auth` filter also matches core's `slot_tests`):
 
-```powershell
+```bash
 cargo test --workspace auth
 cargo test --workspace queries
 cargo test --workspace schema

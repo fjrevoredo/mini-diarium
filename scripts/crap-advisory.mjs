@@ -3,7 +3,7 @@
 // check-crap-gate.mjs. On Linux, the full-repository delta mirrors Linux CI
 // directly. On Windows/macOS, comparing untouched files against the Linux
 // baseline differs where cfg code differs, so we fail locally on:
-//   1. Any new function in a changed .rs file with CRAP > 30
+//   1. Any new function in a changed .rs file with CRAP > 30, if the diff touches it
 //   2. Any new function in a non-Linux-only cfg/module (e.g. #[cfg(windows)])
 //      whose 0%-coverage Linux CRAP (CC^2 + CC) exceeds 30 (i.e. CC > 4)
 //   3. Any modified existing function in a changed .rs file whose CRAP
@@ -299,7 +299,31 @@ export function evaluateLocalCrapDelta({
 
       const nonLinux = isFileNonLinux(rel) || isNonLinuxRustFunction(root, rel, entry.line);
 
+      // Check if any diff line falls inside this function's span.
+      let fnTouched = changedLines === null;
+      if (!fnTouched && changedLines) {
+        // Without readable source, use a wide approximation: a false alarm is better than a miss.
+        const span = findFunctionSpan(rustSource(rel), entry.line) ?? {
+          start: Math.max(1, entry.line - 3),
+          end: nextLine - 0.5,
+        };
+        for (const ln of changedLines) {
+          if (ln >= span.start && ln <= span.end) {
+            fnTouched = true;
+            break;
+          }
+        }
+      }
+
       if (entry.status === 'new') {
+        // 'new' means "not in the Linux baseline". An untouched function that Linux never compiles
+        // is always in that state, so only a function that the diff touches can be really new.
+        if (!fnTouched) {
+          if (entry.crap > threshold) {
+            crossOsNoise.push({ file: rel, line: entry.line, function: entry.function });
+          }
+          continue;
+        }
         if (entry.crap > threshold) {
           blocking.push({
             file: rel,
@@ -321,22 +345,6 @@ export function evaluateLocalCrapDelta({
           }
         }
         continue;
-      }
-
-      // Existing function in a changed file: check if any diff line falls inside this function's span.
-      let fnTouched = changedLines === null;
-      if (!fnTouched && changedLines) {
-        // Without readable source, use a wide approximation: a false alarm is better than a miss.
-        const span = findFunctionSpan(rustSource(rel), entry.line) ?? {
-          start: Math.max(1, entry.line - 3),
-          end: nextLine - 0.5,
-        };
-        for (const ln of changedLines) {
-          if (ln >= span.start && ln <= span.end) {
-            fnTouched = true;
-            break;
-          }
-        }
       }
 
       if (fnTouched) {

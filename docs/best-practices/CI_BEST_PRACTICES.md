@@ -387,11 +387,11 @@ Use identical analyzer scope for reports, baselines, and comparisons: default `t
 
 ### Local CRAP gate in `pre-commit`
 
-`cmd.exe /c bun run pre-commit` checks both script self-tests as blocking checks, and when `cargo-crap 0.6.1` and fresh same-run backend coverage (`src-tauri/lcov.info`) are available, runs a **blocking local CRAP gate**:
+`bun run pre-commit` checks both script self-tests as blocking checks, and when `cargo-crap 0.6.1` and fresh same-run backend coverage (`src-tauri/lcov.info`) are available, runs a **blocking local CRAP gate**:
 
 - **On Linux**: enforces the full-repository delta against `ci/crap-baseline.json` (an exact mirror of Linux CI).
 - **On Windows / macOS**: filters out cross-OS LLVM coverage drift on untouched files/functions and **fails** locally on:
-  1. Any new function in a changed `.rs` file with `CRAP > 30`.
+  1. Any new function in a changed `.rs` file with `CRAP > 30`. "New" means that the Linux baseline does not list the function and the diff touches it, so untouched `#[cfg(windows)]` code does not count.
   2. Any new function in a non-Linux-only module or `#[cfg(...)]` block (e.g. `#[cfg(windows)]`, `#[cfg(target_os = "macos")]`) whose worst-case Linux 0%-coverage CRAP (`CC² + CC`) exceeds `30` (i.e. `CC > 4`).
   3. Any modified existing function in a changed `.rs` file whose CRAP regressed by more than `0.01`, or whose cyclomatic complexity increased inside a non-Linux-only `#[cfg(...)]`.
 - On Windows / macOS, a function counts as modified only if the diff changes a line between its own attributes or doc comment and its closing brace (`scripts/rust-function-span.mjs`).

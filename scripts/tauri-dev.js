@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { terminateTree } from './process-tree.mjs';
 
 const env = { ...process.env, MINI_DIARIUM_FONTS_DIR: '../fonts' };
 const args = process.argv.slice(2);
@@ -27,7 +28,9 @@ function terminateChild() {
       stdio: 'inherit',
     });
   } else {
-    child.kill('SIGTERM');
+    // A signal to this wrapper alone does not reach Vite or the app; without this they keep
+    // running and hold port 1420. (Ctrl+C in a terminal signals the whole process group.)
+    terminateTree(child.pid);
   }
 }
 

@@ -535,6 +535,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
           toolchain: "1.95"
+          components: clippy
 
       - name: Fix cargo PATH (macOS arm64 workaround)
         if: runner.os == 'macOS'
@@ -554,6 +555,11 @@ jobs:
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
+
+      # Lint (Rust) runs on Linux and never compiles the #[cfg(target_os = "macos")] code.
+      - name: Clippy (macOS)
+        if: runner.os == 'macOS'
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Configure macOS DMG bundling for headless CI
         if: runner.os == 'macOS'

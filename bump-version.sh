@@ -98,7 +98,10 @@ rm README.md.bak
 # 7. Prepend release entry to metainfo.xml
 echo "Prepending release entry to data/linux/io.github.fjrevoredo.mini-diarium.metainfo.xml..."
 # Strip \r so CRLF files match on all platforms
-sed -i 's/\r//' data/linux/io.github.fjrevoredo.mini-diarium.metainfo.xml
+# (BSD sed needs a backup suffix and has no \r escape, so use tr.)
+tr -d '\r' < data/linux/io.github.fjrevoredo.mini-diarium.metainfo.xml > /tmp/bump-metainfo.xml
+cat /tmp/bump-metainfo.xml > data/linux/io.github.fjrevoredo.mini-diarium.metainfo.xml
+rm /tmp/bump-metainfo.xml
 
 if ! grep -Fq "<release version=\"${NEW_VERSION}\"" data/linux/io.github.fjrevoredo.mini-diarium.metainfo.xml; then
 # Build release block in a temp file (printf is portable; sed -i with \n replacement is not BSD/GNU portable)

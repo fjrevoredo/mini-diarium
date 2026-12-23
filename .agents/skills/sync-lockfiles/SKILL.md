@@ -21,13 +21,14 @@ committed together:
 
 1. Regenerate `bun.lock`:
    ```bash
-   cmd.exe /c bun install
+   bun install
    ```
 
 2. Regenerate `package-lock.json`:
    ```bash
-   cmd.exe /c npm install --package-lock-only --legacy-peer-deps
+   npm install --package-lock-only --legacy-peer-deps
    ```
+   In PowerShell, use `npm.cmd` if script execution is disabled.
 
 3. Refresh `npmDepsHash` in `nix/package.nix` (in the `frontend = buildNpmPackage { ... }` block):
    - **Linux with Nix:** run `nix run nixpkgs#prefetch-npm-deps -- package-lock.json` and paste

@@ -112,8 +112,8 @@ process), add a targeted note — not a rewrite.
 ## Phase 5 — Verify locally
 
 ```
-cmd.exe /c bun run type-check
-cmd.exe /c bun run validate:locales
+bun run type-check
+bun run validate:locales
 ```
 
 Also confirm:

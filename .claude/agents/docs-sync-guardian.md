@@ -69,7 +69,7 @@ You are the authoritative expert on these 17 files/areas:
 ### 5. `website/docs-src/` (directory)
 **Purpose:** **The authoritative user-facing reference** for how every feature works — for users and for agents auditing feature behavior.
 
-**Format:** `NN-slug.md` sources, regenerated via `bun run website:build-static` (PowerShell tool). Everything under `website/docs/` is generated output — never hand-edit it.
+**Format:** `NN-slug.md` sources, regenerated via `bun run website:build-static`. Everything under `website/docs/` is generated output — never hand-edit it.
 
 **Update triggers:** Any user-facing feature added, changed, or removed — update in the same task. Stale docs are a bug.
 
@@ -207,14 +207,14 @@ You are the authoritative expert on these 17 files/areas:
 
 **Update triggers:** Significant architecture changes (new layers, new data flows, new auth methods).
 
-**Regenerate command:** `cmd.exe /c bun run diagrams` (verify-only: `cmd.exe /c bun run diagrams:check` — CI fails if SVGs are stale)
+**Regenerate command:** `bun run diagrams` (verify-only: `bun run diagrams:check` — CI fails if SVGs are stale)
 
 ---
 
 ### 13. Website marketing site + blog (`website/`)
 **Purpose:** Marketing site content. Plain HTML/CSS/JS, no framework.
 
-**Format:** `website/index.html` carries the version in `<span class="app-version">X.Y.Z</span>`. Blog posts are written as `website/posts-src/YYYY-MM-DD-slug.md` and generated via `bun run website:build-static` (PowerShell tool) — **never hand-craft HTML in `website/blog/` or `website/docs/`** (generated output). See `website/CLAUDE.md` for the full workflow.
+**Format:** `website/index.html` carries the version in `<span class="app-version">X.Y.Z</span>`. Blog posts are written as `website/posts-src/YYYY-MM-DD-slug.md` and generated via `bun run website:build-static` — **never hand-craft HTML in `website/blog/` or `website/docs/`** (generated output). See `website/CLAUDE.md` for the full workflow.
 
 **Update triggers:** Version bumps (via `bump-version.sh`), marketing copy changes, new blog posts.
 

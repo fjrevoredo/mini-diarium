@@ -71,9 +71,8 @@ gh pr view <NUMBER> --repo <owner/repo> --json files --jq '.files[].path'
   `cargo metadata --locked --format-version 1 --no-deps`. Only use that
   resolution if the guard and the usual tests and build pass. Do not edit
   lockfile entries by hand.
-- **All project commands need `cmd.exe /c`.** This repo is worked on from
-  WSL over a Windows checkout. Bare `cargo` from WSL may fail or use a
-  different toolchain.
+- **Run the commands as written.** Only WSL over a Windows checkout needs a
+  prefix. See "Execution Environment" in the root `CLAUDE.md`.
 - **`Cargo.lock` is committed.** Unlike most Rust libraries, Mini Diarium
   commits the repo-root `Cargo.lock` (a binary application convention). Both
   procedures must regenerate and commit the lockfile.
@@ -92,7 +91,7 @@ group or a hand-written `cargo update` commit.
 
 2. **Run `cargo update` for the single crate:**
    ```bash
-   cmd.exe /c "cargo update -p <crate>@<to-version>"
+   cargo update -p <crate>@<to-version>
    ```
    Replace `<crate>` with the crate name (e.g., `log`) and `<to-version>`
    with the target version (e.g., `0.4.33`). Omit `<to-version>` to let
@@ -101,13 +100,13 @@ group or a hand-written `cargo update` commit.
 
 3. **Run the test suite:**
    ```bash
-   cmd.exe /c "cargo test --workspace"
+   cargo test --workspace
    ```
 
 4. **Run the build (release-like, with the `custom-protocol` feature that
    release builds use):**
    ```bash
-   cmd.exe /c "cargo build -p mini-diarium --features custom-protocol"
+   cargo build -p mini-diarium --features custom-protocol
    ```
 
 5. **Confirm the change set is just the lockfile:**
@@ -120,8 +119,8 @@ group or a hand-written `cargo update` commit.
 
 ### Validation
 
-- `cmd.exe /c "cargo test --workspace"` exits 0.
-- `cmd.exe /c "cargo build -p mini-diarium --features custom-protocol"` exits 0.
+- `cargo test --workspace` exits 0.
+- `cargo build -p mini-diarium --features custom-protocol` exits 0.
 - `git diff --stat` shows changes only under `Cargo.lock`.
 - `git diff Cargo.lock` shows the expected crate version.
 
@@ -148,18 +147,18 @@ the manifest and updated the lockfile accordingly. In the steps below,
 
 3. **Regenerate the lockfile for the bumped crate:**
    ```bash
-   cmd.exe /c "cargo update -p <crate>"
+   cargo update -p <crate>
    ```
    If the PR bumps multiple crates, run this for each.
 
 4. **Run the test suite:**
    ```bash
-   cmd.exe /c "cargo test --workspace"
+   cargo test --workspace
    ```
 
 5. **Run the build (release-like):**
    ```bash
-   cmd.exe /c "cargo build -p mini-diarium --features custom-protocol"
+   cargo build -p mini-diarium --features custom-protocol
    ```
 
 6. **Confirm the change set is the manifest + lockfile only:**
@@ -171,8 +170,8 @@ the manifest and updated the lockfile accordingly. In the steps below,
 
 ### Validation
 
-- `cmd.exe /c "cargo test --workspace"` exits 0.
-- `cmd.exe /c "cargo build -p mini-diarium --features custom-protocol"` exits 0.
+- `cargo test --workspace` exits 0.
+- `cargo build -p mini-diarium --features custom-protocol` exits 0.
 - `git diff --stat` shows changes only under `<manifest>` and `Cargo.lock`.
 - `git diff <manifest>` matches the PR's manifest diff.
 - `git diff Cargo.lock` shows the expected resolved versions.

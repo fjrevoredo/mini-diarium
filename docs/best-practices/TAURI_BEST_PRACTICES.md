@@ -50,14 +50,14 @@ Rules:
 
 Guard command:
 
-```powershell
-cmd.exe /c bun run check:ui-errors
+```bash
+bun run check:ui-errors
 ```
 
 Project check:
 
-```powershell
-cmd.exe /c bun run check
+```bash
+bun run check
 ```
 
 When adding a new user-visible error path, add or update a test with a deliberately leaky raw string and assert it is not rendered.
@@ -224,7 +224,7 @@ Generated files and platform-specific WebView security code may exceed these lim
 
 ### Raw Error Appears In UI
 
-1. Run `cmd.exe /c bun run check:ui-errors`.
+1. Run `bun run check:ui-errors`.
 2. Search for raw message extraction:
 
    ```powershell
@@ -258,19 +258,19 @@ Generated files and platform-specific WebView security code may exceed these lim
 
 For Tauri boundary changes:
 
-```powershell
-cmd.exe /c bun run type-check
-cmd.exe /c bun run lint
-cmd.exe /c bun run check:ui-errors
-cmd.exe /c bun run test:run
+```bash
+bun run type-check
+bun run lint
+bun run check:ui-errors
+bun run test:run
 cargo test --workspace
-cmd.exe /c bun run build
+bun run build
 ```
 
 For UI/WebView behavior changes, also run E2E when the environment supports it:
 
-```powershell
-cmd.exe /c bun run test:e2e
+```bash
+bun run test:e2e
 ```
 
 If E2E is skipped, record the concrete environment blocker and the residual risk.

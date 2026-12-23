@@ -166,9 +166,9 @@ On macOS, use `Cmd` instead of `Ctrl`.
 
 ## Building from Source
 
-**Prerequisites:** Rust (see `rust-toolchain.toml`), Bun 1.x, and [Tauri v2 system dependencies](https://v2.tauri.app/start/prerequisites/).
+**Prerequisites:** Rust (see `rust-toolchain.toml`), Bun 1.x, Node.js 24, and [Tauri v2 system dependencies](https://v2.tauri.app/start/prerequisites/).
 
-For detailed platform-specific instructions (Linux package names, Fedora setup, Wayland troubleshooting), see [CONTRIBUTING.md](CONTRIBUTING.md).
+For detailed platform-specific instructions (macOS setup, Linux package names, Fedora setup, Wayland troubleshooting), see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```bash
 git clone https://github.com/fjrevoredo/mini-diarium.git

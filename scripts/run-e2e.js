@@ -12,6 +12,14 @@ if (!validModes.has(modeArg)) {
   process.exit(1);
 }
 
+if (process.platform === 'darwin') {
+  console.error(
+    '[e2e] The E2E suite cannot run on macOS: tauri-driver supports only Windows and Linux.\n' +
+      '[e2e] Use Windows, Linux or CI. See e2e/CLAUDE.md.',
+  );
+  process.exit(1);
+}
+
 const IS_WIN = process.platform === 'win32';
 
 // On Windows, "wdio" resolves to a .cmd shim; spawnSync can't exec that directly

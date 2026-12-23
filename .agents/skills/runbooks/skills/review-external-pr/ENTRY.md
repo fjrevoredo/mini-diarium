@@ -94,7 +94,7 @@ related files not touched: if a component changed, did its test file get updated
 | Claim type | How to verify |
 |---|---|
 | "Library X bundles extension Y" | `grep -i "Y" node_modules/@scope/X/dist/index.js` |
-| "These tests fail for everyone" | `cmd.exe /c bun run test:run` — read the actual count |
+| "These tests fail for everyone" | `bun run test:run` — read the actual count |
 | "This flag is required by Node/tool" | Search the codebase; check tool docs |
 | "Frontend-only, no Rust touched" | Scan the diff for `src-tauri/` paths |
 | "Behaviour is unchanged" | Confirm the feature still works via the alternative code path |
@@ -182,7 +182,7 @@ Get-ChildItem src -Recurse -Include *.ts,*.tsx |
 ### Step 8 — Run the test suite
 
 ```bash
-cmd.exe /c bun run test:run
+bun run test:run
 ```
 
 Record the pass/fail count. A failure on clean `master` is pre-existing and unrelated

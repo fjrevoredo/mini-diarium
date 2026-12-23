@@ -40,8 +40,8 @@ PRs. Read before starting.
   diff against the current `package.json`. Don't assume all PRs are pending.
 - **Multiple PRs can overlap on the same dependency.** When two PRs bump
   the same package to different versions, take the highest version.
-- **All project commands need `cmd.exe /c`.** This repo is worked on from WSL
-  over a Windows checkout. Bare `bun`/`npm` from WSL may fail.
+- **Run the commands as written.** Only WSL over a Windows checkout needs a
+  prefix. See "Execution Environment" in the root `CLAUDE.md`.
 - **`windows`/`webview2-com` Cargo crates are tied to the Tauri version.**
   Do not bump these independently. Tauri's transitive deps (wry, tao,
   tauri-runtime-wry) own the `windows` and `webview2-com` types passed to
@@ -84,7 +84,7 @@ PRs. Read before starting.
   `@vitest/coverage-v8` 5.0.5), even though they agree with each other. The
   same rule as `@tiptap/*` applies: `vitest`, `@vitest/*`, and any other
   lockstep family must resolve to the same version. Fix it with
-  `cmd.exe /c "bun update <the lockstep packages>"`, then restore any
+  `bun update <the lockstep packages>`, then restore any
   `package.json` range that `bun update` rewrote, and rerun both lockfile
   commands.
 - **`npmDepsHash` in `nix/package.nix` must follow `package-lock.json`.**
@@ -162,7 +162,7 @@ For each PR the user wants to apply:
      `package-lock.json`, and optionally `nix/package.nix` if the Nix hash
      was refreshed on Linux
    - **Validation tasks:** separate tasks for type-check, lint, and test:run,
-     each with the exact `cmd.exe /c bun run <command>` as its Validation
+     each with the exact `bun run <command>` as its Validation
 
 3. Surface only blocking questions before marking the plan
    `READY FOR APPROVAL`:
@@ -183,13 +183,14 @@ For each PR the user wants to apply:
 
 2. **Regenerate `bun.lock`:**
    ```bash
-   cmd.exe /c bun install
+   bun install
    ```
 
 3. **Regenerate `package-lock.json`:**
    ```bash
-   cmd.exe /c "npm install --package-lock-only --legacy-peer-deps"
+   npm install --package-lock-only --legacy-peer-deps
    ```
+   In PowerShell, use `npm.cmd` if script execution is disabled.
    `--package-lock-only` prevents npm from touching `node_modules/`.
    `--legacy-peer-deps` handles the eslint-plugin-solid peer mismatch.
 
@@ -222,16 +223,16 @@ For each PR the user wants to apply:
 
    Then check the `bun install` output for `incorrect peer dependency`. If a
    lockstep family is split (for example `@vitest/coverage-v8` 5.0.5 with
-   `vitest` 5.0.3), run `cmd.exe /c "bun update <packages>"`, restore any
+   `vitest` 5.0.3), run `bun update <packages>`, restore any
    `package.json` range that `bun update` rewrote, then rerun
-   `cmd.exe /c bun install` and
-   `cmd.exe /c "npm install --package-lock-only --legacy-peer-deps"`.
+   `bun install` and
+   `npm install --package-lock-only --legacy-peer-deps`.
 
 2. **Run the full validation suite:**
    ```bash
-   cmd.exe /c bun run type-check
-   cmd.exe /c bun run lint
-   cmd.exe /c bun run test:run
+   bun run type-check
+   bun run lint
+   bun run test:run
    ```
    All three must exit with code 0.
 

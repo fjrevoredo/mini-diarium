@@ -76,7 +76,13 @@ Template:
 
 ### Internal
 
-- **Correct local coverage and CRAP results** (TODO-0194): A library from an old build stayed in `target/llvm-cov-target` and added its old line numbers to the local coverage report. The local CRAP gate then blamed functions that did not change. The coverage scripts now delete old workspace binaries first, and the gate finds the real start and end of each function.
+- **macOS development setup**: The contributor guide now has one setup and one troubleshooting section per OS, lists Node.js as a prerequisite, and says what runs where. Docs and skills show plain commands; the `cmd.exe /c` prefix that WSL needs is explained once, in `CLAUDE.md`.
+    - `bump-version.sh` no longer stops halfway on macOS, where BSD `sed` rejected one command.
+    - Stopping `bun run tauri dev` with a signal now also stops Vite and the app on macOS and Linux. Before, they kept running and held port 1420.
+    - The Git hook finds Bun and Cargo from mise and Homebrew when a GUI client starts it.
+    - `agent:doctor` skips its Windows-only checks on other platforms, and the E2E scripts stop at once on macOS with a clear message.
+    - CI runs clippy on macOS, and the two warnings in the macOS screen-lock code are fixed.
+- **Correct local coverage and CRAP results** (TODO-0194): A library from an old build stayed in `target/llvm-cov-target` and added its old line numbers to the local coverage report. The local CRAP gate then blamed functions that did not change. The coverage scripts now delete old workspace binaries first, and the gate finds the real start and end of each function. On Windows and macOS, the gate also no longer reports untouched platform-specific functions as new when another part of the same file changes.
 - **Plugin management backend** (TODO-0187): New commands install, remove and reload plugins without a restart. The Plugins screen uses them. Plugins now run outside the registry lock, and the `sync` feature of Rhai replaces the `unsafe` thread-safety code.
 - **Smaller agent instructions**: Removed old and repeated text from the `CLAUDE.md` files, skills and agent files, moved the schema version history to `docs/SCHEMA_HISTORY.md`, and removed the `tauri-v2`, `tiptap` and `exploration-mode` skills from the repository. Rules that were only in private agent notes are now in the guides: comments and suppressions, preference limits, test quality, E2E builds, website CSS, and Microsoft Store secrets.
 - **Plugin catalog policy** (TODO-0186): The project now allows a curated catalog of free plugins on the website; there is still no in-app store, and the app does not connect to the catalog. `SECURITY.md` has a new section on what the plugin sandbox stops and what it cannot stop.

@@ -13,7 +13,7 @@ this cycle, **P3** = this month, **P4** = ongoing/deferred.
   in `website/CLAUDE.md`.
 
 Each item: file/location, exact change, expected effect, and a verification command. Rebuild
-after any `posts-src/` or static-page change with `cmd.exe /c bun run website:build-static`
+after any `posts-src/` or static-page change with `bun run website:build-static`
 (never `website:blog` alone). Verify against the archived review's Verification Checklist
 (`curl … | grep`) once deployed.
 

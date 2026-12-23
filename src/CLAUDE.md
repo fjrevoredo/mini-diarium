@@ -91,6 +91,8 @@ import { Show } from 'solid-js';
 VITE_EXPERIMENTAL=true bun run tauri dev
 ```
 
+In PowerShell: `$env:VITE_EXPERIMENTAL = 'true'; bun run tauri dev`.
+
 The matching Rust backend command must also be gated with `#[cfg(feature = "experimental")]` — see `src-tauri/CLAUDE.md` for the backend checklist. Both gates must move together. See `docs/decisions/2026-06-feature-flags.md` for the full strategy.
 
 ### SolidJS Reactivity Gotchas
@@ -148,7 +150,7 @@ For the canonical post-task checklist (tests + formatting + CHANGELOG + TODO), s
 Frontend-specific:
 
 ```bash
-cmd.exe /c bun run test:coverage      # Coverage report (single run, writes coverage/lcov.info)
+bun run test:coverage      # Coverage report (single run, writes coverage/lcov.info)
 ```
 
 ## data-testid Attributes

@@ -24,9 +24,9 @@ fills: `#000000` and `#F5C94D`). Construction rules: `docs/brand/README.md`. Usa
 with no further action.
 
 **2. Tauri platform icons** (ICO, ICNS, PNG at all sizes, Windows AppX, iOS, Android) live in
-`src-tauri/icons/` and must be regenerated explicitly. Run from the PowerShell tool:
+`src-tauri/icons/` and must be regenerated explicitly:
 
-```powershell
+```bash
 bun run tauri icon public/logo-transparent.svg
 ```
 
@@ -58,7 +58,7 @@ paths; update them, then run `scripts/generate-website-assets.cmd`, which render
 `og-cover.png` (1200×630) with Edge headless. Edge returns before the PNG exists, so the script
 polls for the file. Keep the PNG under about 80 KiB.
 
-**7. Website build:** run `bun run website:build-static` from the PowerShell tool.
+**7. Website build:** run `bun run website:build-static`.
 
 ## Steps
 
