@@ -58,9 +58,16 @@ fn read_script(path: &Path) -> Result<String, PluginError> {
     String::from_utf8(bytes).map_err(|_| PluginError::Unreadable("not UTF-8 text".to_string()))
 }
 
+/// macOS keeps file attributes in a second file `._name` on drives without support for them, for
+/// example exFAT. Such a file has the extension of the script, but is not a script.
 fn is_script(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("rhai"))
+    let sidecar = path
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with("._"));
+    !sidecar
+        && path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("rhai"))
 }
 
 /// Makes the plugins folder, and writes [`PLUGINS_README`] when the file is missing or old.
@@ -597,6 +604,13 @@ mod tests {
     }
 
     #[test]
+    fn test_a_macos_sidecar_file_is_not_a_plugin() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("._bad.rhai"), [0, 5, 0x16, 7, 0xff]).unwrap();
+        assert!(build_registry(dir.path(), APP).failures().is_empty());
+    }
+
+    #[test]
     fn test_journal_plugins_are_copied_only_once() {
         let app = tempfile::tempdir().unwrap();
         let journal = tempfile::tempdir().unwrap();
@@ -605,6 +619,7 @@ mod tests {
         std::fs::write(old.join("a.rhai"), "from the journal").unwrap();
         std::fs::write(old.join("kept.rhai"), "from the journal").unwrap();
         std::fs::write(old.join("notes.txt"), "no script").unwrap();
+        std::fs::write(old.join("._a.rhai"), [0, 5, 0x16, 7]).unwrap();
         let plugins = app.path().join("plugins");
         std::fs::create_dir(&plugins).unwrap();
         std::fs::write(plugins.join("kept.rhai"), "installed").unwrap();

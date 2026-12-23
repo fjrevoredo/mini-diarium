@@ -59,6 +59,7 @@ Template:
 
 ### Fixed
 
+- **No false fonts from an exFAT drive on macOS**: If you started Fenmark from an exFAT drive, the font list could contain names that start with `._`. macOS makes these extra files on such drives. The new Plugins screen and the backup folder that you select ignore them too.
 - **Open the backups folder and the plugins folder on Flatpak** (TODO-0177): The sandbox blocked the call to the file manager. Fenmark now asks the desktop portal to open the folder, which needs no new permission. Not yet tested on a real Flatpak build.
 - **An invalid date stops an import before it starts** (TODO-0185): Fenmark now tells you which entry of the file has the invalid date and imports nothing. Before, the Mini Diary and jrnl imports left out such entries without a message, and a plugin could store them under a date that does not exist.
 - **An import stores all entries or none** (TODO-0193): If an entry could not be stored, for example because of a damaged picture or a full disk, the entries before it stayed in the journal, and a second try added them again. Now a failed import changes nothing. Imports with many entries are also much faster.

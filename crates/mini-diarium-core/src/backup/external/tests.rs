@@ -1076,6 +1076,25 @@ fn change_without_a_move_leaves_the_old_backups() {
 }
 
 #[test]
+fn an_empty_store_is_removed_with_its_macos_sidecar_file() {
+    let f = Fixture::new();
+    fs::write(f.store.dir().join("._manifest.json"), b"attributes").unwrap();
+    remove_empty_store(&f.store);
+    assert!(!f.store.dir().exists());
+}
+
+#[test]
+fn a_store_with_another_file_stays() {
+    for name in ["notes.txt", "._notes.txt"] {
+        let f = Fixture::new();
+        fs::write(f.store.dir().join(name), b"text").unwrap();
+        remove_empty_store(&f.store);
+        assert!(f.store.dir().join(name).exists(), "{name}");
+        assert!(f.store.dir().join(MANIFEST_FILE).exists(), "{name}");
+    }
+}
+
+#[test]
 fn failure_in_the_middle_keeps_the_old_location() {
     let f = Fixture::without_store();
     let first = f.default_snapshot();
