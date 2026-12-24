@@ -64,7 +64,7 @@ Safety backups stay in the application data directory even when you move the jou
 - macOS — `~/Library/Application Support/com.minidiarium/safety/<id>/`
 - Linux — `$XDG_DATA_HOME/com.minidiarium/safety/<id>/`, normally under `~/.local/share`
 
-**Remove** in the journal picker leaves the database and user backups alone. Select the deletion checkbox only if you also want to remove the safety copies. Otherwise Fenmark keeps them separately and can clean them up after the newest copy is more than 12 months old. Adding the journal again starts a new safety list. If you selected a backup folder, the backups in that folder stay, but backups that still wait on this device are deleted with the journal. The dialog shows the folder of each group of backups and the number of waiting ones. Fenmark removes the journal only after you select **Delete these backups**.
+**Remove** in the journal picker leaves the database and user backups alone. Select the deletion checkbox only if you also want to remove the safety copies. Otherwise Fenmark keeps them separately and can clean them up after the newest copy is more than 12 months old. Adding the journal again starts a new safety list. If you selected a backup folder, the backups in that folder stay, but backups that still wait on this device are deleted with the journal. The dialog shows the folder of each group of backups and the number of waiting ones. Fenmark removes the journal only after you select **Delete these backups**. For a local-only journal, you must also select **Delete the key of this journal**, because without that key nothing can open its backups unless you added a password or a key file.
 
 ## Choose a Backup Folder
 

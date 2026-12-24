@@ -82,7 +82,7 @@ You can maintain separate journals for different purposes: personal, work, trave
 
 **If a journal does not open:** when the file is missing or its drive is not connected, Fenmark shows the path and what to do. See [Journal file not found](/docs/faq/#my-journal-file-is-not-found-or-not-reachable-what-can-i-do).
 
-**Removing a journal:** Remove a journal entry from the Journal Picker. This only removes it from the configured list; the journal files on disk are not deleted. Removing the last configured journal is allowed and leaves the picker in an empty state.
+**Removing a journal:** Remove a journal entry from the Journal Picker. This only removes it from the configured list; the journal files on disk are not deleted. The entry of a [local-only journal](#local-only-journals-no-password) also holds its key, and the removal deletes that key. If you did not add a password or a key file, nothing can open the file or its backups after that. The dialog warns you, and you must select **Delete the key of this journal** before you can remove it. Removing the last configured journal is allowed and leaves the picker in an empty state.
 
 If you only have one journal, the Journal Picker simply shows that single journal as the only choice.
 

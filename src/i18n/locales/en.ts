@@ -151,6 +151,9 @@ const en = {
       waitingBackups:
         'Backups of this journal that are only on this device: {{ count }}. They are not in the backup folder yet, and Fenmark deletes them when you remove the journal. To keep them, cancel, make the folder available, and open the journal so that they are copied.',
       confirmWaitingBackups: 'Delete these backups',
+      localKeyLoss:
+        'Fenmark opens this journal with a key that is saved only with this list entry. If you remove the journal, the key is deleted. If you did not add a password or a key file, nothing can open the journal file or its backups after that.',
+      confirmLocalKeyLoss: 'Delete the key of this journal',
       noJournalFound: 'The selected file is not a valid diary database.',
       nameRequired: 'Journal name is required',
       chooseFolderTitle: 'Choose Location',

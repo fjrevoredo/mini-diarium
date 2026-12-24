@@ -113,6 +113,8 @@
       "userBackupsStay": "Os backups desta pasta não são excluídos.",
       "waitingBackups": "Backups deste diário que estão apenas neste dispositivo: {{ count }}. Eles ainda não estão na pasta de backup, e o Fenmark os exclui quando você remove o diário. Para mantê-los, cancele, disponibilize a pasta e abra o diário para que sejam copiados.",
       "confirmWaitingBackups": "Excluir estes backups",
+      "localKeyLoss": "O Fenmark abre este diário com uma chave salva apenas com este item da lista. Se você remover o diário, a chave será excluída. Se você não adicionou uma senha ou um arquivo de chave, nada mais conseguirá abrir o arquivo do diário nem os backups dele.",
+      "confirmLocalKeyLoss": "Excluir a chave deste diário",
       "noJournalFound": "O arquivo selecionado não é um banco de dados de diário válido.",
       "nameRequired": "O nome do diário é obrigatório",
       "chooseFolderTitle": "Escolher local",

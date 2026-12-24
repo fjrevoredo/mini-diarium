@@ -185,13 +185,13 @@ describe('JournalPicker component', () => {
     },
   );
 
-  const askToRemove = () => {
+  const askToRemove = (autoProtected = false) => {
     setJournals([
       {
         id: 'j1',
         name: 'Test',
         path: '/tmp/test',
-        auto_protected: false,
+        auto_protected: autoProtected,
         require_all_auth: false,
         db_filename: 'test.db',
       },
@@ -199,6 +199,50 @@ describe('JournalPicker component', () => {
     renderWithI18n(() => <JournalPicker />);
     fireEvent.click(screen.getByText(/^remove/i));
   };
+  const removeButton = () => screen.getAllByRole('button', { name: /^remove$/i }).slice(-1)[0];
+
+  it('removal of a local-only journal needs a consent to delete its key', async () => {
+    askToRemove(true);
+    const consent = await screen.findByRole('checkbox', { name: /delete the key/i });
+    expect(screen.getByRole('alert')).toHaveTextContent(/saved only with this list entry/i);
+    expect(removeButton()).toBeDisabled();
+
+    fireEvent.click(consent);
+    flush();
+    fireEvent.click(removeButton());
+    await vi.waitFor(() => expect(mocks.removeJournal).toHaveBeenCalledWith('j1', false, 0));
+  });
+
+  it('asks again for the key consent when the dialog opens again', async () => {
+    askToRemove(true);
+    fireEvent.click(await screen.findByRole('checkbox', { name: /delete the key/i }));
+    flush();
+    expect(removeButton()).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(removeButton());
+    expect(await screen.findByRole('checkbox', { name: /delete the key/i })).not.toBeChecked();
+    expect(removeButton()).toBeDisabled();
+  });
+
+  it('needs both consents for a local-only journal with waiting backups', async () => {
+    mocks.getBackupPlaces.mockResolvedValue({ ...places, waiting: { path: '/w', count: 2 } });
+    askToRemove(true);
+    fireEvent.click(await screen.findByRole('checkbox', { name: /delete these backups/i }));
+    flush();
+    expect(removeButton()).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /delete the key/i }));
+    flush();
+    expect(removeButton()).toBeEnabled();
+  });
+
+  it('shows no key warning for a journal without a local key', async () => {
+    askToRemove();
+    await screen.findByRole('dialog');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(removeButton()).toBeEnabled();
+  });
 
   it('removal of a journal with waiting backups needs an explicit consent', async () => {
     mocks.getBackupPlaces.mockResolvedValue({

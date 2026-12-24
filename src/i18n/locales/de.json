@@ -113,6 +113,8 @@
       "userBackupsStay": "Die Sicherungen in diesem Ordner werden nicht gelöscht.",
       "waitingBackups": "Sicherungen dieses Tagebuchs, die nur auf diesem Gerät sind: {{ count }}. Sie sind noch nicht im Sicherungsordner, und Fenmark löscht sie, wenn du das Tagebuch entfernst. Um sie zu behalten, brich ab, mache den Ordner verfügbar und öffne das Tagebuch, damit sie kopiert werden.",
       "confirmWaitingBackups": "Diese Sicherungen löschen",
+      "localKeyLoss": "Fenmark öffnet dieses Tagebuch mit einem Schlüssel, der nur mit diesem Listeneintrag gespeichert ist. Wenn du das Tagebuch entfernst, wird der Schlüssel gelöscht. Hast du kein Passwort und keine Schlüsseldatei hinzugefügt, lassen sich die Tagebuchdatei und ihre Sicherungen danach nicht mehr öffnen.",
+      "confirmLocalKeyLoss": "Den Schlüssel dieses Tagebuchs löschen",
       "noJournalFound": "Die ausgewählte Datei ist keine gültige Tagebuch-Datenbank.",
       "nameRequired": "Der Tagebuchname ist erforderlich",
       "chooseFolderTitle": "Speicherort wählen",
