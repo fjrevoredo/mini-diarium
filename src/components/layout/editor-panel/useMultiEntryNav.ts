@@ -8,7 +8,11 @@ import {
   getEntriesForDate,
 } from '../../../lib/tauri';
 import type { DiaryEntry } from '../../../lib/tauri';
-import { refreshEntryMembership, registerCleanupCallback } from '../../../state/entries';
+import {
+  entriesAddedVersion,
+  refreshEntryMembership,
+  registerCleanupCallback,
+} from '../../../state/entries';
 import { createLogger } from '../../../lib/logger';
 import { confirmInApp } from '../../../state/confirm-dialog';
 import { attachmentPresence } from '../../../state/entryAttachments';
@@ -43,9 +47,12 @@ function editorOwnsOrLoads(editor: ActiveEditor, date: string, entryId: number):
 /**
  * Backend returns entries newest-first; reverse so index 0 = oldest and index N-1 = newest.
  * This makes the counter read "1/N … N/N" in chronological order and puts new entries last.
+ * Reads again if an import added entries during the read, so no caller shows the older list.
  */
 export async function fetchEntriesOrdered(session: string, date: string): Promise<DiaryEntry[]> {
+  const version = entriesAddedVersion();
   const entries = await getEntriesForDate(session, date);
+  if (version !== entriesAddedVersion()) return fetchEntriesOrdered(session, date);
   return entries.slice().reverse();
 }
 

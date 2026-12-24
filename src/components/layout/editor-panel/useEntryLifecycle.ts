@@ -6,6 +6,7 @@ import { createEntry, deleteEntry, entryHasContent } from '../../../lib/tauri';
 import type { DiaryEntry, EntryMetadata } from '../../../lib/tauri';
 import {
   registerCleanupCallback,
+  registerEntriesAddedCallback,
   registerReloadCallback,
   registerNavigationGuard,
   refreshEntryMembership,
@@ -119,6 +120,8 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
    * re-evaluated once the load settles rather than acted on immediately. See TODO-0089.
    */
   let queuedCreationReason: string | null = null;
+  /** Added entries are not shown yet, because a creation or a draft that is not stored is open. */
+  let addedEntriesWaiting = false;
 
   // Starts true: the mount-time load effect always runs, and the auto-focus effect in
   // EditorPanel must not invite typing before the first entry has been hydrated.
@@ -237,6 +240,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
   const loadEntriesForDate = async (date: string) => {
     const requestId = ++loadRequestId;
     const superseded = () => persistence.isDisposed() || requestId !== loadRequestId;
+    addedEntriesWaiting = false; // This load shows them.
     loadingNow = true;
     setLoadInFlight(true);
 
@@ -299,6 +303,59 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     await loadEntriesForDate(untrack(opts.selectedDate));
   };
 
+  /** Replaces the list of the day and keeps the index on the open entry. */
+  const replaceDayEntries = (entries: DiaryEntry[], openEntryId: number) => {
+    const index = entries.findIndex((entry) => entry.id === openEntryId);
+    if (index < 0) return;
+    flush(() => {
+      opts.setDayEntries(entries);
+      opts.setCurrentIndex(index);
+    });
+  };
+
+  /**
+   * Shows entries that an import added to the selected date. The open entry and text that is
+   * not saved yet stay as they are; only an empty day without a draft opens an added entry.
+   */
+  const showAddedEntries = async (): Promise<void> => {
+    // Commit staged signal writes, so that the reads below see them.
+    flush();
+    const date = untrack(opts.selectedDate);
+    // A load that is in flight can have read the day before the entries were added.
+    if (loadingNow) return loadEntriesForDate(date);
+    const openEntryId = untrack(opts.pendingEntryId);
+    if (openEntryId === null) {
+      // A load here would replace the draft.
+      if (creationInFlight || creationFlush || !draftIsBlank(captureDraft())) {
+        addedEntriesWaiting = true;
+        return;
+      }
+      return loadEntriesForDate(date);
+    }
+    const generation = loadRequestId;
+    const before = untrack(opts.dayEntries);
+    try {
+      const entries = await fetchEntriesOrdered(session, date);
+      if (persistence.isDisposed() || generation !== loadRequestId) return;
+      flush();
+      // The list or the open entry changed during the read, so the result can be old.
+      if (untrack(opts.dayEntries) !== before || untrack(opts.pendingEntryId) !== openEntryId)
+        return showAddedEntries();
+      replaceDayEntries(entries, openEntryId);
+    } catch {
+      if (persistence.isDisposed() || generation !== loadRequestId) return;
+      log.warn('Failed to refresh the entry list');
+    }
+  };
+
+  /** Call after a creation settles or a failed draft is dropped. */
+  const showWaitingEntries = () => {
+    if (!addedEntriesWaiting || creationInFlight || creationFlush || persistence.isDisposed())
+      return;
+    addedEntriesWaiting = false;
+    void showAddedEntries();
+  };
+
   /**
    * Re-fetches the given entry's on-disk content and commits it into the editor, without
    * touching `selectedEntryId` — that signal is a shared one-shot deep-link consumed
@@ -357,6 +414,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     if (reason === 'retry' && failedCreationDate !== null && draftIsBlank(captureDraft())) {
       log.info(`${reason}: draft is empty — clearing failed creation without retry`);
       clearFailedCreation();
+      showWaitingEntries();
       return;
     }
     const date = failedCreationDate ?? untrack(opts.selectedDate);
@@ -407,7 +465,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
         }
         const refreshed = await fetchEntriesOrdered(session, date);
         if (!persistence.isDisposed() && opts.pendingEntryId() === newEntry.id)
-          opts.setDayEntries(refreshed);
+          replaceDayEntries(refreshed, newEntry.id);
       } catch {
         if (pendingCreationPromise === creationPromise) {
           pendingCreationPromise = null;
@@ -418,6 +476,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
       } finally {
         creationInFlight = false;
         opts.setIsCreatingEntry(false);
+        showWaitingEntries();
       }
     })();
   };
@@ -431,6 +490,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     if (!pendingCreationPromise && !failedCreationDate) return Promise.resolve();
     creationFlush = claimCreation().finally(() => {
       creationFlush = null;
+      showWaitingEntries();
     });
     return creationFlush;
   };
@@ -580,6 +640,8 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
   // this one must never flush — see discardAndReload's doc comment.
   const unregisterReload = registerReloadCallback(discardAndReload);
 
+  const unregisterEntriesAdded = registerEntriesAddedCallback(showAddedEntries);
+
   // Register the navigation guard so Phase 2 call sites (outside EditorPanel) go through
   // canLeaveCurrentEntry too, via requestNavigationConsent(). TODO-0104.
   const unregisterNavigationGuard = registerNavigationGuard(() =>
@@ -598,6 +660,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     persistence.debouncedSave.cancel();
     unregister();
     unregisterReload();
+    unregisterEntriesAdded();
     unregisterNavigationGuard();
     // Elective transitions already drained the queue. Only a same-session unexpected
     // unmount can still need a final submission to the session's revision queue.

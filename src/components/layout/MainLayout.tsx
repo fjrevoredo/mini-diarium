@@ -1,4 +1,4 @@
-import { refreshEntryMembership } from '../../state/entries';
+import { executeEntriesAddedCallbacks, refreshEntryMembership } from '../../state/entries';
 import { loadAllTags } from '../../state/tags';
 import { editorSession, editorDraining } from '../../state/editorSession';
 import { createSignal, onSettled, Show } from 'solid-js';
@@ -111,6 +111,9 @@ export default function MainLayout() {
 
   const handleImportComplete = () => {
     void refreshEntryMembership();
+    executeEntriesAddedCallbacks().catch((err) =>
+      log.error('Failed to show the imported entries:', err),
+    );
     // An import can create tags.
     loadAllTags().catch((err) => log.error('Failed to load tags:', err));
   };

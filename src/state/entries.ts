@@ -117,6 +117,29 @@ export async function executeReloadCallbacks(): Promise<void> {
 }
 
 /**
+ * Entries-added callback system, for entries that something other than the editor added to the
+ * open journal (an import). Unlike a reload callback, a registered callback must keep the open
+ * entry and all text that is not saved yet.
+ */
+let entriesAddedCallbacks: (() => Promise<void>)[] = [];
+let addedVersion = 0;
+
+/** Changes when entries are added. A read of a day that spans a change can miss the entries. */
+export const entriesAddedVersion = (): number => addedVersion;
+
+export function registerEntriesAddedCallback(callback: () => Promise<void>): () => void {
+  entriesAddedCallbacks.push(callback);
+  return () => {
+    entriesAddedCallbacks = entriesAddedCallbacks.filter((registered) => registered !== callback);
+  };
+}
+
+export async function executeEntriesAddedCallbacks(): Promise<void> {
+  addedVersion++;
+  await Promise.all(entriesAddedCallbacks.map((callback) => callback()));
+}
+
+/**
  * Navigation-guard registry (TODO-0104). Mirrors the cleanup-/reload-callback systems
  * above, but for a third situation: a navigation-away action wants to ask "may I proceed?"
  * before mutating navigation state, because proceeding would silently erase real content.

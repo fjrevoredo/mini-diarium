@@ -238,7 +238,12 @@ vi.mock('../editor/DiaryEditor', () => {
 
 import EditorPanel from './EditorPanel';
 import { setSelectedDate, selectedEntryId, setSelectedEntryId } from '../../state/ui';
-import { setIsSaving, requestNavigationConsent, executeReloadCallbacks } from '../../state/entries';
+import {
+  setIsSaving,
+  requestNavigationConsent,
+  executeReloadCallbacks,
+  executeEntriesAddedCallbacks,
+} from '../../state/entries';
 import { setHasFocusedEditorOnUnlock } from '../../state/session';
 import { setSaveNotice } from './editor-panel/saveQueue';
 
@@ -1471,6 +1476,250 @@ describe('EditorPanel integration', () => {
       expect((screen.getByTestId('title-input') as HTMLInputElement).value).toBe('Older'),
     );
     expect(selectedEntryId()).toBeNull();
+  });
+
+  describe('entries added by an import (TODO-0197)', () => {
+    const first = makeEntry({ id: 1, title: 'First', text: '<p>First</p>' });
+    const second = makeEntry({ id: 2, title: 'Second', text: '<p>Second</p>' });
+    const imported = makeEntry({ id: 3, title: 'Imported', text: '<p>Imported</p>' });
+    const activeNumbers = () =>
+      screen
+        .queryAllByTestId(/^entry-number-button-/)
+        .map((button) => button.getAttribute('aria-current') === 'true');
+    const title = () => (screen.getByTestId('title-input') as HTMLInputElement).value;
+
+    const renderDay = async (entries: DiaryEntry[]) => {
+      mocks.getEntriesForDate.mockResolvedValue(entries);
+      renderWithI18n(() => <EditorPanel />);
+      await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalled());
+      await flushMicrotasks();
+    };
+
+    it('lists the new entry and keeps the open entry and its unsaved text', async () => {
+      await renderDay([second, first]);
+      fireEvent.click(screen.getByTestId('entry-number-button-1'));
+      await waitFor(() => expect(title()).toBe('First'));
+      await flushMicrotasks();
+      typeIntoEditor('<p>First, edited</p>');
+
+      mocks.getEntriesForDate.mockResolvedValue([imported, second, first]);
+      await executeEntriesAddedCallbacks();
+      await flushMicrotasks();
+
+      expect(activeNumbers()).toEqual([true, false, false]);
+      expect(title()).toBe('First');
+      expect(bus.lastContent).toBe('<p>First, edited</p>');
+      expect(mocks.saveEntry).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(600);
+      await flushMicrotasks();
+      expect(mocks.saveEntry).toHaveBeenCalledTimes(1);
+      expect(mocks.saveEntry).toHaveBeenCalledWith('91', 1, 'First', '<p>First, edited</p>', null);
+    });
+
+    it('opens the new entry on an empty day', async () => {
+      await renderDay([]);
+
+      mocks.getEntriesForDate.mockResolvedValue([imported]);
+      await executeEntriesAddedCallbacks();
+      await flushMicrotasks();
+
+      expect(title()).toBe('Imported');
+      expect(bus.lastContent).toBe('<p>Imported</p>');
+      expect(mocks.createEntry).not.toHaveBeenCalled();
+    });
+
+    it('keeps a draft whose creation failed, and lists the new entry after the retry', async () => {
+      await renderDay([]);
+      mocks.createEntry.mockRejectedValueOnce(new Error('disk full'));
+      typeIntoEditor('<p>Draft</p>');
+      await flushMicrotasks();
+
+      mocks.getEntriesForDate.mockResolvedValue([imported]);
+      await executeEntriesAddedCallbacks();
+      await flushMicrotasks();
+      expect(bus.lastContent).toBe('<p>Draft</p>');
+      expect(title()).toBe('');
+
+      const created = makeEntry({ id: 4 });
+      mocks.createEntry.mockResolvedValue(created);
+      mocks.getEntriesForDate.mockResolvedValue([created, imported]);
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await flushMicrotasks();
+      expect(activeNumbers()).toEqual([false, true]);
+      expect(bus.lastContent).toBe('<p>Draft</p>');
+    });
+
+    it('reads the day again when the first load is still in flight', async () => {
+      let resolveOld!: (entries: DiaryEntry[]) => void;
+      mocks.getEntriesForDate.mockReturnValueOnce(
+        new Promise<DiaryEntry[]>((resolve) => {
+          resolveOld = resolve;
+        }),
+      );
+      renderWithI18n(() => <EditorPanel />);
+      await waitFor(() => expect(mocks.getEntriesForDate).toHaveBeenCalledTimes(1));
+
+      mocks.getEntriesForDate.mockResolvedValue([imported, first]);
+      await executeEntriesAddedCallbacks();
+      resolveOld([first]);
+      await flushMicrotasks();
+
+      expect(activeNumbers()).toEqual([false, true]);
+      expect(title()).toBe('Imported');
+    });
+
+    it('drops a read that is older than a change of the list', async () => {
+      await renderDay([first]);
+      let resolveOld!: (entries: DiaryEntry[]) => void;
+      mocks.getEntriesForDate.mockReturnValueOnce(
+        new Promise<DiaryEntry[]>((resolve) => {
+          resolveOld = resolve;
+        }),
+      );
+      const refresh = executeEntriesAddedCallbacks();
+      fireEvent.click(screen.getByTestId('entry-lock-button'));
+      await waitFor(() => expect(screen.getByTestId('title-input')).toHaveAttribute('readonly'));
+
+      mocks.getEntriesForDate.mockResolvedValue([imported, { ...first, locked: true }]);
+      resolveOld([imported, first]);
+      await refresh;
+      await flushMicrotasks();
+
+      expect(activeNumbers()).toEqual([true, false]);
+      expect(screen.getByTestId('title-input')).toHaveAttribute('readonly');
+    });
+
+    /** A promise that the test settles by hand. */
+    const deferred = <T,>() => {
+      let resolve!: (value: T) => void;
+      let reject!: (error: Error) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+
+    it.each([-1, 0, 1])('sees a lock toggle, offset %i', async (offset) => {
+      await renderDay([first]);
+      const read = deferred<DiaryEntry[]>();
+      const lock = deferred<void>();
+      mocks.setEntryLocked.mockReturnValueOnce(lock.promise);
+      fireEvent.click(screen.getByTestId('entry-lock-button'));
+      await waitFor(() => expect(mocks.setEntryLocked).toHaveBeenCalled());
+      mocks.getEntriesForDate.mockReturnValueOnce(read.promise);
+      const refresh = executeEntriesAddedCallbacks();
+      mocks.getEntriesForDate.mockResolvedValue([imported, { ...first, locked: true }]);
+
+      // The write is visible to untracked reads only after a microtask of Solid, so try each
+      // order of the two results around it.
+      const settle = [() => lock.resolve(), () => read.resolve([imported, first])];
+      if (offset < 0) settle.reverse();
+      settle[0]();
+      for (let i = 0; i < Math.abs(offset); i++) await Promise.resolve();
+      settle[1]();
+      await refresh;
+      await flushMicrotasks();
+
+      expect(activeNumbers()).toEqual([true, false]);
+      expect(screen.getByTestId('title-input')).toHaveAttribute('readonly');
+    });
+
+    it('sees an erased title that Solid has not committed yet', async () => {
+      await renderDay([]);
+      mocks.createEntry.mockRejectedValueOnce(new Error('disk full'));
+      fireEvent.input(screen.getByTestId('title-input'), { target: { value: 'Draft' } });
+      await flushMicrotasks();
+
+      mocks.getEntriesForDate.mockResolvedValue([imported]);
+      fireEvent.input(screen.getByTestId('title-input'), { target: { value: '' } });
+      await executeEntriesAddedCallbacks();
+      await flushMicrotasks();
+
+      expect(title()).toBe('Imported');
+    });
+
+    it('does not let the read of a new entry hide entries that were added during it', async () => {
+      await renderDay([]);
+      const created = makeEntry({ id: 2 });
+      const read = deferred<DiaryEntry[]>();
+      mocks.createEntry.mockResolvedValue(created);
+      mocks.getEntriesForDate.mockReturnValueOnce(read.promise);
+      typeIntoEditor('<p>Typed</p>');
+      await flushMicrotasks();
+
+      mocks.getEntriesForDate.mockResolvedValue([imported, created]);
+      await executeEntriesAddedCallbacks();
+      read.resolve([created]);
+      await flushMicrotasks();
+
+      expect(activeNumbers()).toEqual([true, false]);
+      expect(bus.lastContent).toBe('<p>Typed</p>');
+    });
+
+    it('lists the new entry after a leave check that claimed the creation is denied', async () => {
+      await renderDay([]);
+      const created = makeEntry({ id: 4 });
+      const creation = deferred<DiaryEntry>();
+      mocks.createEntry.mockReturnValueOnce(creation.promise);
+      mocks.saveEntry.mockRejectedValueOnce(new Error('disk full'));
+      typeIntoEditor('<p>Typed</p>');
+      await flushMicrotasks();
+      const consent = requestNavigationConsent();
+
+      mocks.getEntriesForDate.mockResolvedValue([created, imported]);
+      await executeEntriesAddedCallbacks();
+      creation.resolve(created);
+      expect(await consent).toBe(false);
+      await flushMicrotasks();
+
+      expect(activeNumbers()).toEqual([false, true]);
+      expect(bus.lastContent).toBe('<p>Typed</p>');
+    });
+
+    it('opens the new entry after the user drops a draft whose creation failed', async () => {
+      await renderDay([]);
+      mocks.createEntry.mockRejectedValueOnce(new Error('disk full'));
+      typeIntoEditor('<p>Draft</p>');
+      await flushMicrotasks();
+      mocks.getEntriesForDate.mockResolvedValue([imported]);
+      await executeEntriesAddedCallbacks();
+
+      typeIntoEditor('<p></p>');
+      await flushMicrotasks();
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await flushMicrotasks();
+
+      expect(title()).toBe('Imported');
+      expect(mocks.createEntry).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['resolves', 'rejects'])('ignores a read that %s after the unmount', async (how) => {
+      mocks.getEntriesForDate.mockResolvedValue([first]);
+      const { unmount } = renderWithI18n(() => <EditorPanel />);
+      await flushMicrotasks();
+      const read = deferred<DiaryEntry[]>();
+      mocks.getEntriesForDate.mockReturnValueOnce(read.promise);
+      const refresh = executeEntriesAddedCallbacks();
+      const calls = mocks.getEntriesForDate.mock.calls.length;
+      unmount();
+      if (how === 'resolves') read.resolve([imported, first]);
+      else read.reject(new Error('journal locked'));
+
+      await expect(refresh).resolves.toBeUndefined();
+      await executeEntriesAddedCallbacks();
+      expect(mocks.getEntriesForDate).toHaveBeenCalledTimes(calls);
+    });
+
+    it('keeps the list when the read fails', async () => {
+      await renderDay([second, first]);
+      mocks.getEntriesForDate.mockRejectedValueOnce(new Error('read failed'));
+      await executeEntriesAddedCallbacks();
+      await flushMicrotasks();
+      expect(activeNumbers()).toEqual([false, true]);
+      expect(title()).toBe('Second');
+    });
   });
 
   describe('focus-on-unlock', () => {

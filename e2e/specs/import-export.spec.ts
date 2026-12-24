@@ -15,6 +15,7 @@ import {
   connectToApp,
   dismissOnboardingTour,
   invokeCommand,
+  typeText,
   waitForRemoved,
 } from './helpers';
 
@@ -175,6 +176,41 @@ describe('Import and export', function () {
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
+  });
+
+  it('shows imported entries of the open day at once and keeps the open entry', async () => {
+    const now = new Date();
+    const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((part) => String(part).padStart(2, '0'))
+      .join('-');
+    const writeEntries = (name: string, titles: string[]) =>
+      writeFileSync(
+        inFiles(name),
+        JSON.stringify({
+          metadata: { version: '1' },
+          entries: titles.map((title, id) => ({ id, date, title, text: `<p>${title}</p>` })),
+        }),
+      );
+    const title = () => $(testId('title-input')).getValue();
+
+    // The open day is empty, so the newest imported entry opens.
+    writeEntries('today.json', ['Today one', 'Today two']);
+    await importJson(inFiles('today.json'));
+    await browser.waitUntil(async () => (await title()) === 'Today two', {
+      timeoutMsg: 'The imported entry did not open',
+    });
+
+    await $(testId('entry-number-button-1')).click();
+    await browser.waitUntil(async () => (await title()) === 'Today one');
+    await $('.ProseMirror').click();
+    await typeText('typed');
+
+    writeEntries('today-more.json', ['Today three']);
+    await importJson(inFiles('today-more.json'));
+    await $(testId('entry-number-button-3')).waitForExist();
+    expect(await $(testId('entry-number-button-1')).getAttribute('aria-current')).toBe('true');
+    expect(await title()).toBe('Today one');
+    await waitForText('.ProseMirror', 'typed');
   });
 
   it('exports to JSON what it imported, and imports that file again', async () => {

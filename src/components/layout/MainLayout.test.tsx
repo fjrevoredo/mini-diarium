@@ -17,7 +17,7 @@ import {
   setSelectedDate,
 } from '../../state/ui';
 import { setPreferences, resetPreferences } from '../../state/preferences';
-import { setEntryDates } from '../../state/entries';
+import { registerEntriesAddedCallback, setEntryDates } from '../../state/entries';
 import { allTags } from '../../state/tags';
 import { startOnboarding, dismissOnboarding, onboardingMode } from '../../state/onboarding';
 
@@ -430,5 +430,18 @@ describe('MainLayout after an import', () => {
     renderWithI18n(() => <MainLayout />);
     importOverlay.complete?.();
     await waitFor(() => expect(allTags()).toEqual([tag]));
+  });
+
+  it('tells the editor that the journal has new entries', () => {
+    mockGetAllTags.mockResolvedValue([]);
+    const added = vi.fn(() => Promise.resolve());
+    const unregister = registerEntriesAddedCallback(added);
+    try {
+      renderWithI18n(() => <MainLayout />);
+      importOverlay.complete?.();
+      expect(added).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+    }
   });
 });
