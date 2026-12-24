@@ -1,0 +1,21 @@
+name: macOS arm64 Capacity
+
+# Shows whether GitHub gives us an arm64 Mac again. No build or release depends on it.
+# A cancelled run means that no machine was available for 15 minutes.
+# After three good weeks: use macos-latest again in ci.yml and release.yml, and delete this file.
+
+permissions: {}
+
+on:
+  schedule:
+    - cron: '17 15 * * 3' # Wednesday, at a busy time of the day
+  workflow_dispatch:
+
+jobs:
+  probe:
+    name: Get an arm64 Mac
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Show the machine
+        run: uname -m && sw_vers
