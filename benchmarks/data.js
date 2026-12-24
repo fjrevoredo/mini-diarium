@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798123830132,
+  "lastUpdate": 1798133227341,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42518,6 +42518,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 516000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "08c46bac362719d4b22125b9598ba14f20d5056c",
+          "message": "fix(backup): skip the late lock snapshot of a removed journal\n\nThe lock snapshot runs on its own thread. If the journal was removed before that thread got the backup lock, the snapshot wrote the deleted local queue of the selected backup folder again.",
+          "timestamp": "2026-12-24T18:17:29+01:00",
+          "tree_id": "75f8db303dd5e7a3a6bc780eb5501f348e7bd0a2",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/08c46bac362719d4b22125b9598ba14f20d5056c"
+        },
+        "date": 1798133225273,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 557000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
