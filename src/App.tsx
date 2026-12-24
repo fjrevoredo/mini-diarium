@@ -13,6 +13,7 @@ import { loadNotifications } from './state/notifications';
 import { activeJournalId } from './state/journals';
 import { recordFirstSeenIfAbsent, checkSupportMilestone } from './state/support-milestone';
 import JournalPicker from './components/auth/JournalPicker';
+import JournalUnavailable from './components/auth/JournalUnavailable';
 import PasswordCreation from './components/auth/PasswordCreation';
 import PasswordPrompt from './components/auth/PasswordPrompt';
 import MainLayout from './components/layout/MainLayout';
@@ -39,8 +40,7 @@ function App() {
     try {
       await lockJournal('unattended');
     } catch (err) {
-      // auth.ts maps with the English fallback; re-map the cause in the active locale.
-      setLockRetryError(mapTauriError(err instanceof Error && err.cause ? err.cause : err, t));
+      setLockRetryError(mapTauriError(err, t));
     } finally {
       setRetryingLock(false);
     }
@@ -169,6 +169,14 @@ function App() {
 
         <Match when={authState() === 'no-journal'}>
           <PasswordCreation />
+        </Match>
+
+        <Match when={authState() === 'journal-missing'}>
+          <JournalUnavailable missing />
+        </Match>
+
+        <Match when={authState() === 'journal-unreachable'}>
+          <JournalUnavailable missing={false} />
         </Match>
 
         <Match when={authState() === 'lock-failed'}>

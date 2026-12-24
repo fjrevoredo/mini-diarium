@@ -93,7 +93,8 @@ async function exerciseJournal(preset, suffix, { invoke, journals, checkPath, ve
     existing ?? (await invoke('add_journal', { name: label, path: dataDir, dbFilename: filename }));
   await invoke('switch_journal', { id: journal.id });
   await checkPath(filename);
-  requireCheck((await invoke('diary_exists')) === verify, 'unexpected existing database');
+  const expected = verify ? 'present' : 'absent';
+  requireCheck((await invoke('journal_file_state')) === expected, 'unexpected journal file state');
   if (!verify) {
     await invoke('create_diary_auto');
     try {

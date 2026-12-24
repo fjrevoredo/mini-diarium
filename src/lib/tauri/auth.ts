@@ -13,8 +13,14 @@ export async function lockJournal(): Promise<void> {
   await invoke('lock_diary');
 }
 
-export async function journalExists(): Promise<boolean> {
-  return await invoke('diary_exists');
+/**
+ * What is at the database path of the selected journal. `unreachable` also covers every read
+ * error, so it never means that the file is gone.
+ */
+export type JournalFileState = 'present' | 'absent' | 'unreachable';
+
+export async function journalFileState(): Promise<JournalFileState> {
+  return await invoke('journal_file_state');
 }
 
 export async function checkJournalPath(path: string): Promise<boolean> {

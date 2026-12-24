@@ -24,9 +24,35 @@ import { cancelJobForTransition, clearInterruptedJob } from './jobs';
 const log = createLogger('Auth');
 
 export type AuthState =
-  'checking' | 'journal-select' | 'no-journal' | 'locked' | 'locking' | 'lock-failed' | 'unlocked';
+  | 'checking'
+  | 'journal-select'
+  /** The create screen. Only for a journal that the user makes now. */
+  | 'no-journal'
+  /** A saved journal whose folder is reachable, but whose file is not in it. */
+  | 'journal-missing'
+  /** A saved journal whose location cannot be read, for example on an unplugged drive. */
+  | 'journal-unreachable'
+  | 'locked'
+  | 'locking'
+  | 'lock-failed'
+  | 'unlocked';
 
-const [authState, setAuthState] = createImmediateValue<AuthState>('checking');
+const [authState, writeAuthState] = createImmediateValue<AuthState>('checking');
+
+/** Counts the screen changes and the file checks, so that a late reply can see it is late. */
+let transition = 0;
+
+function setAuthState(state: AuthState): void {
+  transition += 1;
+  writeAuthState(state);
+}
+
+/** Starts a file check. The result tells whether nothing newer started or changed the screen. */
+function beginFileCheck(): () => boolean {
+  const mine = ++transition;
+  return () => mine === transition;
+}
+
 const [error, setError] = createSignal<string | null>(null);
 const [authMethods, setAuthMethods] = createImmediateValue<tauri.AuthMethodInfo[]>([]);
 
@@ -93,19 +119,39 @@ async function prepareUnlockedSession(): Promise<void> {
   ]);
 }
 
+/**
+ * Shows the screen for a selected journal without a usable file. Returns false when the file
+ * is there, and true when the caller has nothing more to do. The create screen needs
+ * `expectNew`: a saved journal without its file must not look like a new one.
+ */
+async function showIfNoFile(isCurrent: () => boolean, expectNew = false): Promise<boolean> {
+  const file = await tauri.journalFileState();
+  if (!isCurrent()) return true;
+  if (file === 'present') return false;
+  invalidateEditorSession();
+  resetSessionState();
+  resetAuthTransientState();
+  if (file === 'unreachable') setAuthState('journal-unreachable');
+  else setAuthState(expectNew ? 'no-journal' : 'journal-missing');
+  return true;
+}
+
+function showFileCheckFailed(err: unknown): void {
+  log.error('Failed to refresh auth state:', err);
+  resetSessionState();
+  setAuthMethods([]);
+  setError('Failed to check journal status');
+  setAuthState('journal-select');
+}
+
 // Refresh auth state using the current backend journal path without reloading journal metadata.
-export async function refreshAuthState(): Promise<void> {
+export async function refreshAuthState(opts?: { expectNew?: boolean }): Promise<void> {
+  const isCurrent = beginFileCheck();
   try {
-    const exists = await tauri.journalExists();
-    if (!exists) {
-      invalidateEditorSession();
-      resetSessionState();
-      resetAuthTransientState();
-      setAuthState('no-journal');
-      return;
-    }
+    if (await showIfNoFile(isCurrent, opts?.expectNew)) return;
 
     const unlocked = await tauri.isJournalUnlocked();
+    if (!isCurrent()) return;
     if (unlocked) {
       await bootstrapEditorSession(sessionLost);
       setAuthState('unlocked');
@@ -114,12 +160,8 @@ export async function refreshAuthState(): Promise<void> {
       resetForLockedSession();
     }
   } catch (err) {
-    if (authState() === 'lock-failed' || authState() === 'unlocked') return;
-    log.error('Failed to refresh auth state:', err);
-    resetSessionState();
-    setAuthMethods([]);
-    setError('Failed to check journal status');
-    setAuthState('journal-select');
+    if (!isCurrent() || authState() === 'lock-failed' || authState() === 'unlocked') return;
+    showFileCheckFailed(err);
   }
 }
 
@@ -140,11 +182,15 @@ export async function initializeAuth(): Promise<void> {
   const activeJournal = journals().find((journal) => journal.id === id);
   if (!activeJournal?.auto_protected) return refreshAuthState();
 
+  const isCurrent = beginFileCheck();
   try {
-    if (!(await tauri.journalExists())) {
-      setAuthState('no-journal');
-      return;
-    }
+    if (await showIfNoFile(isCurrent)) return;
+  } catch (err) {
+    if (isCurrent()) showFileCheckFailed(err);
+    return;
+  }
+
+  try {
     await tauri.unlockJournalAuto();
     await prepareUnlockedSession();
   } catch (err) {
@@ -193,10 +239,17 @@ export async function loadAuthMethods(): Promise<void> {
   setAuthMethods(methods);
 }
 
+/** Shows the create screen for a saved journal whose file is gone, at the user's request. */
+export function createJournalHere(): void {
+  setAuthState('no-journal');
+}
+
 // Navigate back to the journal picker (e.g. from PasswordPrompt or PasswordCreation).
-export function goToJournalPicker(): void {
+// The picker shows `notice` when there is one.
+export function goToJournalPicker(notice?: string): void {
   invalidateEditorSession();
   resetAuthTransientState();
+  if (notice) setError(notice);
   setLockNotice(null);
   clearInterruptedJob();
   setAuthState('journal-select');

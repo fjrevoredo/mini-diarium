@@ -4,6 +4,7 @@ import { describePluginMessage } from './plugin-errors';
 
 /** Backend messages that have fixed texts. */
 const EXACT_MESSAGES: Readonly<Record<string, Parameters<T>[0] | undefined>> = {
+  'Journal location is not reachable': 'errors.journalUnreachable',
   'The backup folder is not available': 'errors.backupFolder.unavailable',
   'The backup folder does not answer': 'errors.backupFolder.unavailable',
   'The backup folder does not hold the backups of this journal': 'errors.backupFolder.notOurs',
@@ -85,6 +86,10 @@ export function isDamagedBackupList(err: unknown): boolean {
  *   rg "setError\(err instanceof Error|setError\(String\(err|setError\(err\.message" src
  */
 export function mapTauriError(err: unknown, t: T = defaultT): string {
+  // State modules map to English and keep the backend error as the cause. Only the cause can
+  // be translated to the active locale.
+  if (err instanceof Error && err.cause) return mapTauriError(err.cause, t);
+
   const raw = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
 
   const exact = EXACT_MESSAGES[raw];

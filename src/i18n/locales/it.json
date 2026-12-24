@@ -121,6 +121,18 @@
       "opening": "Apertura...",
       "recoverFromBackup": "Recupera un diario da un file di backup…"
     },
+    "unavailable": {
+      "missingTitle": "File del diario non trovato",
+      "unreachableTitle": "Posizione del diario non raggiungibile",
+      "missingMessage": "La cartella c’è, ma il file del diario non è al suo interno.",
+      "unreachableMessage": "Fenmark non riesce a leggere questa posizione. Non è detto che il tuo diario sia perso.",
+      "stepDrive": "Se il diario è su un’unità esterna o di rete, collega l’unità. Poi torna all’elenco e apri di nuovo il diario.",
+      "stepMoved": "Se hai spostato o rinominato il file o la sua cartella, rimuovi il diario dall’elenco. Poi usa “Apri esistente” per selezionare il file nella nuova posizione.",
+      "stepLocalOnly": "Questo diario non ha una password e la sua chiave è salvata con questa voce dell’elenco. Non rimuoverlo dall’elenco: senza la chiave, niente può aprire il file. Se hai spostato o rinominato il file o la sua cartella, rimettilo nel percorso indicato sopra.",
+      "removeFromList": "Rimuovi dall’elenco",
+      "createHere": "Crea un nuovo diario qui",
+      "createHereHint": "Questo crea un diario vuoto. Non recupera il file mancante."
+    },
     "prompt": {
       "title": "Fenmark",
       "unlockFallback": "Sblocca il tuo diario",
@@ -956,6 +968,7 @@
   "errors": {
     "incorrectPassword": "Password errata.",
     "decryptionFailed": "Impossibile decifrare. Il file chiave potrebbe essere errato o i dati potrebbero essere danneggiati.",
+    "journalUnreachable": "La posizione di questo diario non è raggiungibile. Collega l’unità o controlla la cartella, poi riprova.",
     "journalNotUnlocked": "Sblocca prima il tuo diario.",
     "journalTooNew": "Questo diario richiede una versione più recente dell'app. Aggiorna l'app per aprirlo.",
     "backupTooNew": "Questo backup richiede una versione più recente dell'app. Aggiorna l'app per esaminarlo o ripristinarlo.",

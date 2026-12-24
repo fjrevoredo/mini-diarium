@@ -4,7 +4,7 @@ import {
   createJournal,
   unlockJournal,
   lockJournal,
-  journalExists,
+  journalFileState,
   checkJournalPath,
   isJournalUnlocked,
   getJournalPath,
@@ -56,10 +56,10 @@ describe('auth command wrappers (IPC contract)', () => {
     expect(mockInvoke).toHaveBeenCalledWith('lock_diary');
   });
 
-  it('journalExists → diary_exists and passes the boolean through', async () => {
-    mockInvoke.mockResolvedValue(true);
-    await expect(journalExists()).resolves.toBe(true);
-    expect(mockInvoke).toHaveBeenCalledWith('diary_exists');
+  it('journalFileState → journal_file_state and passes the state through', async () => {
+    mockInvoke.mockResolvedValue('unreachable');
+    await expect(journalFileState()).resolves.toBe('unreachable');
+    expect(mockInvoke).toHaveBeenCalledWith('journal_file_state');
   });
 
   it('checkJournalPath → check_diary_path { path } and passes result through', async () => {

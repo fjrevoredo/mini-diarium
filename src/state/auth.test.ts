@@ -13,7 +13,7 @@ import { mapTauriError } from '../lib/errors';
 const mocks = vi.hoisted(() => ({
   activeJournalId: vi.fn<() => string | null>(() => null),
   unlockJournalAuto: vi.fn(async () => undefined),
-  journalExists: vi.fn(),
+  journalFileState: vi.fn(),
   isJournalUnlocked: vi.fn(),
   createJournal: vi.fn(),
   unlockJournal: vi.fn(),
@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../lib/tauri', () =>
   mockTauriBarrel({
-    journalExists: mocks.journalExists,
+    journalFileState: mocks.journalFileState,
     unlockJournalAuto: mocks.unlockJournalAuto,
     isJournalUnlocked: mocks.isJournalUnlocked,
     createJournal: mocks.createJournal,
@@ -58,6 +58,7 @@ import {
   unlockWithKeypair,
   lockJournal,
   refreshAuthState,
+  createJournalHere,
   setupAuthEventListeners,
   goToJournalPicker,
   resetAuthTransientState,
@@ -640,21 +641,77 @@ describe('state/auth', () => {
     });
   });
 
-  it('refreshAuthState → no-journal when the journal no longer exists', async () => {
-    mocks.journalExists.mockResolvedValue(false);
+  it.each([
+    ['absent', undefined, 'journal-missing'],
+    ['absent', { expectNew: true }, 'no-journal'],
+    ['unreachable', undefined, 'journal-unreachable'],
+    ['unreachable', { expectNew: true }, 'journal-unreachable'],
+  ])('refreshAuthState with a file state of %s and %o → %s', async (state, opts, expected) => {
+    mocks.journalFileState.mockResolvedValue(state);
+    await refreshAuthState(opts);
+    expect(authState()).toBe(expected);
+    expect(mocks.isJournalUnlocked).not.toHaveBeenCalled();
+  });
+
+  it('createJournalHere shows the create screen of the selected journal', async () => {
+    mocks.journalFileState.mockResolvedValue('absent');
     await refreshAuthState();
+    createJournalHere();
     expect(authState()).toBe('no-journal');
   });
 
+  it('goToJournalPicker keeps a given notice and clears an old error', () => {
+    goToJournalPicker('notice');
+    flush();
+    expect(authState()).toBe('journal-select');
+    expect(error()).toBe('notice');
+    goToJournalPicker();
+    flush();
+    expect(error()).toBeNull();
+  });
+
+  it.each([['absent'], ['unreachable'], ['present'], [new Error('drive removed')]])(
+    'ignores a late file check (%s) after the user went back to the list',
+    async (reply) => {
+      let settle!: () => void;
+      mocks.journalFileState.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            settle = () => (reply instanceof Error ? reject(reply) : resolve(reply));
+          }),
+      );
+      const check = refreshAuthState();
+      goToJournalPicker('notice');
+      settle();
+      await check;
+      flush();
+      expect(authState()).toBe('journal-select');
+      expect(error()).toBe('notice');
+      expect(mocks.isJournalUnlocked).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps the result of the newest of two file checks', async () => {
+    let settle!: (state: string) => void;
+    mocks.journalFileState
+      .mockImplementationOnce(() => new Promise((resolve) => (settle = resolve)))
+      .mockResolvedValueOnce('unreachable');
+    const older = refreshAuthState();
+    await refreshAuthState();
+    settle('absent');
+    await older;
+    expect(authState()).toBe('journal-unreachable');
+  });
+
   it('refreshAuthState → unlocked when the backend reports it unlocked', async () => {
-    mocks.journalExists.mockResolvedValue(true);
+    mocks.journalFileState.mockResolvedValue('present');
     mocks.isJournalUnlocked.mockResolvedValue(true);
     await refreshAuthState();
     expect(authState()).toBe('unlocked');
   });
 
   it('refreshAuthState → journal-select with an error when the check throws', async () => {
-    mocks.journalExists.mockRejectedValue('boom');
+    mocks.journalFileState.mockRejectedValue('boom');
     await refreshAuthState();
     expect(authState()).toBe('journal-select');
     expect(error()).toBe('Failed to check journal status');
@@ -663,7 +720,7 @@ describe('state/auth', () => {
   describe('automatic journal startup', () => {
     beforeEach(() => {
       mocks.activeJournalId.mockReturnValueOnce('local');
-      mocks.journalExists.mockResolvedValue(true);
+      mocks.journalFileState.mockResolvedValue('present');
     });
 
     it('opens the current local journal and loads its calendar', async () => {
@@ -674,10 +731,22 @@ describe('state/auth', () => {
       expect(entryDates()).toEqual(['2026-03-05']);
     });
 
-    it('skips auto-unlock when the journal file is missing', async () => {
-      mocks.journalExists.mockResolvedValueOnce(false);
+    it.each([
+      ['absent', 'journal-missing'],
+      ['unreachable', 'journal-unreachable'],
+    ])('skips auto-unlock when the journal file is %s', async (state, expected) => {
+      mocks.journalFileState.mockResolvedValueOnce(state);
       await initializeAuth();
-      expect(authState()).toBe('no-journal');
+      expect(authState()).toBe(expected);
+      expect(mocks.unlockJournalAuto).not.toHaveBeenCalled();
+    });
+
+    it('shows the list with an error when the file check of a local journal fails', async () => {
+      mocks.journalFileState.mockReset().mockRejectedValueOnce('boom');
+      await initializeAuth();
+      flush();
+      expect(authState()).toBe('journal-select');
+      expect(error()).toBe('Failed to check journal status');
       expect(mocks.unlockJournalAuto).not.toHaveBeenCalled();
     });
 
@@ -698,13 +767,13 @@ describe('state/auth', () => {
   it('initializeAuth shows the journal list and checks no file when no journal is active', async () => {
     // The backend reports no active journal when the saved id is empty, unknown, or names a
     // journal with an unusable filename; startup must not probe the placeholder database path.
-    mocks.journalExists.mockResolvedValue(true);
+    mocks.journalFileState.mockResolvedValue('present');
     mocks.isJournalUnlocked.mockResolvedValue(false);
 
     await initializeAuth();
 
     expect(authState()).toBe('journal-select');
-    expect(mocks.journalExists).not.toHaveBeenCalled();
+    expect(mocks.journalFileState).not.toHaveBeenCalled();
     expect(mocks.isJournalUnlocked).not.toHaveBeenCalled();
   });
 });

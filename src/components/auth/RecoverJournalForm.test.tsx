@@ -31,6 +31,7 @@ vi.mock('../../state/journals', () => ({
 vi.mock('../../state/auth', () => ({
   error: () => null,
   refreshAuthState: mocks.refreshAuthState,
+  resetAuthTransientState: () => undefined,
 }));
 
 import JournalPicker from './JournalPicker';

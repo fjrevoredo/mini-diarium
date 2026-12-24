@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   listen: vi.fn(),
   loadJournals: vi.fn(),
   tauri: {
-    journalExists: vi.fn(),
+    journalFileState: vi.fn(),
     isJournalUnlocked: vi.fn(),
     createJournal: vi.fn(),
     unlockJournal: vi.fn(),
@@ -97,7 +97,7 @@ describe('auth session boundary reset', () => {
     vi.clearAllMocks();
 
     mocks.loadJournals.mockResolvedValue(undefined);
-    mocks.tauri.journalExists.mockResolvedValue(true);
+    mocks.tauri.journalFileState.mockResolvedValue('present');
     mocks.tauri.isJournalUnlocked.mockResolvedValue(true);
     mocks.tauri.createJournal.mockResolvedValue(undefined);
     mocks.tauri.unlockJournal.mockResolvedValue(undefined);
@@ -197,7 +197,7 @@ describe('auth session boundary reset', () => {
 
   it('refreshAuthState does not reload journals', async () => {
     mocks.loadJournals.mockClear();
-    mocks.tauri.journalExists.mockResolvedValue(true);
+    mocks.tauri.journalFileState.mockResolvedValue('present');
     mocks.tauri.isJournalUnlocked.mockResolvedValue(false);
 
     await refreshAuthState();

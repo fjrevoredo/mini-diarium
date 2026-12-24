@@ -121,6 +121,18 @@
       "opening": "打开中...",
       "recoverFromBackup": "从备份文件恢复日记…"
     },
+    "unavailable": {
+      "missingTitle": "找不到日记文件",
+      "unreachableTitle": "无法访问日记的位置",
+      "missingMessage": "文件夹存在，但其中没有日记文件。",
+      "unreachableMessage": "Fenmark 无法读取此位置。您的日记不一定已丢失。",
+      "stepDrive": "如果日记位于外部驱动器或网络驱动器上，请连接该驱动器，然后返回列表并重新打开日记。",
+      "stepMoved": "如果您移动或重命名了该文件或其文件夹，请从列表中删除该日记，然后使用“打开已有日记”选择新位置的文件。",
+      "stepLocalOnly": "此日记没有密码，其密钥与此列表项保存在一起。请不要将其从列表中删除：没有密钥，就无法打开该文件。如果您移动或重命名了该文件或其文件夹，请将其放回上述路径。",
+      "removeFromList": "从列表中删除",
+      "createHere": "在此处新建日记",
+      "createHereHint": "这会创建一个空日记，不会恢复丢失的文件。"
+    },
     "prompt": {
       "title": "Fenmark",
       "unlockFallback": "解锁您的日记",
@@ -956,6 +968,7 @@
   "errors": {
     "incorrectPassword": "密码错误。",
     "decryptionFailed": "解密失败。可能是密钥文件错误或数据已损坏。",
+    "journalUnreachable": "无法访问此日记的位置。请连接驱动器或检查文件夹，然后重试。",
     "journalNotUnlocked": "请先解锁日记。",
     "journalTooNew": "此日记需要更新版本的应用。请更新应用后再打开。",
     "backupTooNew": "此备份需要更新版本的应用。请更新应用后再查看或恢复。",

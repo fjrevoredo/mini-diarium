@@ -176,6 +176,23 @@ const en = {
       submit: 'Recover journal',
       working: 'Recovering…',
     },
+    /** JournalUnavailable */
+    unavailable: {
+      missingTitle: 'Journal file not found',
+      unreachableTitle: 'Journal location not reachable',
+      missingMessage: 'The folder is there, but the journal file is not in it.',
+      unreachableMessage:
+        'Fenmark cannot read this location. Your journal is not necessarily lost.',
+      stepDrive:
+        'If the journal is on an external or network drive, connect the drive. Then go back to the list and open the journal again.',
+      stepMoved:
+        'If you moved or renamed the file or its folder, remove the journal from the list. Then use “Open Existing” to select the file in its new place.',
+      stepLocalOnly:
+        'This journal has no password, and its key is saved with this list entry. Do not remove it from the list: without the key, nothing can open the file. If you moved or renamed the file or its folder, put it back at the path above.',
+      removeFromList: 'Remove from list',
+      createHere: 'Create a new journal here',
+      createHereHint: 'This makes an empty journal. It does not bring back the missing file.',
+    },
     /** PasswordPrompt */
     prompt: {
       title: 'Fenmark',
@@ -1149,6 +1166,8 @@ const en = {
     incorrectPassword: 'Incorrect password.',
     decryptionFailed:
       'Could not decrypt. The key file may be incorrect or the data may be corrupted.',
+    journalUnreachable:
+      'The location of this journal is not reachable. Connect the drive or check the folder, then try again.',
     journalNotUnlocked: 'Please unlock your journal first.',
     journalTooNew: 'This journal requires a newer version of the app. Update the app to open it.',
     backupTooNew:

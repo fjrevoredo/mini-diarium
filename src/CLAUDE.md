@@ -194,6 +194,7 @@ These are used by E2E tests — **do not remove** from components.
 | `BackupFolderSection.tsx` | Flatpak hint, result notices, and the waiting state with its retry button and last-copy line | `backup-folder-flatpak`, `backup-folder-notices`, `backup-folder-waiting`, `backup-folder-retry`, `backup-folder-last-copy` |
 | `BackupFolderSection.tsx` | Dialog buttons: move or leave existing backups, make a new list | `backup-folder-move`, `backup-folder-leave`, `backup-folder-rebuild` |
 | `BackupsPanel.tsx` | Row badges of a copy that waits for the folder, or that was changed or damaged | `backups-item-pending`, `backups-item-damaged` |
+| `JournalUnavailable.tsx` | Screen for a saved journal whose file is missing or not reachable, and its button to create a new journal | `journal-unavailable-screen`, `journal-missing-create-button` |
 | `JournalPicker.tsx` | Opens the recovery of a journal from a backup file | `recover-journal-button` |
 | `RecoverJournalForm.tsx` | Recovery form, backup details, name, location and submit | `recover-journal-form`, `recover-journal-info`, `recover-journal-name`, `recover-journal-location`, `recover-journal-submit` |
 | `BackupsPanel.tsx` | Panel root (Preferences → Backups and the pre-auth view) | `backups-panel` |

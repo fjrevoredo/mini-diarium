@@ -121,6 +121,18 @@
       "opening": "Ouverture...",
       "recoverFromBackup": "Récupérer un journal à partir d’une sauvegarde…"
     },
+    "unavailable": {
+      "missingTitle": "Fichier du journal introuvable",
+      "unreachableTitle": "Emplacement du journal inaccessible",
+      "missingMessage": "Le dossier est bien là, mais le fichier du journal ne s’y trouve pas.",
+      "unreachableMessage": "Fenmark ne peut pas lire cet emplacement. Votre journal n’est pas forcément perdu.",
+      "stepDrive": "Si le journal se trouve sur un disque externe ou réseau, connectez le disque. Revenez ensuite à la liste et ouvrez à nouveau le journal.",
+      "stepMoved": "Si vous avez déplacé ou renommé le fichier ou son dossier, supprimez le journal de la liste. Utilisez ensuite « Ouvrir un journal existant » pour sélectionner le fichier à son nouvel emplacement.",
+      "stepLocalOnly": "Ce journal n’a pas de mot de passe et sa clé est enregistrée avec cette entrée de la liste. Ne le supprimez pas de la liste : sans la clé, rien ne peut ouvrir le fichier. Si vous avez déplacé ou renommé le fichier ou son dossier, remettez-le au chemin ci-dessus.",
+      "removeFromList": "Supprimer de la liste",
+      "createHere": "Créer un nouveau journal ici",
+      "createHereHint": "Cela crée un journal vide. Le fichier manquant n’est pas récupéré."
+    },
     "prompt": {
       "title": "Fenmark",
       "unlockFallback": "Déverrouiller votre journal",
@@ -956,6 +968,7 @@
   "errors": {
     "incorrectPassword": "Mot de passe incorrect.",
     "decryptionFailed": "Impossible de déchiffrer. Le fichier clé peut être incorrect ou les données peuvent être corrompues.",
+    "journalUnreachable": "L’emplacement de ce journal est inaccessible. Connectez le disque ou vérifiez le dossier, puis réessayez.",
     "journalNotUnlocked": "Veuillez d'abord déverrouiller votre journal.",
     "journalTooNew": "Ce journal nécessite une version plus récente de l'application. Mettez à jour l'application pour l'ouvrir.",
     "backupTooNew": "Cette sauvegarde nécessite une version plus récente de l'application. Mettez à jour l'application pour l'inspecter ou la restaurer.",

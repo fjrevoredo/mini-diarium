@@ -120,6 +120,9 @@ export async function setFeatureFlag(flag: string, enabled: boolean): Promise<vo
 export async function authenticate(password: string): Promise<void> {
   const authScreen = await browser.waitUntil(
     async () => {
+      // The seeded journal has no file yet, so a clean run starts on the missing-file screen.
+      const missing = $('[data-testid="journal-missing-create-button"]');
+      if (await missing.isDisplayed().catch(() => false)) await missing.click();
       const create = await $('[data-testid="password-create-input"]')
         .isDisplayed()
         .catch(() => false);

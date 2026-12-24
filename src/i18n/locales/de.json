@@ -121,6 +121,18 @@
       "opening": "Öffne...",
       "recoverFromBackup": "Tagebuch aus einer Sicherungsdatei wiederherstellen…"
     },
+    "unavailable": {
+      "missingTitle": "Tagebuchdatei nicht gefunden",
+      "unreachableTitle": "Speicherort des Tagebuchs nicht erreichbar",
+      "missingMessage": "Der Ordner ist vorhanden, aber die Tagebuchdatei ist nicht darin.",
+      "unreachableMessage": "Fenmark kann diesen Speicherort nicht lesen. Dein Tagebuch ist nicht unbedingt verloren.",
+      "stepDrive": "Wenn das Tagebuch auf einem externen Laufwerk oder Netzlaufwerk liegt, verbinde das Laufwerk. Gehe dann zurück zur Liste und öffne das Tagebuch erneut.",
+      "stepMoved": "Wenn du die Datei oder ihren Ordner verschoben oder umbenannt hast, entferne das Tagebuch aus der Liste. Wähle dann mit „Vorhandenes öffnen“ die Datei an ihrem neuen Ort aus.",
+      "stepLocalOnly": "Dieses Tagebuch hat kein Passwort, und sein Schlüssel ist mit diesem Listeneintrag gespeichert. Entferne es nicht aus der Liste: Ohne den Schlüssel lässt sich die Datei nicht mehr öffnen. Wenn du die Datei oder ihren Ordner verschoben oder umbenannt hast, stelle den oben angezeigten Pfad wieder her.",
+      "removeFromList": "Aus der Liste entfernen",
+      "createHere": "Hier ein neues Tagebuch erstellen",
+      "createHereHint": "Dadurch entsteht ein leeres Tagebuch. Die fehlende Datei kommt dadurch nicht zurück."
+    },
     "prompt": {
       "title": "Fenmark",
       "unlockFallback": "Tagebuch entsperren",
@@ -956,6 +968,7 @@
   "errors": {
     "incorrectPassword": "Falsches Passwort.",
     "decryptionFailed": "Entschlüsselung fehlgeschlagen. Die Schlüsseldatei könnte falsch sein oder die Daten beschädigt.",
+    "journalUnreachable": "Der Speicherort dieses Tagebuchs ist nicht erreichbar. Verbinde das Laufwerk oder prüfe den Ordner und versuche es dann erneut.",
     "journalNotUnlocked": "Bitte entsperre zuerst dein Tagebuch.",
     "journalTooNew": "Dieses Tagebuch benötigt eine neuere Version der App. Aktualisiere die App, um es zu öffnen.",
     "backupTooNew": "Diese Sicherung benötigt eine neuere Version der App. Aktualisiere die App, um sie anzusehen oder wiederherzustellen.",

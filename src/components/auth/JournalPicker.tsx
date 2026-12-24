@@ -1,27 +1,20 @@
 import { createSignal, onSettled, For, Show } from 'solid-js';
-import { Dialog } from '../ui/Dialog';
 import { open, save } from '../../lib/dialog';
 import {
   journals,
   activeJournalId,
   switchJournal,
   addJournal,
-  removeJournal,
   renameJournal,
 } from '../../state/journals';
-import { refreshAuthState, error as authError } from '../../state/auth';
+import { refreshAuthState, resetAuthTransientState, error as authError } from '../../state/auth';
 import { isFlatpak, loadPlatformInfo } from '../../state/platform';
-import {
-  checkJournalPath,
-  getBackupPlaces,
-  getDefaultJournalDir,
-  type BackupPlaces,
-} from '../../lib/tauri';
+import { checkJournalPath, getDefaultJournalDir } from '../../lib/tauri';
 import { mapTauriError } from '../../lib/errors';
 import { joinDialogPath, splitDialogPath } from '../../lib/native-path';
 import { useI18n } from '../../i18n';
-import BackupPlace from '../backups/BackupPlace';
 import RecoverJournalForm from './RecoverJournalForm';
+import RemoveJournalDialog, { createJournalRemoval } from './RemoveJournalDialog';
 import Wordmark from '../brand/Wordmark';
 
 type AddMode = null | 'create' | 'open' | 'recover';
@@ -31,6 +24,11 @@ export default function JournalPicker() {
 
   const [isWorking, setIsWorking] = createSignal(false);
   const [localError, setLocalError] = createSignal<string | null>(null);
+  /** Replaces the shown message, also one that an earlier screen left in the auth state. */
+  const showError = (message: string | null) => {
+    resetAuthTransientState();
+    setLocalError(message);
+  };
   const [addMode, setAddMode] = createSignal<AddMode>(null);
   const [newName, setNewName] = createSignal('');
   const [newDir, setNewDir] = createSignal('');
@@ -48,59 +46,23 @@ export default function JournalPicker() {
   });
 
   const handleOpen = async (id: string) => {
-    setLocalError(null);
+    showError(null);
     setIsWorking(true);
     try {
       await switchJournal(id);
       await refreshAuthState();
     } catch (err) {
-      setLocalError(mapTauriError(err, t));
+      showError(mapTauriError(err, t));
     } finally {
       setIsWorking(false);
     }
   };
 
-  const [removing, setRemoving] = createSignal<string | null>(null);
-  const [deleteSafety, setDeleteSafety] = createSignal(false);
-  // Backups that exist only on this device. The removal deletes them, so it needs a consent.
-  const [places, setPlaces] = createSignal<BackupPlaces | null>(null);
-  const waiting = () => places()?.waiting?.count ?? 0;
-  const [waitingConfirmed, setWaitingConfirmed] = createSignal(false);
-  const canRemove = () => waiting() === 0 || waitingConfirmed();
-
-  const askRemove = async (id: string) => {
-    setLocalError(null);
-    setIsWorking(true);
-    try {
-      const found = await getBackupPlaces(id);
-      setDeleteSafety(false);
-      setWaitingConfirmed(false);
-      setPlaces(found);
-      setRemoving(id);
-    } catch (err) {
-      setLocalError(mapTauriError(err, t));
-    } finally {
-      setIsWorking(false);
-    }
-  };
-
-  const handleRemove = async () => {
-    const id = removing();
-    if (!id || !canRemove()) return;
-    const destroy = deleteSafety();
-    const confirmed = waiting();
-    setRemoving(null);
-    setLocalError(null);
-    setIsWorking(true);
-    try {
-      if (await removeJournal(id, destroy, confirmed))
-        setLocalError(t('prefs.backups.deleteFailed'));
-    } catch (err) {
-      setLocalError(mapTauriError(err, t));
-    } finally {
-      setIsWorking(false);
-    }
-  };
+  const removal = createJournalRemoval({
+    setIsWorking,
+    setError: showError,
+    onRemoved: (notice) => showError(notice ?? null),
+  });
 
   const handleStartRename = (id: string, currentName: string) => {
     setRenamingId(id);
@@ -115,24 +77,24 @@ export default function JournalPicker() {
       try {
         await renameJournal(id, name);
       } catch (err) {
-        setLocalError(mapTauriError(err, t));
+        showError(mapTauriError(err, t));
       }
     }
     setRenamingId(null);
   };
 
   const handleUseDefaultLocation = async () => {
-    setLocalError(null);
+    showError(null);
     try {
       setNewDir(await getDefaultJournalDir());
     } catch (err) {
-      setLocalError(mapTauriError(err, t));
+      showError(mapTauriError(err, t));
     }
   };
 
   /** Flatpak-only: overrides the pre-filled default location for the dialog-free create form. */
   const handleBrowseCreateFolder = async () => {
-    setLocalError(null);
+    showError(null);
     const selected = await open({
       directory: true,
       multiple: false,
@@ -152,7 +114,7 @@ export default function JournalPicker() {
    * with an editable Filename field instead.
    */
   const handleStartCreate = async () => {
-    setLocalError(null);
+    showError(null);
     setPathConflict(false);
 
     if (isFlatpak()) {
@@ -166,7 +128,7 @@ export default function JournalPicker() {
     try {
       defaultDir = await getDefaultJournalDir();
     } catch (err) {
-      setLocalError(mapTauriError(err, t));
+      showError(mapTauriError(err, t));
       return;
     }
     const selected = await save({
@@ -189,7 +151,7 @@ export default function JournalPicker() {
     const name = newName().trim();
     const dir = newDir();
     if (!name) {
-      setLocalError(t('auth.picker.nameRequired'));
+      showError(t('auth.picker.nameRequired'));
       return;
     }
     // Flatpak's Filename field is free text, so it is normalized here, before the existence
@@ -197,28 +159,28 @@ export default function JournalPicker() {
     // below and the path registered by addJournal are the same string.
     const filename = isFlatpak() ? dbFilename()?.trim() || 'diary.db' : dbFilename();
     if (isFlatpak()) setDbFilename(filename);
-    setLocalError(null);
+    showError(null);
     setPathConflict(false);
     setIsWorking(true);
     try {
       const exists = await checkJournalPath(joinDialogPath(dir, filename ?? 'diary.db'));
       if (exists) {
-        setLocalError(t('auth.picker.alreadyExistsError'));
+        showError(t('auth.picker.alreadyExistsError'));
         setPathConflict(true);
         setIsWorking(false);
         return;
       }
       const journal = await addJournal(name, dir, filename);
       await switchJournal(journal.id);
-      await refreshAuthState();
+      await refreshAuthState({ expectNew: true });
     } catch (err) {
-      setLocalError(mapTauriError(err, t));
+      showError(mapTauriError(err, t));
       setIsWorking(false);
     }
   };
 
   const handleBrowseOpen = async () => {
-    setLocalError(null);
+    showError(null);
     const selected = await open({
       filters: [{ name: 'Database Files', extensions: ['db'] }],
       multiple: false,
@@ -229,7 +191,7 @@ export default function JournalPicker() {
 
     const found = await checkJournalPath(selected);
     if (!found) {
-      setLocalError(t('auth.picker.noJournalFound'));
+      showError(t('auth.picker.noJournalFound'));
       setAddMode('open');
       return;
     }
@@ -247,23 +209,23 @@ export default function JournalPicker() {
     const name = newName().trim();
     const dir = newDir();
     if (!name) {
-      setLocalError(t('auth.picker.nameRequired'));
+      showError(t('auth.picker.nameRequired'));
       return;
     }
-    setLocalError(null);
+    showError(null);
     setIsWorking(true);
     try {
       const journal = await addJournal(name, dir, dbFilename());
       await switchJournal(journal.id);
       await refreshAuthState();
     } catch (err) {
-      setLocalError(mapTauriError(err, t));
+      showError(mapTauriError(err, t));
       setIsWorking(false);
     }
   };
 
   const handleStartRecover = async () => {
-    setLocalError(null);
+    showError(null);
     const selected = await open({
       filters: [{ name: 'Database Files', extensions: ['db'] }],
       multiple: false,
@@ -281,7 +243,7 @@ export default function JournalPicker() {
     setNewDir('');
     setDbFilename(undefined);
     setPathConflict(false);
-    setLocalError(null);
+    showError(null);
   };
 
   const displayError = () => localError() ?? authError();
@@ -293,69 +255,7 @@ export default function JournalPicker() {
     >
       <div class="my-auto w-full max-w-md">
         <div class="rounded-lg bg-primary px-8 py-8 shadow-lg">
-          <Dialog
-            open={removing() !== null}
-            onOpenChange={(open) => {
-              if (!open) setRemoving(null);
-            }}
-          >
-            <Dialog.Portal>
-              <Dialog.Overlay
-                class="fixed inset-0 z-50"
-                style={{ 'background-color': 'var(--overlay-bg)' }}
-              />
-              <div class="fixed inset-0 z-50 flex items-center justify-center">
-                <Dialog.Content class="max-h-full overflow-y-auto max-w-md bg-primary text-primary p-6 rounded-lg shadow-lg space-y-4">
-                  <Dialog.Title class="font-semibold">
-                    {t('auth.picker.confirmRemoveTitle')}
-                  </Dialog.Title>
-                  <Dialog.Description>{t('auth.picker.confirmRemoveMessage')}</Dialog.Description>
-                  <Show when={places()?.user}>
-                    <div class="space-y-1 text-sm">
-                      <p>{t('auth.picker.userBackupsStay')}</p>
-                      <BackupPlace path={places()?.user} />
-                    </div>
-                  </Show>
-                  <label class="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={deleteSafety()}
-                      onInput={(e) => setDeleteSafety(e.currentTarget.checked)}
-                    />
-                    {t('prefs.backups.deleteSafety')}
-                  </label>
-                  <BackupPlace path={places()?.safety} />
-                  <Show when={waiting() > 0}>
-                    <div role="alert" class="rounded-md bg-error p-3 space-y-2 text-sm text-error">
-                      <p>{t('auth.picker.waitingBackups', { count: waiting() })}</p>
-                      <BackupPlace path={places()?.waiting?.path} />
-                      <label class="flex items-center gap-2 font-medium">
-                        <input
-                          type="checkbox"
-                          checked={waitingConfirmed()}
-                          onInput={(e) => setWaitingConfirmed(e.currentTarget.checked)}
-                        />
-                        {t('auth.picker.confirmWaitingBackups')}
-                      </label>
-                    </div>
-                  </Show>
-                  <div class="flex justify-end gap-3">
-                    <button type="button" class="px-3 py-2" onClick={() => setRemoving(null)}>
-                      {t('common.cancel')}
-                    </button>
-                    <button
-                      type="button"
-                      class="text-error px-3 py-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                      disabled={!canRemove()}
-                      onClick={handleRemove}
-                    >
-                      {t('auth.picker.removeButton')}
-                    </button>
-                  </div>
-                </Dialog.Content>
-              </div>
-            </Dialog.Portal>
-          </Dialog>
+          <RemoveJournalDialog removal={removal} />
           {/* Header */}
           <div class="mb-3 flex justify-center">
             <img src="/logo-transparent.svg" alt="" class="h-16 w-16 rounded-xl" />
@@ -436,7 +336,7 @@ export default function JournalPicker() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => askRemove(journal.id)}
+                          onClick={() => removal.ask(journal.id)}
                           disabled={isWorking()}
                           class="rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-destructive hover:bg-hover focus:outline-none focus:ring-2 focus:ring-red-400 disabled:opacity-50 disabled:cursor-not-allowed"
                         >

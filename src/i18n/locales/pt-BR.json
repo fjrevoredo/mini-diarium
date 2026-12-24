@@ -121,6 +121,18 @@
       "opening": "Abrindo...",
       "recoverFromBackup": "Recuperar um diário de um arquivo de backup…"
     },
+    "unavailable": {
+      "missingTitle": "Arquivo do diário não encontrado",
+      "unreachableTitle": "Local do diário inacessível",
+      "missingMessage": "A pasta está lá, mas o arquivo do diário não está nela.",
+      "unreachableMessage": "O Fenmark não consegue ler este local. Isso não significa que seu diário foi perdido.",
+      "stepDrive": "Se o diário estiver em uma unidade externa ou de rede, conecte a unidade. Depois, volte à lista e abra o diário de novo.",
+      "stepMoved": "Se você moveu ou renomeou o arquivo ou a pasta dele, remova o diário da lista. Depois, use “Abrir existente” para selecionar o arquivo no novo local.",
+      "stepLocalOnly": "Este diário não tem senha, e a chave dele está salva com este item da lista. Não o remova da lista: sem a chave, nada consegue abrir o arquivo. Se você moveu ou renomeou o arquivo ou a pasta dele, coloque-o de volta no caminho acima.",
+      "removeFromList": "Remover da lista",
+      "createHere": "Criar um novo diário aqui",
+      "createHereHint": "Isso cria um diário vazio. O arquivo que falta não é recuperado."
+    },
     "prompt": {
       "title": "Fenmark",
       "unlockFallback": "Desbloqueie seu diário",
@@ -956,6 +968,7 @@
   "errors": {
     "incorrectPassword": "Senha incorreta.",
     "decryptionFailed": "Não foi possível descriptografar. O arquivo de chave pode estar incorreto ou os dados podem estar corrompidos.",
+    "journalUnreachable": "O local deste diário está inacessível. Conecte a unidade ou verifique a pasta e tente de novo.",
     "journalNotUnlocked": "Por favor, desbloqueie seu diário primeiro.",
     "journalTooNew": "Este diário requer uma versão mais recente do aplicativo. Atualize o aplicativo para abri-lo.",
     "backupTooNew": "Este backup requer uma versão mais recente do aplicativo. Atualize o aplicativo para inspecioná-lo ou restaurá-lo.",

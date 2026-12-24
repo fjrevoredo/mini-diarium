@@ -83,6 +83,10 @@ vi.mock('./lib/focus-lock', () => ({
 // 'checking' branch. Mocking them keeps this a thin wiring test for App.tsx itself.
 vi.mock('./components/auth/JournalPicker', () => ({ default: () => null }));
 vi.mock('./components/auth/PasswordCreation', () => ({ default: () => null }));
+const { mockJournalUnavailable } = vi.hoisted(() => ({
+  mockJournalUnavailable: vi.fn((_props: { missing: boolean }) => null),
+}));
+vi.mock('./components/auth/JournalUnavailable', () => ({ default: mockJournalUnavailable }));
 vi.mock('./components/auth/PasswordPrompt', () => ({ default: () => null }));
 const { mockMainLayout } = vi.hoisted(() => ({ mockMainLayout: vi.fn(() => null) }));
 vi.mock('./components/layout/MainLayout', () => ({ default: mockMainLayout }));
@@ -92,6 +96,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockAuthState.mockReturnValue('checking');
   setPreferenceState(DEFAULT_PREFERENCES);
+});
+
+describe('App — journal that cannot be opened (TODO-0202)', () => {
+  it.each([
+    ['journal-missing' as const, true],
+    ['journal-unreachable' as const, false],
+  ])('shows the unavailable screen for %s', (state, missing) => {
+    mockAuthState.mockReturnValue(state);
+    renderWithI18n(() => <App />);
+    expect(mockJournalUnavailable).toHaveBeenCalledOnce();
+    expect(mockJournalUnavailable.mock.calls[0][0].missing).toBe(missing);
+  });
 });
 
 describe('App — focus-loss auto-lock wiring (TODO-0068)', () => {

@@ -121,6 +121,18 @@
       "opening": "Abriendo...",
       "recoverFromBackup": "Recuperar un diario desde una copia de seguridad…"
     },
+    "unavailable": {
+      "missingTitle": "No se encontró el archivo del diario",
+      "unreachableTitle": "No se puede acceder a la ubicación del diario",
+      "missingMessage": "La carpeta está ahí, pero el archivo del diario no está en ella.",
+      "unreachableMessage": "Fenmark no puede leer esta ubicación. Eso no significa que tu diario se haya perdido.",
+      "stepDrive": "Si el diario está en una unidad externa o de red, conecta la unidad. Después vuelve a la lista y abre el diario de nuevo.",
+      "stepMoved": "Si moviste o renombraste el archivo o su carpeta, elimina el diario de la lista. Después usa «Abrir existente» para seleccionar el archivo en su nuevo lugar.",
+      "stepLocalOnly": "Este diario no tiene contraseña y su clave está guardada con esta entrada de la lista. No lo elimines de la lista: sin la clave, nada puede abrir el archivo. Si moviste o renombraste el archivo o su carpeta, devuélvelo a la ruta de arriba.",
+      "removeFromList": "Eliminar de la lista",
+      "createHere": "Crear un diario nuevo aquí",
+      "createHereHint": "Esto crea un diario vacío. No recupera el archivo que falta."
+    },
     "prompt": {
       "title": "Fenmark",
       "unlockFallback": "Desbloquea tu diario",
@@ -956,6 +968,7 @@
   "errors": {
     "incorrectPassword": "Contraseña incorrecta.",
     "decryptionFailed": "No se pudo descifrar. El archivo de clave puede ser incorrecto o los datos pueden estar dañados.",
+    "journalUnreachable": "No se puede acceder a la ubicación de este diario. Conecta la unidad o revisa la carpeta e inténtalo de nuevo.",
     "journalNotUnlocked": "Por favor desbloquea tu diario primero.",
     "journalTooNew": "Este diario requiere una versión más reciente de la aplicación. Actualiza la aplicación para abrirlo.",
     "backupTooNew": "Esta copia de seguridad requiere una versión más reciente de la aplicación. Actualiza la aplicación para inspeccionarla o restaurarla.",

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isDamagedBackupList, mapTauriError } from './errors';
-import { defaultT } from '../i18n';
+import { defaultT, type T } from '../i18n';
 
 const en = (key: string) => defaultT(key as Parameters<typeof defaultT>[0]);
 
@@ -60,6 +60,18 @@ describe('mapTauriError', () => {
 
     it('explains a refused journal filename', () => {
       expect(mapTauriError('Invalid journal filename')).toBe(en('errors.invalidJournalFilename'));
+    });
+
+    it('translates the cause of an error that a state module already mapped to English', () => {
+      const german = vi.fn((key: string) => `de:${key}`) as unknown as T;
+      const wrapped = new Error('English text', { cause: 'Journal location is not reachable' });
+      expect(mapTauriError(wrapped, german)).toBe('de:errors.journalUnreachable');
+    });
+
+    it('explains a journal location that is not reachable', () => {
+      expect(mapTauriError('Journal location is not reachable')).toBe(
+        en('errors.journalUnreachable'),
+      );
     });
   });
 

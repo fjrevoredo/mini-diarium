@@ -8,7 +8,7 @@ import type { JournalConfig } from '../../lib/tauri';
 
 const [journals, setJournals] = createSignal<JournalConfig[]>([]);
 const [activeJournalId] = createSignal<string | null>(null);
-const [authError] = createSignal<string | null>(null);
+const [authError, setAuthError] = createSignal<string | null>(null);
 const [isFlatpak, setIsFlatpak] = createSignal(false);
 
 const mocks = vi.hoisted(() => ({
@@ -41,6 +41,7 @@ vi.mock('../../state/auth', () => ({
     return authError;
   },
   refreshAuthState: mocks.refreshAuthState,
+  resetAuthTransientState: () => setAuthError(null),
 }));
 
 vi.mock('../../state/platform', () => ({
@@ -72,6 +73,7 @@ describe('JournalPicker component', () => {
     vi.clearAllMocks();
     setJournals([]);
     setIsFlatpak(false);
+    setAuthError(null);
     flush();
     mocks.switchJournal.mockResolvedValue(undefined);
     mocks.addJournal.mockResolvedValue({
@@ -121,6 +123,38 @@ describe('JournalPicker component', () => {
     expect(screen.getByText(/no journals yet/i)).toBeInTheDocument();
     expect(screen.getByText(/create new journal/i)).toBeInTheDocument();
     expect(screen.getByText(/open existing/i)).toBeInTheDocument();
+  });
+
+  it('clears the notice of an earlier screen when the user starts a new action', async () => {
+    setAuthError('Some backups were not deleted');
+    renderWithI18n(() => <JournalPicker />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Some backups were not deleted');
+    fireEvent.click(screen.getByText(/open existing/i));
+    await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('tells the auth state to expect a new file only after a create', async () => {
+    renderWithI18n(() => <JournalPicker />);
+    await createJournalNamed('New');
+    await vi.waitFor(() =>
+      expect(mocks.refreshAuthState).toHaveBeenCalledExactlyOnceWith({ expectNew: true }),
+    );
+  });
+
+  it('opens a journal of the list without expecting a new file', async () => {
+    setJournals([
+      {
+        id: 'j1',
+        name: 'One',
+        path: '/one',
+        auto_protected: false,
+        require_all_auth: false,
+        db_filename: 'diary.db',
+      },
+    ]);
+    renderWithI18n(() => <JournalPicker />);
+    fireEvent.click(screen.getByTestId('journal-open-button'));
+    await vi.waitFor(() => expect(mocks.refreshAuthState).toHaveBeenCalledExactlyOnceWith());
   });
 
   it.each([false, true])(
