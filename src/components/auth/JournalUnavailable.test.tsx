@@ -106,6 +106,17 @@ describe('JournalUnavailable', () => {
     expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
   });
 
+  it('asks for consent before it deletes the key of a local-only journal', async () => {
+    mocks.autoProtected.mockReturnValue(true);
+    renderWithI18n(() => <JournalUnavailable missing />);
+    await askToRemove();
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /delete the key/i }));
+    flush();
+    confirmRemoval();
+    await vi.waitFor(() => expect(mocks.removeJournal).toHaveBeenCalledWith('j1', false, 0));
+  });
+
   it('gives the list a notice when some backups could not be deleted', async () => {
     mocks.removeJournal.mockResolvedValue(true);
     renderWithI18n(() => <JournalUnavailable missing={false} />);

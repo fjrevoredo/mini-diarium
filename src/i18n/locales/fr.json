@@ -113,6 +113,8 @@
       "userBackupsStay": "Les sauvegardes de ce dossier ne sont pas supprimées.",
       "waitingBackups": "Sauvegardes de ce journal présentes uniquement sur cet appareil : {{ count }}. Elles ne sont pas encore dans le dossier de sauvegarde, et Fenmark les supprime quand vous supprimez le journal de la liste. Pour les garder, annulez, rendez le dossier disponible et ouvrez le journal pour qu’elles soient copiées.",
       "confirmWaitingBackups": "Supprimer ces sauvegardes",
+      "localKeyLoss": "Fenmark ouvre ce journal avec une clé enregistrée uniquement avec cette entrée de la liste. Si vous supprimez le journal de la liste, la clé est supprimée. Si vous n’avez pas ajouté de mot de passe ni de fichier clé, rien ne pourra ensuite ouvrir le fichier du journal ni ses sauvegardes.",
+      "confirmLocalKeyLoss": "Supprimer la clé de ce journal",
       "noJournalFound": "Le fichier sélectionné n'est pas une base de données de journal valide.",
       "nameRequired": "Le nom du journal est obligatoire",
       "chooseFolderTitle": "Choisir l'emplacement",

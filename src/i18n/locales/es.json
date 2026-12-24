@@ -113,6 +113,8 @@
       "userBackupsStay": "Las copias de seguridad de esta carpeta no se borran.",
       "waitingBackups": "Copias de seguridad de este diario que solo están en este dispositivo: {{ count }}. Aún no están en la carpeta de copias, y Fenmark las borra al eliminar el diario. Para conservarlas, cancela, haz que la carpeta esté disponible y abre el diario para que se copien.",
       "confirmWaitingBackups": "Borrar estas copias de seguridad",
+      "localKeyLoss": "Fenmark abre este diario con una clave que está guardada solo con esta entrada de la lista. Al eliminar el diario, la clave se borra. Si no añadiste una contraseña o un archivo de clave, nada podrá abrir después el archivo del diario ni sus copias de seguridad.",
+      "confirmLocalKeyLoss": "Borrar la clave de este diario",
       "noJournalFound": "El archivo seleccionado no es una base de datos de diario válida.",
       "nameRequired": "El nombre del diario es obligatorio",
       "chooseFolderTitle": "Elegir ubicación",

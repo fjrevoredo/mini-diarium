@@ -113,6 +113,8 @@
       "userBackupsStay": "此文件夹中的备份不会被删除。",
       "waitingBackups": "此日记仅存于本设备的备份：{{ count }}。它们尚未复制到备份文件夹，删除日记时 Fenmark 会将其删除。若要保留，请取消，让文件夹可用，然后打开日记以便复制。",
       "confirmWaitingBackups": "删除这些备份",
+      "localKeyLoss": "Fenmark 使用仅与此列表项保存在一起的密钥打开此日记。删除日记时，该密钥也会被删除。如果您没有添加密码或密钥文件，之后将无法打开日记文件及其备份。",
+      "confirmLocalKeyLoss": "删除此日记的密钥",
       "noJournalFound": "所选文件不是有效的日记数据库。",
       "nameRequired": "日记名称必填",
       "chooseFolderTitle": "选择位置",

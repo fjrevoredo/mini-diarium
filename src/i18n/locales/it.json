@@ -113,6 +113,8 @@
       "userBackupsStay": "I backup in questa cartella non vengono eliminati.",
       "waitingBackups": "Backup di questo diario presenti solo su questo dispositivo: {{ count }}. Non sono ancora nella cartella dei backup e Fenmark li elimina quando rimuovi il diario. Per conservarli, annulla, rendi disponibile la cartella e apri il diario in modo che vengano copiati.",
       "confirmWaitingBackups": "Elimina questi backup",
+      "localKeyLoss": "Fenmark apre questo diario con una chiave salvata solo con questa voce dell’elenco. Se rimuovi il diario, la chiave viene eliminata. Se non hai aggiunto una password o un file chiave, niente potrà più aprire il file del diario né i suoi backup.",
+      "confirmLocalKeyLoss": "Elimina la chiave di questo diario",
       "noJournalFound": "Il file selezionato non è un database di diario valido.",
       "nameRequired": "Il nome del diario è obbligatorio",
       "chooseFolderTitle": "Scegli posizione",

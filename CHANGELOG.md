@@ -34,7 +34,7 @@ Template:
 
 # Versions
 
-## [Unreleased]
+## [0.11.0] - Unreleased
 
 ### Added
 
@@ -60,6 +60,7 @@ Template:
 ### Fixed
 
 - **A missing drive does not look like a lost journal** (TODO-0202): If the drive or folder of a journal was not available, Fenmark showed the screen to create a new journal, or looked in its own data folder. It now says that the location is not reachable or that the file is missing, shows the path and tells you what to do. The screen to create a journal appears only when you ask for it. If the file comes back while you create a journal, for example from a sync app, Fenmark stops and does not change it.
+- **Warning before the key of a local-only journal is deleted** (TODO-0203): The key of a local-only journal is saved only with its list entry. The Remove dialog said only that the file stays, but without the key nothing can open the file or its backups. The dialog now warns you and removes the journal only after you confirm.
 - **No false fonts from an exFAT drive on macOS**: If you started Fenmark from an exFAT drive, the font list could contain names that start with `._`. macOS makes these extra files on such drives. The new Plugins screen and the backup folder that you select ignore them too.
 - **Open the backups folder and the plugins folder on Flatpak** (TODO-0177): The sandbox blocked the call to the file manager. Fenmark now asks the desktop portal to open the folder, which needs no new permission. Not yet tested on a real Flatpak build.
 - **An invalid date stops an import before it starts** (TODO-0185): Fenmark now tells you which entry of the file has the invalid date and imports nothing. Before, the Mini Diary and jrnl imports left out such entries without a message, and a plugin could store them under a date that does not exist.
@@ -93,6 +94,7 @@ Template:
 - **Smaller agent instructions**: Removed old and repeated text from the `CLAUDE.md` files, skills and agent files, moved the schema version history to `docs/SCHEMA_HISTORY.md`, and removed the `tauri-v2`, `tiptap` and `exploration-mode` skills from the repository. Rules that were only in private agent notes are now in the guides: comments and suppressions, preference limits, test quality, E2E builds, website CSS, and Microsoft Store secrets.
 - **Plugin catalog policy** (TODO-0186): The project now allows a curated catalog of free plugins on the website; there is still no in-app store, and the app does not connect to the catalog. `SECURITY.md` has a new section on what the plugin sandbox stops and what it cannot stop.
 - **Dependency updates (Dependabot #440, #441, #438, #439)**: Frontend bumps for `@kobalte/core` 2.1.1, `@lucide/solid` 1.94.0, the nine `@tiptap/*` packages 3.35.2, and `marked` 18.4.2; development bumps for `@playwright/test` 1.66.1, `@tauri-apps/cli` 2.13.1, `@testing-library/user-event` 14.6.15, `@types/node` 26.6.12, UnoCSS 66.14.0, `eslint` 10.17.0, `jsdom` 31.3.0, `prettier` 3.10.3, `typescript-eslint` 8.76.0, and `vite` 8.4.5. `Cargo.lock` takes `tauri` 2.13.1, `tauri-build` 2.8.1, `tauri-plugin-window-state` 2.5.1, `serde` 1.0.230, `rand` 0.10.5, `chrono` 0.4.46, `env_logger` 0.11.13, and `sha2` 0.11.3, with their Tauri companion crates. Both npm lockfiles, the Playwright CI pins, and `npmDepsHash` are updated. GitHub Actions pins refreshed for `Swatinem/rust-cache`, `awalsh128/cache-apt-pkgs-action` 2.0.4, `actions/setup-node` 7.2.0, `github/codeql-action` 4.39.6, `cachix/install-nix-action` 32.1.1, and `softprops/action-gh-release` 3.0.6. PR #423 (`windows-sys` 0.101) was rejected under the Tauri coupling rule.
+- **HTML cleaner update** (RUSTSEC-2026-0716): `ammonia` 4.2.7. The advisory did not affect Fenmark, because the import cleaner does not allow the `math` and `set` tags.
 
 ### Security
 

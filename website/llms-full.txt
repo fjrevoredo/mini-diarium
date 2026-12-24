@@ -85,7 +85,7 @@ You can maintain separate journals for different purposes: personal, work, trave
 
 **If a journal does not open:** when the file is missing or its drive is not connected, Fenmark shows the path and what to do. See [Journal file not found](https://fenmark.app/docs/faq/#my-journal-file-is-not-found-or-not-reachable-what-can-i-do).
 
-**Removing a journal:** Remove a journal entry from the Journal Picker. This only removes it from the configured list; the journal files on disk are not deleted. Removing the last configured journal is allowed and leaves the picker in an empty state.
+**Removing a journal:** Remove a journal entry from the Journal Picker. This only removes it from the configured list; the journal files on disk are not deleted. The entry of a [local-only journal](#local-only-journals-no-password) also holds its key, and the removal deletes that key. If you did not add a password or a key file, nothing can open the file or its backups after that. The dialog warns you, and you must select **Delete the key of this journal** before you can remove it. Removing the last configured journal is allowed and leaves the picker in an empty state.
 
 If you only have one journal, the Journal Picker simply shows that single journal as the only choice.
 
@@ -1118,7 +1118,7 @@ Safety backups stay in the application data directory even when you move the jou
 - macOS — `~/Library/Application Support/com.minidiarium/safety/<id>/`
 - Linux — `$XDG_DATA_HOME/com.minidiarium/safety/<id>/`, normally under `~/.local/share`
 
-**Remove** in the journal picker leaves the database and user backups alone. Select the deletion checkbox only if you also want to remove the safety copies. Otherwise Fenmark keeps them separately and can clean them up after the newest copy is more than 12 months old. Adding the journal again starts a new safety list. If you selected a backup folder, the backups in that folder stay, but backups that still wait on this device are deleted with the journal. The dialog shows the folder of each group of backups and the number of waiting ones. Fenmark removes the journal only after you select **Delete these backups**.
+**Remove** in the journal picker leaves the database and user backups alone. Select the deletion checkbox only if you also want to remove the safety copies. Otherwise Fenmark keeps them separately and can clean them up after the newest copy is more than 12 months old. Adding the journal again starts a new safety list. If you selected a backup folder, the backups in that folder stay, but backups that still wait on this device are deleted with the journal. The dialog shows the folder of each group of backups and the number of waiting ones. Fenmark removes the journal only after you select **Delete these backups**. For a local-only journal, you must also select **Delete the key of this journal**, because without that key nothing can open its backups unless you added a password or a key file.
 
 ## Choose a Backup Folder
 
