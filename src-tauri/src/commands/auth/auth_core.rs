@@ -8,6 +8,10 @@ use zeroize::Zeroizing;
 
 use super::DiaryState;
 
+const ALREADY_EXISTS: &str = "Journal already exists";
+/// The UI translates this exact text (`src/lib/errors.ts`).
+const UNREACHABLE: &str = "Journal location is not reachable";
+
 #[derive(Debug, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum MultiAuthCredential {
@@ -209,9 +213,7 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
     );
 
     state.ensure_journal_selected(&db_path)?;
-    if !db_path.exists() {
-        return Err("No journal found. Please create one first.".to_string());
-    }
+    ensure_file_present(&db_path)?;
 
     let (db_conn, label) = match mode {
         UnlockMode::Password(password) => {
@@ -304,25 +306,74 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
     Ok(())
 }
 
+/// Refuses to unlock a journal without its file. An unplugged drive is not a missing journal.
+fn ensure_file_present(db_path: &std::path::Path) -> Result<(), String> {
+    match JournalFileState::of(db_path) {
+        JournalFileState::Present => Ok(()),
+        JournalFileState::Absent => Err("No journal found. Please create one first.".to_string()),
+        JournalFileState::Unreachable => Err(UNREACHABLE.to_string()),
+    }
+}
+
+/// Refuses to create a journal unless its folder is reachable and holds no file of that name.
+/// Also refuses when the list entry holds a local key: it is the only key of the file that is
+/// not there now, and a new journal replaces it.
+fn ensure_can_create(state: &DiaryState, db_path: &std::path::Path) -> Result<(), String> {
+    state.ensure_journal_selected(db_path)?;
+    match JournalFileState::of(db_path) {
+        JournalFileState::Absent => {}
+        JournalFileState::Present => return Err(ALREADY_EXISTS.to_string()),
+        JournalFileState::Unreachable => return Err(UNREACHABLE.to_string()),
+    }
+    let active_id = crate::config::load_active_journal_id(&state.app_data_dir);
+    let has_local_key = crate::config::strict_journals(&state.app_data_dir)?
+        .iter()
+        .any(|j| active_id.as_deref() == Some(j.id.as_str()) && j.auto_key.is_some());
+    if has_local_key {
+        return Err("This journal already has a local key".to_string());
+    }
+    Ok(())
+}
+
+/// Runs `create` on a file that this call made. SQLite opens a file that is already there, so
+/// without the reservation a journal that appears after the check (for example from a sync
+/// client) would get a second key. A failed `create` leaves no file.
+fn create_in_new_file(
+    db_path: &std::path::Path,
+    create: impl FnOnce() -> Result<crate::db::DatabaseConnection, String>,
+) -> Result<crate::db::DatabaseConnection, String> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(db_path)
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => ALREADY_EXISTS.to_string(),
+            _ => format!("Failed to create the journal file: {e}"),
+        })?;
+    let created = create();
+    if created.is_err() {
+        let _ = std::fs::remove_file(db_path);
+    }
+    created
+}
+
 /// Creates a new encrypted diary database
 #[tauri::command]
 pub fn create_diary(password: String, state: State<DiaryState>) -> Result<(), String> {
     let db_path = state.paths()?.db_path;
 
-    state.ensure_journal_selected(&db_path)?;
-    if db_path.exists() {
-        return Err("Journal already exists".to_string());
-    }
+    ensure_can_create(&state, &db_path)?;
 
     // Log the raw cause before it is sanitized for the UI. `create_diary` used to log nothing,
     // so the real reason a journal could not be created never reached anyone — a Flathub user
     // spent two weeks blocked behind a generic "check your permissions" message. Error text
     // only: `db_path` must not appear at Info-and-above (see src-tauri/CLAUDE.md Gotcha #10).
     // `map_err`, not `inspect_err`: the latter is stable only since 1.76 and the MSRV is 1.75.
-    let db_conn = create_database(&db_path, password).map_err(|e| {
-        log::error!("Journal creation failed: {e}");
-        e
-    })?;
+    let db_conn =
+        create_in_new_file(&db_path, || create_database(&db_path, password)).map_err(|e| {
+            log::error!("Journal creation failed: {e}");
+            e
+        })?;
 
     let mut db_state = state
         .db
@@ -370,11 +421,60 @@ pub fn check_diary_path(path: String) -> Result<bool, String> {
     Ok(path.is_file())
 }
 
-/// Checks if a diary file exists
+/// What is at the database path of the selected journal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum JournalFileState {
+    /// The file is there.
+    Present,
+    /// The folder can be read and holds no such file.
+    Absent,
+    /// It is not possible to tell, or a new journal cannot be made there.
+    Unreachable,
+}
+
+impl JournalFileState {
+    fn of(db_path: &std::path::Path) -> Self {
+        // A path of another operating system can be relative here. It must not resolve against
+        // the working folder of the process.
+        if !db_path.is_absolute() {
+            return Self::Unreachable;
+        }
+        match db_path.try_exists() {
+            Ok(true) if db_path.is_file() => Self::Present,
+            // A link whose target is gone still has an entry of its own.
+            Ok(false) if matches!(db_path.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) => {
+                Self::of_free_name(
+                    db_path,
+                    db_path.parent().is_some_and(std::path::Path::is_dir),
+                )
+            }
+            _ => Self::Unreachable,
+        }
+    }
+
+    /// The state of a path without a file. A new journal needs more files beside it, and a
+    /// document-portal folder does not allow them.
+    fn of_free_name(db_path: &std::path::Path, folder_is_reachable: bool) -> Self {
+        if folder_is_reachable && !crate::config::is_portal_path(&db_path.to_string_lossy()) {
+            Self::Absent
+        } else {
+            Self::Unreachable
+        }
+    }
+}
+
+/// Reports whether the file of the selected journal is present, absent or not reachable.
+///
+/// Off the event thread: a network share that is offline can take many seconds to answer.
 #[tauri::command]
-pub fn diary_exists(state: State<DiaryState>) -> Result<bool, String> {
-    let db_path = state.paths()?.db_path;
-    Ok(db_path.exists())
+pub async fn journal_file_state(app: AppHandle) -> Result<JournalFileState, String> {
+    super::super::run_blocking(app, |app| {
+        let file_state = JournalFileState::of(&app.state::<DiaryState>().paths()?.db_path);
+        log::debug!("Journal file state: {file_state:?}");
+        Ok(file_state)
+    })
+    .await
 }
 
 /// Checks if the diary is currently unlocked
@@ -502,10 +602,7 @@ pub fn create_diary_auto(state: State<DiaryState>) -> Result<(), String> {
 fn create_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
     let db_path = state.paths()?.db_path;
 
-    state.ensure_journal_selected(&db_path)?;
-    if db_path.exists() {
-        return Err("Journal already exists".to_string());
-    }
+    ensure_can_create(state, &db_path)?;
 
     // Generate a 32-byte random local key.
     // Zeroizing<T> auto-zeroizes on drop — ensures memory is wiped even on early return via `?`.
@@ -521,10 +618,11 @@ fn create_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
     crate::config::save_journal_auto_key(&state.app_data_dir, &active_id, Some(&auto_key_hex))?;
 
     // Create the database. auto_key_bytes drops (and zeroizes) at end of scope regardless of outcome.
-    let db_conn = create_database_auto(&db_path, &auto_key_bytes).inspect_err(|_| {
-        // Roll back config change on failure
-        let _ = crate::config::save_journal_auto_key(&state.app_data_dir, &active_id, None);
-    })?;
+    let db_conn = create_in_new_file(&db_path, || create_database_auto(&db_path, &auto_key_bytes))
+        .inspect_err(|_| {
+            // Roll back config change on failure
+            let _ = crate::config::save_journal_auto_key(&state.app_data_dir, &active_id, None);
+        })?;
     // auto_key_bytes zeroizes here on drop (Zeroizing<T>)
 
     let mut db_state = state
@@ -562,9 +660,7 @@ pub fn unlock_diary_auto(state: State<DiaryState>) -> Result<(), String> {
     );
 
     state.ensure_journal_selected(&db_path)?;
-    if !db_path.exists() {
-        return Err("No journal found. Please create one first.".to_string());
-    }
+    ensure_file_present(&db_path)?;
 
     // Load auto key from config
     let active_id = crate::config::load_active_journal_id(&state.app_data_dir)
@@ -630,6 +726,7 @@ pub fn unlock_diary_all_methods(
 #[cfg(test)]
 mod tests {
     use super::super::test_helpers::*;
+    use super::JournalFileState;
     use crate::db::{create_database, open_database};
 
     fn configure_auto_journal(state: &super::DiaryState) {
@@ -670,14 +767,16 @@ mod tests {
     #[test]
     fn test_create_diary_auto_clears_key_and_preserves_database_error() {
         let (fixture, state, _db_path, _backups_dir) = make_state("auto_create_failure");
-        let blocker = fixture.path().join("not-a-directory");
-        std::fs::write(&blocker, b"block database creation").unwrap();
-        let blocked_path = blocker.join("diary.db");
+        // The folder is reachable and the file is absent, but SQLite cannot open its rollback
+        // journal, because a folder has that name.
+        let blocked_path = fixture.path().join("blocked.db");
+        std::fs::create_dir(fixture.path().join("blocked.db-journal")).unwrap();
         state.paths.lock().unwrap().db_path = blocked_path.clone();
         configure_auto_journal(&state);
         let expected_error = crate::db::create_database_auto(&blocked_path, &[0; 32])
             .err()
             .unwrap();
+        let _ = std::fs::remove_file(&blocked_path);
 
         let error = super::create_diary_auto_inner(&state).unwrap_err();
 
@@ -687,6 +786,203 @@ mod tests {
         let journals = crate::config::load_journals(&state.app_data_dir);
         assert_eq!(journals.len(), 1);
         assert!(journals[0].auto_key.is_none());
+    }
+
+    #[test]
+    fn test_journal_file_state_present_and_absent() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("diary.db");
+        assert_eq!(JournalFileState::of(&db_path), JournalFileState::Absent);
+        std::fs::write(&db_path, b"test").unwrap();
+        assert_eq!(JournalFileState::of(&db_path), JournalFileState::Present);
+    }
+
+    #[test]
+    fn test_journal_file_state_unreachable_when_folder_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("unplugged").join("diary.db");
+        assert_eq!(
+            JournalFileState::of(&db_path),
+            JournalFileState::Unreachable
+        );
+        assert!(!db_path.parent().unwrap().exists());
+    }
+
+    #[test]
+    fn test_journal_file_state_unreachable_when_folder_is_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("not-a-folder");
+        std::fs::write(&blocker, b"test").unwrap();
+        assert_eq!(
+            JournalFileState::of(&blocker.join("diary.db")),
+            JournalFileState::Unreachable
+        );
+    }
+
+    #[test]
+    fn test_journal_file_state_unreachable_when_a_folder_has_the_file_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("diary.db");
+        std::fs::create_dir(&db_path).unwrap();
+        assert_eq!(
+            JournalFileState::of(&db_path),
+            JournalFileState::Unreachable
+        );
+    }
+
+    /// A saved path of another operating system must not resolve against the working folder.
+    #[test]
+    fn test_journal_file_state_unreachable_for_a_relative_path() {
+        assert_eq!(
+            JournalFileState::of(std::path::Path::new("no-such-file.db")),
+            JournalFileState::Unreachable
+        );
+    }
+
+    #[test]
+    fn test_journal_file_state_unreachable_for_an_absent_portal_file() {
+        for (path, expected) in [
+            (
+                "/run/user/1000/doc/ab12/diary.db",
+                JournalFileState::Unreachable,
+            ),
+            (
+                "/run/flatpak/doc/ab12/diary.db",
+                JournalFileState::Unreachable,
+            ),
+            ("/home/user/diary.db", JournalFileState::Absent),
+        ] {
+            let found = JournalFileState::of_free_name(std::path::Path::new(path), true);
+            assert_eq!(found, expected, "{path}");
+        }
+    }
+
+    #[test]
+    fn test_a_file_that_appears_after_the_check_is_not_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("diary.db");
+        std::fs::write(&db_path, b"synced journal").unwrap();
+
+        let error = super::create_in_new_file(&db_path, || panic!("must not run"))
+            .err()
+            .unwrap();
+
+        assert_eq!(error, "Journal already exists");
+        assert_eq!(std::fs::read(&db_path).unwrap(), b"synced journal");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_journal_file_state_unreachable_without_folder_permission() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("denied");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // The root user can read every folder, so the check has no meaning there.
+        let is_root = std::fs::read_dir(&folder).is_ok();
+        let found = JournalFileState::of(&folder.join("diary.db"));
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+        if !is_root {
+            assert_eq!(found, JournalFileState::Unreachable);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_journal_file_state_follows_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("real.db");
+        std::fs::write(&file, b"test").unwrap();
+        let to_file = dir.path().join("diary.db");
+        std::os::unix::fs::symlink(&file, &to_file).unwrap();
+        assert_eq!(JournalFileState::of(&to_file), JournalFileState::Present);
+        let to_folder = dir.path().join("folder.db");
+        std::os::unix::fs::symlink(dir.path(), &to_folder).unwrap();
+        assert_eq!(
+            JournalFileState::of(&to_folder),
+            JournalFileState::Unreachable
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_journal_file_state_unreachable_for_a_broken_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("diary.db");
+        std::os::unix::fs::symlink(dir.path().join("unplugged").join("diary.db"), &link).unwrap();
+        assert_eq!(JournalFileState::of(&link), JournalFileState::Unreachable);
+    }
+
+    #[test]
+    fn test_journal_file_state_serializes_in_lowercase() {
+        for (state, text) in [
+            (JournalFileState::Present, "\"present\""),
+            (JournalFileState::Absent, "\"absent\""),
+            (JournalFileState::Unreachable, "\"unreachable\""),
+        ] {
+            assert_eq!(serde_json::to_string(&state).unwrap(), text);
+        }
+    }
+
+    #[test]
+    fn test_create_refuses_present_and_unreachable_locations() {
+        let (fixture, state, db_path, _backups_dir) = make_state("create_refusals");
+        assert!(super::ensure_can_create(&state, &db_path).is_ok());
+
+        std::fs::write(&db_path, b"test").unwrap();
+        assert_eq!(
+            super::ensure_can_create(&state, &db_path).unwrap_err(),
+            "Journal already exists"
+        );
+        assert_eq!(
+            super::ensure_can_create(&state, &fixture.path().join("unplugged").join("diary.db"))
+                .unwrap_err(),
+            "Journal location is not reachable"
+        );
+    }
+
+    #[test]
+    fn test_create_diary_auto_writes_no_key_for_an_unreachable_location() {
+        let (fixture, state, _db_path, _backups_dir) = make_state("auto_create_unreachable");
+        state.paths.lock().unwrap().db_path = fixture.path().join("unplugged").join("diary.db");
+        configure_auto_journal(&state);
+
+        assert_eq!(
+            super::create_diary_auto_inner(&state).unwrap_err(),
+            "Journal location is not reachable"
+        );
+        assert!(crate::config::load_journals(&state.app_data_dir)[0]
+            .auto_key
+            .is_none());
+    }
+
+    #[test]
+    fn test_create_keeps_the_only_key_of_a_local_only_journal() {
+        let (_fixture, state, db_path, _backups_dir) = make_state("create_keeps_key");
+        configure_auto_journal(&state);
+        let key = "ab".repeat(32);
+        crate::config::save_journal_auto_key(&state.app_data_dir, "auto-test", Some(&key)).unwrap();
+
+        assert!(super::ensure_can_create(&state, &db_path).is_err());
+        assert!(super::create_diary_auto_inner(&state).is_err());
+
+        assert!(!db_path.exists());
+        let journals = crate::config::load_journals(&state.app_data_dir);
+        assert!(journals[0].auto_key.as_deref() == Some(key.as_str()));
+    }
+
+    #[test]
+    fn test_unlock_tells_an_unreachable_location_from_a_missing_file() {
+        let (fixture, state, _db_path, _backups_dir) = make_state("unlock_unreachable");
+        let unlock = || {
+            super::perform_unlock(super::UnlockMode::Password("pw".to_string()), &state)
+                .unwrap_err()
+        };
+        assert_eq!(unlock(), "No journal found. Please create one first.");
+
+        state.paths.lock().unwrap().db_path = fixture.path().join("unplugged").join("diary.db");
+        assert_eq!(unlock(), "Journal location is not reachable");
     }
 
     #[test]

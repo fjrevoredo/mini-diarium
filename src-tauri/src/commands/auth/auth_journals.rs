@@ -43,19 +43,18 @@ fn startup_selection(app_dir: &Path) -> Result<(PathBuf, (PathBuf, PathBuf)), St
         .iter()
         .find(|j| Some(&j.id) == active.as_ref())
         .or_else(|| journals.first());
-    let dir = selected
-        .map(|j| PathBuf::from(&j.path))
-        .or_else(|| config::load_diary_dir(app_dir))
+    // A saved journal keeps its folder even when the folder is not reachable. Another folder
+    // in its place would open or create a different file under the name of that journal.
+    if let Some(journal) = selected {
+        return Ok((
+            PathBuf::from(&journal.path),
+            config::registered_paths(journal)?,
+        ));
+    }
+    let dir = config::load_diary_dir(app_dir)
         .filter(|p| p.is_dir())
         .unwrap_or_else(|| app_dir.to_owned());
-    let paths = match selected {
-        Some(journal) => {
-            let mut entry = journal.clone();
-            entry.path = dir.to_string_lossy().into_owned();
-            config::registered_paths(&entry)?
-        }
-        None => config::journal_db_paths(&dir, None)?,
-    };
+    let paths = config::journal_db_paths(&dir, None)?;
     Ok((dir, paths))
 }
 
@@ -1219,6 +1218,64 @@ mod tests {
             !db_path.exists(),
             "nothing may be written to the placeholder"
         );
+    }
+
+    /// The folder of an unplugged drive must not turn into the app data folder: another file
+    /// would then open, or a new journal would be made, under the name of the saved journal.
+    #[test]
+    fn test_startup_keeps_the_path_of_a_journal_whose_folder_is_missing() {
+        let env = make_test_env("startup_unreachable");
+        let dir = make_journal_dir(&env, "drive");
+        let entry = add_journal_inner(
+            "Drive".into(),
+            dir.to_string_lossy().into_owned(),
+            Some("notes.db".into()),
+            &env.app_dir,
+        )
+        .unwrap();
+        switch_journal_inner(entry.id, &env.state).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+
+        let (selected, db_path, _) = startup_journal_paths(&env.app_dir, None);
+
+        assert_eq!(selected, dir);
+        assert_eq!(db_path, dir.join("notes.db"));
+        assert!(!dir.exists(), "startup must not create the folder");
+    }
+
+    #[test]
+    fn test_startup_keeps_the_missing_folder_of_a_single_diary_config() {
+        let env = make_test_env("startup_legacy_unreachable");
+        let dir = env.app_dir.join("unplugged");
+        let config = serde_json::json!({ "diary_dir": dir });
+        fs::create_dir_all(&env.app_dir).unwrap();
+        fs::write(env.app_dir.join("config.json"), config.to_string()).unwrap();
+
+        let (selected, db_path, _) = startup_journal_paths(&env.app_dir, None);
+
+        assert_eq!(selected, dir);
+        assert_eq!(db_path, dir.join("diary.db"));
+        assert!(!dir.exists(), "startup must not create the folder");
+    }
+
+    #[test]
+    fn test_a_journal_with_a_missing_folder_can_be_removed() {
+        let env = make_test_env("remove_unreachable");
+        let dir = make_journal_dir(&env, "drive");
+        let entry = add_journal_inner(
+            "Drive".into(),
+            dir.to_string_lossy().into_owned(),
+            None,
+            &env.app_dir,
+        )
+        .unwrap();
+        switch_journal_inner(entry.id.clone(), &env.state).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+
+        remove_journal_inner(entry.id, &env.state).unwrap();
+
+        assert!(config::load_journals(&env.app_dir).is_empty());
+        assert!(!dir.exists());
     }
 
     /// The placeholder name must not collide with a legal journal: a journal registered in the

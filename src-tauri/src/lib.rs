@@ -312,7 +312,7 @@ pub fn run() {
             commands::auth::create_diary_auto,
             commands::auth::unlock_diary_auto,
             commands::auth::lock_diary,
-            commands::auth::diary_exists,
+            commands::auth::journal_file_state,
             commands::auth::check_diary_path,
             commands::auth::is_diary_unlocked,
             commands::auth::get_diary_path,
