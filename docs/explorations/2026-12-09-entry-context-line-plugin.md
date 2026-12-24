@@ -95,4 +95,4 @@ Weather will not come into Fenmark, because Fenmark never goes online; an extern
 - `website/docs-src/06-plugins.md` — user-facing plugin rules (checked 2026-12-09)
 - `PHILOSOPHY.md` lines 38, 165, 225, 272 — no-network rule and its enforcement (checked 2026-12-09)
 - `docs/todo/TODO.md` — TODO-0013, TODO-0168 (checked 2026-12-09)
-- [Daily headings plan](../plans/2026-12-14-daily-headings-and-markdown-import-plan.md) — template text is journal content and must participate in encryption, key rotation and snapshot verification.
+- [Daily headings plan](../archive/2026-12-14-daily-headings-and-markdown-import-plan.md) — template text is journal content and must participate in encryption, key rotation and snapshot verification.

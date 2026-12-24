@@ -2,7 +2,7 @@
 
 ## Metadata
 
-- Plan Status: IN PROGRESS
+- Plan Status: COMPLETED
 - Plan Format: manual-planning v2.1.0
 - Template: milestoned
 - Tracking: tracked (by user request)
@@ -19,14 +19,10 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-11-18 18:27 UTC
-- State: P5. Coolify deployment is live with 0.8.1. Exact GitHub release-body comparison fails because of an appended SourceForge badge, matching the v0.8.0 precedent in DEC-007.
-- Green / Red: Live website, redirects, release assets and checksums, Homebrew and WinGet verified. Flathub build green and awaiting maintainer. Store publication unverified. Cleanup review pending.
-- Next runnable: 5.2
-- Live environment: none
-- Next IDs: Task 5.3; DEC-017
-- Risks: P5 requires the verifier to pass before dispatching IndexNow. Resolve the verification policy for the SourceForge suffix before resuming. Published release and tag are immutable.
-- Stop: gate
+- Updated: 2026-12-24
+- State: Completed. TODO-0163 is closed; see DEC-017 for the evidence.
+- Next runnable: none
+- Stop: done
 
 ## Context For A Clean Session
 
@@ -562,7 +558,7 @@ v0.8.0; implementation commits per milestone without push.
 
 ### Milestone 5: First Agent Release (0.8.1)
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Prove the runbook end to end on a real release.
 - Exit Criteria: v0.8.1 is published by the runbook, the final report lists every channel's
   state, and no step needed an undocumented manual fix.
@@ -580,7 +576,7 @@ v0.8.0; implementation commits per milestone without push.
 
 #### Task 5.2: Run The release Runbook For 0.8.1
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 5.1
 - Objective: v0.8.1 is released by the runbook with both stops respected.
 - Steps:
@@ -601,7 +597,7 @@ v0.8.0; implementation commits per milestone without push.
 
 ### Milestone 6: Cleanup And Final Verification
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Ensure the repository contains only intentional final artifacts and the complete
   change is verified.
 - Exit Criteria: Intermediate artifacts are removed, the `## Pre-flight Checks` list passes,
@@ -609,7 +605,7 @@ v0.8.0; implementation commits per milestone without push.
 
 #### Task 6.1: Cleanup Intermediate Artifacts
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 5.2
 - Objective: Remove artifacts created only to support implementation.
 - Steps:
@@ -622,7 +618,7 @@ v0.8.0; implementation commits per milestone without push.
 
 #### Task 6.2: Final Verification
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 6.1
 - Objective: Validate the integrated change after cleanup and close TODO-0163.
 - Steps:
@@ -647,12 +643,12 @@ v0.8.0; implementation commits per milestone without push.
 
 ## Pre-flight Checks
 
-- [ ] `cmd.exe /c bun run type-check`
-- [ ] `cmd.exe /c bun run lint`
-- [ ] `cmd.exe /c bun run test:run`
-- [ ] `cmd.exe /c bun run test:scripts`
-- [ ] `cargo test --workspace`
-- [ ] `node scripts/check-test-runners.mjs`
+- [x] `cmd.exe /c bun run type-check`
+- [x] `cmd.exe /c bun run lint`
+- [x] `cmd.exe /c bun run test:run`
+- [x] `cmd.exe /c bun run test:scripts`
+- [x] `cargo test --workspace`
+- [x] `node scripts/check-test-runners.mjs`
 
 ## Decision Log
 
@@ -769,6 +765,13 @@ No entries yet.
 - Task: 5.2
 - Decision: Keep the exact-body check per DEC-007 and stop before IndexNow. Keep Task 5.2 in progress.
 - Rationale: After Coolify deployed, live-site and asset checks passed. The published body differs from the tagged changelog only by an appended version-specific SourceForge badge. P5 requires a clean verification exit and the published release is immutable.
+
+### DEC-017 — Close the plan with the evidence of the later releases
+
+- Date: 2026-12-24
+- Task: 5.2, 6.1, 6.2
+- Decision: Close Tasks 5.2, 6.1 and 6.2 and TODO-0163. Do not verify the live site for 0.8.1 again, because the site now shows 0.10.1.
+- Rationale: Commit `cef9af39` made the verifier accept the SourceForge badge, which removed the reason for the stop in DEC-016. The versions 0.9.0, 0.10.0 and 0.10.1 were released after 0.8.1. On 2026-12-24 `release:verify --version 0.8.1` passed, which includes the release body, and `release:verify --version 0.10.1 --live-site` and `release:channels --version 0.10.1` passed. The channel check cannot confirm the Microsoft Store and shows it as "awaiting maintainer". On commit `37815c32` type-check, lint, the frontend, script and backend tests, and `check-test-runners.mjs` passed. The CHANGELOG entry is in the 0.8.1 section. The worktree was clean, so Task 6.1 had nothing to remove.
 
 ## Final Verification
 

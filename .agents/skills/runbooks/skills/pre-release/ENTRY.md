@@ -120,6 +120,8 @@ Read `docs/todo/TODO.md`. Find all top-level `- [x]` items **and** their indente
    - Delete the checked items and their indented sub-items.
    - Do not introduce extra blank lines where they were removed (collapse consecutive blank lines to at most one).
 
+4. **Move the detail sections**: move the `TODO-XXXX-YY` sections of the archived items from `docs/todo/TODO_EXTRA.md` to `docs/todo/TODO_EXTRA_ARCHIVE.md`, and update the links to them.
+
 ---
 
 ## Step 5 — Style and user-facing language review

@@ -230,7 +230,7 @@ You are the authoritative expert on these 17 files/areas:
 ---
 
 ### 15. `docs/todo/` (directory)
-**Purpose:** `TODO.md` = working backlog with auto-assigned IDs; `TODO_EXTRA.md` = structured roadmap items with implementation notes; `TODO_ARCHIVE.md` = completed items.
+**Purpose:** `TODO.md` = working backlog with auto-assigned IDs; `TODO_EXTRA.md` = implementation detail of open items; `TODO_ARCHIVE.md` = completed items; `TODO_EXTRA_ARCHIVE.md` = implementation detail of completed items.
 
 **Rules:** All `TODO.md` operations (create, status change, archive, validate) go through the `todo-manager` skill — **never hand-assign TODO IDs**.
 

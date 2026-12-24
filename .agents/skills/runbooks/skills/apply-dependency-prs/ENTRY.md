@@ -90,5 +90,5 @@ Dependabot PRs), apply each procedure in order: npm → cargo → actions.
 ## Reference
 
 - For full details on the dual-lockfile requirement and the Flatpak pipeline: `docs/FLATPAK_MAINTENANCE.md`
-- For the `npmDepsHash` refresh step: `docs/todo/TODO_EXTRA.md` Part 2 (referenced by `procedures/npm.md`)
+- For the `npmDepsHash` refresh step: `docs/todo/TODO_EXTRA_ARCHIVE.md`, TODO-0050-01, Part 2 (referenced by `procedures/npm.md`)
 - For the original (pre-refactor) full procedure: see git history at the commit that introduced the `procedures/` sub-folder

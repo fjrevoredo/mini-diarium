@@ -1,6 +1,6 @@
 # Exploration: End-to-End Release Automation
 
-> Iteration 1 automation is implemented; the first release and final verification remain in the release automation plan.
+> Iteration 1 is complete: the `release` runbook has released versions since 0.8.1. Plan: [release automation](../archive/2026-11-16-release-automation-plan.md).
 
 > Artifact type: Documentation + Plan (prose only, no implementation code).
 >

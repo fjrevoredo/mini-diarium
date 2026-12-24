@@ -27,13 +27,15 @@ Manages the full lifecycle of TODO items in `docs/todo/TODO.md` and linked extra
 docs/todo/
   TODO.md          Active backlog (this is the working file)
   TODO_ARCHIVE.md  Completed items (historical, no changes to existing entries)
-  TODO_EXTRA.md    Implementation detail linked to parent TODOs via TODO-XXXX-YY
+  TODO_EXTRA.md    Implementation detail of open items, linked via TODO-XXXX-YY
+  TODO_EXTRA_ARCHIVE.md  Implementation detail of closed items (same IDs)
 ```
 
 ## Format Rules
 
 - Top-level items: `- [ ] **TODO-XXXX: Title** — description`
 - Indented sub-items: `  - [ ] **Title** — description` (free-form, **no ID**)
+- Keep a description to about 400 characters: the problem, the acceptance and a link. Put evidence, file paths and notes in a TODO_EXTRA.md section
 - IDs are 4-digit zero-padded sequential: `TODO-0001`, `TODO-0002`, ...
 - TODO_EXTRA.md items: `## TODO-XXXX-YY: Title` linking back to parent `TODO-XXXX`
 - Completed items in TODO.md: `- [x] **TODO-XXXX: Title** — description`
@@ -78,8 +80,8 @@ Report on the state of the TODO backlog.
 1. Read `docs/todo/TODO.md`.
 2. Count items by section and status (`[ ]` vs `[x]`).
 3. Identify stale items — completed `[x]` items that have been sitting without archival (more than a few days) should be flagged for archival.
-4. Check that `TODO_EXTRA.md` parent IDs all reference valid `TODO-XXXX` entries in `TODO.md` or `TODO_ARCHIVE.md`.
-5. Report any `TODO-XXXX-YY` IDs in `TODO_EXTRA.md` whose parent `TODO-XXXX` doesn't exist.
+4. Check that each parent ID in `TODO_EXTRA.md` is an open item in `TODO.md`, and each parent ID in `TODO_EXTRA_ARCHIVE.md` is in `TODO_ARCHIVE.md`.
+5. Report each `TODO-XXXX-YY` section that breaks this rule.
 
 ### Validation
 
@@ -109,7 +111,8 @@ Move completed `[x]` items from `docs/todo/TODO.md` to `docs/todo/TODO_ARCHIVE.m
    - Keep indented sub-items verbatim below their parent.
 4. **Prepend** the transformed block to `docs/todo/TODO_ARCHIVE.md` after the `## Completed` heading.
 5. **Remove** the completed lines from `docs/todo/TODO.md`. Collapse consecutive blank lines to at most one.
-6. If no completed items exist, note this and stop.
+6. **Move** the `TODO-XXXX-YY` sections of the archived items from `TODO_EXTRA.md` to `TODO_EXTRA_ARCHIVE.md`, and update the links to them. Do not change the section IDs, because code comments refer to them.
+7. If no completed items exist, note this and stop.
 
 ### Compatibility Note
 
@@ -132,7 +135,7 @@ Run a full consistency check on the TODO files.
 1. **ID uniqueness**: each ID has one item heading. The duplicate check below prints nothing.
 2. **ID sequence**: gaps are normal, because archived items leave `TODO.md`. No ID may be in both files.
 3. **No IDs on sub-items**: Indented `- [` lines must NOT contain `TODO-` pattern.
-4. **TODO_EXTRA.md parent validity**: Every `TODO-XXXX-YY` in `TODO_EXTRA.md` must have a parent `TODO-XXXX` that exists in `TODO.md` or `TODO_ARCHIVE.md`.
+4. **TODO_EXTRA.md parent validity**: Every `TODO-XXXX-YY` in `TODO_EXTRA.md` has an open parent in `TODO.md`. Every one in `TODO_EXTRA_ARCHIVE.md` has a parent in `TODO_ARCHIVE.md`.
 5. **No stale `[x]` without archive date**: Items marked `[x]` in `TODO.md` that haven't been archived are valid but should be flagged.
 6. **Format consistency**: All top-level items follow `- [ ] **TODO-XXXX: Title** — description` or `- [x] **TODO-XXXX: Title** — description`.
 
@@ -148,11 +151,11 @@ rg --no-filename -o '^- \[.\] \*\*TODO-\d{4}' docs/todo/TODO.md docs/todo/TODO_A
 # Check for IDs on sub-items (should be zero)
 rg '^  - \[.\] \*\*TODO-' docs/todo/TODO.md
 
-# Check EXTRA parent IDs exist
-rg -o '^Parent: .*TODO-\d{4}' docs/todo/TODO_EXTRA.md | ForEach-Object { $_ -replace '.*(TODO-\d{4}).*', '$1' } | ForEach-Object {
-  $parent = $_; if (-not (Select-String -Pattern $parent -LiteralPath "docs/todo/TODO.md", "docs/todo/TODO_ARCHIVE.md")) {
-    Write-Output "ORPHAN: $_"
-  }
+# Check EXTRA parents: open sections in TODO.md, closed sections in TODO_ARCHIVE.md (should be empty)
+@{ 'TODO_EXTRA.md' = 'TODO.md'; 'TODO_EXTRA_ARCHIVE.md' = 'TODO_ARCHIVE.md' }.GetEnumerator() | ForEach-Object {
+  $items = Get-Content "docs/todo/$($_.Value)" -Raw; $file = $_.Key
+  rg -o '^## TODO-\d{4}' "docs/todo/$file" | ForEach-Object { $_ -replace '## ', '' } |
+    Where-Object { $items -notmatch "(?m)^- \[.\] \*\*${_}:" } | ForEach-Object { "ORPHAN: $_ in $file" }
 }
 ```
 
@@ -164,7 +167,8 @@ rg -o '^Parent: .*TODO-\d{4}' docs/todo/TODO_EXTRA.md | ForEach-Object { $_ -rep
 |------|------|
 | `docs/todo/TODO.md` | Active backlog — the working TODO file |
 | `docs/todo/TODO_ARCHIVE.md` | Completed items archive |
-| `docs/todo/TODO_EXTRA.md` | Implementation detail linked to parent TODOs |
+| `docs/todo/TODO_EXTRA.md` | Implementation detail of open TODOs |
+| `docs/todo/TODO_EXTRA_ARCHIVE.md` | Implementation detail of closed TODOs |
 | `.agents/skills/todo-manager/SKILL.md` | This skill |
 
 ## Common Pitfalls

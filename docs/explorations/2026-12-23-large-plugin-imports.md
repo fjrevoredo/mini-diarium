@@ -9,7 +9,7 @@
 - Where we stopped: the design is implemented for all imports and for the JSON, Markdown and plugin exports. F13 has the measurements of the finished code.
 - Decided: D1 (no operation limit), D2 (store while reading), D3 (PDF as a separate task).
 - Also decided: D4 (pictures that cannot be read) and D5 (no edits during an export).
-- The rules that apply now: [decision record](../decisions/2026-12-imports-exports-any-size.md). How it was made: [autonomous plan](../plans/2026-12-23-imports-and-exports-of-any-size-autonomous-plan.md).
+- The rules that apply now: [decision record](../decisions/2026-12-imports-exports-any-size.md). How it was made: [autonomous plan](../archive/2026-12-23-imports-and-exports-of-any-size-autonomous-plan.md).
 - Next step: PDF (TODO-0195).
 
 ## Summary
