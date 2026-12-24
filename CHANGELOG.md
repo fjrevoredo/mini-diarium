@@ -82,7 +82,8 @@ Template:
 
 - **Faster E2E suite** (TODO-0180): The suite now takes about 19 seconds instead of 126 to 141 seconds on a 16-thread Windows computer, and about 26 seconds instead of 120 on 4 Linux CPUs, without the build. The spec files run at the same time, and each one has its own driver, journal and WebView profile. The specs wait for the stored entry instead of a fixed time.
     - New checks: an entry is still there after the app restarts, and Ctrl+[ opens the exact day.
-    - The sidebar click race in `diary-workflow.spec.ts` is fixed.
+    - The sidebar click race in `diary-workflow.spec.ts` is fixed. On Linux, WebKit paints on the CPU, because apps that start together through an emulated GPU showed no frame for 10 seconds or more.
+    - In the stateful lane, the entry specs first delete the entries of the last run from their own days, so old data cannot satisfy a check.
 - **macOS development setup**: The contributor guide now has one setup and one troubleshooting section per OS, lists Node.js as a prerequisite, and says what runs where. Docs and skills show plain commands; the `cmd.exe /c` prefix that WSL needs is explained once, in `CLAUDE.md`.
     - `bump-version.sh` no longer stops halfway on macOS, where BSD `sed` rejected one command.
     - Stopping `bun run tauri dev` with a signal now also stops Vite and the app on macOS and Linux. Before, they kept running and held port 1420.

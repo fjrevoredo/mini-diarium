@@ -14,11 +14,16 @@ import {
   authenticate,
   clickCalendarDay,
   connectToApp,
+  emptyDay,
   isoDate,
   openJournal,
   openSidebar,
+  previousMonthDay,
+  showPreviousMonth,
   typeText,
   waitForAutosave,
+  waitForBody,
+  waitForTitle,
 } from './helpers';
 
 const TEST_PASSWORD = 'e2e-test-password-123';
@@ -27,9 +32,8 @@ const TEST_BODY = 'This entry was written by the E2E test suite.';
 
 // Compute dates once (at module load) so values cannot drift if a test run
 // crosses midnight.
-const now = new Date();
-const TODAY_DATE = isoDate(now);
-const TEST_DATE = isoDate(new Date(now.getFullYear(), now.getMonth(), Math.min(now.getDate(), 15)));
+const TODAY_DATE = isoDate(new Date());
+const TEST_DATE = previousMonthDay(15);
 
 describe('Core journal workflow', () => {
   it('creates journal, writes an entry, locks, and verifies persistence after unlock', async () => {
@@ -43,6 +47,8 @@ describe('Core journal workflow', () => {
 
     // 3. Journal created and unlocked → MainLayout is now visible
     //    Sidebar starts collapsed; open it to access the calendar, then click the target date
+    await emptyDay(TEST_DATE);
+    await showPreviousMonth();
     await clickCalendarDay(TEST_DATE);
 
     // 4. Write the entry title
@@ -76,16 +82,10 @@ describe('Core journal workflow', () => {
     expect(todayButtonClass).toContain('interactive-primary');
 
     // 11. Navigate back to the saved date and verify persistence.
-    if (TEST_DATE !== TODAY_DATE) {
-      await clickCalendarDay(TEST_DATE);
-    }
-
-    // Wait for the entry to load from the DB (async) before asserting the title.
-    // waitForDisplayed only checks element visibility, not value readiness.
-    await browser.waitUntil(
-      async () => (await $('[data-testid="title-input"]').getValue()) === TEST_TITLE,
-      { timeout: 20000, timeoutMsg: `Title did not load "${TEST_TITLE}" within 20s` },
-    );
+    await showPreviousMonth();
+    await clickCalendarDay(TEST_DATE);
+    await waitForTitle(TEST_TITLE, 'The title did not load after the unlock');
+    await waitForBody(TEST_BODY, 'The body did not load after the unlock');
   });
 
   // The other tests unlock in the process that wrote the entry. This one proves that a new process
@@ -94,12 +94,9 @@ describe('Core journal workflow', () => {
     await browser.reloadSession();
     await connectToApp();
     expect(await authenticate(TEST_PASSWORD)).toBe('unlock');
-    if (TEST_DATE !== TODAY_DATE) await clickCalendarDay(TEST_DATE);
-    await browser.waitUntil(
-      async () =>
-        (await $('[data-testid="title-input"]').getValue()) === TEST_TITLE &&
-        (await $('.ProseMirror').getText()).includes(TEST_BODY),
-      { timeout: 20000, timeoutMsg: 'The entry did not load after the restart' },
-    );
+    await showPreviousMonth();
+    await clickCalendarDay(TEST_DATE);
+    await waitForTitle(TEST_TITLE, 'The title did not load after the restart');
+    await waitForBody(TEST_BODY, 'The body did not load after the restart');
   });
 });

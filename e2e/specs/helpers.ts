@@ -229,10 +229,11 @@ export async function waitForAutosave(date: string): Promise<void> {
             document.querySelectorAll('[data-testid^="entry-number-button-"]'),
           );
           const current = buttons.findIndex((el) => el.getAttribute('aria-current') === 'true');
+          const open = buttons.length === 0 ? 0 : current;
           entries.reverse();
           return {
             shown: JSON.stringify([title, body]),
-            open: entries.length === Math.max(1, buttons.length) ? Math.max(0, current) : -1,
+            open: entries.length === Math.max(1, buttons.length) ? open : -1,
             stored: entries.map((entry) => JSON.stringify([entry.title, textOf(entry.text)])),
           };
         }, date);
@@ -311,21 +312,69 @@ export async function clickCalendarDay(
   await $('[data-testid="title-input"]').waitForDisplayed({ timeout: 5000 });
 }
 
+/** Wait until the open day has exactly `expectedTotal` entries (2 or more). */
 export async function waitForEntryButtons(expectedTotal: number, msg: string): Promise<void> {
   await browser.waitUntil(
-    async () => {
-      const el = $(`[data-testid="entry-number-button-${expectedTotal}"]`);
-      if (!(await el.isExisting())) return false;
-      return await el.isDisplayed();
-    },
+    async () =>
+      (await $$('[data-testid^="entry-number-button-"]').length) === expectedTotal &&
+      (await $(`[data-testid="entry-number-button-${expectedTotal}"]`).isDisplayed()),
     { timeout: 10000, timeoutMsg: msg },
   );
+}
+
+/** Wait until the title of the open entry is exactly `title`. */
+export async function waitForTitle(title: string, msg: string): Promise<void> {
+  await browser.waitUntil(
+    async () => (await $('[data-testid="title-input"]').getValue()) === title,
+    { timeout: 10000, timeoutMsg: msg },
+  );
+}
+
+/** Wait until the body of the open entry is exactly `body`, not only contains it. */
+export async function waitForBody(body: string, msg: string): Promise<void> {
+  let shown = '';
+  await browser
+    .waitUntil(
+      async () => {
+        shown = ((await $('.ProseMirror').getText()) ?? '').trim();
+        return shown === body;
+      },
+      { timeout: 10000 },
+    )
+    .catch(() => {
+      throw new Error(`${msg}. Expected: "${body}". Editor: "${shown}"`);
+    });
+}
+
+/**
+ * Delete all entries of `date`, which must not be the open day. In the stateful lane, entries of the
+ * previous run could otherwise satisfy an assertion about the entries that this run writes.
+ */
+export async function emptyDay(date: string): Promise<void> {
+  const session = await invokeCommand<string>('editor_session');
+  const read = () => invokeCommand<{ id: number }[]>('get_entries_for_date', { session, date });
+  for (const { id } of await read()) await invokeCommand('delete_entry', { session, id });
+  expect(await read()).toEqual([]);
 }
 
 export async function toggleTimeline(): Promise<void> {
   const btn = $('[data-testid="timeline-toggle-button"]');
   await btn.waitForClickable({ timeout: 10000 });
   await btn.click();
+}
+
+/**
+ * Wait until the main area shows the Timeline or the editor. The app stores the open entry before it
+ * changes the view, so the old view can stay for some time after `toggleTimeline()`.
+ */
+export async function waitForView(view: 'timeline' | 'editor'): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      (await $('[data-testid="timeline-toggle-button"]').getAttribute('aria-pressed')) ===
+        String(view === 'timeline') &&
+      (await $$('[data-testid="title-input"]').length) === (view === 'editor' ? 1 : 0),
+    { timeout: 10000, timeoutMsg: `The ${view} did not show after the toggle` },
+  );
 }
 
 /** Open Preferences on the Backups tab and wait for its content. */

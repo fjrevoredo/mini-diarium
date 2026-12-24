@@ -4,13 +4,13 @@
 
 **Prerequisites:**
 ```bash
-cargo install tauri-driver   # install once
+cargo install tauri-driver   # install once; the suite starts it from the Cargo bin folder
 ```
 
 | OS | WebDriver backend |
 |----|-------------------|
 | Windows | `msedgedriver`, downloaded by `wdio.conf.ts` |
-| Linux | `webkit2gtk-driver`, from the system package manager |
+| Linux | `webkit2gtk-driver`, and `xvfb` (`/usr/bin/Xvfb`), from the system package manager |
 | macOS | None. `tauri-driver` does not support macOS, so the `test:e2e*` scripts stop with a message. Rely on CI, and check macOS-specific behavior by hand in `bun run tauri dev`. |
 
 ## Test Runners
@@ -32,6 +32,7 @@ Specs live in `e2e/specs/`. Current suite covers: core diary workflow (create �
 
 - **A spec file must not need another file.** Do not use data, order or preferences of another spec. Tests in one file share one app and run in order.
 - **Keep a file short.** The suite cannot be faster than its slowest file. Put an independent scenario in a new file.
+- **In the stateful lane, assert only what this run wrote.** Entries of the last run are still there. Call `emptyDay(date)` before the test opens its day, and compare exact values (`waitForTitle()`, `waitForBody()`, `waitForEntryButtons()`), not `includes()`.
 - **Do not use a fixed port, a fixed temporary path or the system clipboard.** Another worker can use it at the same moment.
 - **Do not use `browser.pause()` to wait for a save.** Use `waitForAutosave(date)` from `helpers.ts`: it waits until the open entry is stored as the editor shows it. A pause is correct only to prove that something does *not* occur.
 
@@ -98,3 +99,5 @@ The canonical `data-testid` inventory lives in [`src/CLAUDE.md — data-testid A
 13. **After an action that closes a menu or a dialog, wait with `waitForRemoved()` from `helpers.ts`, not with `$(selector).waitForExist({ reverse: true })` or `waitForDisplayed({ reverse: true })`.** WebdriverIO resolves a new `$(selector)` before the wait starts, so an error in that first query fails the test and is not retried. Two errors are possible while the element closes: WebKitGTK reports `stale element reference` if the element is removed during the query, and the strict selector mode throws if more than one element still matches. `waitForRemoved()` counts the matches inside the page and makes no element references.
 
 14. **Linux: `Failed to start remote inspector server … Address already in use` in the log is a port race, not an app bug.** `WebKitWebDriver` selects a free port for the app, and another process can take it before the app starts. The app then never connects. `e2e/session.ts` stops that app, and WebdriverIO starts a new session after `connectionRetryTimeout` (30 s in `wdio.conf.ts`), so the file passes but takes 30 s longer. To force it, set `WEBKIT_INSPECTOR_SERVER=127.0.0.1:1` for one app start.
+
+15. **Linux: do not remove `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1` from `e2e/session.ts`.** Without a GPU, WebKitGTK paints through an emulated one, with two busy threads for each app. Apps that start together on a cold machine then show no frame for 10 to 18 s, while WebDriver still answers. The sign is an element that never becomes visible although it exists, or a sidebar that stays at `x: -292`. A warm machine hides the problem, so test a change here with an empty page cache.

@@ -2,8 +2,9 @@ import { basename, join, resolve } from 'node:path';
 import { availableParallelism, freemem, tmpdir } from 'node:os';
 import { mkdtempSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import { SevereServiceError } from 'webdriverio';
-import { startAppSession, type AppSession } from './e2e/session';
+import { PORT_BASE_MAX, PORT_BASE_MIN, startAppSession, type AppSession } from './e2e/session';
 
 type E2eMode = 'clean' | 'stateful';
 const e2eMode: E2eMode = process.env['E2E_MODE'] === 'stateful' ? 'stateful' : 'clean';
@@ -14,6 +15,7 @@ const isVisible = process.env['E2E_VISIBLE'] === '1';
 // variables in onPrepare, and the workers inherit them.
 const RUN_ROOT = 'E2E_RUN_ROOT';
 const NATIVE_DRIVER = 'E2E_NATIVE_DRIVER';
+const PORT_BASE = 'E2E_PORT_BASE';
 
 const MAX_WORKERS = 12;
 
@@ -21,6 +23,8 @@ const MAX_WORKERS = 12;
 function workerCount(): number {
   // Visible windows share one desktop and would take the focus from each other.
   if (isVisible) return 1;
+  // Repeated runs of one spec file share its stateful journal, so they must run in sequence.
+  if (e2eMode === 'stateful' && process.argv.some((arg) => arg.startsWith('--repeat'))) return 1;
   const requested = Number(process.env['E2E_WORKERS']);
   if (Number.isInteger(requested) && requested > 0) return requested;
   // One app with its WebView needs up to about 1 GB.
@@ -193,9 +197,12 @@ export const config: WebdriverIO.Config = {
   // Runs in the launcher, before the workers start.
   onPrepare: () => {
     try {
-      console.log(`[wdio] E2E mode: ${e2eMode}, up to ${workerCount()} spec files at a time`);
+      console.log(`[wdio] E2E mode: ${e2eMode}, up to ${config.maxInstances} spec files at a time`);
       const driver = nativeDriverPath();
+      // The environment of the caller must not select the driver.
       if (driver) process.env[NATIVE_DRIVER] = driver;
+      else delete process.env[NATIVE_DRIVER];
+      process.env[PORT_BASE] = String(randomInt(PORT_BASE_MIN, PORT_BASE_MAX));
       if (e2eMode === 'clean') createdRunRoot = mkdtempSync(join(tmpdir(), 'mini-diarium-e2e-'));
       process.env[RUN_ROOT] = createdRunRoot ?? statefulRoot;
     } catch (error) {
@@ -218,6 +225,8 @@ export const config: WebdriverIO.Config = {
       appSession = await startAppSession({
         root: join(process.env[RUN_ROOT]!, e2eMode === 'clean' ? `${specName}-${cid}` : specName),
         nativeDriver: process.env[NATIVE_DRIVER],
+        portBase: Number(process.env[PORT_BASE]),
+        worker: Number(cid.split('-')[1]),
         visible: isVisible,
       });
     } catch (error) {

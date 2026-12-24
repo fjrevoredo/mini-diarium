@@ -13,11 +13,14 @@
 import {
   clickCalendarDay,
   connectToApp,
+  emptyDay,
   openJournal,
   previousMonthDay,
   showPreviousMonth,
   waitForAutosave,
+  waitForBody,
   waitForEntryButtons,
+  waitForTitle,
 } from './helpers';
 
 const TEST_PASSWORD = 'e2e-test-password-123';
@@ -30,14 +33,10 @@ const DATE_3_BODY = 'Another day of the multi-entry test.';
 
 describe('Multi-entry navigation', () => {
   it('keeps "+" enabled across navigation and jumps to an entry by its number', async () => {
-    const waitForBody = (text: string, timeoutMsg: string) =>
-      browser.waitUntil(async () => ((await $('.ProseMirror').getText()) ?? '').includes(text), {
-        timeout: 10000,
-        timeoutMsg,
-      });
-
     await connectToApp();
     await openJournal(TEST_PASSWORD);
+    await emptyDay(MULTI_DATE_2);
+    await emptyDay(MULTI_DATE_3);
     await $('[data-testid="toggle-sidebar-button"]').waitForClickable({ timeout: 10000 });
 
     // ── Scenario B: "+" enabled after backward navigation (v0.4.9 Variant 1) ──
@@ -138,6 +137,8 @@ describe('Multi-entry navigation', () => {
       timeoutMsg: '"+" button not enabled before Scenario D',
     });
     await $('[data-testid="entry-add-button"]').click();
+    await waitForEntryButtons(2, 'Scenario D: "+" did not add an entry');
+    await waitForBody('', 'Scenario D: the new blank entry did not open');
     await browser.pause(500);
     await $('[data-testid="title-input"]').waitForClickable({ timeout: 5000 });
     await $('[data-testid="title-input"]').setValue('Second entry for direct jump');
@@ -145,11 +146,7 @@ describe('Multi-entry navigation', () => {
 
     // Confirm we have 2 entries and are on entry 2
     await waitForEntryButtons(2, 'Scenario D: should have 2 entries');
-    await browser.waitUntil(
-      async () =>
-        (await $('[data-testid="title-input"]').getValue()) === 'Second entry for direct jump',
-      { timeout: 5000, timeoutMsg: 'Scenario D: should be on entry 2' },
-    );
+    await waitForTitle('Second entry for direct jump', 'Scenario D: should be on entry 2');
 
     // Click number button 1 to jump directly to entry 1
     await $('[data-testid="entry-number-button-1"]').waitForClickable({ timeout: 5000 });
@@ -159,13 +156,8 @@ describe('Multi-entry navigation', () => {
     // This also guards the title-input focus-steal regression: if TitleEditor re-focuses
     // itself when dayEntries changes, the tail of DATE_3_BODY lands in entry 1's title
     // instead of its body, and this assertion sees that leftover title. See TODO-0089.
-    await browser.waitUntil(
-      async () => (await $('[data-testid="title-input"]').getValue()) === '',
-      {
-        timeout: 5000,
-        timeoutMsg: 'Scenario D: direct jump to entry 1 failed (title should be empty)',
-      },
-    );
+    await waitForTitle('', 'Scenario D: direct jump to entry 1 failed (title should be empty)');
+    await waitForBody(DATE_3_BODY, 'Scenario D: entry 1 does not have its own body');
 
     // Verify entry 1 number button is now active
     const activeBtn = await $(`[data-testid="entry-number-button-1"][aria-current='true']`);

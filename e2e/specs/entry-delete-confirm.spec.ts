@@ -7,16 +7,21 @@
  * in-app DOM content rather than a native OS window.
  */
 
+import { Key } from 'webdriverio';
 import {
   clickCalendarDay,
   connectToApp,
+  emptyDay,
   openJournal,
   previousMonthDay,
   showPreviousMonth,
   toggleTimeline,
   typeText,
   waitForAutosave,
+  waitForBody,
   waitForRemoved,
+  waitForTitle,
+  waitForView,
 } from './helpers';
 
 const TEST_PASSWORD = 'e2e-test-password-123';
@@ -28,6 +33,7 @@ describe('Entry persistence consent gate', () => {
   it('asks before an erased entry is deleted, and Cancel restores it', async () => {
     await connectToApp();
     await openJournal(TEST_PASSWORD);
+    await emptyDay(MULTI_DATE_5);
     await $('[data-testid="toggle-sidebar-button"]').waitForClickable({ timeout: 10000 });
 
     // ── Scenario F: entry persistence consent gate (TODO-0104) ────────────────
@@ -43,27 +49,22 @@ describe('Entry persistence consent gate', () => {
     // safety net and the frontend guard interact — rather than a body that was typed and
     // immediately toggled away from before any write was ever attempted.
 
-    const clearTitleInput = async () => {
-      const titleInput = $('[data-testid="title-input"]');
-      await titleInput.click();
-      // Two distinct keystrokes (Ctrl+A, then Backspace) — reliable for a plain <input>.
-      // See e2e/CLAUDE.md gotcha #6: .setValue('') is not reliable for clearing to empty.
-      await browser.keys(['Control', 'a']);
-      await browser.keys(['Backspace']);
-    };
+    // Erase the title and the body with real key events. All keys of one field go in one command,
+    // and the body text is measured first, so that no 500 ms pause separates the two fields. In such
+    // a pause, the autosave would store the empty title, and Cancel would then restore that.
+    const eraseEntry = async () => {
+      // Measure the content and do not assume a fixture length (e2e/CLAUDE.md gotcha 7).
+      const length = ((await $('.ProseMirror').getText()) ?? '').length;
+      const eraseTitle = browser.action('key').down(Key.Ctrl).down('a').up('a').up(Key.Ctrl);
+      const eraseBody = browser.action('key').down(Key.Ctrl).down(Key.End).up(Key.End).up(Key.Ctrl);
+      eraseTitle.down(Key.Backspace).up(Key.Backspace);
+      // A keyUp after each keyDown, because WebKitGTK drops repeated keys (gotcha 5).
+      for (let i = 0; i < length; i++) eraseBody.down(Key.Backspace).up(Key.Backspace);
 
-    const clearProseMirrorBody = async () => {
-      const editorToClear = $('.ProseMirror');
-      // Measure actual current content rather than assuming it equals a fixture length —
-      // see e2e/CLAUDE.md gotcha #7.
-      const currentText = (await editorToClear.getText()) ?? '';
-      await editorToClear.click();
-      await browser.keys(['Control', 'End']);
-      // One Backspace per character in its own browser.keys() call — avoids gotcha #5's
-      // key-repeat coalescing hazard on WebKitGTK.
-      for (let i = 0; i < currentText.length; i++) {
-        await browser.keys(['Backspace']);
-      }
+      await $('[data-testid="title-input"]').click();
+      await eraseTitle.perform();
+      await $('.ProseMirror').click();
+      await eraseBody.perform();
     };
 
     await showPreviousMonth();
@@ -79,26 +80,13 @@ describe('Entry persistence consent gate', () => {
 
     // Seed sanity-check: without this, a seeding failure is indistinguishable from the
     // deletion the rest of this scenario is meant to guard against.
-    await browser.waitUntil(
-      async () => (await $('[data-testid="title-input"]').getValue()) === SCENARIO_F_TITLE,
-      { timeout: 5000, timeoutMsg: 'Scenario F: seed title never reached the editor' },
-    );
-    await browser.waitUntil(
-      async () => ((await $('.ProseMirror').getText()) ?? '').includes(SCENARIO_F_BODY),
-      { timeout: 5000, timeoutMsg: 'Scenario F: seed body never reached the editor' },
-    );
+    await waitForTitle(SCENARIO_F_TITLE, 'Scenario F: seed title never reached the editor');
+    await waitForBody(SCENARIO_F_BODY, 'Scenario F: seed body never reached the editor');
 
     // Erase both fields via real keystrokes.
-    await clearTitleInput();
-    await clearProseMirrorBody();
-    await browser.waitUntil(
-      async () => (await $('[data-testid="title-input"]').getValue()) === '',
-      { timeout: 5000, timeoutMsg: 'Scenario F: title did not clear' },
-    );
-    await browser.waitUntil(async () => ((await $('.ProseMirror').getText()) ?? '').trim() === '', {
-      timeout: 5000,
-      timeoutMsg: 'Scenario F: body did not clear',
-    });
+    await eraseEntry();
+    await waitForTitle('', 'Scenario F: title did not clear');
+    await waitForBody('', 'Scenario F: body did not clear');
 
     // Wait past the debounce (see sequencing note above) before toggling.
     await browser.pause(700);
@@ -137,14 +125,8 @@ describe('Entry persistence consent gate', () => {
     expect(await $('[data-testid="timeline-toggle-button"]').getAttribute('aria-pressed')).toBe(
       'false',
     );
-    await browser.waitUntil(
-      async () => (await $('[data-testid="title-input"]').getValue()) === SCENARIO_F_TITLE,
-      { timeout: 5000, timeoutMsg: 'Scenario F: title was not restored after Cancel' },
-    );
-    await browser.waitUntil(
-      async () => ((await $('.ProseMirror').getText()) ?? '').includes(SCENARIO_F_BODY),
-      { timeout: 5000, timeoutMsg: 'Scenario F: body was not restored after Cancel' },
-    );
+    await waitForTitle(SCENARIO_F_TITLE, 'Scenario F: title was not restored after Cancel');
+    await waitForBody(SCENARIO_F_BODY, 'Scenario F: body was not restored after Cancel');
 
     // Toggling again immediately (without re-erasing) must NOT re-ask: Cancel's restore
     // put the editor's live title/body back in sync with what's on disk, so this is now
@@ -153,27 +135,17 @@ describe('Entry persistence consent gate', () => {
     // entry-persistence-cancel-restore-plan.md's Task 10 Decision Notes for why the
     // original "toggling again re-asks" assumption in this plan's Task 5 no longer holds.
     await toggleTimeline();
-    await browser.waitUntil(
-      async () =>
-        (await $('[data-testid="timeline-toggle-button"]').getAttribute('aria-pressed')) === 'true',
-      { timeout: 5000, timeoutMsg: 'Scenario F: Timeline did not show after the no-op re-toggle' },
-    );
+    await waitForView('timeline');
     expect(await $('[data-testid="confirm-dialog"]').isExisting()).toBe(false);
 
     // Toggle back to the editor, erase the (still-real, restored) content again, and this
     // time confirm the delete — exercising the Confirm/hard-delete branch end-to-end.
     await toggleTimeline();
-    await $('[data-testid="title-input"]').waitForDisplayed({ timeout: 5000 });
-    await clearTitleInput();
-    await clearProseMirrorBody();
-    await browser.waitUntil(
-      async () => (await $('[data-testid="title-input"]').getValue()) === '',
-      { timeout: 5000, timeoutMsg: 'Scenario F: title did not clear on the second erase' },
-    );
-    await browser.waitUntil(async () => ((await $('.ProseMirror').getText()) ?? '').trim() === '', {
-      timeout: 5000,
-      timeoutMsg: 'Scenario F: body did not clear on the second erase',
-    });
+    await waitForView('editor');
+    await waitForBody(SCENARIO_F_BODY, 'Scenario F: the entry did not load after the Timeline');
+    await eraseEntry();
+    await waitForTitle('', 'Scenario F: title did not clear on the second erase');
+    await waitForBody('', 'Scenario F: body did not clear on the second erase');
     await browser.pause(700); // past the debounce, same rationale as the first erase above
 
     await toggleTimeline();
@@ -182,13 +154,6 @@ describe('Entry persistence consent gate', () => {
     await waitForRemoved('[data-testid="confirm-dialog"]', 'The confirm dialog did not close');
 
     // Confirm — Timeline is now showing; the entry was hard-deleted.
-    await browser.waitUntil(
-      async () =>
-        (await $('[data-testid="timeline-toggle-button"]').getAttribute('aria-pressed')) === 'true',
-      {
-        timeout: 5000,
-        timeoutMsg: 'Scenario F: Timeline did not show after confirming the delete',
-      },
-    );
+    await waitForView('timeline');
   });
 });

@@ -9,12 +9,16 @@
 import {
   clickCalendarDay,
   connectToApp,
+  emptyDay,
   openJournal,
   previousMonthDay,
   showPreviousMonth,
   toggleTimeline,
   typeText,
   waitForAutosave,
+  waitForBody,
+  waitForTitle,
+  waitForView,
 } from './helpers';
 
 const TEST_PASSWORD = 'e2e-test-password-123';
@@ -28,6 +32,7 @@ describe('Timeline toggle while typing', () => {
   it('keeps the title, the body and the last typed text', async () => {
     await connectToApp();
     await openJournal(TEST_PASSWORD);
+    await emptyDay(MULTI_DATE_4);
     await $('[data-testid="toggle-sidebar-button"]').waitForClickable({ timeout: 10000 });
 
     // ── Scenario E: type-then-toggle-Timeline must not wipe the body (TODO-0089) ──
@@ -52,20 +57,16 @@ describe('Timeline toggle while typing', () => {
 
     // Seed sanity-check: without this, a seeding failure is indistinguishable from the
     // wipe the loop below is meant to detect (both leave the body missing).
-    await browser.waitUntil(
-      async () => ((await $('.ProseMirror').getText()) ?? '').includes(SCENARIO_E_BODY),
-      { timeout: 5000, timeoutMsg: 'Scenario E: seed body never reached the editor' },
-    );
-    await browser.waitUntil(
-      async () => (await $('[data-testid="title-input"]').getValue()) === SCENARIO_E_TITLE,
-      { timeout: 5000, timeoutMsg: 'Scenario E: seed title never reached the editor' },
-    );
+    await waitForBody(SCENARIO_E_BODY, 'Scenario E: seed body never reached the editor');
+    await waitForTitle(SCENARIO_E_TITLE, 'Scenario E: seed title never reached the editor');
 
     // Three type-then-immediately-toggle cycles. No pause between the keystrokes and the
     // toggle: the whole point is to land inside the 500 ms debounce window, which is where
     // the wipe used to happen. The repeat covers the "under load" variant.
+    let expectedBody = SCENARIO_E_BODY;
     for (let i = 1; i <= 3; i++) {
       const appended = ` add${i}`;
+      expectedBody += appended;
       const editorLoop = await $('.ProseMirror');
       await editorLoop.click();
       await browser.keys(['End']);
@@ -73,34 +74,23 @@ describe('Timeline toggle while typing', () => {
       // letter ("add") — see typeText's doc comment in helpers.ts.
       await typeText(appended);
       await toggleTimeline(); // → Timeline (unmounts EditorPanel mid-debounce)
+      await waitForView('timeline');
       await browser.pause(500);
       await toggleTimeline(); // → back to the editor (remounts + reloads the date)
-      await $('[data-testid="title-input"]').waitForDisplayed({ timeout: 10000 });
+      await waitForView('editor');
 
       // THE REGRESSION GUARD: the title must survive AND the body must still be there.
       // A wipe leaves the title intact and the body empty, so asserting only on the title
-      // would pass against the bug.
-      await browser.waitUntil(
-        async () => (await $('[data-testid="title-input"]').getValue()) === SCENARIO_E_TITLE,
-        { timeout: 10000, timeoutMsg: `Scenario E cycle ${i}: title lost after Timeline toggle` },
+      // would pass against the bug. The typed text must be there too: the unmount writes it
+      // instead of only cancelling the pending debounce.
+      await waitForTitle(
+        SCENARIO_E_TITLE,
+        `Scenario E cycle ${i}: title lost after Timeline toggle`,
       );
-      await browser.waitUntil(
-        async () => ((await $('.ProseMirror').getText()) ?? '').includes(SCENARIO_E_BODY),
-        {
-          timeout: 10000,
-          timeoutMsg: `Scenario E cycle ${i}: entry body was wiped by the Timeline toggle (TODO-0089)`,
-        },
+      await waitForBody(
+        expectedBody,
+        `Scenario E cycle ${i}: the Timeline toggle wiped the body or dropped typed text (TODO-0089)`,
       );
     }
-
-    // The typed additions must have been flushed on unmount, not dropped: dispose() now
-    // snapshots and writes rather than merely cancelling the pending debounce.
-    await browser.waitUntil(
-      async () => ((await $('.ProseMirror').getText()) ?? '').includes('add3'),
-      {
-        timeout: 10000,
-        timeoutMsg: 'Scenario E: the last typed text was dropped instead of flushed on unmount',
-      },
-    );
   });
 });

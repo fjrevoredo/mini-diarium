@@ -5,11 +5,14 @@
 import {
   clickCalendarDay,
   connectToApp,
+  emptyDay,
   openJournal,
   previousMonthDay,
   showPreviousMonth,
   waitForAutosave,
+  waitForBody,
   waitForEntryButtons,
+  waitForTitle,
 } from './helpers';
 
 const TEST_PASSWORD = 'e2e-test-password-123';
@@ -27,6 +30,7 @@ describe('Multi-entry persistence', () => {
   it('keeps both entries of a day across a lock and an unlock', async () => {
     await connectToApp();
     await openJournal(TEST_PASSWORD);
+    await emptyDay(MULTI_DATE_1);
     await $('[data-testid="toggle-sidebar-button"]').waitForClickable({ timeout: 10000 });
 
     // ── Scenario A: Multi-entry persistence ──────────────────────────────────
@@ -55,6 +59,7 @@ describe('Multi-entry persistence', () => {
     // This pause is no longer race-critical: the justCreatedEntryId guard in onSetContent
     // suppresses the auto-delete debounce for a freshly created entry, so typing the
     // title at any point after this is safe regardless of debounce timing.
+    await waitForBody('', 'The new blank entry did not open');
     await browser.pause(500);
     await $('[data-testid="title-input"]').waitForClickable({ timeout: 5000 });
     await $('[data-testid="title-input"]').setValue(ENTRY_2_TITLE);
@@ -77,12 +82,10 @@ describe('Multi-entry persistence', () => {
       2,
       'both entries should survive lock/unlock (entry number button 2 visible)',
     );
-    await browser.waitUntil(
-      async () => (await $('[data-testid="title-input"]').getValue()) === ENTRY_2_TITLE,
-      {
-        timeout: 10000,
-        timeoutMsg: `Newest entry title "${ENTRY_2_TITLE}" not loaded after unlock`,
-      },
-    );
+    await waitForTitle(ENTRY_2_TITLE, 'The newest entry did not load after the unlock');
+
+    await $('[data-testid="entry-number-button-1"]').waitForClickable({ timeout: 5000 });
+    await $('[data-testid="entry-number-button-1"]').click();
+    await waitForBody(ENTRY_1_BODY, 'The first entry did not survive the lock and unlock');
   });
 });

@@ -8,13 +8,18 @@
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { createServer, type AddressInfo, type Server } from 'node:net';
+import { createServer } from 'node:net';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 // The app generates 16 hexadecimal digits, and a selected backup folder refuses an ID with a hyphen.
 const JOURNAL_ID = 'e2e57a7ef0e2e57a';
 const START_ATTEMPTS = 3;
 const START_TIMEOUT_MS = 20000;
+
+/** The first port of a run is between these two. Linux gives out ports from 32768, Windows from 49152. */
+export const PORT_BASE_MIN = 10000;
+export const PORT_BASE_MAX = 27000;
 
 export interface AppSession {
   port: number;
@@ -40,22 +45,42 @@ function prepareFolders(root: string) {
   return dirs;
 }
 
-/** Ask the OS for free ports. All are held at the same time, so they are different. */
-async function freePorts(count: number): Promise<number[]> {
-  const servers = await Promise.all(
-    Array.from(
-      { length: count },
-      () =>
-        new Promise<Server>((resolve, reject) => {
-          const server = createServer();
-          server.once('error', reject);
-          server.listen(0, '127.0.0.1', () => resolve(server));
-        }),
-    ),
+/** Whether this process can listen on the port. */
+function isFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = createServer();
+    server.once('error', () => resolve(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+  });
+}
+
+/**
+ * Return the ports of tauri-driver and of its native driver.
+ *
+ * tauri-driver forwards to a port number and does not see if another driver answers there. So no
+ * two workers of one run may use the same port: each worker has its own pair, counted from
+ * `portBase`. The OS does not give these ports to other programs (`PORT_BASE_MAX`).
+ */
+async function portPair(portBase: number, worker: number): Promise<[number, number]> {
+  for (let step = 0; step < 5; step++) {
+    const port = portBase + 2 * worker + step * 1000;
+    if ((await isFree(port)) && (await isFree(port + 1))) return [port, port + 1];
+  }
+  throw new Error(`[e2e] No free ports for worker ${worker} from port ${portBase}`);
+}
+
+/** The absolute path of the tauri-driver that `cargo install` made. */
+function tauriDriverPath(): string {
+  const cargoHome = process.env['CARGO_HOME'] ?? join(homedir(), '.cargo');
+  const path = join(
+    cargoHome,
+    'bin',
+    process.platform === 'win32' ? 'tauri-driver.exe' : 'tauri-driver',
   );
-  const ports = servers.map((server) => (server.address() as AddressInfo).port);
-  await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
-  return ports;
+  if (!existsSync(path)) {
+    throw new Error(`[e2e] ${path} does not exist. Install it: cargo install tauri-driver`);
+  }
+  return path;
 }
 
 function killTree(child: ChildProcess): void {
@@ -63,12 +88,14 @@ function killTree(child: ChildProcess): void {
   // On Windows, tauri-driver does not stop msedgedriver when it is killed.
   if (process.platform === 'win32') {
     // An absolute path, so a folder in PATH cannot supply another program (SonarCloud S4036).
-    const taskkill = `${process.env['SystemRoot'] ?? 'C:\\Windows'}\\System32\\taskkill.exe`;
+    const taskkill = join(process.env['SystemRoot'] ?? 'C:/Windows', 'System32', 'taskkill.exe');
     spawnSync(taskkill, ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore' });
   } else {
     child.kill();
   }
 }
+
+const XVFB = '/usr/bin/Xvfb';
 
 /**
  * Start a private X display and return its name. Two app windows on one display without a window
@@ -77,14 +104,18 @@ function killTree(child: ChildProcess): void {
 function startDisplay(): Promise<{ name: string; process: ChildProcess }> {
   return new Promise((resolve, reject) => {
     const child = spawn(
-      'Xvfb',
+      XVFB,
       ['-displayfd', '3', '-screen', '0', '1280x1024x24', '-nolisten', 'tcp'],
       { stdio: ['ignore', 'ignore', 'inherit', 'pipe'] },
     );
-    child.once('error', (error) =>
-      reject(new Error(`[e2e] Xvfb did not start. Install it, or use --visible. ${error.message}`)),
-    );
-    child.once('exit', (code) => reject(new Error(`[e2e] Xvfb stopped at startup (code ${code})`)));
+    child.once('error', (error) => {
+      clearTimeout(timer);
+      reject(new Error(`[e2e] Xvfb did not start. Install it, or use --visible. ${error.message}`));
+    });
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`[e2e] Xvfb stopped at startup (code ${code})`));
+    });
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error(`[e2e] Xvfb did not answer in ${START_TIMEOUT_MS} ms`));
@@ -126,17 +157,20 @@ function watchLostPort(driver: ChildProcess): void {
 async function waitForDriver(driver: ChildProcess, port: number): Promise<void> {
   let startError: Error | undefined;
   driver.once('error', (error) => (startError = error));
+  const stopped = () => driver.exitCode !== null || driver.signalCode !== null;
   const deadline = Date.now() + START_TIMEOUT_MS;
   while (Date.now() < deadline) {
     if (startError) throw startError;
-    if (driver.exitCode !== null) throw new Error(`tauri-driver stopped (code ${driver.exitCode})`);
+    if (stopped()) {
+      throw new Error(`tauri-driver stopped (${driver.exitCode ?? driver.signalCode})`);
+    }
     const ready = await fetch(`http://127.0.0.1:${port}/status`, {
       signal: AbortSignal.timeout(2000),
     })
       .then((response) => response.ok)
       .catch(() => false);
     // The answer can come from another program that took the port. Our driver then stops.
-    if (ready && driver.exitCode === null) return;
+    if (ready && !stopped()) return;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error(`tauri-driver did not answer on port ${port} in ${START_TIMEOUT_MS} ms`);
@@ -145,6 +179,9 @@ async function waitForDriver(driver: ChildProcess, port: number): Promise<void> 
 export async function startAppSession(options: {
   root: string;
   nativeDriver?: string;
+  portBase: number;
+  /** The number of this worker, which selects its ports. */
+  worker: number;
   visible: boolean;
 }): Promise<AppSession> {
   const dirs = prepareFolders(options.root);
@@ -156,20 +193,26 @@ export async function startAppSession(options: {
   process.once('exit', stop);
 
   try {
-    // TAURI_DEV must not reach the app.
-    const { TAURI_DEV: _drop, ...env } = process.env;
+    // These must not reach the app: a dev server address, and one WebView profile for all workers.
+    const env = { ...process.env };
+    delete env['TAURI_DEV'];
+    delete env['MINI_DIARIUM_WEBVIEW_DATA_DIR'];
     if (process.platform === 'linux' && !options.visible) {
       const display = await startDisplay();
       children.push(display.process);
       env['DISPLAY'] = display.name;
       env['GDK_BACKEND'] = 'x11'; // GTK prefers Wayland, which would open on the user's desktop.
+      // Xvfb has no GPU, so WebKit would paint through an emulated one. That uses two busy threads for
+      // each app, and several apps that start together then show no frame for 10 s or more.
+      env['WEBKIT_SKIA_ENABLE_CPU_RENDERING'] = '1';
     }
 
+    const driverPath = tauriDriverPath();
     // Another process can take a port between the check and the start, so try again then.
     for (let attempt = 1; ; attempt++) {
-      const [port, nativePort] = await freePorts(2);
+      const [port, nativePort] = await portPair(options.portBase, options.worker);
       const driver = spawn(
-        'tauri-driver',
+        driverPath,
         [
           '--port',
           String(port),

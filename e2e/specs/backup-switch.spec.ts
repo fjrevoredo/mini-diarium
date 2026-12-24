@@ -43,6 +43,8 @@ describe('Per-journal backups', () => {
       await authenticate(password);
       await openBackups();
       expect(await $(toggle).isSelected()).toBe(false);
+      // The list loads after the tab shows. It comes in one piece, so an extra backup cannot hide.
+      await browser.waitUntil(async () => (await $$(rows).length) > 0);
       expect(await $$(rows).length).toBe(count);
       await $(create).click();
       await browser.waitUntil(async () => (await $$(rows).length) === count + 1);
