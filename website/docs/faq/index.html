@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/faq/#article",
       "headline": "FAQ",
       "description": "Answers to common questions about Fenmark: password recovery, encryption model, cross-device sync, key files, authentication slots, and mobile support.",
-      "dateModified": "2026-12-21T00:00:00Z",
+      "dateModified": "2026-12-24T00:00:00Z",
       "keywords": "FAQ, troubleshooting, encryption, privacy, data",
       "publisher": {
         "@type": "Organization",
@@ -543,6 +543,19 @@
         <p>Only if you registered a key file as an authentication method. With a registered key file, unlock the journal on the &quot;Key File&quot; tab of the unlock screen. You can then set a new password in <strong>Preferences → Security → Change Password</strong> by selecting <strong>Registered key file</strong> as the proof (<a href="/docs/preferences/#replace-a-forgotten-password-with-a-key-file">steps</a>). This option is not available while <strong>Require All Authentication Methods</strong> is on. If you have neither your password nor a registered key file, your entries cannot be recovered. This is by design: your entries are encrypted with a random master key, and each password or key file only unlocks a wrapped copy of it. Fenmark keeps no other copy of that key and no recovery service.</p>
         <h2 id="where-is-my-data-stored">Where is my data stored?</h2><p>Locally on your machine in an SQLite database. See the <a href="/docs/backups/">Backups</a> section for the exact default path on your operating system. You can also <a href="/docs/backups/#choose-a-backup-folder">choose a folder for the backups</a>, for example on an external or network drive.</p>
         <h2 id="i-have-a-new-computer-or-my-journal-file-is-gone-how-do-i-use-a-backup">I have a new computer, or my journal file is gone. How do I use a backup?</h2><p>In the journal list, click <strong>Recover a journal from a backup file…</strong> and select the backup. Unlock the new journal with the password or key file that it had on the date of the backup. See <a href="/docs/backups/#recover-a-journal-from-a-backup-file">Recover a journal from a backup file</a>. A backup of a local-only journal, which has no password, opens only with the Fenmark installation that made it.</p>
+        <h2 id="my-journal-file-is-not-found-or-not-reachable-what-can-i-do">My journal file is not found or not reachable. What can I do?</h2><p>When Fenmark cannot find the file of a journal in your list, it does not ask you to create a new journal. The screen shows the path where it looks.</p>
+        <ul>
+        <li><strong>Journal location not reachable:</strong> Fenmark cannot read the folder. Usually the drive is not connected, a network drive is offline, or the folder was moved, renamed or protected. Your journal is not necessarily lost.</li>
+        <li><strong>Journal file not found:</strong> the folder is there, but the journal file is not in it.</li>
+        </ul>
+        <p>What to do:</p>
+        <ol>
+        <li>If the journal is on an external or network drive, connect the drive. Click <strong>← Back to Journals</strong> and open the journal again.</li>
+        <li>If you moved or renamed the file or its folder, click <strong>Remove from list</strong>. This does not delete the journal file. Then use <strong>+ Open Existing</strong> to select the file in its new place.</li>
+        <li>If the file is gone, <a href="/docs/backups/#recover-a-journal-from-a-backup-file">recover the journal from a backup file</a>.</li>
+        </ol>
+        <p><strong>Do not remove a <a href="/docs/getting-started/#local-only-journals-no-password">local-only journal</a> from the list.</strong> Its key is saved with the list entry, and without the key nothing can open the file or its backups. Put the file back at the path on the screen.</p>
+        <p><strong>Create a new journal here</strong> makes an empty journal at the same path. It does not bring back the missing file. Fenmark does not offer it for a local-only journal, because the new journal would replace the key.</p>
         <h2 id="does-fenmark-connect-to-the-internet">Does Fenmark connect to the internet?</h2><p>Never. Fenmark makes no network requests, collects no analytics, sends no telemetry, and does not check for updates automatically. All data stays on your device, unless you select a journal or backup folder on a network drive or in a synced folder. Then your operating system or your sync software moves the encrypted files.</p>
         <p>Release notes for each version are bundled with the app itself and displayed in the <strong>notification center</strong> (bell icon in the header). No network call is made. The notes ship as a local file inside the application bundle.</p>
         <h2 id="can-i-sync-across-devices">Can I sync across devices?</h2><p>Not directly. Fenmark is local-only by design. You could manually copy the <code>diary.db</code> file to another device, but simultaneous access from multiple devices is not supported and could corrupt the database. If you want cloud backup, place your journal directory inside a synced folder (Dropbox, OneDrive, iCloud Drive) and only open it from one device at a time.</p>
@@ -571,6 +584,7 @@
           <li class="docs-toc-h2"><a href="#i-forgot-my-password-can-i-recover-my-entries">I forgot my password. Can I recover my entries?</a></li>
           <li class="docs-toc-h2"><a href="#where-is-my-data-stored">Where is my data stored?</a></li>
           <li class="docs-toc-h2"><a href="#i-have-a-new-computer-or-my-journal-file-is-gone-how-do-i-use-a-backup">I have a new computer, or my journal file is gone. How do I use a backup?</a></li>
+          <li class="docs-toc-h2"><a href="#my-journal-file-is-not-found-or-not-reachable-what-can-i-do">My journal file is not found or not reachable. What can I do?</a></li>
           <li class="docs-toc-h2"><a href="#does-fenmark-connect-to-the-internet">Does Fenmark connect to the internet?</a></li>
           <li class="docs-toc-h2"><a href="#can-i-sync-across-devices">Can I sync across devices?</a></li>
           <li class="docs-toc-h2"><a href="#why-does-it-say-my-journal-or-backup-quot-requires-a-newer-version-of-the-app-quot">Why does it say my journal or backup &amp;quot;requires a newer version of the app&amp;quot;?</a></li>

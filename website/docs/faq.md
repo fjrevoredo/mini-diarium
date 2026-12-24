@@ -16,6 +16,23 @@ Locally on your machine in an SQLite database. See the [Backups](https://fenmark
 
 In the journal list, click **Recover a journal from a backup file…** and select the backup. Unlock the new journal with the password or key file that it had on the date of the backup. See [Recover a journal from a backup file](https://fenmark.app/docs/backups/#recover-a-journal-from-a-backup-file). A backup of a local-only journal, which has no password, opens only with the Fenmark installation that made it.
 
+## My journal file is not found or not reachable. What can I do?
+
+When Fenmark cannot find the file of a journal in your list, it does not ask you to create a new journal. The screen shows the path where it looks.
+
+- **Journal location not reachable:** Fenmark cannot read the folder. Usually the drive is not connected, a network drive is offline, or the folder was moved, renamed or protected. Your journal is not necessarily lost.
+- **Journal file not found:** the folder is there, but the journal file is not in it.
+
+What to do:
+
+1. If the journal is on an external or network drive, connect the drive. Click **← Back to Journals** and open the journal again.
+2. If you moved or renamed the file or its folder, click **Remove from list**. This does not delete the journal file. Then use **+ Open Existing** to select the file in its new place.
+3. If the file is gone, [recover the journal from a backup file](https://fenmark.app/docs/backups/#recover-a-journal-from-a-backup-file).
+
+**Do not remove a [local-only journal](https://fenmark.app/docs/getting-started/#local-only-journals-no-password) from the list.** Its key is saved with the list entry, and without the key nothing can open the file or its backups. Put the file back at the path on the screen.
+
+**Create a new journal here** makes an empty journal at the same path. It does not bring back the missing file. Fenmark does not offer it for a local-only journal, because the new journal would replace the key.
+
 ## Does Fenmark connect to the internet?
 
 Never. Fenmark makes no network requests, collects no analytics, sends no telemetry, and does not check for updates automatically. All data stays on your device, unless you select a journal or backup folder on a network drive or in a synced folder. Then your operating system or your sync software moves the encrypted files.

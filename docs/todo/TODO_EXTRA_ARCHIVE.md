@@ -4,6 +4,20 @@ Detail sections of closed items, moved out of [`TODO_EXTRA.md`](TODO_EXTRA.md). 
 
 ---
 
+## TODO-0202-01: Show an error when the journal file cannot be reached
+
+Parent: [`TODO-0202: Show an error when the journal file cannot be reached`](TODO_ARCHIVE.md)
+
+**Source**: split from TODO-0198 on 2026-12-24, because this part does not need the approval from Flathub and can ship from `master`. The [plan](../plans/2026-11-03-flatpak-home-permission-plan.md) has the full design and the tasks in Milestone 1, which ships alone. The branch `handover/issue-370-flatpak-repro` does not contain this fix.
+
+`diary_exists` (`src-tauri/src/commands/auth/auth_core.rs`) returns `Path::exists()`, which is `false` for every error. A missing drive or a lost permission then shows the screen to create a journal. All platforms are affected. `try_exists` separates the cases: `Ok(false)` means confirmed absent, and an error means unreachable.
+
+**Decision** (maintainer, 2026-11-03, in the plan): a reachable folder without the file shows a "journal file not found" screen, and an unreachable folder shows a "not reachable" screen. The screen to create a journal appears only after "+ Create New".
+
+**Take into account**: a registered journal that has no file yet (E2E seed, legacy migration, or "Create New" left before the password) then opens on the "not found" screen, so the E2E helper `authenticate()` must change. The new permissions of TODO-0198 must not ship before this item.
+
+---
+
 ## TODO-0050-01: Skill and CI updates for Nix npmDepsHash maintenance
 
 Parent: [`TODO-0050: Update dep-update skills for Nix npmDepsHash step`](TODO_ARCHIVE.md)

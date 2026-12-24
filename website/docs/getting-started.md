@@ -77,6 +77,8 @@ You can maintain separate journals for different purposes: personal, work, trave
 
 **Switching journals:** You do not need to quit Fenmark to change journals. Click the lock icon in the header to lock the current journal, then click **← Back to Journals** on the unlock screen. The Journal Picker opens: choose the journal you want, and then unlock it. On a shared device, this lets each person select their own journal before any authentication prompt appears.
 
+**If a journal does not open:** when the file is missing or its drive is not connected, Fenmark shows the path and what to do. See [Journal file not found](https://fenmark.app/docs/faq/#my-journal-file-is-not-found-or-not-reachable-what-can-i-do).
+
 **Removing a journal:** Remove a journal entry from the Journal Picker. This only removes it from the configured list; the journal files on disk are not deleted. Removing the last configured journal is allowed and leaves the picker in an empty state.
 
 If you only have one journal, the Journal Picker simply shows that single journal as the only choice.

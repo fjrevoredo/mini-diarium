@@ -2,7 +2,7 @@
 
 ## Metadata
 
-- Plan Status: READY FOR APPROVAL
+- Plan Status: IN PROGRESS
 - Plan Format: manual-planning v2.1.0
 - Template: milestoned
 - Tracking: tracked
@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-24 00:57 UTC
-- State: Not started. Milestone 1 (TODO-0202) can ship alone from master. Milestone 2 (TODO-0198) is on hold for Flathub (DEC-002).
-- Green / Red: not run
-- Next runnable: 1.1
+- Updated: 2026-12-24 01:41 UTC
+- State: Milestone 1 (TODO-0202) is complete and committed on master, with the corrections of an external review (DEC-004). Milestone 2 (TODO-0198) is on hold for Flathub (DEC-002).
+- Green / Red: all pre-flight checks green on 2026-12-24 (cargo 1456, Vitest 1829, E2E 10/10 files, diff coverage 92.3%)
+- Next runnable: none
 - Live environment: none
-- Next IDs: Task 3.4; DEC-003
-- Risks: A registered journal with no file (E2E seed, legacy migration, Create New left before the password) opens on the missing screen, not the create screen. A Flathub moderator can reject the Milestone 2 permissions.
-- Stop: gate — Milestone 1 waits for the maintainer's go. After it, set the plan to IN PROGRESS and start 1.1 with failing tests. Never post to GitHub without the maintainer's approval.
+- Next IDs: Task 3.4; DEC-005
+- Risks: Unix-only tests run only in Linux CI. ci/crap-baseline.json still names the deleted diary_exists: check the CRAP gate in CI. A Flathub moderator can reject the Milestone 2 permissions.
+- Stop: gate — Milestone 2 starts only when the maintainer lifts the hold. Never post to GitHub without the maintainer's approval.
 
 ## Context For A Clean Session
 
@@ -171,13 +171,13 @@ screen instead of the "create a password" screen. All docs and UI text match the
 
 ### Milestone 1: Unreachable and missing journal screens (TODO-0202)
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Remove the misleading create screen. This milestone ships alone (DEC-002).
 - Exit Criteria: All `## Pre-flight Checks` pass and TODO-0202 is closed. A saved journal with an unreachable folder or a missing file shows the new screens on all paths into `no-journal` (select, startup, auto-unlock); **+ Create New** still reaches `PasswordCreation`; backend, frontend and E2E tests green.
 
 #### Task 1.1: Backend tri-state journal file check
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: none
 - Objective: The backend reports `present`, `absent` (folder is a reachable directory, file confirmed absent) or `unreachable`, and never swaps an unreachable journal for the app folder.
 - Steps:
@@ -192,7 +192,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
 
 #### Task 1.2: Frontend screens and create-flow flag
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 1.1
 - Objective: `unreachable` and non-create `absent` never show `PasswordCreation`.
 - Steps:
@@ -205,11 +205,11 @@ screen instead of the "create a password" screen. All docs and UI text match the
   7. E2E: the seeded E2E journal has no `.db`, so clean mode now opens on the missing screen. Update `authenticate()` (`e2e/specs/helpers.ts:85-107`) to click `journal-missing-create-button` when it shows, then continue on the create screen. This also gives the new screen E2E coverage.
   8. i18n keys in `src/i18n/locales/en.ts` and all 9 JSON locales.
 - Validation: `bun run test:run`, `bun run type-check`, `bun run lint` (no new warnings), `bun run validate:locales`, `bun run test:e2e:local` (clean lane green).
-- Notes: Commit: `fix(auth): show unreachable and missing journal screens (TODO-0202)`.
+- Notes: Commit: `fix(auth): show unreachable and missing journal screens (TODO-0202)`. Results: Vitest 1829 passed, E2E 10/10 spec files, checked before the corrections of DEC-004 in the real app (missing, unreachable, local-only, remove, create here, refusal to overwrite). Not run here: the `#[cfg(unix)]` tests; check them in CI.
 
 #### Task 1.3: TODO-0202 docs
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 1.2
 - Objective: Users can find what the new screens mean.
 - Steps:
@@ -342,15 +342,17 @@ screen instead of the "create a password" screen. All docs and UI text match the
 
 ## Pre-flight Checks
 
-- [ ] `cargo test --workspace`
-- [ ] `cargo clippy --workspace`
-- [ ] `bun run test:run` (PowerShell tool)
-- [ ] `bun run type-check`
-- [ ] `bun run lint` (only the 7 pre-existing warnings)
-- [ ] `bun run validate:locales`
-- [ ] `bun run coverage:diff -- --working-tree`
-- [ ] `bun run test:e2e:local` (clean lane)
-- [ ] `bun run website:build-static` leaves no unexpected diff
+Run for Milestone 1 on 2026-12-24. Run all of them again for Milestone 2.
+
+- [x] `cargo test --workspace`
+- [x] `cargo clippy --workspace`
+- [x] `bun run test:run` (PowerShell tool)
+- [x] `bun run type-check`
+- [x] `bun run lint` (only the 36 pre-existing warnings, counted 2026-12-24)
+- [x] `bun run validate:locales`
+- [x] `bun run coverage:diff -- --working-tree`
+- [x] `bun run test:e2e:local` (clean lane)
+- [x] `bun run website:build-static` leaves no unexpected diff
 
 ## Decision Log
 
@@ -368,6 +370,20 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - Decision: Milestone 1 ships from master without Milestone 2. Milestone 2 and Task 3.1 are on hold. The new screen does not name the folders that Flatpak permits until Milestone 2 ships.
 - Rationale: The maintainer decided on 2026-12-24 to wait for clear guidance from Flathub. Milestone 1 has no dependency on the permissions: every task in it depends only on Milestone 1 tasks. The old same-release rule only protected users from permissions without the new screens, and that order stays.
 
+### DEC-003 — Local-only journals get other steps and no create button
+
+- Date: 2026-12-24
+- Task: 1.2
+- Decision: For a journal with auto_protected, the screen tells the user to put the file back and not to remove the list entry, and it hides Create a new journal here. Remove from list stays. Both screens and the picker share one removal dialog (RemoveJournalDialog.tsx).
+- Rationale: The list entry holds the only key of a local-only journal, so the planned steps (remove, then open again) would make its file impossible to open, and a new journal would replace the key. A direct call to removeJournal would also skip the consent for backups that exist only on this device.
+
+### DEC-004 — Corrections after the external review
+
+- Date: 2026-12-24
+- Task: 1.2
+- Decision: The backend also refuses to create a journal when the list entry holds a local key, and creates only in a file that it made itself. The file check runs off the event thread, and late replies of it are ignored. Unlock reports an unreachable location. mapTauriError translates the cause of a wrapped error.
+- Rationale: A review by Gemini 4 Neon on 2026-12-24 found these gaps. Each finding was checked against the code; the tests failed before the corrections.
+
 ## Final Verification
 
 - Pre-flight Checks all green.
@@ -376,7 +392,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
 
 ## Approval Gate
 
-Go given by the maintainer on 2026-11-03 with the scope in DEC-001. Waiting for user approval to execute.
+Milestone 1 approved by the maintainer on 2026-12-24. Milestone 2 has the scope of DEC-001 and stays on hold (DEC-002).
 
 ## Plan Self-Check
 
