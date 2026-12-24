@@ -34,7 +34,7 @@ Template:
 
 # Versions
 
-## [Unreleased]
+## [0.11.0] - Unreleased
 
 ### Added
 
