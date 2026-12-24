@@ -7,7 +7,7 @@
       "title": "What's new in 0.11.0",
       "summary": "Fenmark 0.11.0 imports and exports files of any size, adds a Plugins screen and a public catalog of reviewed plugins, and can keep your backups in a folder that you select. It can also turn a backup file into a new journal, keeps tags when you import, and tells you when the drive of a journal is missing.",
       "body": "Fenmark 0.11.0 imports and exports files of any size, adds a Plugins screen and a public catalog of reviewed plugins, and can keep your backups in a folder that you select. It can also turn a backup file into a new journal, keeps tags when you import, and tells you when the drive of a journal is missing.",
-      "date": "2026-12-24",
+      "date": "2026-12-25",
       "linkUrl": "https://github.com/fjrevoredo/mini-diarium/releases/tag/v0.11.0",
       "linkLabel": "Full release notes"
     },
