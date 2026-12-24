@@ -67,7 +67,7 @@ let
     # Refresh this whenever package-lock.json changes:
     #   nix run nixpkgs#prefetch-npm-deps -- package-lock.json
     # or copy the hash from the error annotation of the failing Nix CI run.
-    npmDepsHash = "sha256-6zhAdABS3rviHhikZZRieCkohEDY1FaXzFwdYN4OC9g=";
+    npmDepsHash = "sha256-91Xv+O2ySPYQ3RzvO2N7HjiZ5qdUwztlKd+spccBygc=";
 
     # The repo pins peer-dependency overrides; npm needs the legacy resolver.
     npmFlags = [ "--legacy-peer-deps" ];
