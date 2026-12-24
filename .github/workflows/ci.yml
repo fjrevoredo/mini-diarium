@@ -520,7 +520,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # GitHub has too few arm64 Macs until early 2027 and cancels jobs that wait 15 minutes.
+        # Return to macos-latest when macos-capacity.yml passes for three weeks.
+        # Background: github.com/orgs/community/discussions/211885
+        os: [macos-26-intel, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
