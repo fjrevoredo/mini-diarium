@@ -345,7 +345,7 @@ describe('canLeaveCurrentEntry (TODO-0104)', () => {
     expect(mocks.deleteEntry).not.toHaveBeenCalled();
   });
 
-  // Regression: a real E2E race (multi-entry.spec.ts Scenario C) hit this — an
+  // Regression: a real E2E race (multi-entry-navigation.spec.ts Scenario C) hit this — an
   // independent debounced autosave can auto-delete the same blank entry via
   // deleteEntryIfEmpty before this guard's own entryHasContent() call runs, so the
   // entry is legitimately gone by the time the guard checks it.

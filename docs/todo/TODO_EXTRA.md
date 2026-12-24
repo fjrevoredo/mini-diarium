@@ -192,16 +192,6 @@ the test `persists Security auto-lock changes immediately and closes via close b
 
 ---
 
-## TODO-0180-01: Remove the start and click races from the Windows E2E suite
-
-Parent: [`TODO-0180: Remove the start and click races from the Windows E2E suite`](TODO.md)
-
-**Status (2026-12-24)**: `connectToApp()` changed on 2026-12-18 (`cdbf5935`): on Windows it no longer calls `browser.url()`, which was the suspected cause of race 1. The 10 runs must confirm this.
-
-seen on 2026-12-15 in 3 of 6 full clean runs (WebView2 159). (1) `connectToApp()` in `e2e/specs/helpers.ts`: when `browser.url()` returned in about 15 ms instead of 100 ms, the page never became ready and the wait of 10 s ended; both cases were in `search.spec.ts`. A reload after a short wait is a possible fix. (2) `diary-workflow.spec.ts` clicks a calendar day while the sidebar still moves (`e2e/CLAUDE.md` gotcha 10), the click is lost, and the sidebar backdrop covers the editor. Wait for the sidebar position, as `multi-entry.spec.ts` does; move that helper to `helpers.ts`. Accept when 10 full clean runs on Windows pass.
-
----
-
 ## TODO-0138-01: Protect `config.json` from a save through a hard link
 
 Parent: [`TODO-0138: Protect config.json from a save through a hard link`](TODO.md)

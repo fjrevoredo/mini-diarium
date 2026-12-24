@@ -17,5 +17,5 @@
     "esModuleInterop": true,
     "noEmit": true
   },
-  "include": ["specs/**/*.ts", "../wdio.conf.ts"]
+  "include": ["session.ts", "specs/**/*.ts", "../wdio.conf.ts"]
 }

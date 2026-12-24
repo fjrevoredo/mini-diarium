@@ -7,23 +7,25 @@
  * The insert moves the focus from the menu to the editor, and the list makes a round trip through
  * the encrypted journal. The Vitest suite can show neither with the real WebView and database.
  *
- * Date strategy: day 10 of the PREVIOUS month. No other spec uses it. The stateful lane keeps the
- * journal between runs, so a rerun adds a new entry on that day and overwrites the heading list.
+ * The stateful lane keeps the journal between runs, so a rerun adds a new entry on the test day and
+ * overwrites the heading list.
  */
 
 import {
+  clickCalendarDay,
+  closePreferences,
   connectToApp,
-  authenticate,
-  dismissOnboardingTour,
+  openJournal,
+  previousMonthDay,
+  showPreviousMonth,
   typeText,
+  waitForAutosave,
   waitForRemoved,
 } from './helpers';
 
-const TEST_PASSWORD = 'e2e-test-password-123'; // same journal DB as the other specs
+const TEST_PASSWORD = 'e2e-test-password-123';
 
-const now = new Date();
-const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-const HEADINGS_DATE = `${prevMonth.getFullYear()}-${String(prevMonth.getMonth() + 1).padStart(2, '0')}-10`;
+const HEADINGS_DATE = previousMonthDay(10);
 
 const HEADINGS = ['Gratitude', 'Plans for tomorrow'];
 const TEXT_BEFORE = 'Written before the heading.';
@@ -31,31 +33,9 @@ const TEXT_UNDER = 'Written under the heading.';
 
 describe('Daily headings', () => {
   it('inserts a heading from the toolbar and keeps the entry and the list after a lock', async () => {
-    const openSidebar = async () => {
-      const toggle = $('[data-testid="toggle-sidebar-button"]');
-      await toggle.waitForClickable({ timeout: 10000 });
-      if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-      // `aria-expanded` changes before the slide-in ends (e2e/CLAUDE.md gotcha 10).
-      await browser.waitUntil(async () => (await $('#sidebar').getLocation('x')) >= 0, {
-        timeout: 5000,
-        timeoutMsg: 'The sidebar did not finish its slide-in transition',
-      });
-    };
-
     const openTestDate = async () => {
-      await openSidebar();
-      await $('[aria-label="Previous month"]').waitForClickable({ timeout: 5000 });
-      await $('[aria-label="Previous month"]').click();
-      const day = $(`[data-testid="calendar-day-${HEADINGS_DATE}"]`);
-      await day.waitForClickable({ timeout: 10000 });
-      await day.click();
-      await browser.waitUntil(
-        async () =>
-          (await $('[data-testid="toggle-sidebar-button"]').getAttribute('aria-expanded')) ===
-          'false',
-        { timeout: 5000, timeoutMsg: 'The sidebar did not close after the day was selected' },
-      );
-      await $('[data-testid="title-input"]').waitForDisplayed({ timeout: 5000 });
+      await showPreviousMonth();
+      await clickCalendarDay(HEADINGS_DATE);
     };
 
     const openWritingPreferences = async () => {
@@ -67,11 +47,6 @@ describe('Daily headings', () => {
       await $('#pref-tab-writing').waitForClickable({ timeout: 5000 });
       await $('#pref-tab-writing').click();
       await $('[data-testid="daily-headings-add"]').waitForExist({ timeout: 5000 });
-    };
-
-    const closePreferences = async () => {
-      await browser.keys('Escape');
-      await waitForRemoved('[data-testid="preferences-overlay"]', 'Preferences did not close');
     };
 
     /** The blocks of the editor as `TAG:text`. Empty paragraphs are left out. */
@@ -94,8 +69,7 @@ describe('Daily headings', () => {
     };
 
     await connectToApp();
-    await authenticate(TEST_PASSWORD);
-    await dismissOnboardingTour();
+    await openJournal(TEST_PASSWORD);
 
     // ── Define the headings ──────────────────────────────────────────────────
 
@@ -150,7 +124,7 @@ describe('Daily headings', () => {
     await typeText(TEXT_UNDER);
     const expected = [`P:${TEXT_BEFORE}`, `H2:${HEADINGS[1]}`, `P:${TEXT_UNDER}`];
     await expectBlocks(expected, 'The heading or the text is not at the correct position');
-    await browser.pause(2500); // flush the autosave debounce
+    await waitForAutosave(HEADINGS_DATE);
 
     // ── Lock, unlock, and check both ─────────────────────────────────────────
 

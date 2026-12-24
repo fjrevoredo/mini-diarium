@@ -9,6 +9,8 @@
  * document parsing, so no unlock is required.
  */
 
+import { connectToApp } from './helpers';
+
 const NULLED_GLOBALS: Array<string> = [
   'RTCPeerConnection',
   'WebTransport',
@@ -16,11 +18,7 @@ const NULLED_GLOBALS: Array<string> = [
   'SharedWorker',
 ];
 
-const NULLED_NAVIGATOR: Array<string> = [
-  'serviceWorker',
-  'sendBeacon',
-  'connection',
-];
+const NULLED_NAVIGATOR: Array<string> = ['serviceWorker', 'sendBeacon', 'connection'];
 
 const expectMissingGlobal = (value: unknown) => {
   // WebDriver's script-result serialization can map `undefined` to `null`
@@ -30,9 +28,7 @@ const expectMissingGlobal = (value: unknown) => {
 
 describe('Network isolation init script', () => {
   it('nulls all network-capable globals before page scripts run', async () => {
-    await browser.url('tauri://localhost');
-    // Wait for the app to render (auth screen or main UI)
-    await browser.pause(3000);
+    await connectToApp();
 
     for (const name of NULLED_GLOBALS) {
       const value = await browser
@@ -43,10 +39,7 @@ describe('Network isolation init script', () => {
 
     for (const name of NULLED_NAVIGATOR) {
       const value = await browser
-        .execute(
-          (n) => (navigator as unknown as Record<string, unknown>)[n],
-          name,
-        )
+        .execute((n) => (navigator as unknown as Record<string, unknown>)[n], name)
         .catch(() => 'error');
       expectMissingGlobal(value);
     }

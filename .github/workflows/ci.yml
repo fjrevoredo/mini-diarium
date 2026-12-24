@@ -684,7 +684,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One runner per lane: wdio must keep maxInstances at 1 because tauri-driver uses one port.
+        # One runner per lane. In a lane, wdio.conf.ts runs the spec files at the same time.
         include:
           - mode: clean
             script: test:e2e
@@ -725,14 +725,13 @@ jobs:
         #
         # --no-install-recommends keeps xdg-desktop-portal out. Its GTK backend cannot start
         # without the Xvfb display, so each app start would wait 25 s for D-Bus and then 5 s more
-        # for the theme setting. xvfb-run needs xauth, which is only a recommended package.
+        # for the theme setting. The suite starts Xvfb itself (e2e/session.ts).
         run: |
           sudo apt-get update $APT_UBUNTU_ONLY
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev \
             webkit2gtk-driver \
             xvfb \
-            xauth \
             libappindicator3-dev \
             librsvg2-dev
 
@@ -751,7 +750,14 @@ jobs:
       - name: Run E2E tests
         env:
           E2E_STATEFUL_ROOT: ${{ github.workspace }}/.e2e-stateful-ci   # the clean lane ignores it
-        run: xvfb-run --auto-servernum bun run ${{ matrix.script }}
+        run: bun run ${{ matrix.script }}
+
+      # The first run creates the journals. Only this one opens journals that already have entries.
+      - name: Run E2E tests again on the same journals
+        if: matrix.mode == 'stateful'
+        env:
+          E2E_STATEFUL_ROOT: ${{ github.workspace }}/.e2e-stateful-ci
+        run: bun run ${{ matrix.script }}
 
   # One result for the whole workflow. A skipped job looks like a pass to GitHub, so this job
   # also fails when a job was skipped although its changes output required it.

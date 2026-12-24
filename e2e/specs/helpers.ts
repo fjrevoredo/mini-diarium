@@ -10,12 +10,10 @@
  * ones the specs use — which resolve from the shared `e2e/tsconfig.json`
  * (`types: ["node", "webdriverio/async"]`). No per-file setup or extra imports.
  *
- * E2E session model: each spec file gets a fresh WebDriver session, so
- * tauri-driver launches a fresh (empty in-memory `DiaryState`) app process per
- * file. The journal DB lives on the shared on-disk temp dir, so every spec file
- * starts LOCKED. `authenticate()` therefore handles both the first-run
- * create+tour path and the subsequent unlock path — do not rely on cross-file
- * session state.
+ * E2E session model: each spec file gets its own app process, journal, app config and WebView
+ * profile (`e2e/session.ts`), and spec files run at the same time. A spec file must create every
+ * state that it needs. In the clean lane the journal does not exist yet. In the stateful lane the
+ * journal of the same spec file comes back in the next run, so `openJournal()` handles both.
  */
 
 /**
@@ -111,13 +109,12 @@ export async function setFeatureFlag(flag: string, enabled: boolean): Promise<vo
 
 /**
  * Detect the auth screen and run the correct branch:
- *   - PasswordCreation (no journal yet — clean mode always, stateful first run)
- *   - PasswordPrompt   (journal exists — subsequent runs)
+ *   - PasswordCreation (no journal yet: clean lane, stateful first run)
+ *   - PasswordPrompt   (journal exists: after a lock or a restart, stateful reruns)
  *
- * Order-independent: works whichever spec file runs first, because each file's
- * fresh process starts locked (see the session-model note above).
+ * Returns the branch.
  */
-export async function authenticate(password: string): Promise<void> {
+export async function authenticate(password: string): Promise<'create' | 'unlock'> {
   const authScreen = await browser.waitUntil(
     async () => {
       // The seeded journal has no file yet, so a clean run starts on the missing-file screen.
@@ -147,6 +144,12 @@ export async function authenticate(password: string): Promise<void> {
     await $('[data-testid="password-unlock-input"]').setValue(password);
     await $('[data-testid="unlock-journal-button"]').click();
   }
+  return authScreen;
+}
+
+/** Create or unlock the journal, and finish the onboarding tour, which only a new journal has. */
+export async function openJournal(password: string): Promise<void> {
+  if ((await authenticate(password)) === 'create') await dismissOnboardingTour();
 }
 
 /**
@@ -170,29 +173,208 @@ export async function typeText(text: string): Promise<void> {
 }
 
 /**
- * Dismiss the first-run onboarding tour if it appears (only on journal creation).
+ * Finish the first-run onboarding tour, which must appear after the creation of a journal.
  *
- * The tour mounts asynchronously after `startOnboarding()` fires, so we first
- * wait up to 3 s for the button to appear in DOM before deciding whether the
- * tour is present. `browser.execute()` fires native JS clicks (bypassing the
- * spotlight overlay's z-50 stacking interference with WebDriver's
- * click-interception check), and `waitForExist({ reverse: true })` polls until
- * the button is actually removed from the DOM.
+ * `browser.execute()` fires native JS clicks, because the spotlight overlay (z-50) covers the
+ * button for the click check of WebDriver.
  */
-export async function dismissOnboardingTour(): Promise<void> {
-  const nextBtn = $('[data-testid="onboarding-next-btn"]');
-  const tourPresent = await nextBtn
-    .waitForExist({ timeout: 3000 })
-    .then(() => true)
-    .catch(() => false);
-  if (tourPresent) {
-    for (let i = 0; i < 3; i++) {
-      await browser.execute(() => {
-        (document.querySelector('[data-testid="onboarding-next-btn"]') as HTMLElement)?.click();
-      });
-    }
-    await nextBtn.waitForExist({ timeout: 5000, reverse: true });
+async function dismissOnboardingTour(): Promise<void> {
+  const next = '[data-testid="onboarding-next-btn"]';
+  await $(next).waitForExist({ timeoutMsg: 'A new journal did not show the onboarding tour' });
+  for (let i = 0; i < 3; i++) {
+    await browser.execute((sel: string) => {
+      document.querySelector<HTMLElement>(sel)?.click();
+    }, next);
   }
+  await waitForRemoved(next, 'The onboarding tour did not close');
+}
+
+/**
+ * Wait until the open entry of `date` is stored with exactly the title and the text that the editor
+ * shows. Another entry of that day with the same text does not count.
+ *
+ * Use this after typing, not a fixed pause for the autosave debounce: it ends as soon as the entry
+ * is stored, and it fails if the entry is never stored.
+ */
+export async function waitForAutosave(date: string): Promise<void> {
+  let state: { shown: string; open: number; stored: string[] } = {
+    shown: '',
+    open: -1,
+    stored: [],
+  };
+  await browser
+    .waitUntil(
+      async () => {
+        state = await browser.execute(async (day: string) => {
+          const { invoke } = (
+            window as unknown as {
+              __TAURI_INTERNALS__: {
+                invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+              };
+            }
+          ).__TAURI_INTERNALS__;
+          const session = await invoke('editor_session');
+          const entries = (await invoke('get_entries_for_date', { session, date: day })) as {
+            title: string;
+            text: string;
+          }[];
+          const textOf = (html: string) =>
+            new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
+          const title =
+            document.querySelector<HTMLInputElement>('[data-testid="title-input"]')?.value ?? '';
+          const body = document.querySelector('.ProseMirror')?.textContent ?? '';
+          // The buttons go from the oldest entry to the newest one, and the command returns the
+          // newest entry first. A day with one entry has no buttons.
+          const buttons = Array.from(
+            document.querySelectorAll('[data-testid^="entry-number-button-"]'),
+          );
+          const current = buttons.findIndex((el) => el.getAttribute('aria-current') === 'true');
+          const open = buttons.length === 0 ? 0 : current;
+          entries.reverse();
+          return {
+            shown: JSON.stringify([title, body]),
+            open: entries.length === Math.max(1, buttons.length) ? open : -1,
+            stored: entries.map((entry) => JSON.stringify([entry.title, textOf(entry.text)])),
+          };
+        }, date);
+        return state.shown !== '["",""]' && state.stored[state.open] === state.shown;
+      },
+      { timeout: 10000, interval: 100 },
+    )
+    .catch((error: Error) => {
+      throw new Error(
+        `The autosave did not store the entry of ${date}. Editor: ${state.shown}. ` +
+          `Journal: ${state.stored.join(', ') || 'no entry'}. ${error.message}`,
+      );
+    });
+}
+
+/** A date as the `YYYY-MM-DD` of the local time zone. */
+export function isoDate(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * A day of the previous month. It is always in the past, and days 1 to 28 always exist. The
+ * calendar starts on the current month after each unlock, so call `showPreviousMonth()` first.
+ */
+export function previousMonthDay(day: number): string {
+  const now = new Date();
+  return isoDate(new Date(now.getFullYear(), now.getMonth() - 1, day));
+}
+
+async function waitForSidebarExpanded(expected: boolean, timeoutMsg: string): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      (await $('[data-testid="toggle-sidebar-button"]').getAttribute('aria-expanded')) ===
+      String(expected),
+    { timeout: 5000, timeoutMsg },
+  );
+}
+
+export async function openSidebar(): Promise<void> {
+  const toggle = $('[data-testid="toggle-sidebar-button"]');
+  await toggle.waitForExist({ timeout: 10000 });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.waitForClickable({ timeout: 10000 });
+    await toggle.click();
+    await waitForSidebarExpanded(true, 'Sidebar did not open in time');
+  }
+  // aria-expanded updates before the CSS transform finishes. WebKitGTK can report a day button as
+  // clickable while the overlay is still moving, then deliver the pointer event to neither the
+  // button nor the sidebar handler. Wait for the actual transformed position.
+  await browser.waitUntil(async () => (await $('#sidebar').getLocation('x')) >= 0, {
+    timeout: 5000,
+    timeoutMsg: 'Sidebar was marked open but did not finish its slide-in transition',
+  });
+}
+
+export async function showPreviousMonth(): Promise<void> {
+  await openSidebar();
+  await $('[aria-label="Previous month"]').waitForClickable({ timeout: 5000 });
+  await $('[aria-label="Previous month"]').click();
+}
+
+export async function clickCalendarDay(
+  date: string,
+  waitForDay: 'clickable' | 'displayed' = 'clickable',
+): Promise<void> {
+  await openSidebar();
+  const dayButton = $(`[data-testid="calendar-day-${date}"]`);
+  if (waitForDay === 'clickable') {
+    await dayButton.waitForClickable({ timeout: 10000 });
+  } else {
+    await dayButton.waitForDisplayed({ timeout: 10000 });
+  }
+  await dayButton.click();
+  await waitForSidebarExpanded(false, `Sidebar did not close after selecting ${date}`);
+  await $('[data-testid="title-input"]').waitForDisplayed({ timeout: 5000 });
+}
+
+/** Wait until the open day has exactly `expectedTotal` entries (2 or more). */
+export async function waitForEntryButtons(expectedTotal: number, msg: string): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      (await $$('[data-testid^="entry-number-button-"]').length) === expectedTotal &&
+      (await $(`[data-testid="entry-number-button-${expectedTotal}"]`).isDisplayed()),
+    { timeout: 10000, timeoutMsg: msg },
+  );
+}
+
+/** Wait until the title of the open entry is exactly `title`. */
+export async function waitForTitle(title: string, msg: string): Promise<void> {
+  await browser.waitUntil(
+    async () => (await $('[data-testid="title-input"]').getValue()) === title,
+    { timeout: 10000, timeoutMsg: msg },
+  );
+}
+
+/** Wait until the body of the open entry is exactly `body`, not only contains it. */
+export async function waitForBody(body: string, msg: string): Promise<void> {
+  let shown = '';
+  await browser
+    .waitUntil(
+      async () => {
+        shown = ((await $('.ProseMirror').getText()) ?? '').trim();
+        return shown === body;
+      },
+      { timeout: 10000 },
+    )
+    .catch(() => {
+      throw new Error(`${msg}. Expected: "${body}". Editor: "${shown}"`);
+    });
+}
+
+/**
+ * Delete all entries of `date`, which must not be the open day. In the stateful lane, entries of the
+ * previous run could otherwise satisfy an assertion about the entries that this run writes.
+ */
+export async function emptyDay(date: string): Promise<void> {
+  const session = await invokeCommand<string>('editor_session');
+  const read = () => invokeCommand<{ id: number }[]>('get_entries_for_date', { session, date });
+  for (const { id } of await read()) await invokeCommand('delete_entry', { session, id });
+  expect(await read()).toEqual([]);
+}
+
+export async function toggleTimeline(): Promise<void> {
+  const btn = $('[data-testid="timeline-toggle-button"]');
+  await btn.waitForClickable({ timeout: 10000 });
+  await btn.click();
+}
+
+/**
+ * Wait until the main area shows the Timeline or the editor. The app stores the open entry before it
+ * changes the view, so the old view can stay for some time after `toggleTimeline()`.
+ */
+export async function waitForView(view: 'timeline' | 'editor'): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      (await $('[data-testid="timeline-toggle-button"]').getAttribute('aria-pressed')) ===
+        String(view === 'timeline') &&
+      (await $$('[data-testid="title-input"]').length) === (view === 'editor' ? 1 : 0),
+    { timeout: 10000, timeoutMsg: `The ${view} did not show after the toggle` },
+  );
 }
 
 /** Open Preferences on the Backups tab and wait for its content. */
