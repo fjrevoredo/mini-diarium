@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798082435396,
+  "lastUpdate": 1798120061241,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42458,6 +42458,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 495000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "d6db9dfeb7dc714d2ac5ba8e9a559766196dae81",
+          "message": "fix: resolve the SonarCloud findings on master",
+          "timestamp": "2026-12-24T14:38:43+01:00",
+          "tree_id": "856c9abda99ab7f5c702460649a1d4182540a53c",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/d6db9dfeb7dc714d2ac5ba8e9a559766196dae81"
+        },
+        "date": 1798120059311,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 513000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
