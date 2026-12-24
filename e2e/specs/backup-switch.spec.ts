@@ -1,9 +1,11 @@
 import {
-  connectToApp,
   authenticate,
   closePreferences,
-  dismissOnboardingTour,
+  connectToApp,
+  isoDate,
   openBackups,
+  openJournal,
+  waitForAutosave,
   waitForRemoved,
 } from './helpers';
 
@@ -14,8 +16,7 @@ const rows = '[data-testid="backups-section-user"] [data-testid="backups-list-it
 describe('Per-journal backups', () => {
   it('keeps user backups on lock while disabled and allows manual backups', async () => {
     await connectToApp();
-    await authenticate(password);
-    await dismissOnboardingTour();
+    await openJournal(password);
     await openBackups();
     const original = await $(toggle).isSelected();
     try {
@@ -36,7 +37,7 @@ describe('Per-journal backups', () => {
       await closePreferences();
       await $('.ProseMirror').click();
       await browser.keys('Backup switch check');
-      await browser.pause(2500);
+      await waitForAutosave(isoDate(new Date()));
       await $('[data-testid="lock-journal-button"]').click();
       await $('[data-testid="password-unlock-input"]').waitForDisplayed();
       await authenticate(password);

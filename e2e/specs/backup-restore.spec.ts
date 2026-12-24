@@ -36,18 +36,19 @@
  */
 
 import { Key } from 'webdriverio';
-import { connectToApp, authenticate, dismissOnboardingTour, waitForRemoved } from './helpers';
+import {
+  clickCalendarDay,
+  connectToApp,
+  openJournal,
+  previousMonthDay,
+  showPreviousMonth,
+  waitForAutosave,
+  waitForRemoved,
+} from './helpers';
 
-const TEST_PASSWORD = 'e2e-test-password-123'; // same journal DB as diary-workflow.spec.ts
+const TEST_PASSWORD = 'e2e-test-password-123';
 
-// Previous month, day 20 — every month has at least 28 days, so this is always valid,
-// and it is distinct from diary-workflow's (current month) and multi-entry's (previous
-// month, days 1-4) dates so the three specs' entries never collide on the shared journal.
-const now = new Date();
-const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-const lmYear = prevMonth.getFullYear().toString();
-const lmMonth = String(prevMonth.getMonth() + 1).padStart(2, '0');
-const RESTORE_DATE = `${lmYear}-${lmMonth}-20`;
+const RESTORE_DATE = previousMonthDay(20);
 
 const ENTRY_TITLE = 'Backup Restore E2E Entry';
 const ENTRY_BODY = 'This entry proves the backup restore round trip works end to end.';
@@ -56,15 +57,10 @@ describe('Backup restore round trip', () => {
   it('restores a deleted entry from a manually created snapshot', async () => {
     // ── 1. Connect, auth, write the entry ────────────────────────────────────
     await connectToApp();
-    await authenticate(TEST_PASSWORD);
-    await dismissOnboardingTour();
+    await openJournal(TEST_PASSWORD);
 
-    await $('[data-testid="toggle-sidebar-button"]').waitForClickable({ timeout: 10000 });
-    await $('[data-testid="toggle-sidebar-button"]').click();
-    await $('[aria-label="Previous month"]').waitForClickable({ timeout: 5000 });
-    await $('[aria-label="Previous month"]').click();
-    await $(`[data-testid="calendar-day-${RESTORE_DATE}"]`).waitForClickable({ timeout: 10000 });
-    await $(`[data-testid="calendar-day-${RESTORE_DATE}"]`).click();
+    await showPreviousMonth();
+    await clickCalendarDay(RESTORE_DATE);
 
     await $('[data-testid="title-input"]').waitForDisplayed({ timeout: 5000 });
     await $('[data-testid="title-input"]').setValue(ENTRY_TITLE);
@@ -82,7 +78,7 @@ describe('Backup restore round trip', () => {
       await browser.keys(['Backspace']);
     }
     await browser.keys(ENTRY_BODY);
-    await browser.pause(2500); // flush autosave debounce (~1.5 s)
+    await waitForAutosave(RESTORE_DATE);
 
     // ── 2. Open Preferences → Backups and take a manual snapshot ────────────
     await $('[data-testid="header-more-menu-trigger"]').waitForClickable({ timeout: 10000 });
@@ -221,7 +217,7 @@ describe('Backup restore round trip', () => {
     await $('[data-testid="backup-inspect-open-button"]').click();
 
     // Locate this test's own row instead of trusting a dialog-wide selector: a snapshot can
-    // hold other specs' entries (especially once the stateful lane runs — see Finding 1), and
+    // hold entries of earlier runs (the stateful lane keeps the journal), and
     // [data-testid="backup-inspect-status-missing"] matches any row with that status, not
     // specifically this test's entry.
     //

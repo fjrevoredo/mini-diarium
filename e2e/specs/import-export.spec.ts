@@ -13,8 +13,8 @@ import {
   answerFileDialogs,
   authenticate,
   connectToApp,
-  dismissOnboardingTour,
   invokeCommand,
+  openJournal,
   typeText,
   waitForRemoved,
 } from './helpers';
@@ -159,8 +159,7 @@ describe('Import and export', function () {
     // The dialogs load their lists after the unlock.
     await installPlugin('endless-import.rhai', ENDLESS_IMPORT);
     await installPlugin('endless-export.rhai', ENDLESS_EXPORT);
-    await authenticate(PASSWORD);
-    await dismissOnboardingTour();
+    await openJournal(PASSWORD);
   });
 
   after(async () => {

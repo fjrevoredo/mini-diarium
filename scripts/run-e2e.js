@@ -31,7 +31,7 @@ const wdioArgs = IS_WIN
   ? ['/d', '/s', '/c', 'wdio', 'run', 'wdio.conf.ts', ...passthroughArgs]
   : ['run', 'wdio.conf.ts', ...passthroughArgs];
 
-const env = { ...process.env, E2E_MODE: modeArg };
+const env = { ...process.env, E2E_MODE: modeArg, ...(isVisible ? { E2E_VISIBLE: '1' } : {}) };
 let command = wdioCommand;
 let args = wdioArgs;
 

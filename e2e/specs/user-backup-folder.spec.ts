@@ -23,13 +23,15 @@ import {
   authenticate,
   closePreferences,
   connectToApp,
-  dismissOnboardingTour,
   invokeCommand,
+  isoDate,
   openBackups,
+  openJournal,
+  waitForAutosave,
   waitForRemoved,
 } from './helpers';
 
-const PASSWORD = 'e2e-test-password-123'; // the journal is shared with the other specs
+const PASSWORD = 'e2e-test-password-123';
 const ENTRY_TITLE = 'User backup folder E2E entry';
 const testId = (id: string) => `[data-testid="${id}"]`;
 const pendingRows = `${testId('backups-section-user')} ${testId('backups-item-pending')}`;
@@ -38,18 +40,19 @@ const root = mkdtempSync(join(tmpdir(), 'mini-diarium-e2e-backups-'));
 const chosen = join(root, 'chosen');
 const away = join(root, 'away');
 let journalId = '';
+/** The backup that was made after the entry was written. */
+let backupWithEntry: string | undefined;
 
 const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
 /** The folder of this journal inside the selected folder. */
 const store = () => join(chosen, `fenmark-${journalId}`);
 
-/** The complete backup files in the selected folder, oldest first. */
+/** The complete backup files in the selected folder. The names do not sort by age in one second. */
 function backupFiles(): string[] {
   if (!existsSync(store())) return [];
   return readdirSync(store())
     .filter((name) => /^backup-.*\.db$/.test(name))
-    .sort()
     .map((name) => join(store(), name));
 }
 
@@ -92,8 +95,8 @@ describe('User backup folder', function () {
     try {
       if (!journalId) return;
       if (existsSync(away) && !existsSync(chosen)) renameSync(away, chosen);
-      // Leave the shared journal as the other specs expect it: selected, alone in the list, and
-      // with its backups in the default folder.
+      // The stateful lane uses this journal again: it must be selected, alone in the list, and have
+      // its backups in the default folder.
       await invokeCommand('lock_diary').catch(() => undefined);
       await invokeCommand('switch_journal', { id: journalId });
       const journals = await invokeCommand<{ id: string }[]>('list_journals');
@@ -115,22 +118,20 @@ describe('User backup folder', function () {
 
   it('keeps backups on this device while the folder is away and copies them later', async () => {
     await connectToApp();
-    await authenticate(PASSWORD);
-    await dismissOnboardingTour();
+    await openJournal(PASSWORD);
     journalId = (await invokeCommand<{ journal_id: string }>('list_backups_unauthenticated'))
       .journal_id;
     expect(journalId).toBeTruthy();
 
-    // Select the folder. The app asks about existing backups only when there are some.
+    // Select the folder. The app asks about existing backups only when there are some, so make one.
     await openBackups();
+    await backUpNow();
     await answerFileDialogs(chosen);
     await $(testId('backup-folder-change')).click();
+    await $(testId('backup-folder-leave')).waitForClickable();
+    await $(testId('backup-folder-leave')).click();
     await browser.waitUntil(
-      async () => {
-        const leave = $(testId('backup-folder-leave'));
-        if (await leave.isDisplayed().catch(() => false)) await leave.click();
-        return (await $(testId('backup-folder-path')).getText()) === `Location: ${store()}`;
-      },
+      async () => (await $(testId('backup-folder-path')).getText()) === `Location: ${store()}`,
       { timeout: 20000, timeoutMsg: 'The selected folder did not become the backup folder' },
     );
     await waitForRemoved(testId('backup-folder-leave'), 'The move question did not close');
@@ -143,11 +144,13 @@ describe('User backup folder', function () {
     await waitForRemoved(testId('backup-folder-waiting'), 'The first copy did not finish');
     await closePreferences();
 
+    const [backupBeforeEntry] = backupFiles();
+
     // The folder goes away. Work, a manual backup, a lock and an unlock must all go on.
     await renameFolder(chosen, away);
     await $(testId('title-input')).waitForDisplayed();
     await $(testId('title-input')).setValue(ENTRY_TITLE);
-    await browser.pause(2500); // the autosave debounce
+    await waitForAutosave(isoDate(new Date()));
     await openBackups();
     await backUpNow();
     await $(testId('backup-folder-waiting')).waitForDisplayed();
@@ -173,11 +176,12 @@ describe('User backup folder', function () {
       timeoutMsg: 'The panel still shows waiting backups',
     });
     await waitForRemoved(pendingRows, 'A backup is still marked as waiting');
+    backupWithEntry = backupFiles().find((file) => file !== backupBeforeEntry);
     await closePreferences();
   });
 
   it('recovers a journal from a backup file and leaves the file unchanged', async () => {
-    const source = backupFiles().pop();
+    const source = backupWithEntry;
     if (!source) throw new Error('The first test left no backup file');
     const sourceHash = hash(source);
     const target = join(root, 'recovered.db');

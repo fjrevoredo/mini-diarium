@@ -17,11 +17,6 @@
  * The `⋮` menu is unconditional since the `inAppMenu` feature flag graduated
  * (TODO-0065) — no flag seeding is needed before it exists.
  *
- * Session model: each spec file gets a fresh (locked) app process, so this file
- * starts at the auth screen regardless of spec order — unlock branch if the
- * shared journal already exists on disk, create branch (+ tour) if this file
- * happens to run first. `authenticate()` handles both.
- *
  * Prerequisites:
  *   - `bun run tauri build --` must have been run
  *   - `tauri-driver` must be installed (`cargo install tauri-driver`)
@@ -29,9 +24,9 @@
  */
 
 import { Key } from 'webdriverio';
-import { connectToApp, authenticate, dismissOnboardingTour } from './helpers';
+import { connectToApp, isoDate, openJournal, waitForAutosave } from './helpers';
 
-const TEST_PASSWORD = 'e2e-test-password-123'; // same journal DB as diary-workflow.spec.ts
+const TEST_PASSWORD = 'e2e-test-password-123';
 
 /**
  * Open the `⋮` overflow menu, click one item, and assert its overlay opens.
@@ -82,8 +77,7 @@ describe('Header in-app actions', () => {
     //    trigger lives in the Header right cluster (visible at 800×660; no
     //    browser.setWindowSize per e2e/CLAUDE.md gotchas #2–3) and always renders.
     await connectToApp();
-    await authenticate(TEST_PASSWORD);
-    await dismissOnboardingTour();
+    await openJournal(TEST_PASSWORD);
 
     // 2. Open the ⋮ menu → Preferences and assert its overlay opens (helper
     //    handles open/click/assert + Escape cleanup).
@@ -142,51 +136,50 @@ describe('Header in-app actions', () => {
   // an entry* (the ◀ button steps one calendar day), so it must not land on an empty
   // calendar day directly before the current one. Unit tests cover the gap/tag-filter
   // logic; this proves the real key event reaches the entry-day handler.
-  it('does not step onto an empty previous day via the Ctrl+[ keyboard shortcut', async () => {
+  it('jumps over an empty day to the previous entry via the Ctrl+[ keyboard shortcut', async () => {
     const dateTitle = $('[data-testid="header-date-title"]');
     await dateTitle.waitForDisplayed({ timeout: 10000 });
-    const before = await dateTitle.getText();
+    const today = await dateTitle.getText();
 
-    // Learn what "one calendar day back" looks like via the ◀ button, then return.
-    // The adjacent day is not always empty: every spec file shares this clean-room
-    // data dir, and diary-workflow.spec.ts writes its entry to `Math.min(today, 15)`,
-    // which is the day before today whenever today is the 16th. The day cell is always
-    // mounted (a collapsed sidebar only transforms it), so read its entry marker to
-    // decide which outcome the shortcut must produce.
-    const prev = $('[data-testid="header-prev-day-button"]');
-    await prev.waitForClickable({ timeout: 5000 });
-    await prev.click();
-    await browser.waitUntil(async () => (await dateTitle.getText()) !== before, {
-      timeout: 5000,
-      timeoutMsg: 'Header date title did not change after clicking Previous day',
-    });
-    const dayBeforeTitle = await dateTitle.getText();
-    const dayBeforeLabel = await browser.execute(() => {
-      const selected = document.querySelector(
-        '[data-testid^="calendar-day-"][aria-selected="true"]',
-      );
-      return selected?.getAttribute('aria-label') ?? null;
-    });
+    /** Click a day button and return the new date title. */
+    const step = async (button: 'prev' | 'next'): Promise<string> => {
+      const from = await dateTitle.getText();
+      await $(`[data-testid="header-${button}-day-button"]`).waitForClickable({ timeout: 5000 });
+      await $(`[data-testid="header-${button}-day-button"]`).click();
+      await browser.waitUntil(async () => (await dateTitle.getText()) !== from, {
+        timeout: 5000,
+        timeoutMsg: `Header date title did not change after a click on the ${button} day button`,
+      });
+      return dateTitle.getText();
+    };
+
+    // The day before is empty in a new journal. A stateful journal can have an entry there from an
+    // earlier run, so read the entry marker of the calendar. The day cell is always mounted (a
+    // collapsed sidebar only transforms it).
+    const dayBefore = await step('prev');
+    const dayBeforeLabel = await browser.execute(
+      () =>
+        document
+          .querySelector('[data-testid^="calendar-day-"][aria-selected="true"]')
+          ?.getAttribute('aria-label') ?? null,
+    );
     expect(dayBeforeLabel).not.toBeNull();
     const dayBeforeHasEntry = (dayBeforeLabel ?? '').includes(', has entry');
-    const next = $('[data-testid="header-next-day-button"]');
-    await next.click();
-    await browser.waitUntil(async () => (await dateTitle.getText()) === before, {
-      timeout: 5000,
-      timeoutMsg: 'Header date title did not return after clicking Next day',
-    });
 
-    // Ctrl+[ either stays put (no earlier entry) or jumps to an older entry day; it must
-    // never land on an empty day. Give the handler time to (not) navigate.
+    // Write an entry two days back, then return to today.
+    const twoDaysBefore = await step('prev');
+    const now = new Date();
+    await $('[data-testid="title-input"]').setValue('Two days before');
+    await waitForAutosave(isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2)));
+    await step('next');
+    expect(await step('next')).toBe(today);
+
     await browser.keys([Key.Ctrl, '[']);
-    await browser.pause(500);
-    const after = await dateTitle.getText();
-    if (dayBeforeHasEntry) {
-      // The adjacent day holds an entry, so it is the shortcut's correct target.
-      expect(after).toBe(dayBeforeTitle);
-    } else {
-      expect(after).not.toBe(dayBeforeTitle);
-    }
+    const expected = dayBeforeHasEntry ? dayBefore : twoDaysBefore;
+    await browser
+      .waitUntil(async () => (await dateTitle.getText()) !== today, { timeout: 5000 })
+      .catch(() => undefined);
+    expect(await dateTitle.getText()).toBe(expected);
   });
 
   it('opens the Go to Date overlay when the Header date title is clicked', async () => {

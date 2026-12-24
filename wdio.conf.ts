@@ -1,33 +1,35 @@
-import { join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
-import { mkdtempSync, existsSync, readdirSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { basename, join, resolve } from 'node:path';
+import { availableParallelism, freemem, tmpdir } from 'node:os';
+import { mkdtempSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { SevereServiceError } from 'webdriverio';
+import { startAppSession, type AppSession } from './e2e/session';
 
 type E2eMode = 'clean' | 'stateful';
 const e2eMode: E2eMode = process.env['E2E_MODE'] === 'stateful' ? 'stateful' : 'clean';
-const isCleanMode = e2eMode === 'clean';
-// The app generates 16 hexadecimal digits, and a selected backup folder refuses an ID with a hyphen.
-const statefulJournalId = 'e2e57a7ef0e2e57a';
 const statefulRoot = process.env['E2E_STATEFUL_ROOT'] ?? join(process.cwd(), '.e2e-stateful');
+const isVisible = process.env['E2E_VISIBLE'] === '1';
 
-// temp dirs for clean-room E2E isolation
-const testDataDir = isCleanMode ? mkdtempSync(join(tmpdir(), 'mini-diarium-e2e-data-')) : null;
-const testAppDir = isCleanMode ? mkdtempSync(join(tmpdir(), 'mini-diarium-e2e-app-')) : null;
-const testWebviewDir =
-  isCleanMode && process.platform === 'win32'
-    ? mkdtempSync(join(tmpdir(), 'mini-diarium-e2e-webview-'))
-    : null;
-const statefulDataDir = !isCleanMode ? join(statefulRoot, 'data') : null;
-const statefulAppDir = !isCleanMode ? join(statefulRoot, 'app') : null;
-const statefulWebviewDir =
-  !isCleanMode && process.platform === 'win32' ? join(statefulRoot, 'webview') : null;
-const diaryDataDir = isCleanMode ? testDataDir : statefulDataDir;
-const appConfigDir = isCleanMode ? testAppDir : statefulAppDir;
-const webviewUserDataDir = isCleanMode ? testWebviewDir : statefulWebviewDir;
+// WebdriverIO loads this file in the launcher and again in each worker. The launcher sets these
+// variables in onPrepare, and the workers inherit them.
+const RUN_ROOT = 'E2E_RUN_ROOT';
+const NATIVE_DRIVER = 'E2E_NATIVE_DRIVER';
 
-// tauri-driver process handle
-let tauriDriver: ChildProcess | undefined;
+const MAX_WORKERS = 12;
+
+/** The number of spec files that run at the same time. `E2E_WORKERS` overrides the limits. */
+function workerCount(): number {
+  // Visible windows share one desktop and would take the focus from each other.
+  if (isVisible) return 1;
+  const requested = Number(process.env['E2E_WORKERS']);
+  if (Number.isInteger(requested) && requested > 0) return requested;
+  // One app with its WebView needs up to about 1 GB.
+  const byMemory = Math.floor(freemem() / 1024 ** 3);
+  // A worker waits for a part of its time. On 4 CPUs, 6 workers are 17% faster than 4, and 8 give
+  // no more.
+  const byCpu = Math.ceil(availableParallelism() * 1.5);
+  return Math.max(1, Math.min(MAX_WORKERS, byCpu, byMemory));
+}
 
 // Resolve binary path to an absolute path — tauri-driver requires this on Windows
 const appBinary = resolve(
@@ -112,13 +114,11 @@ function ensureCachedDriver(version: string): string {
 }
 
 /**
- * Returns the --native-driver args for tauri-driver on Windows.
- * Detects the WebView2 runtime version and supplies a matching msedgedriver.
- * On Linux returns []: tauri-driver uses webkit2gtk-driver. macOS never gets here, because
- * tauri-driver does not support it (see scripts/run-e2e.js).
+ * The path of the msedgedriver that matches the WebView2 runtime. Undefined on Linux, where
+ * tauri-driver finds webkit2gtk-driver itself. macOS never gets here (see scripts/run-e2e.js).
  */
-function nativeDriverArgs(): string[] {
-  if (process.platform !== 'win32') return [];
+function nativeDriverPath(): string | undefined {
+  if (process.platform !== 'win32') return undefined;
 
   const version = detectWebView2Version();
   if (!version) {
@@ -126,58 +126,25 @@ function nativeDriverArgs(): string[] {
       '[wdio] Could not detect WebView2 runtime version. ' +
         'tauri-driver will search PATH for msedgedriver.',
     );
-    return [];
+    return undefined;
   }
 
   console.log(`[wdio] Detected WebView2 runtime version: ${version}`);
-  const driverPath = ensureCachedDriver(version);
-  return ['--native-driver', driverPath];
+  return ensureCachedDriver(version);
 }
 
-function removeTempDir(path: string | null): void {
-  if (!path) return;
-  try {
-    rmSync(path, { recursive: true, force: true });
-  } catch (error) {
-    console.warn(`[wdio] Failed to remove temp dir ${path}:`, error);
-  }
-}
+// The folder that this launcher created. Only this one is deleted, never a path from the environment.
+let createdRunRoot: string | undefined;
 
-function waitForDriverStartup(driver: ChildProcess): Promise<void> {
-  return new Promise((resolve, reject) => {
-    function cleanup() {
-      clearTimeout(timer);
-      driver.off('error', onError);
-      driver.off('exit', onExit);
-    }
-
-    function onError(error: Error) {
-      cleanup();
-      reject(error);
-    }
-
-    function onExit(code: number | null, signal: NodeJS.Signals | null) {
-      onError(
-        new Error('[wdio] tauri-driver exited during startup (' + (signal ?? 'code ' + code) + ')'),
-      );
-    }
-
-    // Give tauri-driver time to bind before the workers connect.
-    const timer = setTimeout(() => {
-      cleanup();
-      resolve();
-    }, 3000);
-    driver.once('error', onError);
-    driver.once('exit', onExit);
-  });
-}
+// The app environment of this worker.
+let appSession: AppSession | undefined;
 
 // wdio v9 config type. `WebdriverIO.Config` (not the v8 `Options.Testrunner`)
 // is what carries `capabilities` — it extends `Options.Testrunner` plus
 // `Capabilities.WithRequestedTestrunnerCapabilities`, which adds that field.
 export const config: WebdriverIO.Config = {
   specs: ['./e2e/specs/**/*.spec.ts'],
-  maxInstances: 1,
+  maxInstances: workerCount(),
 
   capabilities: [
     {
@@ -195,27 +162,25 @@ export const config: WebdriverIO.Config = {
       // @ts-expect-error — tauri:options is not in the standard WebDriver types
       'tauri:options': {
         application: appBinary,
-        ...(process.platform === 'win32' && webviewUserDataDir
-          ? {
-              webviewOptions: {
-                userDataFolder: webviewUserDataDir,
-              },
-            }
-          : {}),
       },
     },
   ],
+
+  // e2e/session.ts starts one X display for each worker.
+  displayServerEnabled: false,
 
   logLevel: 'info',
   bail: 0,
   baseUrl: 'http://localhost',
   waitforTimeout: 10000,
-  connectionRetryTimeout: 120000,
+  // A session normally starts in about 2 s. On Linux, WebKitWebDriver selects a free port for the
+  // app, and another process can take it first. The app then never connects, and only a new
+  // session helps, so do not wait the default 120 s for it.
+  connectionRetryTimeout: 30000,
   connectionRetryCount: 3,
 
-  // Connect to tauri-driver (default port 4444)
+  // beforeSession sets the port, because each worker has its own tauri-driver.
   hostname: '127.0.0.1',
-  port: 4444,
   path: '/',
 
   framework: 'mocha',
@@ -225,92 +190,60 @@ export const config: WebdriverIO.Config = {
     timeout: 60000,
   },
 
-  before: async () => {
-    if (!isCleanMode) return;
-
-    // Window size is set by lib.rs (MINI_DIARIUM_E2E=1) before win.show(), so the
-    // WebView renders at 800×660 from its very first paint.
-    // Do NOT add browser.setWindowSize() here. WebDriver setWindowRect fires after
-    // first paint and uses different size semantics than Tauri's LogicalSize —
-    // a post-render resize leaves CSS viewport values stale and re-introduces the
-    // white-gap-at-top bug. The Rust pre-show resize is the single source of truth.
-  },
-
-  // onPrepare runs in the main process before any workers start.
-  // This is the correct place to spawn tauri-driver so it is listening
-  // on port 4444 before wdio workers attempt to create a WebDriver session.
-  onPrepare: async () => {
+  // Runs in the launcher, before the workers start.
+  onPrepare: () => {
     try {
-      // Strip TAURI_DEV so it doesn't leak into the app binary at runtime
-      const { TAURI_DEV: _drop, ...cleanEnv } = process.env;
-      console.log(`[wdio] E2E mode: ${e2eMode}`);
-      if (statefulDataDir) {
-        mkdirSync(statefulDataDir, { recursive: true });
-      }
-      if (statefulWebviewDir) {
-        mkdirSync(statefulWebviewDir, { recursive: true });
-      }
-
-      // Pre-create isolated config.json so the JournalPicker has exactly 1 journal configured
-      // and does not read the developer's real config.json during E2E runs.
-      if (isCleanMode && appConfigDir && diaryDataDir) {
-        writeFileSync(
-          join(appConfigDir, 'config.json'),
-          JSON.stringify({
-            journals: [{ id: 'e2e', name: 'E2E Journal', path: diaryDataDir }],
-            active_journal_id: 'e2e',
-          }),
-        );
-      }
-      if (!isCleanMode && statefulAppDir && statefulDataDir) {
-        mkdirSync(statefulAppDir, { recursive: true });
-        // Seed config.json on first run only — leave it intact on subsequent runs so
-        // diary content persists across test executions (the point of stateful mode).
-        const statefulConfigPath = join(statefulAppDir, 'config.json');
-        if (!existsSync(statefulConfigPath)) {
-          writeFileSync(
-            statefulConfigPath,
-            JSON.stringify({
-              journals: [
-                { id: statefulJournalId, name: 'E2E Stateful Journal', path: statefulDataDir },
-              ],
-              active_journal_id: statefulJournalId,
-            }),
-          );
-        }
-      }
-
-      tauriDriver = spawn('tauri-driver', nativeDriverArgs(), {
-        stdio: 'inherit',
-        env: {
-          ...cleanEnv,
-          ...(diaryDataDir
-            ? {
-                MINI_DIARIUM_DATA_DIR: diaryDataDir,
-              }
-            : {}),
-          ...(appConfigDir
-            ? {
-                MINI_DIARIUM_APP_DIR: appConfigDir,
-              }
-            : {}),
-          // Both lanes need the test viewport and must ignore saved window geometry.
-          // The data, app and WebView paths above control persistence independently.
-          MINI_DIARIUM_E2E: '1',
-        },
-      });
-      await waitForDriverStartup(tauriDriver);
+      console.log(`[wdio] E2E mode: ${e2eMode}, up to ${workerCount()} spec files at a time`);
+      const driver = nativeDriverPath();
+      if (driver) process.env[NATIVE_DRIVER] = driver;
+      if (e2eMode === 'clean') createdRunRoot = mkdtempSync(join(tmpdir(), 'mini-diarium-e2e-'));
+      process.env[RUN_ROOT] = createdRunRoot ?? statefulRoot;
     } catch (error) {
       // WDIO logs ordinary onPrepare errors and still starts workers.
       throw new SevereServiceError(error instanceof Error ? error.message : String(error));
     }
   },
 
-  // onComplete runs in the main process after all workers have finished.
+  // Runs in the worker, before it connects. WebdriverIO reads `config` and `capabilities` after
+  // this hook, so the changes here apply to the session.
+  //
+  // Do NOT add browser.setWindowSize() to any hook. lib.rs (MINI_DIARIUM_E2E=1) sets the size
+  // before win.show(), so the WebView renders at 800×660 from its first paint. A later resize
+  // leaves stale CSS viewport values and brings back the white gap at the top.
+  beforeSession: async (config, capabilities, specs, cid) => {
+    // The stateful lane finds the journal of a spec file by the name of the file. In the clean lane,
+    // `--repeat` can run one file in two workers at the same time.
+    const specName = basename(specs[0], '.spec.ts');
+    try {
+      appSession = await startAppSession({
+        root: join(process.env[RUN_ROOT]!, e2eMode === 'clean' ? `${specName}-${cid}` : specName),
+        nativeDriver: process.env[NATIVE_DRIVER],
+        visible: isVisible,
+      });
+    } catch (error) {
+      // WDIO only logs a hook error and then connects without this environment. Stop the worker,
+      // which makes the spec file fail.
+      console.error(`[e2e] Could not start the app environment of ${specName}:`, error);
+      process.exit(1);
+    }
+    (config as WebdriverIO.Config).port = appSession.port;
+    if (process.platform === 'win32') {
+      const caps = capabilities as { 'tauri:options': Record<string, unknown> };
+      caps['tauri:options']['webviewOptions'] = { userDataFolder: appSession.webviewDir };
+    }
+  },
+
+  afterSession: () => {
+    appSession?.stop();
+  },
+
+  // Runs in the launcher after all workers have finished.
   onComplete: () => {
-    tauriDriver?.kill();
-    removeTempDir(testDataDir);
-    removeTempDir(testAppDir);
-    removeTempDir(testWebviewDir);
+    if (!createdRunRoot) return;
+    try {
+      rmSync(createdRunRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      console.warn(`[wdio] Failed to remove temp dir ${createdRunRoot}:`, error);
+    }
   },
 };

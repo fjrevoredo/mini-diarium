@@ -28,7 +28,7 @@ Anything not listed as Mandatory for your scope can be skipped. If the task cros
 
 **Website visual rule**: a task touching website scope above is not complete until a real screenshot from the local Docker preview has been taken *and reviewed* — automated tests do not cover visual regressions or layout placement, and reasoning from CSS values on paper is not a substitute (a naive guess at where an element lands has repeatedly been wrong). See [`website/CLAUDE.md`](../../website/CLAUDE.md) → "Screenshot-Verifying a Visual Change" for the mechanics (build, `docker compose up`, `agent-browser`/`claude-in-chrome`, breakpoints, teardown).
 
-**E2E rule**: `bun run test:e2e:local` is slow (builds binary + runs full WebdriverIO suite). Run it locally when ANY of these apply:
+**E2E rule**: `bun run test:e2e:local` builds the release binary (minutes) and runs the full WebdriverIO suite (about 20 s on a 16-thread computer). Run it locally when ANY of these apply:
 - Scope is full-stack or dependency update
 - Change touches cross-layer user flows: auth, entry save/load, search, import/export
 - Change touches window/viewport code
