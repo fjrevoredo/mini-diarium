@@ -98,7 +98,7 @@ that already have a stable hook. The ones you reach for most in this workflow:
 
 | Purpose | testid |
 |---|---|
-| Journal creation | `password-create-input`, `password-repeat-input`, `create-journal-button` |
+| Journal creation | `journal-missing-create-button` (fresh sandbox), `password-create-input`, `password-repeat-input`, `create-journal-button` |
 | Journal unlock | `password-unlock-input`, `unlock-journal-button` |
 | Header | `toggle-sidebar-button`, `lock-journal-button`, `search-button`, `timeline-toggle-button`, `header-date-title`, `header-prev-day-button`, `header-next-day-button` |
 | Overflow menu | `header-more-menu-trigger`, then `header-more-menu-{preferences,statistics,import,export}-item` |
@@ -122,9 +122,10 @@ text (text matching breaks under a non-English `language` preference):
 
 For a fresh sandbox:
 
-1. fill `password-create-input`
-2. fill `password-repeat-input`
-3. click `create-journal-button`
+1. click `journal-missing-create-button`
+2. fill `password-create-input`
+3. fill `password-repeat-input`
+4. click `create-journal-button`
 
 For an existing sandbox journal:
 
@@ -395,7 +396,7 @@ If `agent:dev:stop` fails during sandbox deletion with a transient WebView file 
 - Start seeds `config.json` with a single sandbox journal on first run, so the app does not fall back to the journal picker.
 - The launcher isolates the app directory and WebView profile and clears the inherited data directory override. Normal active-journal selection and custom filenames apply.
 - WebView storage is isolated under the sandbox too, so preferences and other `localStorage` state start clean on a fresh sandbox.
-- First launch against an empty sandbox lands on journal creation.
+- First launch against an empty sandbox lands on the "Journal file not found" screen, because the seeded journal has no file. Click `journal-missing-create-button` to create it.
 - A retained local-only journal unlocks automatically. Verify the selected file before using it.
 - Never use `--use-real-config` for automated testing. It exposes real data to the debug session.
 
@@ -422,6 +423,7 @@ Use this for a speed or memory measurement, or for a try by the user.
 - If start succeeds but the page target is not immediately recorded, run `bun run agent:dev:probe` until it reports the page target. Probe resolves the current page target from the live `/json` list.
 - If probe says `cdp unreachable`, inspect `.agent-dev/dev.log`.
 - If probe says the managed PIDs are not alive, the dev session is gone. Start a new one.
+- Stop fails with `foreign journal path` when the sandbox journal list is empty. If your test removed the last journal, add an entry with the path `.agent-dev/sandbox/data` to the sandbox `config.json`, then stop again.
 - If a stop attempt fails, do not delete `.agent-dev/state.json` by hand until you understand which root is still alive.
 - If `agent:dev:stop` fails with `EBUSY` while deleting a WebView cache file, rerun `bun run agent:dev:stop -- --keep-sandbox`. Verify that the reported port is closed; if it is, the session shutdown is good enough for task cleanup.
 - **Journal locks repeatedly during session**: If the app is configured with a short `autoLockTimeout` (< 30 s), the idle timer fires between CDP roundtrips. `eval` calls do not count as user activity. A bare `localStorage` patch does **not** fix this on its own — it only changes what a future page load reads, not the live in-memory value the idle timer effect actually uses. Drive the real Preferences → Security UI to change it live, or patch `localStorage` and then reload — see "Auto-lock timer interference" under "Read Or Verify Preferences" above.
