@@ -18,7 +18,7 @@ TODO-0091 wired SignPath's GitHub Actions trusted-build-system integration into 
 
 Parent: [`TODO-0202: Show an error when the journal file cannot be reached`](TODO.md)
 
-**Source**: split from TODO-0198 on 2026-12-24, because this part does not need the approval from Flathub and can ship from `master`. The [plan](../plans/2026-11-03-flatpak-home-permission-plan.md) calls it TODO-0164; its Milestone 1 has the full design and the tasks. No code exists yet; the branch `handover/issue-370-flatpak-repro` does not contain this fix.
+**Source**: split from TODO-0198 on 2026-12-24, because this part does not need the approval from Flathub and can ship from `master`. The [plan](../plans/2026-11-03-flatpak-home-permission-plan.md) has the full design and the tasks in Milestone 1, which ships alone. No code exists yet; the branch `handover/issue-370-flatpak-repro` does not contain this fix.
 
 `diary_exists` (`src-tauri/src/commands/auth/auth_core.rs`) returns `Path::exists()`, which is `false` for every error. A missing drive or a lost permission then shows the screen to create a journal. All platforms are affected. `try_exists` separates the cases: `Ok(false)` means confirmed absent, and an error means unreachable.
 
@@ -35,7 +35,7 @@ Parent: [`TODO-0198: Make journals outside the Flatpak sandbox open reliably (#3
 **Source**: [issue #370](https://github.com/fjrevoredo/mini-diarium/issues/370) and the [plan](../plans/2026-11-03-flatpak-home-permission-plan.md) (status: ready for approval).
 
 - **On hold** (maintainer, 2026-12-24): the branch is not merged until there is clear guidance on the approval from Flathub.
-- **IDs**: the plan and the branch call this work TODO-0163 and TODO-0164. On `master` those IDs belong to other work. This item replaces them for the Flatpak work.
+- **IDs**: the branch calls this work TODO-0163 and TODO-0164. On `master` those IDs belong to other work. This item replaces them for the Flatpak work.
 - **Branch**: `handover/issue-370-flatpak-repro` has 17 commits that are not on `master`, the last one from 2026-11-04. They include an ADR for the permission, the corrected refusal text and the documentation. Compare them with the current `master` before a merge: `master` got its own portal and plugin sandbox changes later (TODO-0177, TODO-0184).
 - **Permission**: `--filesystem=home`, `/run/media`, `/media` and `/mnt` in the manifest. Neither our manifest nor the Flathub manifest has them.
 - **Unreachable journal**: this part does not depend on Flathub and is now TODO-0202.

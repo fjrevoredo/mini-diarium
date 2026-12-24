@@ -1,11 +1,11 @@
-# Flatpak home and removable-media permissions and unreachable-journal screens (#370, TODO-0163 + TODO-0164)
+# Flatpak home and removable-media permissions and unreachable-journal screens (#370, TODO-0198 + TODO-0202)
 
 ## Metadata
 
 - Plan Status: READY FOR APPROVAL
 - Plan Format: manual-planning v2.1.0
 - Template: milestoned
-- Tracking: untracked
+- Tracking: tracked
 
 ## Status Legend
 
@@ -14,16 +14,30 @@
 
 ## Resume
 
-- Updated: 2026-11-03
-- State: not started — on hold for a go/no-go decision; see Stop and `## Open Questions`
+<!--
+Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Continue <plan> from
+its Resume block". Stop: done | ask | gate | question | context | limit.
+-->
+
+- Updated: 2026-12-24 00:57 UTC
+- State: Not started. Milestone 1 (TODO-0202) can ship alone from master. Milestone 2 (TODO-0198) is on hold for Flathub (DEC-002).
 - Green / Red: not run
-- Next runnable: 1.1, 2.1
+- Next runnable: 1.1
 - Live environment: none
-- Next IDs: 1.1; DEC-001
-- Risks: a Flathub moderator holds the build until the new permissions (home + three mount roots) are approved, and can reject them or the app (generative-AI policy); a registered journal with no file (E2E seed, legacy migration, Create New left before the password) now opens on the missing screen, not the create screen
-- Stop: gate — the maintainer approved the scope `home` + `/run/media` + `/media` + `/mnt` (DEC-001) and answered the Flathub questions (a)–(c). After plan approval, re-run `check-plan.py`, set `APPROVED`, and start 1.1 and 2.1 (failing tests first). Task 2.2 step 1 is the maintainer's. Never post to GitHub without the maintainer's approval.
+- Next IDs: Task 3.4; DEC-003
+- Risks: A registered journal with no file (E2E seed, legacy migration, Create New left before the password) opens on the missing screen, not the create screen. A Flathub moderator can reject the Milestone 2 permissions.
+- Stop: gate — Milestone 1 waits for the maintainer's go. After it, set the plan to IN PROGRESS and start 1.1 with failing tests. Never post to GitHub without the maintainer's approval.
 
 ## Context For A Clean Session
+
+**Update 2026-12-24 (DEC-002): the plan has two independent parts.**
+
+- **Milestone 1 (TODO-0202)** ships alone from `master`. It needs no Flathub approval and nothing from Milestone 2.
+- **Milestone 2 and Task 3.1 (TODO-0198)** are on hold until there is clear guidance from Flathub. Most of the work of
+  Tasks 2.1, 2.3 and 2.4 exists on the branch `handover/issue-370-flatpak-repro`; the manifest change does not.
+- This plan first used the IDs TODO-0164 (now TODO-0202) and TODO-0163 (now TODO-0198). The branch still uses the old IDs.
+- The line numbers below are from 2026-11-03 and are stale. Find the code by name. Known changes: `is_portal_path` is
+  in `crates/mini-diarium-core/src/config.rs`, and there are now 10 locales (`en.ts` and 9 JSON files, with `ja.json`).
 
 Issue #370 (Flathub build): **+ Open Existing** refuses a `.db` outside the sandbox. The root-cause study covers the
 portal limits, SQLite-on-portal behaviour, and Flatpak smoke tests; the findings are summarised below.
@@ -33,7 +47,7 @@ Short version:
   a file grant cannot make sibling files or `backups/`; every grant breaks after a reboot on ecryptfs/btrfs/LVM with
   xdg-desktop-portal < 1.21.2; SQLite fails on the portal mount with portal < 1.19.0 (Ubuntu 24.04 has 1.18.4).
 - A static `--filesystem=home` permission gives real host paths that survive a reboot (single-branch smoke test).
-- The maintainer decided on 2026-11-03: add `--filesystem=home`; ship TODO-0164 in the **same release**, because an
+- The maintainer decided on 2026-11-03: add `--filesystem=home`; ship TODO-0202 in the same release **or an earlier one** (DEC-002), because an
   older version or a removed permission makes a journal under `$HOME` unreachable, and today that shows the
   "create a password" screen.
 - Scope extended by the maintainer on 2026-11-03 (DEC-001) after the #370 reporter's answers: the reporter's journal is
@@ -41,12 +55,12 @@ Short version:
   `--filesystem=home`, `--filesystem=/run/media`, `--filesystem=/media`, `--filesystem=/mnt` (udisks2 mounts removable
   drives under `/run/media/<user>` on Fedora/Arch-style systems and under `/media/<user>` on Debian/Ubuntu; `/mnt` is
   the usual manual mount point). The rest of this plan says "the granted areas" for these four.
-- TODO-0164 answer (maintainer, 2026-11-03): folder reachable + file missing → a "journal file not found" screen with
+- TODO-0202 answer (maintainer, 2026-11-03): folder reachable + file missing → a "journal file not found" screen with
   Back, Remove from list, and an explicit "Create a new journal here" button. The normal create screen shows only
   directly after **+ Create New**.
 
 - Repository: `mini-diarium` (trunk-based project). Changes at plan time included `docs/todo/TODO.md`
-  (TODO-0164 added). Leave the unrelated `docs/newsletter/2026-11-03-v0.8.0-fenmark.md` untouched.
+  (TODO-0202 added). Leave the unrelated `docs/newsletter/2026-11-03-v0.8.0-fenmark.md` untouched.
 - Stack: Tauri v2, SolidJS, Rust workspace (`crates/mini-diarium-crypto` → `crates/mini-diarium-core` → `src-tauri`).
 - Exact commands (Bash tool is Git Bash: use the PowerShell tool for `bun`, or `MSYS_NO_PATHCONV=1 cmd.exe /c "…"`):
   - Test: `cargo test --workspace`; `bun run test:run`
@@ -91,10 +105,10 @@ Short version:
 1. Never log a journal path at Info or above (`src-tauri/CLAUDE.md` Gotcha #10) — a path in a log leaks private folder names.
 2. User-facing errors go through `mapTauriError()` — a raw backend string in the UI breaks i18n and can leak internals.
 3. The "Create a new journal here" action must never overwrite an existing file (`create_diary` keeps its "already exists" refusal) — an overwrite destroys a journal.
-4. The new filesystem permissions and TODO-0164 ship in the same app version — the permissions alone make downgrades (and an unplugged drive) show the misleading create screen.
+4. The new filesystem permissions never ship before TODO-0202. TODO-0202 can ship first, alone — the permissions alone make downgrades (and an unplugged drive) show the misleading create screen.
 5. The agent never edits `flatpak/*.yml` manifests and never writes text for Flathub PRs or issues — Flathub refuses AI-generated or AI-assisted manifest content.
 6. No `git commit` unless asked; commits carry no Claude attribution.
-7. All 9 locales get every new key (`validate:locales`) — a missing key fails CI.
+7. All 10 locales get every new key (`validate:locales`) — a missing key fails CI.
 
 ## Goal
 
@@ -104,8 +118,8 @@ screen instead of the "create a password" screen. All docs and UI text match the
 
 ## Scope
 
-- TODO-0164: tri-state journal file check in the backend; "unreachable" and "file not found" screens; create screen only after **+ Create New**.
-- TODO-0163: `--filesystem=home`, `--filesystem=/run/media`, `--filesystem=/media`, `--filesystem=/mnt` in the manifest; corrected refusal text for portal paths (outside the granted areas); removal of the Flatseal advice from commit `3a20013`.
+- TODO-0202: tri-state journal file check in the backend; "unreachable" and "file not found" screens; create screen only after **+ Create New**.
+- TODO-0198: `--filesystem=home`, `--filesystem=/run/media`, `--filesystem=/media`, `--filesystem=/mnt` in the manifest; corrected refusal text for portal paths (outside the granted areas); removal of the Flatseal advice from commit `3a20013`.
 - Docs: ADR, `FLATPAK_MAINTENANCE.md`, KI-10, PRIVACY.md, `website/docs-src`, CHANGELOG, TODO.
 - Flatpak build and smoke test on Linux.
 
@@ -123,7 +137,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - `Path::try_exists` (Rust ≥ 1.63) returns `Err` for `EACCES`/broken portal entries and `Ok(false)` only for a confirmed absent file; MSRV is 1.75 (`auth_core.rs:281` comment).
 - `flatpak/rewrite-manifest.py` keeps `finish-args` unchanged (check in Task 2.2).
 - Flatpak accepts `/run/media`, `/media` and `/mnt` as `--filesystem` paths (not in its reserved list such as `/run/flatpak`, `/run/host`); check against the flatpak `--filesystem` documentation in Task 2.1 and with `flatpak info --file-access` in Task 3.1.
-- udisks2 mounts a removable drive at a path built from its label or UUID (`/run/media/<user>/XXXX-CE3X` in #370), so the real path stays the same after a replug. A drive without a label or UUID can get a different path; that case shows the "not reachable" screen (TODO-0164).
+- udisks2 mounts a removable drive at a path built from its label or UUID (`/run/media/<user>/XXXX-CE3X` in #370), so the real path stays the same after a replug. A drive without a label or UUID can get a different path; that case shows the "not reachable" screen (TODO-0202).
 - SQLite works on a vfat drive through the real path (no document portal involved). Confirm in Task 3.1.
 
 ## Open Questions
@@ -155,11 +169,11 @@ screen instead of the "create a password" screen. All docs and UI text match the
 
 ## Milestones
 
-### Milestone 1: Unreachable and missing journal screens (TODO-0164)
+### Milestone 1: Unreachable and missing journal screens (TODO-0202)
 
 - Status: TO BE DONE
-- Purpose: Remove the misleading create screen before the permission makes downgrades produce it.
-- Exit Criteria: A saved journal with an unreachable folder or a missing file shows the new screens on all paths into `no-journal` (select, startup, auto-unlock); **+ Create New** still reaches `PasswordCreation`; backend, frontend and E2E tests green.
+- Purpose: Remove the misleading create screen. This milestone ships alone (DEC-002).
+- Exit Criteria: All `## Pre-flight Checks` pass and TODO-0202 is closed. A saved journal with an unreachable folder or a missing file shows the new screens on all paths into `no-journal` (select, startup, auto-unlock); **+ Create New** still reaches `PasswordCreation`; backend, frontend and E2E tests green.
 
 #### Task 1.1: Backend tri-state journal file check
 
@@ -174,7 +188,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
   5. `startup_journal_paths` (`auth_journals.rs:40-70`): when a saved active journal exists, keep its path even if the folder is not reachable; keep the `app_dir` fallback only for the no-journal and legacy cases. Before the change, grep the startup code in `src-tauri/src/lib.rs` (backup rotation, screen-lock setup) for uses of `db_path` before unlock and confirm a missing folder does not panic or create folders.
   6. Log only the state at Debug, never the path at Info+.
 - Validation: `cargo test --workspace` — the new tests fail before steps 2–5 and pass after; clippy command from Context clean.
-- Notes: Files: `src-tauri/src/commands/auth/auth_core.rs`, `auth_journals.rs`, `src-tauri/src/lib.rs`. The CRAP baseline (`ci/crap-baseline.json:4378`) names `diary_exists`; do not raise a baseline (root `CLAUDE.md` Gotcha #7); check CI after the push. Commit: `fix(auth): report unreachable journal locations (TODO-0164)`.
+- Notes: Files: `src-tauri/src/commands/auth/auth_core.rs`, `auth_journals.rs`, `src-tauri/src/lib.rs`. The CRAP baseline (`ci/crap-baseline.json:4378`) names `diary_exists`; do not raise a baseline (root `CLAUDE.md` Gotcha #7); check CI after the push. Commit: `fix(auth): report unreachable journal locations (TODO-0202)`.
 
 #### Task 1.2: Frontend screens and create-flow flag
 
@@ -186,28 +200,28 @@ screen instead of the "create a password" screen. All docs and UI text match the
   2. `src/lib/tauri/auth.ts:16-18`: replace `journalExists()` with `journalFileState(): Promise<'present' | 'absent' | 'unreachable'>`.
   3. `src/state/auth.ts`: extend `AuthState` (`:14-15`) with `journal-missing` and `journal-unreachable`; `refreshAuthState(opts?: { expectNew?: boolean })` (`:51`); update `initializeAuth` (`:90-93`).
   4. `JournalPicker.tsx:199` (`handleConfirmCreate`) calls `refreshAuthState({ expectNew: true })`; `handleConfirmOpen` (`:244`) and `handleOpen` (`:69`) keep the default.
-  5. New component `src/components/auth/JournalUnavailable.tsx` for both states: journal name, path (from `get_diary_path`, `auth_core.rs:351`), short recovery steps (connect the drive, check the folder; on Flatpak, journals must be in the home folder or on a drive under `/run/media`, `/media` or `/mnt`), buttons Back to journal list (`journal-select`) and Remove from list (reuse `removeJournal`, `src/state/journals.ts:37`, then `journal-select`); `journal-missing` also has "Create a new journal here" → `setAuthState('no-journal')`. Wire in `src/App.tsx` next to `:122`.
+  5. New component `src/components/auth/JournalUnavailable.tsx` for both states: journal name, path (from `get_diary_path`, `auth_core.rs:351`), short recovery steps (connect the drive, check the folder; do not name folders that Flatpak permits, because the permissions of Milestone 2 are not released), buttons Back to journal list (`journal-select`) and Remove from list (reuse `removeJournal`, `src/state/journals.ts:37`, then `journal-select`); `journal-missing` also has "Create a new journal here" → `setAuthState('no-journal')`. Wire in `src/App.tsx` next to `:122`.
   6. `data-testid`s: `journal-unavailable-screen`, `journal-missing-create-button`; add both to the table in `src/CLAUDE.md`.
   7. E2E: the seeded E2E journal has no `.db`, so clean mode now opens on the missing screen. Update `authenticate()` (`e2e/specs/helpers.ts:85-107`) to click `journal-missing-create-button` when it shows, then continue on the create screen. This also gives the new screen E2E coverage.
-  8. i18n keys in `src/i18n/locales/en.ts` and all 8 JSON locales.
+  8. i18n keys in `src/i18n/locales/en.ts` and all 9 JSON locales.
 - Validation: `bun run test:run`, `bun run type-check`, `bun run lint` (no new warnings), `bun run validate:locales`, `bun run test:e2e:local` (clean lane green).
-- Notes: Commit: `fix(auth): show unreachable and missing journal screens (TODO-0164)`.
+- Notes: Commit: `fix(auth): show unreachable and missing journal screens (TODO-0202)`.
 
-#### Task 1.3: TODO-0164 docs
+#### Task 1.3: TODO-0202 docs
 
 - Status: TO BE DONE
 - Depends On: 1.2
 - Objective: Users can find what the new screens mean.
 - Steps:
   1. Add a short section to `website/docs-src/10-faq.md` (and a pointer from the journals part of `00-getting-started.md`) for "journal file not found" and "journal location not reachable".
-  2. CHANGELOG `[Unreleased]` → `### Fixed` entry for TODO-0164.
-  3. Correct the TODO-0164 acceptance text in `docs/todo/TODO.md` (it still says a reachable folder with no file shows the create screen; the decision is the missing screen with an explicit create button), then mark it done.
+  2. CHANGELOG `[Unreleased]` → `### Fixed` entry for TODO-0202.
+  3. Run every item in `## Pre-flight Checks`, then close TODO-0202 with the `todo-manager` skill.
 - Validation: `bun run website:build-static` (PowerShell tool) runs clean; `git diff --stat website/` shows only expected pages + `sitemap.xml`.
-- Notes: Commit with Task 1.2 or separately: `docs: unreachable journal screens (TODO-0164)`.
+- Notes: Commit with Task 1.2 or separately: `docs: unreachable journal screens (TODO-0202)`.
 
-### Milestone 2: Flatpak filesystem permissions and corrected guidance (TODO-0163)
+### Milestone 2: Flatpak filesystem permissions and corrected guidance (TODO-0198)
 
-- Status: TO BE DONE
+- Status: BLOCKED — on hold until there is clear guidance from Flathub (DEC-002)
 - Purpose: Give Flathub users durable real paths and remove the wrong "temporary" / Flatseal guidance.
 - Exit Criteria: The manifest has `--filesystem=home`, `--filesystem=/run/media`, `--filesystem=/media` and `--filesystem=/mnt`; the portal-path refusal text says the location is outside the home folder and the drive folders; no Flatseal advice remains (`grep -ri flatseal src website/docs-src docs/KNOWN_ISSUES.md` finds only intended mentions); docs state the permission honestly.
 
@@ -217,7 +231,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - Depends On: none
 - Objective: The permission change has a written reason that a Flathub reviewer can read.
 - Steps:
-  1. Write `docs/decisions/2026-11-flatpak-home-permission.md`: problem (a file grant cannot make sibling files or `backups/`; grants break after a reboot on ecryptfs/btrfs/LVM with xdg-desktop-portal < 1.21.2; SQLite < 1.19 on the portal mount), portal version table, smoke-test evidence, #370 evidence (journal on a vfat USB drive at `/run/media/<user>/…`; restart/replug before the failure), scope choice (`home` + `/run/media` + `/media` + `/mnt` over `xdg-documents`/`host`; PHILOSOPHY §5 sync folders; removable drives), cost (now also every mounted drive), downgrade and unplugged-drive risk and TODO-0164, revisit trigger (portal ≥ 1.21.2 common on LTS). Verify against the flatpak `--filesystem` docs that the three mount paths are allowed values. Answer the moderator's first likely question explicitly: why a **folder** portal grant is not enough (fixes sibling files, not reboot persistence, not SQLite < 1.19, not vfat replug). Record that `/mnt` is the first entry to drop if a moderator asks.
+  1. Write `docs/decisions/2026-11-flatpak-home-permission.md`: problem (a file grant cannot make sibling files or `backups/`; grants break after a reboot on ecryptfs/btrfs/LVM with xdg-desktop-portal < 1.21.2; SQLite < 1.19 on the portal mount), portal version table, smoke-test evidence, #370 evidence (journal on a vfat USB drive at `/run/media/<user>/…`; restart/replug before the failure), scope choice (`home` + `/run/media` + `/media` + `/mnt` over `xdg-documents`/`host`; PHILOSOPHY §5 sync folders; removable drives), cost (now also every mounted drive), downgrade and unplugged-drive risk and TODO-0202, revisit trigger (portal ≥ 1.21.2 common on LTS). Verify against the flatpak `--filesystem` docs that the three mount paths are allowed values. Answer the moderator's first likely question explicitly: why a **folder** portal grant is not enough (fixes sibling files, not reboot persistence, not SQLite < 1.19, not vfat replug). Record that `/mnt` is the first entry to drop if a moderator asks.
   2. Link it from root `CLAUDE.md` "Architecture decision records".
   3. Update `docs/FLATPAK_MAINTENANCE.md:57-66`: list the four `--filesystem` entries, replace the prohibition with the justification text and a pointer to the ADR; record the two-branch pitfall and the reboot bug in the smoke-test section.
 - Validation: Inspection: ADR links resolve; `FLATPAK_MAINTENANCE.md` no longer says "currently passes review with no broad filesystem permission".
@@ -226,7 +240,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
 #### Task 2.2: Manifest permission
 
 - Status: TO BE DONE
-- Depends On: 2.1
+- Depends On: 1.2, 2.1
 - Objective: The Flatpak build has `--filesystem=home`, `--filesystem=/run/media`, `--filesystem=/media` and `--filesystem=/mnt`.
 - Steps:
   1. **The maintainer does this step by hand; the agent must not edit the manifest** (Flathub: "manifests must not contain AI-generated or AI-assisted content"). The maintainer adds `- --filesystem=home`, `- --filesystem=/run/media`, `- --filesystem=/media` and `- --filesystem=/mnt` to `finish-args` in `flatpak/io.github.fjrevoredo.mini-diarium.yml`. The agent only runs the validation.
@@ -244,6 +258,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
   2. Backend string `auth_journals.rs:129` → `"Path is a document portal location"`; regex `src/lib/errors.ts:33` to match it.
   3. `errors.portalPathRejected` (en + 8 locales): the location is outside the home folder and the drive folders (`/run/media`, `/media`, `/mnt`), so the app cannot keep access; move the journal into the home folder (or the default folder shown), or onto a drive mounted in one of those folders, and open it there. No "temporary", no Flatseal.
   4. Remove `auth.picker.portalHelp` / `portalHelpLink` keys and the portal-help block in `JournalPicker.tsx`; keep the default-folder hint if still useful.
+  5. Add the granted areas to the Flatpak recovery steps of `JournalUnavailable.tsx` (left out of Task 1.2 on purpose).
 - Validation: `bun run test:run`, `cargo test --workspace`, `bun run validate:locales`; `grep -rni "temporar" src/i18n/locales` finds no portal text (exit 1 = pass).
 - Notes: Commit: `fix(flatpak): correct the portal-path refusal text (#370)`.
 
@@ -259,7 +274,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - Validation: Inspection of `PRIVACY.md`; DEC entry for the Rhai result exists.
 - Notes: Commit: `docs(privacy): describe the Flatpak filesystem permissions (#370)`.
 
-#### Task 2.5: Correct user docs, KI-10, CHANGELOG, TODO-0163
+#### Task 2.5: Correct user docs, KI-10, CHANGELOG, TODO-0198
 
 - Status: TO BE DONE
 - Depends On: 2.2, 2.3
@@ -268,7 +283,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
   1. `website/docs-src/00-getting-started.md`: Flathub journals can be anywhere under the home folder or on a drive mounted under `/run/media`, `/media` or `/mnt` (USB drives normally are); other locations are refused; how to move a journal.
   2. `docs/KNOWN_ISSUES.md` KI-10: rewrite (cause = portal limits; mitigation = the four filesystem permissions; remaining limits: other mount roots, a drive without label/UUID that mounts at a new path, two installed branches, downgrade before this version).
   3. CHANGELOG `[Unreleased]` (`CHANGELOG.md:40`): replace the Flatseal entry with the permission change (`### Changed`, home folder and mounted drives) and the corrected refusal (`### Fixed`).
-  4. `docs/todo/TODO.md` TODO-0163: change the title (the journal list is not lost on update: the issue is the portal refusal); update sub-items (reproduction done, cause documented, Flatseal sub-item corrected); mark done when Milestone 3 passes.
+  4. `docs/todo/TODO.md` TODO-0198: change the title (the journal list is not lost on update: the issue is the portal refusal); update sub-items (reproduction done, cause documented, Flatseal sub-item corrected); mark done when Milestone 3 passes.
   5. Run `bun run website:build-static` (PowerShell tool).
 - Validation: `grep -rni flatseal website/docs-src docs/KNOWN_ISSUES.md CHANGELOG.md src` shows no advice to use Flatseal for journals (review each hit); website build clean.
 - Notes: Commit: `docs(flatpak): correct journal-location guidance (#370)`.
@@ -312,13 +327,14 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - Steps:
   1. Run every item in `## Pre-flight Checks`.
   2. Run the post-task checklist `docs/best-practices/POST_TASK_BEST_PRACTICES.md` and present its summary template.
-  3. Close TODO-0163 and TODO-0164.
+  3. Close TODO-0198 (Task 1.3 closes TODO-0202).
 - Validation: All Pre-flight Checks green.
 - Notes: None.
 
 ## Project Gates
 
-- Same-release rule: Milestone 1 and Task 2.2 must be in the same app version (Hard constraint 4).
+- Release order: Milestone 1 ships alone, before or together with Task 2.2, never after it (Hard constraint 4).
+- Milestone 2 and Task 3.1 start only when the maintainer lifts the hold (DEC-002).
 - Approval required before: Flatpak installs, any reboot, any `git commit`/push, any Flathub PR.
 - CHANGELOG `[Unreleased]` entries for both TODOs (Tasks 1.3, 2.5).
 - `website/docs-src` changes need `website:build-static` in the same task.
@@ -344,6 +360,13 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - Task: 2.2
 - Decision: `--filesystem=home`, `--filesystem=/run/media`, `--filesystem=/media`, `--filesystem=/mnt` (was `home` only).
 - Rationale: the #370 reporter's journal is on a vfat USB drive at `/run/media/<user>/…` (issuecomment-6614861417); `home` alone does not reach it. `/media` and `/mnt` cover Debian/Ubuntu udisks2 mounts and manual mounts. `host` was rejected as too broad for Flathub review.
+
+### DEC-002 — TODO-0202 ships alone, before the Flatpak permissions
+
+- Date: 2026-12-24
+- Task: 1.1
+- Decision: Milestone 1 ships from master without Milestone 2. Milestone 2 and Task 3.1 are on hold. The new screen does not name the folders that Flatpak permits until Milestone 2 ships.
+- Rationale: The maintainer decided on 2026-12-24 to wait for clear guidance from Flathub. Milestone 1 has no dependency on the permissions: every task in it depends only on Milestone 1 tasks. The old same-release rule only protected users from permissions without the new screens, and that order stays.
 
 ## Final Verification
 
@@ -374,6 +397,12 @@ Both findings are about the file name and location only (plan mode allows only t
 ```
 
 2026-11-03, re-run after the DEC-001 scope change (home + `/run/media` + `/media` + `/mnt`):
+
+```
+0 error(s), 0 warning(s)
+```
+
+2026-12-24, re-run after the split into two independent parts (DEC-002):
 
 ```
 0 error(s), 0 warning(s)
