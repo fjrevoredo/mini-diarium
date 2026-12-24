@@ -7,7 +7,7 @@ import path from 'node:path';
 
 import { EXPORT_WARNING, catalogPages, renderReadme, writeCatalog } from './generate-website-plugins.mjs';
 import { syncPlugins } from './sync-website-plugins.mjs';
-import { gitBlobId, parsePluginHeader, readPluginCatalog } from './website-plugin-catalog.mjs';
+import { parsePluginHeader, readPluginCatalog } from './website-plugin-catalog.mjs';
 
 const COMMIT = 'a'.repeat(40);
 
@@ -57,10 +57,6 @@ const demoFiles = {
   'plugins/demo/README.md': '# Demo\n\nText.\n',
   'plugins/demo/samples/a/input.json': '{}',
 };
-
-test('gitBlobId gives the ID that Git gives', () => {
-  assert.equal(gitBlobId(Buffer.from('hello\n')), 'ce013625030ba8dba906f756967f9e9ca394464a');
-});
 
 test('parsePluginHeader reads the header only', () => {
   assert.deepEqual(parsePluginHeader(script(), 'demo'), {

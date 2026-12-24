@@ -32,9 +32,9 @@ const REQUIRED_KEYS = [
 /** The files of a plugin that the website needs. */
 export const pluginFiles = (id) => [`${id}.rhai`, 'README.md'];
 
-/** The object ID that Git gives to these bytes, so that a file can be compared with the commit. */
-export function gitBlobId(bytes) {
-  return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+/** The checksum of a plugin file in the lock file. */
+export function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
 }
 
 /** Reads the header with the rules of `parse_header` in `mini-diarium-core`. */
@@ -81,10 +81,10 @@ export function parsePluginHeader(source, id) {
 }
 
 /** Reads one file and stops the build if it is not the file of the pinned commit. */
-function readPinnedFile(pluginDir, fileName, expectedBlobId) {
+function readPinnedFile(pluginDir, fileName, expectedHash) {
   // A Windows checkout can have CRLF line endings; the commit has LF.
   const text = readFileSync(path.join(pluginDir, fileName), 'utf8').replaceAll('\r\n', '\n');
-  if (gitBlobId(Buffer.from(text, 'utf8')) !== expectedBlobId) {
+  if (sha256(Buffer.from(text, 'utf8')) !== expectedHash) {
     throw new Error(
       `${path.join(pluginDir, fileName)} is not the file of the pinned commit. Change plugins in ${PLUGIN_REPOSITORY}, then run "bun run website:sync-plugins".`,
     );
@@ -101,7 +101,7 @@ export function readPluginCatalog(sourceDir = PLUGINS_SRC_DIR) {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
   const ids = Object.keys(lock.plugins);
-  if (folders.sort().join() !== ids.sort().join()) {
+  if (folders.length !== ids.length || !folders.every((folder) => ids.includes(folder))) {
     throw new Error(`${LOCK_FILE} and the folders in ${sourceDir} name different plugins`);
   }
 

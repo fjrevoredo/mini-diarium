@@ -191,10 +191,7 @@ pub async fn generate_debug_dump(
         if let Some(store) = &paths.external {
             content.use_external_store(store, &db_path);
         }
-        let json = serde_json::to_string_pretty(&content)
-            .map_err(|e| format!("Failed to serialize dump: {}", e))?;
-
-        std::fs::write(&file_path, json).map_err(|e| format!("Failed to write dump: {}", e))?;
+        write_dump(&file_path, &content)?;
         info!("Debug dump written to: {}", file_path);
 
         Ok(DebugDumpResult {
@@ -203,6 +200,12 @@ pub async fn generate_debug_dump(
         })
     })
     .await
+}
+
+fn write_dump(file_path: &str, content: &DebugDumpContent) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(content)
+        .map_err(|e| format!("Failed to serialize dump: {}", e))?;
+    std::fs::write(file_path, json).map_err(|e| format!("Failed to write dump: {}", e))
 }
 
 impl DebugDumpContent {

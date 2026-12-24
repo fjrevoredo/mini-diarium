@@ -560,18 +560,19 @@ pub async fn reset_diary(app: AppHandle) -> Result<(), String> {
             super::emit_diary_locked(app, "manual");
         }
 
-        let db_path = state.paths()?.db_path;
-
-        if !db_path.exists() {
-            return Err("No journal found to reset".to_string());
-        }
-
-        std::fs::remove_file(&db_path).map_err(|e| format!("Failed to delete journal: {}", e))?;
+        delete_journal_file(&state.paths()?.db_path)?;
 
         info!("Journal reset");
         Ok(())
     })
     .await
+}
+
+fn delete_journal_file(db_path: &std::path::Path) -> Result<(), String> {
+    if !db_path.exists() {
+        return Err("No journal found to reset".to_string());
+    }
+    std::fs::remove_file(db_path).map_err(|e| format!("Failed to delete journal: {}", e))
 }
 
 /// Returns whether a journal was open.

@@ -167,6 +167,10 @@ pub async fn list_custom_fonts(app: AppHandle) -> Result<Vec<CustomFontSummary>,
     .await
 }
 
+fn read_import_source(path: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|e| format!("Cannot read font file: {e}"))
+}
+
 const MAX_FONT_BYTES: usize = 20 * 1024 * 1024; // 20 MB
 
 fn validate_font_input(family: &str, weight: &str, bytes: &[u8]) -> Result<(), String> {
@@ -215,7 +219,7 @@ pub async fn import_custom_font(
 ) -> Result<(), String> {
     super::run_journal_command(app, move |journal| {
         let family = family.trim().to_string();
-        let bytes = std::fs::read(&path).map_err(|e| format!("Cannot read font file: {e}"))?;
+        let bytes = read_import_source(&path)?;
         validate_font_input(&family, &weight, &bytes)?;
         let now = chrono::Utc::now().to_rfc3339();
         with_unlocked_db(journal, |db| {

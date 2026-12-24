@@ -366,7 +366,7 @@ To publish a new or changed plugin, after its pull request is merged there:
 3. Run `bun run website:build-static`, commit, and deploy.
 
 - To remove a plugin, remove it in the plugin repository and do the same steps.
-- Do not edit `plugins-src/`: the build compares each file with the Git object ID in `source.json` and stops on a difference.
+- Do not edit `plugins-src/`: the build compares each file with its SHA-256 checksum in `source.json` and stops on a difference.
 - The README of a plugin is text from other people. `renderReadme()` shows raw HTML as text and turns images into links, so a page loads nothing from another site.
 - `EXPORT_WARNING` must be the text of `plugins.exportWarning` in `src/i18n/locales/en.ts`; a test compares them.
 - Bump `INDEX_UPDATED` in `scripts/generate-website-plugins.mjs` when the text of the index page changes.

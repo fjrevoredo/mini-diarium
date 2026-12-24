@@ -287,7 +287,7 @@ const summary = (plugin) =>
   `${plugin.name} is a free ${plugin.type} plugin for Fenmark, the encrypted offline journal. ${plugin.description}`;
 
 const indexUpdated = (plugins) =>
-  [INDEX_UPDATED, ...plugins.map((plugin) => plugin.updated)].sort().at(-1);
+  plugins.reduce((latest, { updated }) => (updated > latest ? updated : latest), INDEX_UPDATED);
 
 /** The catalog pages for the sitemap and llms.txt, which `generate-website-blog.mjs` writes. */
 export function catalogPages({ plugins } = readPluginCatalog()) {
