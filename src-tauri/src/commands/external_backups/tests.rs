@@ -15,7 +15,8 @@ use crate::commands::backup::*;
 use crate::commands::backup_folder::{set_user_backups_folder_inner, FolderChanged};
 use crate::commands::backup_inspect::{check_backup_credentials_inner, open_backup_readonly_inner};
 use crate::commands::backup_triggers::{
-    snapshot_after_unlock, snapshot_before_destructive, take_connection_and_snapshot,
+    snapshot_after_unlock, snapshot_before_destructive, snapshot_detached,
+    take_connection_and_snapshot,
 };
 use crate::commands::journal_recovery::{cancel_inner, finish_inner, prepare_inner};
 use crate::config::{load_journals, save_journals, JournalConfig};
@@ -927,6 +928,33 @@ fn removal_of_a_journal_keeps_the_files_in_the_folder() {
     j.let_go(hold);
     assert!(!j.store.local_dir().exists(), "a late copy wrote it again");
     assert_eq!(j.files(), [name]);
+}
+
+#[test]
+fn a_lock_snapshot_after_the_removal_writes_nothing() {
+    for config_damaged in [false, true] {
+        let j = Journal::external();
+        let paths = j.state.paths().unwrap();
+        // The lock takes the connection, and its thread starts only after the removal.
+        let db = j.state.db.lock().unwrap().take().unwrap();
+        remove_registration("test", false, 0, &j.state, || Ok(())).unwrap();
+        if config_damaged {
+            std::fs::write(j.state.app_data_dir.join("config.json"), "damaged").unwrap();
+        }
+        snapshot_detached(
+            db,
+            paths.db_path.clone(),
+            paths.user_location(),
+            SnapshotTrigger::Lock,
+            Arc::clone(&j.state.backup_ops),
+            j.state.external.clone(),
+        )
+        .recv_timeout(PATIENCE)
+        .unwrap();
+        // A damaged configuration does not prove a removal, so the backup is made.
+        assert_eq!(pending_count(&j.store) > 0, config_damaged);
+        assert_eq!(j.store.local_dir().exists(), config_damaged);
+    }
 }
 
 #[test]

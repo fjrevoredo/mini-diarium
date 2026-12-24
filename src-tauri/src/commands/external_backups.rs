@@ -186,6 +186,13 @@ impl ExternalBackups {
         }
     }
 
+    /// Whether the journal is no longer registered. A configuration that cannot be read does
+    /// not count as a removal, so a backup is then still made.
+    pub(crate) fn is_removed(&self, id: &str) -> bool {
+        crate::config::strict_journals(&self.0.app)
+            .is_ok_and(|journals| journals.iter().all(|j| j.id != id))
+    }
+
     /// Starts the worker when backups wait in the local queue. Reads the catalog only.
     pub(crate) fn kick_if_pending(&self, store: &ExternalStore) {
         if crate::backup::external::pending_count(store) > 0 {

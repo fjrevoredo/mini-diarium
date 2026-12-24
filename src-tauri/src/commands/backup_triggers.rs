@@ -132,7 +132,14 @@ pub(crate) fn snapshot_detached(
             // snapshot attempt (already logged as a warning), never the operation that triggered
             // it — which here has already returned to its caller by the time this thread runs.
             if let Ok(_backup_ops) = backup_ops.lock() {
-                take_automatic_snapshot(&db, &db_path, &location, trigger);
+                // The journal can be removed before this thread gets the lock. A backup for its
+                // selected folder would then write the deleted local queue again.
+                let removed = location
+                    .external()
+                    .is_some_and(|store| external.is_removed(store.journal_id()));
+                if !removed {
+                    take_automatic_snapshot(&db, &db_path, &location, trigger);
+                }
             } else {
                 warn!("backup_ops lock poisoned; skipping the detached snapshot on {trigger:?}");
             }
