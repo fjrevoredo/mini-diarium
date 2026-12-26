@@ -23,6 +23,8 @@ mod validate;
 
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod toolittle_tagebuch;
 
 pub use install::{inspect_script, install_script, remove_script, ReplacedPlugin, ScriptPreview};
 pub use validate::{validate_script, PluginError, ValidatedScript};
