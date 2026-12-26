@@ -29,6 +29,18 @@ if [[ ${TEST_OPENERS:-0} == 1 ]]; then
 fi
 if [[ ${TEST_PORTAL:-0} == 1 ]]; then
   export XDG_CURRENT_DESKTOP=X-Generic
+  mkdir -p -- "$XDG_CONFIG_HOME/xdg-desktop-portal"
+  printf '[preferred]\ndefault=gtk\n' >"$XDG_CONFIG_HOME/xdg-desktop-portal/portals.conf"
+  if [[ ${TEST_REAL_SESSION:-0} == 1 ]]; then
+    # A sandbox finds the files of the document portal only in the real runtime folder.
+    XDG_RUNTIME_DIR=/run/user/$(id -u)
+    export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+    if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.freedesktop.portal.Desktop | grep -q true; then
+      echo 'A desktop portal already runs in this session. Stop it if it is yours.' >&2
+      exit 4
+    fi
+    exec "$tools/services.sh" portal "${run[@]}"
+  fi
   exec dbus-run-session -- "$tools/services.sh" portal "${run[@]}"
 fi
 exec dbus-run-session --config-file="$tools/private-bus.conf" -- "${run[@]}"

@@ -24,6 +24,7 @@ export TEST_PASSWORD='an invented password'
 python3 -B fixtures.py visual "$TEST_ROOT/visual.json"
 python3 -B fixtures.py large "$TEST_ROOT/large.json" --entries 1800   # approx. 180 MB
 ./display.sh &                                                        # invisible screen and window manager
+until DISPLAY=$TEST_DISPLAY wmctrl -m >/dev/null 2>&1; do sleep .1; done
 TEST_OPENERS=1 python3 -B smoke.py smoke "$TEST_ROOT/visual.json"     # shows that the tools work
 ```
 
@@ -42,11 +43,16 @@ TEST_OPENERS=1 python3 -B smoke.py smoke "$TEST_ROOT/visual.json"     # shows th
 
 ## E2E suite with the shipped program
 
-Copy the program from the unpacked `.deb` to `target/release/mini-diarium` in a clone of the same commit. Run `bun run test:e2e` one time and `bun run test:e2e:stateful` two times in the same bus session, with `E2E_STATEFUL_ROOT` set. This tests the file that ships, without a release build.
+Copy the program from the unpacked `.deb` to `target/release/mini-diarium` in a clone of the same commit. This tests the file that ships, without a release build. The stateful suite runs two times on the same data:
+
+```bash
+export DISPLAY=$TEST_DISPLAY E2E_STATEFUL_ROOT=$TEST_ROOT/e2e-stateful
+dbus-run-session -- bash -c 'bun run test:e2e && bun run test:e2e:stateful && bun run test:e2e:stateful'
+```
 
 ## Methods
 
-All methods were used for 0.11.0.
+All methods were used for 0.11.0, except where the table says so.
 
 | Check | Method |
 |---|---|
@@ -57,6 +63,7 @@ All methods were used for 0.11.0.
 | D5 | `TEST_OPENERS=1`. For the AppImage, also do the [browser check](#browser-from-the-appimage). |
 | D6 | **Print** opens a GTK save dialog, and the app writes the PDF. `pdftoppm -png -r 90`, then look at each page, the last one also. |
 | D7 | Close the tour. `wmctrl` or `TEST_SCREEN` for the size, `scrot` for the picture. Measure overlaps with `getBoundingClientRect()`. |
+| D8 | Not applicable: the test user has no synchronized folder. Use the Flatpak check for a folder with limited access. |
 | D9 | `apt-get -s install <file.deb>` (simulation), `desktop-file-validate`, and decode the icons. |
 | Start time | Time from the start to a visible window, with and without the portal: 0.3 to 0.6 seconds. |
 
@@ -72,8 +79,39 @@ The AppImage gives its own `LD_LIBRARY_PATH`, `PYTHONHOME`, and GTK paths to eac
 
 0.11.0 and 0.10.1 gave the same result on Linux Mint 22: all three desktops opened the address.
 
+## Flatpak
+
+Do this for each release that changes files, folders, dialogs, or portals. CI builds the Flatpak but does not start it. The sandbox differs from the `.deb`: each file from a native dialog comes through the document portal, and the app sees no other folder of the user.
+
+```bash
+./flatpak-package.sh <unpacked .deb folder> <absolute work folder>       # approx. 1 GB for the runtime, first time only
+source ./setup.sh /absolute/test-folder "$PWD/flatpak-run.sh" :87 18779 18780
+export TEST_PASSWORD='an invented password' TEST_PORTAL=1 TEST_REAL_SESSION=1
+python3 -B fixtures.py visual "$TEST_ROOT/visual.json"
+./display.sh &
+until DISPLAY=$TEST_DISPLAY wmctrl -m >/dev/null 2>&1; do sleep .1; done
+python3 -B flatpak-check.py portal "$TEST_ROOT/visual.json"
+flatpak override --user --filesystem="$TEST_ROOT/host" io.github.fjrevoredo.mini-diarium   # Flatseal does the same
+python3 -B flatpak-check.py access "$TEST_ROOT/visual.json" --access
+```
+
+| Check | Portal only | With saved access |
+|---|---|---|
+| Import; JSON, PDF, and inline Markdown export; attachments; recovery from a backup file; plugin from a file | Works | Works |
+| Markdown with pictures or attachments | Refused, no file stays: the portal permits no new folder, so `assets` fails. **Markdown (inline images)** works. | Works |
+| Backup folder; journal outside the sandbox | Refused, with the instruction to give permanent access | Works, also after a restart |
+
+Also test by hand with `ui.py`: open the backups and plugins folders (`TEST_OPENERS=1`), the start of a journal from the previous release, and the 180 MB import.
+
+`TEST_REAL_SESSION=1` uses the session bus of the test user, so do only one run at a time. Never use it as a user with an open desktop.
+
+At the end: `flatpak uninstall --user --delete-data io.github.fjrevoredo.mini-diarium`, `flatpak remote-delete --user fenmark-test`, `flatpak override --user --reset io.github.fjrevoredo.mini-diarium`, and `flatpak document-unexport --doc-id <id>` for each line of `flatpak documents --columns=id,application` with this app.
+
 ## Traps
 
+- Flatpak, "Loader process exited early" at the first dialog: the bus does not know the user installation. It needs `FLATPAK_USER_DIR` or the real session bus.
+- Flatpak, "A file operation failed" for every file: the runtime folder is not `/run/user/<uid>`, so the portal gives a path that the sandbox does not have.
+- Flatpak, a folder with access is refused: two branches of the app are installed, or the access came from `flatpak run --filesystem`. The portal reads only saved permissions. Test with `flatpak info --file-access=<folder> io.github.fjrevoredo.mini-diarium`.
 - Wait for the autosave before you check the data, not only for the editor.
 - Set the idle lock back after an idle-lock check, because it stops later checks.
 - Without the private bus of `launch.sh`, the desktop portal can delay each start on an invisible screen by about 30 seconds.

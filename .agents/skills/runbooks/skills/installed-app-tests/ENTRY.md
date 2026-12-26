@@ -20,7 +20,7 @@ An agent does the tests that look manual: it drives the app from the real instal
 3. Use invented text and a throwaway password. Delete only what you made.
 4. Test only: no code change, commit, tag, or issue. Report a fault with its steps.
 5. Do not change security settings, edit the macOS permission database, or type a password of the maintainer. A permission question is for the maintainer.
-6. Do not run the load tests at the same time as the app tests.
+6. Do not run the repeated `external_backups` tests (procedure, step 4) at the same time as the app tests. The load changes the timing.
 
 ## Test one feature
 
@@ -38,7 +38,8 @@ An agent does the tests that look manual: it drives the app from the real instal
    `gh run download <run> -n release-artifacts-macos` (or `-linux`, `-windows`), and check `checksums-*.txt`.
 2. **Get the previous release** from GitHub. It is necessary for the upgrade test, and to find out if a fault is new.
 3. **Prepare the machine** as the platform file says. Check that the maintainer does not need the machine, and that no other agent updates it.
-4. **Run the automated tests** on the same commit on that machine: all of [Verification Commands](../../../../../CLAUDE.md#commands). Run the `external_backups` group 20 times, 4 at a time.
+4. **Run the automated tests** on the same commit on that machine: the routine checks in [Commands](../../../../../CLAUDE.md#commands), without the commands that have side effects. On Windows and Linux, also run `bun run test:e2e` and `bun run test:e2e:stateful`. Then repeat the backup folder tests, four processes at a time (Bash or zsh):
+   `seq 20 | xargs -P 4 -I{} cargo test -q -p mini-diarium external_backups`
 5. **Do the checks** in [checks.md](checks.md). Also read the version section of `CHANGELOG.md`: each user-facing line needs a result or an automated test that covers it.
 6. **Compare.** Do the steps of each suspected fault again in the previous release. Repeat a check after you correct a fault of your own tool, and do not report it as an app fault.
 7. **Clean up.** Stop your processes, eject your disk images, and set changed preferences back. Keep the logs.

@@ -7,6 +7,7 @@ PW=${FENMARK_PW:-throwaway-Pass-1}   # invented password, only for test journals
 # start [app] [data folder]: starts through LaunchServices, so macOS sees Fenmark (not the agent app) as the owner of privacy questions
 start(){ local app=${1:-$APP} data=${2:-$DATA}
   pgrep -x mini-diarium >/dev/null && { echo "A Fenmark already runs. Ask the maintainer. Nothing started."; return 1; }
+  [[ ${app:A} == ${FT:A}/* ]] || { echo "Put the app in $FT: the tools do not find or stop an app outside it."; return 1; }
   mkdir -p "$data"; : > "$APPLOG"
   open -n --env MINI_DIARIUM_APP_DIR="$data" --stdout "$APPLOG" --stderr "$APPLOG" "$app"
   for i in {1..20}; do sleep 0.4; $ax dump 2>/dev/null | grep -q WebArea && break; done; sleep .6

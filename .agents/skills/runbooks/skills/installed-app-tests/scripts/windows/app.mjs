@@ -1,4 +1,5 @@
 // Drives the Fenmark window through the WebView2 debug port that start.ps1 opens.
+// Needs Node.js 22 or later (global WebSocket) and pwsh.
 import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
@@ -28,8 +29,14 @@ export async function connect(port = 9333) {
     if (reply.error) call.reject(new Error(reply.error.message));
     else call.resolve(reply.result);
   };
+  // Without this, a call that waits when the app stops never ends.
+  socket.onclose = () => {
+    for (const call of pending.values()) call.reject(new Error('Fenmark closed the connection'));
+    pending.clear();
+  };
   const send = (method, params = {}) =>
     new Promise((resolve, reject) => {
+      if (socket.readyState !== WebSocket.OPEN) return reject(new Error('Not connected'));
       const id = ++nextId;
       pending.set(id, { resolve, reject });
       socket.send(JSON.stringify({ id, method, params }));

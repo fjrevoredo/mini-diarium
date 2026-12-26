@@ -33,6 +33,7 @@ On macOS, also do the flows in `e2e/specs/` by hand, because the E2E suite does 
 | D7 | Look at narrow, default, and wide windows, in light and dark mode, with several entries on one day. | Nothing overlaps or is cut off. All text is readable. |
 | D8 | Backup folder in a protected or synchronized folder. Restart, back up again. | Both backups arrive. |
 | D9 | Installation of the package. | See the platform file. |
+| D10 | Linux only: files and folders in the [Flatpak](linux.md#flatpak), with and without saved access. | See the table there. |
 
 ## Lock events for each system
 

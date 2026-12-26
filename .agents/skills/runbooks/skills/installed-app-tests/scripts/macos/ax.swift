@@ -4,7 +4,7 @@ setvbuf(stdout,nil,_IONBF,0)
 let a = Array(CommandLine.arguments.dropFirst())
 // UI driver for the Fenmark test build. It selects only an app inside FENMARK_TEST_DIR, never an installed one.
 func die(_ m:String,_ c:Int32)->Never{ print(m); exit(c) }
-if a.isEmpty { die("usage: ax verb [arg …] …   (verbs: see README.md)",9) }
+if a.isEmpty { die("usage: ax verb [arg …] …   (verbs: see macos.md)",9) }
 guard let dir = ProcessInfo.processInfo.environment["FENMARK_TEST_DIR"], dir.hasPrefix("/"), dir.count>5 else { die("set FENMARK_TEST_DIR to the absolute test folder",9) }
 // The name test is necessary: the WebKit helper has a relative path, which can look like a path in the current folder.
 // With a locked screen the accessibility calls do not come back. Stop before the first one, and stop after a time limit.

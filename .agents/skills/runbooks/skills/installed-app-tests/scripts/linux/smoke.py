@@ -9,7 +9,7 @@ from ui import UI, test_id
 
 
 def main():
-    profile, fixture_arg, *extra = sys.argv[1:]
+    profile, fixture_arg = sys.argv[1:]
     fixture = Path(fixture_arg).resolve()
     password = os.environ["TEST_PASSWORD"]
     with UI(profile) as app:
@@ -21,14 +21,6 @@ def main():
         app.click(test_id("import-cancel-button"))
         app.wait(lambda: not app.exists(test_id("import-overlay")))
         expected = 9
-        if extra:
-            app.menu("import")
-            choose(lambda: app.button("Browse"), extra[0])
-            app.button("Start Import")
-            app.wait(lambda: "Entries imported" in app.text(test_id("import-overlay")))
-            app.click(test_id("import-cancel-button"))
-            app.wait(lambda: not app.exists(test_id("import-overlay")))
-            expected += 3
         assert app.invoke("get_statistics")["total_entries"] == expected
         print("Real GTK save and open dialogs, new journal and fixture import passed", flush=True)
 

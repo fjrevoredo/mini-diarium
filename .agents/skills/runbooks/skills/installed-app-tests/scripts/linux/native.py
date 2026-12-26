@@ -1,16 +1,22 @@
 """Drive real GTK file choosers on the current private display."""
+import os
 import re
 import subprocess as sp
 import time
 from pathlib import Path
 
 
+def run(*args):
+    env = dict(os.environ, DISPLAY=os.environ["TEST_DISPLAY"])
+    return sp.check_output([*map(str, args)], text=True, env=env)
+
+
 def xdo(*args):
-    return sp.check_output(["xdotool", *map(str, args)], text=True).strip()
+    return run("xdotool", *args).strip()
 
 
 def windows():
-    rows = sp.check_output(["wmctrl", "-l"], text=True).splitlines()
+    rows = run("wmctrl", "-l").splitlines()
     return {int(row.split()[0], 16) for row in rows}
 
 
@@ -25,7 +31,7 @@ def wait_for(get, seconds=8):
 
 
 def click(window, x_fraction=None):
-    info = sp.check_output(["xwininfo", "-id", str(window)], text=True)
+    info = run("xwininfo", "-id", window)
     box = dict(re.findall(
         r"^\s*(Absolute upper-left X|Absolute upper-left Y|Width|Height):\s*(-?\d+)",
         info, re.M,

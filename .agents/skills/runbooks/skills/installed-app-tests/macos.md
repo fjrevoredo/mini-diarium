@@ -55,22 +55,24 @@ Give them before the run. The maintainer must do this. `notify`, `pdfpages`, `di
 
 ## Tools
 
+`lib.sh` sets `$FT` to the test folder and `$ax` to the UI driver.
+
 | File | Purpose | Command |
 |---|---|---|
 | `build.sh` | builds the Swift tools into `bin/` | `./build.sh [output folder]` |
 | `lib.sh` | app start and quit, and the steps in the app | `source ./lib.sh` |
 | `ax.swift` | UI driver through accessibility and key events | `$ax verb arg verb arg …` |
-| `windows.swift` | window number and frame; system questions on the screen | `bin/windows app`, `bin/windows dialogs` |
-| `notify.swift` | posts one distributed notification | `bin/notify com.apple.screenIsLocked` |
-| `browser.swift` | title and address of the front browser window | `bin/browser com.brave.Browser` |
-| `pdfpages.swift` | page count, text layer, one PNG for each page | `bin/pdfpages <file.pdf> <folder>` |
+| `windows.swift` | window number and frame; system questions on the screen | `$FT/bin/windows app`, `$FT/bin/windows dialogs` |
+| `notify.swift` | posts one distributed notification | `$FT/bin/notify com.apple.screenIsLocked` |
+| `browser.swift` | title and address of the front browser window | `$FT/bin/browser com.brave.Browser` |
+| `pdfpages.swift` | page count, text layer, one PNG for each page | `$FT/bin/pdfpages <file.pdf> <folder>` |
 | `settings.py` | prints the WebView settings, read-only | `./settings.py` |
-| `disk.sh` | exFAT test disk; attach a DMG; eject | `./disk.sh exfat <image> <mount folder> [size]` |
+| `disk.sh` | exFAT test disk; attach a DMG; eject | `./disk.sh exfat <image.sparseimage> <mount folder> [size]` |
 | `make-files.py` | import files, also damaged, hostile and very large | `./make-files.py <folder> [--big] [--huge]` |
 | `a-lock-typing.sh` | D1 with control | `./a-lock-typing.sh [rounds]` |
 | `b-import-lock.sh` | D2 | `./b-import-lock.sh <huge.json> [seconds …]`, default 0.1 1 9 |
 | `c-layout.sh` | D7 | `./c-layout.sh <output folder>` |
-| `g-gatekeeper.sh` | D9, without the app start | `./g-gatekeeper.sh <Fenmark.app> <new folder>` |
+| `g-gatekeeper.sh` | D9, without the app start | `./g-gatekeeper.sh <Fenmark.app> <new folder in $FENMARK_TEST_DIR>` |
 | `a3-screen-sleep.sh` | D1 with real display sleep, always the last check | `./a3-screen-sleep.sh [minutes to wait]` |
 
 The D1, D2 and D7 scripts need an open test journal.
@@ -105,11 +107,13 @@ Exit codes: 1 no app, 2 control not found, 3 app not in front, 4 time limit of `
 | D1 | 0.11.0 | Post from the same process that types (`note`). The post came 92 to 96 ms after the last key. A separate program starts too late to be sure of 100 ms |
 | D1, control | 0.11.0 | Two more names were used as controls: `com.apple.screenIsLockedX` and `com.apple.screenIsUnlocked` |
 | D2 | 0.11.0 | Stop at different times (0.1 s, 1 s, 9 s). The 183 MB file is too fast. `huge.json` is in the entry format, and "Mini Diary JSON" imports it |
+| D3, D4 | No | No method yet |
 | D7 | 0.11.0 | Pictures of one window with `screencapture -l` worked after the permission was given. Look at the pictures. The `frames` list alone gives false results, see the traps |
 | D8 | 0.11.0 | Start the app through LaunchServices (`start` does this). Then macOS sees Fenmark as the owner of the file access. No question came. The probable reason is that the folder choice in the native dialog gives the access |
 | D5 | 0.11.0 | Finder question: works, but macOS first asks for Automation > Finder. Browser: accessibility instead of AppleScript, so no question comes |
 | D6 | 0.11.0 | There is no system print dialog. "Print" opens a save dialog and writes the PDF directly. The pages are pictures without a text layer, so a text search in the PDF finds nothing: look at the page PNGs |
 | D9 | 0.11.0 | `spctl` says "rejected" before and after `xattr -cr`. This is normal for an app without notarization. After `xattr -cr`, the app starts through LaunchServices. The macOS warning for a marked app was not looked at |
+| D1, locked screen | No | The stop of `ax` with code 5 was never tried |
 | D1, display sleep | 0.11.0 | With the settings of that Mac, the screen did not lock after 10 s of display sleep. The log line was "auto-locked due to screen sleep". System sleep was not tested |
 | 3, 9 | 0.11.0 | `disk.sh exfat` makes the removable volume, and `disk.sh eject` removes it. exFAT also shows `._*` files, which must not show as backups or plugins |
 | 11 | 0.11.0 | `lsof -nP -i -a -p <pid>` for the app and its WebKit processes. Crash reports are in `~/Library/Logs/DiagnosticReports` |
@@ -117,8 +121,8 @@ Exit codes: 1 no app, 2 control not found, 3 app not in front, 4 time limit of `
 ### Steps for D8, D5 and D6 (no script)
 
 - **D8:** `mkdir` a uniquely named folder in Documents and one in iCloud Drive. Then `prefs Backups; $ax press "Change folder…" path <folder> press Open sleep 1.5; dialogs`. If the journal already has backups (each unlock can make one), the app asks "Move the existing backups?": answer with `press Move` or `press "Leave them there"`. Without an answer, all later steps say NOT FOUND. Press `Back up now`, restart with `quit; start; unlock`, make another backup, and list the files.
-- **D5:** `prefs Backups; $ax press "Open backups folder"`, and `prefs Plugins; $ax press "Open plugins folder"`. Then `osascript -e 'tell application "Finder" to get URL of target of every Finder window'`. Press `Find more plugins` and run `bin/browser <bundle id>`. Before you close a tab or window, make sure that its title or path is yours.
-- **D6:** import `print.json`, write an entry with `$ax press "Insert image"; openf <picture.png>`, then `menu Export; $ax press Print sleep 1 path <folder> setname print.pdf press Save sleep 3` and `bin/pdfpages`.
+- **D5:** `prefs Backups; $ax press "Open backups folder"`, and `prefs Plugins; $ax press "Open plugins folder"`. Then `osascript -e 'tell application "Finder" to get URL of target of every Finder window'`. Press `Find more plugins` and run `$FT/bin/browser <bundle id>`. Before you close a tab or window, make sure that its title or path is yours.
+- **D6:** import `print.json`, write an entry with `$ax press "Insert image"; openf <picture.png>`, then `menu Export; $ax press Print sleep 1 path <folder> setname print.pdf press Save sleep 3` and `$FT/bin/pdfpages`.
 
 ## Traps and solutions
 
@@ -149,14 +153,3 @@ Exit codes: 1 no app, 2 control not found, 3 app not in front, 4 time limit of `
 1. `quit`, then `dialogs` and `ps` to see that nothing of yours runs.
 2. Eject the disk images. Compare `./settings.py | sort` with the saved file.
 3. Remove only the folders that you made in Documents and iCloud Drive. Look at the content first.
-
-## State of the tools
-
-The tools were cleaned after the 0.11.0 checks and tried again with a new test folder.
-
-| State | Tools |
-|---|---|
-| Worked after the cleaning | setup commands, `build.sh`, `disk.sh`, `make-files.py`, `settings.py`, `start`, `mk`, `unlock`, `prefs`, `pick`, `path`, `impo`, `count`, `shot`, `dialogs`, `quit`, `a-lock-typing.sh` (3 rounds), `b-import-lock.sh` (1 stop time), `c-layout.sh` (24 pictures, 58 s), `pdfpages`, the time limit of `ax` |
-| Worked after the cleaning, without the app | `g-gatekeeper.sh`, `notify`, `disk.sh exfat`, `make-files.py --big` |
-| Used in 0.11.0 before the cleaning, not after it | `a3-screen-sleep.sh`, `browser` with a real browser, `lock`, `tolist`, `sel` |
-| Never run | the locked-screen stop in `ax` (code 5), `make-files.py --huge` (the same code as `--big`, five times) |
