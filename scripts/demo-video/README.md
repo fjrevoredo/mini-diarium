@@ -8,6 +8,8 @@ Source of `demo-v3.av1.mp4`, `demo-v3.mp4` and `demo-v3-poster.webp` in `website
 | `sketch.html` | The drawing in the October entry |
 | `compose.html` | The edit: camera, captions, timing. `seek(t)` draws the frame at `t` seconds. |
 | `compose-vertical.html` | The edit of the vertical video. Its `KEYS` list gives the times of the key sounds. |
+| `capture-vertical.mjs` | Captures the same journal in a narrow window, and makes a real Markdown export |
+| `compose-vertical-search.html`, `compose-vertical-export.html` | The edits of the search and export videos. They share `vertical.js` and `vertical.css`. |
 | `sound.mjs` | Places recorded key presses at the times of the edit |
 | `render.mjs` | Renders an edit with Edge and encodes with `ffmpeg` |
 
@@ -47,6 +49,19 @@ node scripts/demo-video/render.mjs vertical
 ```
 
 The result is `.agent-dev/demo-video/vertical/vertical.mp4`. The render stops if the searched word is readable in the captured `diary.db`. The hex view shows only the encrypted text of one entry. `compose-vertical.html` sets that entry in larger lines than the app at the start, so that it is readable on a phone. Entry dates and some other details are not encrypted (see [SECURITY.md](../../SECURITY.md)), so the captions must not say that nothing in the file is readable.
+
+### Search and export videos
+
+"I searched my diary for one word" and "What if your diary app disappears?" use a second capture. Run it after `capture.mjs`, before you stop the sandbox:
+
+```powershell
+node scripts/demo-video/capture-vertical.mjs
+node scripts/demo-video/render.mjs vertical-stills 1,9,16 search
+node scripts/demo-video/render.mjs vertical search
+node scripts/demo-video/render.mjs vertical export
+```
+
+The results are `vertical-search/vertical-search.mp4` and `vertical-export/vertical-export.mp4` in the work folder. The capture answers the native save dialog with a path, because it cannot capture that dialog. The text in the light window is the real exported file. An export is not encrypted, so the export video must say so. Pictures go into a folder beside the text file, so do not call the export "one file".
 
 ## Dates in the capture
 

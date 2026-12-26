@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- "I searched my diary for one word": 1080x1920, 24 seconds. -->
+<link rel="stylesheet" href="/repo/scripts/demo-video/vertical.css" />
+<style>
+  #search { width: 960px; height: 940px; background: #191d24; }
+  .part { position: absolute; left: 0; width: 960px; overflow: hidden; }
+</style>
+<div id="glow" class="abs"></div>
+<div id="frame" class="abs">
+  <div id="today" class="abs cam"><img /></div>
+  <div id="search" class="abs">
+    <div id="field" class="part"><div id="fieldcam" class="abs cam"><img /></div></div>
+    <div id="list" class="part"><div id="listcam" class="abs cam"><img /></div></div>
+  </div>
+  <div id="first" class="abs cam"><img /></div>
+</div>
+<div id="label" class="abs">Demo journal</div>
+<div id="caps"></div>
+<div id="end" class="abs"></div>
+<script type="module">
+  import { $, camera, captions, ease, endCard, load, out, seg, setFrame, show, smooth } from '/repo/scripts/demo-video/vertical.js';
+  const M = await (await fetch('/work/cap-vertical/meta.json')).json();
+  if (M.hits.length !== 7) throw new Error('the caption says 7 entries');
+
+  const T = { ask: 2.6, search: 5.6, type: 6.5, results: 8.1, pan: 8.9, panned: 13.2, open: 14.1, mark: 15.2, end: 18.9, stop: 24.5 };
+  const keys = [0, 0.15, 0.33, 0.46, 0.65, 0.81].map((d) => T.type + d);
+  window.DURATION = T.stop;
+  window.KEYS = [[T.search, true], ...keys.map((k) => [k, false]), [T.open - 0.2, true]];
+
+  const drawCaptions = captions([
+    [T.ask, T.search - 0.1, ['When did I start', '<b>wanting this?</b>'], 92],
+    [T.search + 0.1, T.results, ['I searched my diary.']],
+    [T.results, T.panned - 0.4, ['<b>7 entries.</b>'], 100],
+    [T.panned - 0.4, T.open, ['The first one:'], 92],
+    [T.open + 0.2, T.end - 0.1, ['March 21.', '<b>Nine months ago.</b>'], 92],
+  ]);
+  const drawEnd = endCard();
+
+  const Z = 960 / M.search[2];
+  const fieldHeight = (M.list[1] - M.search[1]) * Z;
+  $('field').style.height = fieldHeight + 'px';
+  $('list').style.top = fieldHeight + 'px';
+  $('list').style.height = 940 - fieldHeight + 'px';
+  const lastHit = M.hits.at(-1).box;
+  const listEnd = lastHit[1] + lastHit[3] + 14 - (940 - fieldHeight) / Z;
+
+  for (const [x, y, width, height] of M.lines) {
+    const e = document.createElement('div');
+    e.className = 'mark';
+    e.style.cssText = `left:${x}px;top:${y + height}px;width:${width}px`;
+    $('first').append(e);
+  }
+  const total = M.lines.reduce((sum, r) => sum + r[2], 0);
+
+  const img = (id) => $(id).querySelector('img');
+  await load(img('today'), 'today');
+  await load(img('first'), 'first');
+
+  window.seek = async (t) => {
+    await load(img('fieldcam'), 's' + keys.filter((k) => k <= t).length);
+    await load(img('listcam'), t >= T.panned ? 'shover' : 's6');
+
+    const asked = ease(seg(t, T.ask - 0.3, T.ask + 0.4));
+    $('today').style.opacity = (1 - 0.6 * asked) * (1 - seg(t, T.search - 0.2, T.search));
+    camera('today', 0, 100 + 4 * smooth(seg(t, 0, T.ask)), 2.4);
+    $('search').style.opacity = show(t, T.search, T.open);
+    $('first').style.opacity = show(t, T.open, 99);
+    camera('first', 0, 96, 2.4);
+
+    const wide = ease(seg(t, T.search - 0.3, T.search + 0.3)) - ease(seg(t, T.open - 0.3, T.open + 0.3));
+    setFrame(340 + 220 * asked - 80 * wide, 1020 - 180 * asked + 100 * wide);
+
+    camera('fieldcam', M.search[0], M.search[1], Z);
+    camera('listcam', M.search[0], M.list[1] + (listEnd - M.list[1]) * smooth(seg(t, T.pan, T.panned)), Z);
+    $('list').style.opacity = seg(t, T.results, T.results + 0.3);
+
+    let from = out(seg(t, T.mark, T.mark + 1.6)) * total;
+    [...$('first').querySelectorAll('.mark')].forEach((e, i) => {
+      const width = M.lines[i][2];
+      e.style.transform = `scaleX(${Math.max(0, Math.min(1, from / width))})`;
+      from -= width;
+    });
+
+    $('frame').style.opacity = 1 - seg(t, T.end - 0.2, T.end + 0.1);
+    drawCaptions(t);
+    drawEnd(t, T.end);
+  };
+  await document.fonts.load('750 88px Jakarta');
+  window.ready = true;
+</script>

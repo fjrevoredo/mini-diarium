@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- "What if your diary app disappears?": 1080x1920, 24 seconds. -->
+<link rel="stylesheet" href="/repo/scripts/demo-video/vertical.css" />
+<style>
+  /* The real exported file in a plain light window, so it is clearly not Fenmark. */
+  #file { width: 960px; height: 840px; background: #fdfdfd; color: #1d1d1f; }
+  #bar { height: 84px; padding: 0 36px; background: #e9e9ec; border-bottom: 2px solid #d3d3d8; font: 600 34px/82px 'Segoe UI', sans-serif; }
+  #view { position: absolute; left: 0; right: 0; top: 86px; bottom: 0; overflow: hidden; }
+  #text { position: absolute; left: 36px; right: 36px; top: 30px; white-space: pre-wrap; font: 38px/54px 'Consolas', monospace; }
+  #press { position: absolute; border-radius: 8px; box-shadow: 0 0 0 2px #f5c94d; }
+</style>
+<div id="glow" class="abs"></div>
+<div id="frame" class="abs">
+  <div id="year" class="abs cam"><img /></div>
+  <div id="dialog" class="abs cam"><img /><div id="press"></div></div>
+  <div id="done" class="abs cam"><img /></div>
+  <div id="file" class="abs"><div id="bar">my-diary.md</div><div id="view"><div id="text"></div></div></div>
+</div>
+<div id="label" class="abs">Demo journal</div>
+<div id="caps"></div>
+<div id="end" class="abs"></div>
+<script type="module">
+  import { $, camera, captions, ease, endCard, load, seg, show, smooth } from '/repo/scripts/demo-video/vertical.js';
+  const M = await (await fetch('/work/cap-vertical/meta.json')).json();
+  $('text').textContent = await (await fetch('/work/cap-vertical/my-diary.md')).text();
+
+  const T = { ask: 3.7, black: 4.6, dialog: 6.9, down: 8.4, press: 9.9, file: 11.9, warn: 15.1, end: 18.3, stop: 23.9 };
+  window.DURATION = T.stop;
+  window.KEYS = [[T.press, true]];
+
+  const drawCaptions = captions([
+    // Starts before the first frame, so the text is there at once.
+    [-1, T.ask, ['A year of my life', '<b>is in this app.</b>'], 92],
+    [T.ask, T.dialog - 0.1, ['What if the app', '<b>disappears one day?</b>'], 92],
+    [T.dialog + 0.1, T.file, ['So I export it', '<b>as plain text.</b>'], 92],
+    [T.file + 0.1, T.warn, ['No Fenmark needed', '<b>to read it.</b>'], 92],
+    [T.warn, T.end - 0.1, ['This file is not encrypted.', '<b>Keep it safe.</b>'], 76],
+  ]);
+  const drawEnd = endCard();
+  for (const [id, name] of [['year', 'timeline'], ['dialog', 'export'], ['done', 'exported']]) await load($(id).querySelector('img'), name);
+
+  const [bx, by, bw, bh] = M.exportButton;
+  $('press').style.cssText = `left:${bx}px;top:${by}px;width:${bw}px;height:${bh}px`;
+
+  window.seek = async (t) => {
+    // The app window goes away as a whole, then an empty stage asks the question.
+    const lost = smooth(seg(t, T.ask + 0.3, T.black + 0.5));
+    const back = seg(t, T.dialog, T.dialog + 0.3);
+    $('year').style.opacity = t < T.dialog ? 1 : 0;
+    camera('year', 0, 78 + 390 * smooth(seg(t, -0.6, T.ask + 1.4)), 2.4);
+
+    const swapped = T.press + 0.15;
+    $('dialog').style.opacity = t >= T.dialog && t < swapped ? 1 : 0;
+    $('done').style.opacity = t >= swapped ? 1 - seg(t, T.file - 0.2, T.file) : 0;
+    const [x, y] = M.exportDialog;
+    const low = M.exportButton[1] + M.exportButton[3] + 24 - 350;
+    camera('dialog', x - 16, y - 4 + (low - y + 4) * ease(seg(t, T.down, T.down + 1)), 2.4);
+    // A ring shows which button is pressed.
+    $('press').style.opacity = smooth(seg(t, T.press - 0.45, T.press - 0.15));
+    camera('done', x - 16, M.doneDialog[1] + M.doneDialog[3] - 350, 2.4);
+
+    $('file').style.opacity = show(t, T.file, 99);
+    $('text').style.transform = `translateY(${-620 * smooth(seg(t, T.file + 1.2, T.end + 0.8))}px)`;
+
+    $('frame').style.opacity = t < T.dialog ? 1 - lost : back * (1 - seg(t, T.end - 0.2, T.end + 0.1));
+    $('frame').style.transform = `scale(${t < T.dialog ? 1 - 0.06 * lost : 1})`;
+    drawCaptions(t);
+    drawEnd(t, T.end);
+  };
+  await document.fonts.load('750 88px Jakarta');
+  window.ready = true;
+</script>

@@ -4,6 +4,7 @@
 //   node scripts/demo-video/render.mjs encode [master]  only web.av1.mp4 and web.mp4, from a master
 //   node scripts/demo-video/render.mjs vertical-stills 1,5,9   stills of the 9:16 video
 //   node scripts/demo-video/render.mjs vertical                vertical/vertical.mp4 with key sounds (1080x1920)
+//   Add `search` or `export` at the end of a vertical command for these videos (vertical-search/, vertical-export/).
 import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
@@ -21,7 +22,10 @@ const WORKERS = 5;
 const POSTER = 7;
 const [mode = 'video', list = ''] = process.argv.slice(2);
 const vertical = mode.startsWith('vertical');
-const page916 = { html: 'compose-vertical.html', viewport: { width: 1080, height: 1920 }, dir: resolve(work, 'vertical') };
+const story = vertical ? process.argv[mode.endsWith('stills') ? 4 : 3] : undefined;
+if (story && !['search', 'export'].includes(story)) throw new Error(`unknown video: ${story}`);
+const name916 = ['vertical', story].filter(Boolean).join('-');
+const page916 = { html: `compose-${name916}.html`, viewport: { width: 1080, height: 1920 }, dir: resolve(work, name916) };
 const page169 = { html: 'compose.html', viewport: { width: 1920, height: 1080 }, dir: work };
 const { html, viewport, dir } = vertical ? page916 : page169;
 
@@ -43,9 +47,9 @@ if (mode === 'encode') {
   process.exit();
 }
 
-const types = { html: 'text/html', json: 'application/json', svg: 'image/svg+xml', jpg: 'image/jpeg' };
+const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', json: 'application/json', svg: 'image/svg+xml', jpg: 'image/jpeg' };
 const roots = { '/work/': work, '/repo/': repo };
-if (vertical) {
+if (vertical && !story) {
   // The video shows "0 matches" for this word, so prove it for the file whose bytes are on screen.
   const db = readFileSync(resolve(work, 'cap/diary.db'));
   const { start, hex } = JSON.parse(readFileSync(resolve(work, 'cap/cipher.json'), 'utf8'));
@@ -109,8 +113,9 @@ try {
       const wav = resolve(dir, 'keys.wav');
       writeKeySounds(wav, resolve(work, 'keys'), total / FPS, await first.evaluate(() => window.KEYS));
       const h264 = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-level', '4.2', ...color];
-      const aac = ['-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart'];
-      ffmpeg(...images, '-i', wav, '-vf', convert, ...h264, ...aac, resolve(dir, 'vertical.mp4'));
+      // At 192k, the AAC encoder of one ffmpeg build (2026-09-30) never ends on the long silent parts.
+      const aac = ['-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart'];
+      ffmpeg(...images, '-i', wav, '-vf', convert, ...h264, ...aac, resolve(dir, `${name916}.mp4`));
     } else {
       const master = resolve(work, 'master.mp4');
       ffmpeg(...images, '-vf', convert, '-c:v', 'libx264', '-crf', '12', ...color, master);

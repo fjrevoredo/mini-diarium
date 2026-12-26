@@ -1,0 +1,15 @@
+/* Shared look of compose-vertical-search.html and compose-vertical-export.html (1080x1920). */
+@font-face { font-family: Jakarta; src: url(/work/pjs.ttf); font-weight: 200 800; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1080px; height: 1920px; overflow: hidden; background: #0e0e0e; font-family: Jakarta, sans-serif; color: #f0ede6; }
+.abs { position: absolute; left: 0; top: 0; }
+#glow { width: 1080px; height: 1920px; background: radial-gradient(800px 800px at 50% 46%, #f5c94d1f, #0e0e0e00 70%); }
+#frame { left: 60px; top: 560px; width: 960px; height: 840px; overflow: hidden; background: #191d24; border-radius: 24px; box-shadow: 0 0 0 2px #34373d, 0 40px 120px #000c; }
+.cam { transform-origin: 0 0; width: 400px; }
+.cam img { width: 400px; display: block; }
+.mark { position: absolute; height: 2px; background: #f5c94d; transform-origin: 0 0; }
+#label { left: 390px; top: 208px; width: 300px; height: 60px; border: 2px solid #4a4740; border-radius: 30px; text-align: center; font-size: 30px; line-height: 55px; font-weight: 600; color: #b8b3a8; }
+.cap { width: 1080px; top: 300px; text-align: center; font-size: 84px; line-height: 108px; font-weight: 750; letter-spacing: -0.03em; }
+.cap div { white-space: nowrap; }
+b { color: #f5c94d; font-weight: inherit; }
+#end > * { position: absolute; left: 0; width: 1080px; text-align: center; white-space: nowrap; }
