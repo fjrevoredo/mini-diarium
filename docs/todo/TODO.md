@@ -14,7 +14,7 @@ TODO entry format:
 - After creating a new TODO, update the `Latest TODO ID` marker to reflect the new highest ID
 - Use the `todo-manager` skill (`.agents/skills/todo-manager/`) for creation, tracking, archival, and validation
 
-**Latest TODO ID: TODO-0203** — next new TODO should be TODO-0204
+**Latest TODO ID: TODO-0204** — next new TODO should be TODO-0205
 
 ---
 
@@ -57,6 +57,7 @@ No open items.
 
 ## Low Priority / Future
 
+- [ ] **TODO-0204: Keep the minimized tour button clear of the word count** — After a new user minimizes the first-run tour, the round Help button (`OnboardingOverlay.tsx`, `fixed bottom-4 right-4`) covers the end of the word count in the editor footer. Seen on Linux at the default window size; new in 0.11.0. Acceptance: the button covers no footer text or control, in narrow and wide windows.
 - [ ] **TODO-0017: Document keypair hex in JS heap** — Add a comment to `KeypairFiles` (`crates/mini-diarium-crypto/src/auth/mod.rs`): the private key is in the JS heap for a short time before the file is written, and this is an accepted tradeoff.
 - [ ] **TODO-0178: Verify a snapshot before it gets its final name** — `write_atomic` (`crates/mini-diarium-core/src/backup/store.rs`) renames a snapshot before it verifies it, so a crash between the steps can leave an unchecked file with a final name. Acceptance: the check runs on the temporary file.
 - [ ] **TODO-0149: Fix the flaky Security auto-lock test in `PreferencesOverlay.integration.test.tsx`** — `persists Security auto-lock changes immediately and closes via close button only` failed once on 2026-10-11. It passed 8 of 8 runs on 2026-12-24. Run the file 20 times, also under load. Close this item if all runs pass, or fix the cause. [Detail](TODO_EXTRA.md#todo-0149-01-fix-the-flaky-security-auto-lock-test-in-preferencesoverlayintegrationtesttsx)
