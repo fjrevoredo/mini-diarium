@@ -56,7 +56,7 @@
 
   <releases>
     <!-- New release entries are prepended here by bump-version.sh -->
-    <release version="0.11.0" date="2026-12-25">
+    <release version="0.11.0" date="2026-12-26">
       <url type="details">https://github.com/fjrevoredo/mini-diarium/releases/tag/v0.11.0</url>
     </release>
     <release version="0.10.1" date="2026-12-17">
