@@ -81,10 +81,10 @@ The AppImage gives its own `LD_LIBRARY_PATH`, `PYTHONHOME`, and GTK paths to eac
 
 ## Flatpak
 
-Do this for each release that changes files, folders, dialogs, or portals. CI builds the Flatpak but does not start it. The sandbox differs from the `.deb`: each file from a native dialog comes through the document portal, and the app sees no other folder of the user.
+Do this for each release that changes files, folders, dialogs, or portals. CI builds the Flatpak but does not start it. Do not test the program of the `.deb` in a Flatpak instead: the real build has a different compiler, runtime libraries, fonts, and dictionaries. The sandbox differs from the `.deb`: each file from a native dialog comes through the document portal, and the app sees no other folder of the user.
 
 ```bash
-./flatpak-package.sh <unpacked .deb folder> <absolute work folder>       # approx. 1 GB for the runtime, first time only
+./flatpak-package.sh <commit> <absolute work folder>     # the real build from the manifest; needs uv, Node, and approx. 10 GB
 source ./setup.sh /absolute/test-folder "$PWD/flatpak-run.sh" :87 18779 18780
 export TEST_PASSWORD='an invented password' TEST_PORTAL=1 TEST_REAL_SESSION=1
 python3 -B fixtures.py visual "$TEST_ROOT/visual.json"
@@ -100,6 +100,8 @@ python3 -B flatpak-check.py access "$TEST_ROOT/visual.json" --access
 | Import; JSON, PDF, and inline Markdown export; attachments; recovery from a backup file; plugin from a file | Works | Works |
 | Markdown with pictures or attachments | Refused, no file stays: the portal permits no new folder, so `assets` fails. **Markdown (inline images)** works. | Works |
 | Backup folder; journal outside the sandbox | Refused, with the instruction to give permanent access | Works, also after a restart |
+
+After the tag, Flathub builds the file that users get. Install the test build that `flathubbot` links in the update PR, repeat `flatpak-check.py`, and only then merge the PR.
 
 Also test by hand with `ui.py`: open the backups and plugins folders (`TEST_OPENERS=1`), the start of a journal from the previous release, and the 180 MB import.
 
