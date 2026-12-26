@@ -88,6 +88,8 @@ try {
   });
   // The first load of a cold dev server is slow.
   await page.reload({ timeout: 60000 });
+  // The sandbox starts with a journal entry in the config but without a journal file.
+  await page.click(id('journal-missing-create-button'), { timeout: 60000 });
   await page.fill(id('password-create-input'), PASSWORD);
   await page.fill(id('password-repeat-input'), PASSWORD);
   await page.click(id('create-journal-button'));
