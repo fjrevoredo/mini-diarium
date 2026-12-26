@@ -102,7 +102,7 @@ These all occurred in Mini Diarium's CLAUDE.md files and required dedicated clea
 
 3. **The stale counter** — "Nine signal-based state modules" that became wrong when the tenth and eleventh were added in the same release.
 
-4. **The volatile metric** — GSC ranking positions (`encrypted diary → 26.7`) inlined in `website/CLAUDE.md`. Changed weekly; replaced with a pointer to `docs/seo/`.
+4. **The volatile metric** — GSC ranking positions (`encrypted diary → 26.7`) inlined in `website/CLAUDE.md`. Changed weekly; replaced with a pointer to the performance exports.
 
 5. **The split table** — `data-testid` table existed in both `src/CLAUDE.md` and `e2e/CLAUDE.md`, diverged between releases, and required reconciliation.
 

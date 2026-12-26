@@ -34,6 +34,11 @@ Template:
 
 # Versions
 
+## [Unreleased]
+
+### Internal
+- **Marketing files moved out of this repository**: the search strategy, performance exports, newsletter archive, two search skills and the source of the homepage video are now in a separate repository of the maintainer. Removed `scripts/ping-indexnow.sh`, which nothing used; `submit-indexnow.mjs` stays
+
 ## [0.11.0] - 26-12-2026
 
 ### Added
