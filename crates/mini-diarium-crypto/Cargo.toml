@@ -30,7 +30,8 @@ test-support = []
 # free of the desktop SQLite binding (open-core M3a / TODO-0082).
 serde = { version = "1", features = ["derive"] }
 argon2 = { version = "0.5", features = ["std"] }
-aes-gcm = "0.11"
+# `zeroize` wipes the AES key schedule and the GHASH key when a cipher is dropped.
+aes-gcm = { version = "0.11", features = ["zeroize"] }
 zeroize = { version = "1.8", features = ["derive"] }
 rand = "0.10"
 rand_core = "0.6"

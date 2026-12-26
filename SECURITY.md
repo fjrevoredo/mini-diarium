@@ -31,15 +31,16 @@ Fenmark is designed to protect diary content against a specific, well-defined th
 
 ### Protected against
 
-- **Offline file access** — reading `diary.db` directly does not show your writing. Every entry field (title, body) is encrypted with AES-256-GCM using a fresh random nonce. The encryption key is never stored in plaintext anywhere on disk.
+- **Offline file access** — reading `diary.db` directly does not show your writing. Every entry field (title, body) is encrypted with AES-256-GCM using a fresh random nonce. Fenmark never writes the master key in plaintext to any of its files. The operating system can still copy process memory to disk while the diary is unlocked (see "Swap, hibernation, and crash dumps" below).
 - **Password guessing at rest** — the key derivation uses Argon2id (memory=64 MiB, iterations=3, parallelism=4), which is deliberately expensive to brute-force. This exceeds OWASP 2023 minimums.
 - **Weak-credential key-file attacks** — key-file slots use X25519 key exchange (ECDH) + HKDF-SHA256, so the wrapping key strength matches the 256-bit curve security level regardless of what the file is named or where it lives.
 - **Multi-credential compromise** — each authentication method (password or key file) stores its own independently wrapped copy of the master key. Revoking one method does not affect others and does not require re-encrypting any diary content.
-- **In-memory key leakage after lock** — locking the diary drops the database connection and clears all held key material. Auth structs are zeroized on drop; derived wrapping keys are zeroized on all exit paths, including wrong-credential error paths.
+- **Long-lived keys after lock** — locking the diary closes the session and overwrites the master key that it held. If a backup starts at lock, its background task keeps the key until that backup ends, then overwrites it. This is a best-effort measure that shortens exposure. It does not prove that no trace of a key stays in memory (see "Memory handling").
 
 ### Not protected against
 
 - **A running session on your device** — while the diary is unlocked, decrypted content and the master key exist in process memory. An attacker with local code execution or physical access to an unlocked, running session can read diary content. Locking the diary mitigates this; full mitigation requires OS-level memory protection outside the app's control.
+- **Swap, hibernation, and crash dumps** — the operating system can write process memory to a swap or page file, a hibernation file, or a crash dump. Those files can then hold the master key, your password, or decrypted text, and they can outlive the session. Locking the diary does not remove data that is already in them. Fenmark does not lock its memory against swapping. Use full-disk encryption that also covers swap and hibernation: BitLocker on every drive that holds a page file, FileVault on macOS, or LUKS on Linux with encrypted swap. It protects those files on a device that is powered off or hibernated, not on a running one.
 - **Malicious software on your device** — Fenmark does not defend against keyloggers, screen capture malware, or processes that can read another process's memory (e.g. via `ptrace`). Protect your device first.
 - **Compromise of your sync provider** — if you store `diary.db` in a cloud-sync folder, the sync provider sees only the encrypted file. However, if the sync provider is also used to sync your key file or is an attack vector for modifying files on your device, that threat is outside the app's scope.
 - **Coercion or credential theft** — if an attacker can observe you typing your password or steal your key file from an unlocked device, the encryption offers no protection.
@@ -50,7 +51,7 @@ Fenmark is designed to protect diary content against a specific, well-defined th
 
 ## Cryptographic Architecture
 
-Each diary is protected by a **random 256-bit master key** generated at creation time. The master key encrypts all entries and is itself never written to disk in plaintext. Instead, it is wrapped once per registered authentication method and stored in the `auth_slots` table.
+Each diary is protected by a **random 256-bit master key** generated at creation time. The master key encrypts all entries, and Fenmark never writes it to its files in plaintext. Instead, it is wrapped once per registered authentication method and stored in the `auth_slots` table.
 
 **Password strength is your responsibility.** The app accepts any non-empty password (minimum 1 character) and provides a visual strength indicator to guide your choices. Argon2id with 64MB memory and 3 iterations provides strong protection against offline attacks regardless of password length. However, weak passwords remain vulnerable to determined attackers with sufficient resources. We strongly recommend using a strong password (12+ characters with a mix of letters, numbers, and symbols) to ensure your encrypted diary remains secure.
 
@@ -70,7 +71,9 @@ Key-file slots use **X25519 ECDH** with an ephemeral sender key, derive a wrappi
 
 ### Memory handling
 
-Derived wrapping keys are stored only in Rust stack or heap memory and are **zeroized on all exit paths** — including wrong-credential error paths — using the `zeroize` crate. Auth structs holding credentials implement `ZeroizeOnDrop`. The master key returned from an unwrap operation is held in a `SecretBytes` wrapper that zeroes the backing memory when dropped.
+Fenmark uses the `zeroize` crate to overwrite the key buffers that it owns when they are dropped, on success and on error paths. This covers derived wrapping keys, the auth structs that hold credentials, the master key returned from an unwrap operation (`SecretBytes`), and the session key (`Key`). The AES-GCM cipher state that is built for each operation is overwritten in the same way.
+
+This reduces the number and the lifetime of key copies. It is not a guarantee that memory holds none. The compiler can leave temporary copies on the stack or in registers when it moves a value, and those are not overwritten. The same is true for some short-lived copies of the key-file and device-key bytes. Decrypted entries are ordinary application memory, and the text shown in the editor is under the control of the system WebView. Copies that the operating system wrote to disk are out of reach (see "Swap, hibernation, and crash dumps").
 
 ---
 

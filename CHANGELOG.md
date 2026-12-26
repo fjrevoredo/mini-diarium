@@ -34,6 +34,13 @@ Template:
 
 # Versions
 
+## [Unreleased]
+
+### Security
+
+- **Shorter life for encryption keys in memory**: Fenmark now overwrites the internal AES-GCM cipher state after each encryption and decryption. Creating, opening, and migrating a journal, and replacing its encryption key, keep fewer copies of the master key. Each temporary copy is overwritten as soon as it is no longer needed, also when the operation fails. The journal format does not change.
+- **Clearer limits in the security policy**: `SECURITY.md` promised more about keys in memory than an app can guarantee. It now names swap, hibernation files, and crash dumps as places where the operating system can store a key or readable text, and recommends full-disk encryption that also covers swap.
+
 ## [0.11.0] - 25-12-2026
 
 ### Added
