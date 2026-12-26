@@ -37,6 +37,7 @@ Template:
 ## [Unreleased]
 
 ### Internal
+- **Website click count**: the website counts clicks on its download buttons on its own server, without an IP address, cookie or identifier. `/yt`, `/tt`, `/ig`, `/pin` and `/x` open the homepage and name the channel. The privacy page describes the count and the server log.
 - **Marketing files moved out of this repository**: the search strategy, performance exports, newsletter archive, two search skills and the source of the homepage video are now in a separate repository of the maintainer. Removed `scripts/ping-indexnow.sh`, which nothing used; `submit-indexnow.mjs` stays
 
 ## [0.11.0] - 26-12-2026

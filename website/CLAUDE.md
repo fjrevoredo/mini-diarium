@@ -267,6 +267,15 @@ actions. Run it each cycle rather than doing this by hand.
 
 HTTP→HTTPS redirect is handled by Coolify, not the local `website/nginx.conf`. If GSC shows `http://` impressions, the Coolify edge must be configured with 301 redirects.
 
+### Click Count
+
+`js/main.js` sends one `POST /count/<button>/<source>` for each click on a download link, and `nginx.conf` writes the time, button and source to `/var/log/fenmark/clicks.log`. No IP address, cookie or identifier goes in that file.
+
+- **Channel addresses:** `/yt`, `/tt`, `/ig`, `/pin` and `/x` open the homepage with `?from=<channel>`. The source is lost when the visitor opens another page, and is then `direct`.
+- **Names:** the buttons and sources are in both files. `scripts/website-click-count.test.mjs` compares them, and checks that each download link on the homepage has a name.
+- **Storage:** mount a persistent folder at `/var/log/fenmark` in Coolify. Without it, a deploy deletes the counts.
+- **Privacy page:** it describes this count and the server log. Change it before you record anything more.
+
 ### IndexNow
 
 [IndexNow](https://www.indexnow.org) is a protocol that lets search engines (Bing, Yandex, Seznam, and others) know immediately when URLs are added, updated, or deleted. Instead of waiting for crawlers to discover changes, the site actively notifies them.
