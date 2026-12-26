@@ -31,7 +31,7 @@ goto waitog
 :ogdone
 
 rem This script does not generate the homepage demo (demo-v3.*):
-rem see scripts/demo-video/README.md. docs/archive/assets/demo.gif is an older recording of the app.
+rem its source is engine/video in the maintainer's private marketing repository. docs/archive/assets/demo.gif is an older recording of the app.
 rem A new recording gets new file names.
 
 echo Done.

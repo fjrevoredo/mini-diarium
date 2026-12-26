@@ -3,7 +3,7 @@ title: Backups
 slug: backups
 description: Fenmark snapshots your journal before risky changes, restores the whole journal or specific entries in-app, and keeps tiered history going back a year.
 order: 10
-updated: 2026-12-21
+updated: 2026-12-26
 tags: backups, data safety, backup rotation, storage, snapshots
 ---
 
@@ -44,7 +44,7 @@ Two rules keep this from filling your disk:
 What happens when a snapshot cannot be written depends on the action:
 
 - **The action is refused** before a schema migration, an encryption-key replacement, and a whole-journal restore. Your journal is left untouched. Each of these rewrites or replaces the whole journal, so Fenmark does not start without a copy to go back to.
-- **The action continues** when you reset a journal, import a file, remove an authentication method, or move your journal. Unlocking, locking, and closing the app continue too. Fenmark records the failure and shows it in **Preferences → Backups**. Before you reset a journal, use **Back up now** if you want to be sure that a copy exists.
+- **The action continues** when you reset a journal, import a file, remove an authentication method, or move your journal. Unlocking, locking, and closing the app continue too. Fenmark records the failure and shows it in **Preferences → Backups**. If Fenmark cannot write to the backup folder at all, this panel can miss the failure. **Back up now** always shows an error. Before you reset a journal, use **Back up now** if you want to be sure that a copy exists.
 
 ## Backup Location
 
@@ -53,7 +53,7 @@ By default, user backups are stored in a `backups/{journal name}/` subfolder ins
 - **Windows**: `%APPDATA%\com.minidiarium\backups\diary\`
 - **macOS**: `~/Library/Application Support/com.minidiarium/backups/diary/`
 - **Linux**: `~/.local/share/com.minidiarium/backups/diary/`
-- **Linux (Flatpak)**: `~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/backups/diary/`
+- **Linux (Flatpak)**: `~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/journals/backups/diary/`
 
 If you have changed your journal location in Preferences, user backups are created in `{your chosen directory}/backups/{journal name}/` instead.
 
@@ -66,6 +66,7 @@ Safety backups stay in the application data directory even when you move the jou
 - Windows — `%APPDATA%\com.minidiarium\safety\<id>\`
 - macOS — `~/Library/Application Support/com.minidiarium/safety/<id>/`
 - Linux — `$XDG_DATA_HOME/com.minidiarium/safety/<id>/`, normally under `~/.local/share`
+- Linux (Flatpak) — `~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/safety/<id>/`
 
 **Remove** in the journal picker leaves the database and user backups alone. Select the deletion checkbox only if you also want to remove the safety copies. Otherwise Fenmark keeps them separately and can clean them up after the newest copy is more than 12 months old. Adding the journal again starts a new safety list. If you selected a backup folder, the backups in that folder stay, but backups that still wait on this device are deleted with the journal. The dialog shows the folder of each group of backups and the number of waiting ones. Fenmark removes the journal only after you select **Delete these backups**. For a local-only journal, you must also select **Delete the key of this journal**, because without that key nothing can open its backups unless you added a password or a key file.
 
@@ -105,8 +106,23 @@ A person with a copy can also try to guess your password. Use a strong password 
 ### Notes for your installation
 
 - **Cloud-synced folders:** the sync software uploads the files, not Fenmark. A backup is safe in the cloud only after that software has finished. Keep the backup files available offline if your software has this option, because a restore needs the complete file.
-- **Flatpak:** a folder that you select outside the sandbox is usually shared with Fenmark only for a short time, and Fenmark refuses it. First give Fenmark permanent access to the folder, for example with [Flatseal](https://flathub.org/apps/com.github.tchx84.Flatseal). Then select it.
+- **Flatpak:** Fenmark refuses a folder outside its sandbox by default. See [Fenmark on Flatpak](#fenmark-on-flatpak).
 - **Microsoft Store:** Windows can delete the app data when you uninstall the Store version. This includes a journal in the default location, its default backups and its safety backups. Select a backup folder outside the app data.
+
+## Fenmark on Flatpak
+
+By default, your journal, its backups and its safety backups all stay in the app folder `~/.var/app/io.github.fjrevoredo.mini-diarium/`. Automatic and manual backups work there without any setup.
+
+**If you remove Fenmark together with its data, the journal and all these backups are deleted.** Keep a copy in another place:
+
+1. If your journal has no password, first add a password or a key file in **Preferences → Security**, and keep the key file outside the app folder. Without this, nothing can open the copy after the app data is gone.
+2. Open **Preferences → Backups** and click **Back up now**.
+3. Click **Open backups folder**. If this shows an error, open the path from [Backup Location](#backup-location) in your file manager.
+4. Copy the newest `backup-….db` file to another drive or folder.
+
+The copy is encrypted. To use it, choose **Recover a journal from a backup file** in the journal picker.
+
+Automatic backups to a folder outside the sandbox need permanent access. A folder that you only select is usually shared with Fenmark for a short time, so Fenmark refuses it. If you know Flatpak permissions, give access to the folder, for example with [Flatseal](https://flathub.org/apps/com.github.tchx84.Flatseal), and then select it as the backup folder.
 
 ## Backup Filenames
 

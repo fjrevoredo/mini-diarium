@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/export/#article",
       "headline": "Exporting Data",
       "description": "Export your journal as JSON, Markdown, or PDF. JSON preserves IDs, tags, and metadata; Markdown is human-readable; PDF creates a formatted A4 document.",
-      "dateModified": "2026-12-23T00:00:00Z",
+      "dateModified": "2026-12-26T00:00:00Z",
       "keywords": "export, backup, JSON, Markdown, PDF, print, portability, tags",
       "publisher": {
         "@type": "Organization",
@@ -603,6 +603,7 @@
         </code></pre>
         <p>Entries with no tags have no tags line. Tags appear in alphabetical order.</p>
         <p>Attachments are written as decrypted files into an <code>assets/</code> folder next to the Markdown file (named <code>attachment-&lt;n&gt;-&lt;file name&gt;</code>), and each entry with attachments ends with an <code>*Attachments:*</code> list that links to them. Inline attachment references in the text become links to the same files. <strong>The <code>assets/</code> folder contains your attachments unencrypted</strong>, like the export itself.</p>
+        <p><strong>Flatpak:</strong> if your entries contain pictures or attachments, this export shows <strong>Export Failed</strong> and saves no file. Flatpak lets Fenmark write the file that you select, but not a new <code>assets/</code> folder next to it. Use <strong>Markdown (inline images)</strong>, which puts the pictures into the file and lists attachments only by name. With permanent access to the folder, for example through <a href="https://flathub.org/apps/com.github.tchx84.Flatseal" target="_blank" rel="noopener noreferrer">Flatseal</a>, the normal Markdown export works too.</p>
         <p>Markdown is a best-effort, text-focused conversion of the stored HTML editor content. Bold, italic, strikethrough, inline code, and links convert to native Markdown syntax. Underline, highlighted/background color, text color, and font family/size have no standard Markdown equivalent, so the formatting is dropped while the text itself is always kept. Complex formatting (tables, images) may not convert perfectly, but the text is always readable. <strong>For full-fidelity export including font metadata, use JSON instead.</strong></p>
         <h3 id="print-pdf">Print / PDF</h3><p>The <strong>Print / PDF</strong> option opens a save dialog and creates a formatted A4 PDF directly at the path you choose.</p>
         <p>The print output uses a clean, readable layout with:</p>
@@ -696,7 +697,7 @@
     </div>
   </div>
 </footer>
-<script src="/js/main.9c006a9d.js"></script>
+<script src="/js/main.8d14c07f.js"></script>
 <!--/email_off-->
 </body>
 </html>

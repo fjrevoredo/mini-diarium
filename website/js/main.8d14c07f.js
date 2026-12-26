@@ -34,7 +34,7 @@ if (
 }
 
 // Click count: tells our own server which download button was used and which channel address
-// (/yt, /tt, /x) opened the page. It stores nothing in the browser and sends nothing about the
+// (/yt, /tt, /ig, /pin, /x) opened the page. It stores nothing in the browser and sends nothing about the
 // visitor. nginx.conf accepts only these names.
 const CLICK_TARGETS = [
   ['windows', /\/releases\/download\/.*\.(exe|msi)$/],
@@ -44,7 +44,7 @@ const CLICK_TARGETS = [
   ['sourceforge', /^https:\/\/sourceforge\.net\/projects\/mini-diarium\/files\//],
   ['releases', /^https:\/\/github\.com\/fjrevoredo\/mini-diarium\/releases\/?$/],
 ];
-const CLICK_SOURCES = ['yt', 'tt', 'x'];
+const CLICK_SOURCES = ['yt', 'tt', 'ig', 'pin', 'x'];
 const fromParam = new URLSearchParams(window.location.search).get('from');
 const clickSource = CLICK_SOURCES.includes(fromParam) ? fromParam : 'direct';
 
