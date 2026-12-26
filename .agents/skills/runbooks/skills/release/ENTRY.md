@@ -43,6 +43,8 @@ If `package-lock.json` changed, wait for Nix on that exact SHA. Run `bun run rel
 
 ## P4 — Tag approval
 
+If the maintainer wants the final commit tested on real machines, run [installed-app-tests](../installed-app-tests/ENTRY.md) before you ask for approval. Do not give the maintainer a list of manual checks that an agent can do.
+
 Check Partner Center yourself; do not ask the maintainer to do it. CI deletes a pending submission, so none may be open. Use the maintainer's signed-in browser (`chrome-devtools` MCP) and only read: never select **Start update** or change a submission.
 
 1. Open <https://partner.microsoft.com/en-us/dashboard/products/9PJFTX44ZS43/overview>. A **Start update** button and no open submission mean that nothing is pending.

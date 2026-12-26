@@ -1,0 +1,8 @@
+#!/bin/sh
+# Use shell builtins so broken AppImage loader or Python settings cannot hide the handoff.
+{
+  printf 'command=%s\n' "${0##*/}"
+  printf 'arg=%s\n' "$@"
+  printf 'LD_LIBRARY_PATH=%s\nLD_PRELOAD=%s\nGTK_PATH=%s\nGIO_MODULE_DIR=%s\n' "${LD_LIBRARY_PATH-}" "${LD_PRELOAD-}" "${GTK_PATH-}" "${GIO_MODULE_DIR-}"
+  printf 'APPDIR=%s\nPYTHONHOME=%s\nPYTHONPATH=%s\n\n' "${APPDIR-}" "${PYTHONHOME-}" "${PYTHONPATH-}"
+} >>"${PROFILE:?}/browser-handoff.log"
