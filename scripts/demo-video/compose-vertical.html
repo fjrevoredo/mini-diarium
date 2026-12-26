@@ -1,0 +1,177 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- "Someone copies my diary file": 1080x1920, 24 seconds. The phone apps cover the lowest quarter and the right edge. -->
+<style>
+  @font-face { font-family: Jakarta; src: url(/work/pjs.ttf); font-weight: 200 800; }
+  @font-face { font-family: Mono; src: url(/repo/fonts/JetBrainsMono-Regular.ttf); }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1080px; height: 1920px; overflow: hidden; background: #0e0e0e; font-family: Jakarta, sans-serif; color: #f0ede6; }
+  .abs { position: absolute; left: 0; top: 0; }
+  #glow { width: 1080px; height: 1920px; background: radial-gradient(800px 800px at 50% 46%, #f5c94d1f, #0e0e0e00 70%); }
+  #frame { left: 60px; top: 560px; width: 960px; height: 840px; overflow: hidden; background: #191d24; border-radius: 24px; box-shadow: 0 0 0 2px #34373d, 0 40px 120px #000c; }
+  #login, #cam { transform-origin: 0 0; width: 1280px; height: 720px; }
+  #frame img { width: 1280px; height: 720px; display: block; }
+  #mark { left: 731px; top: 311px; width: 53px; height: 3px; background: #f5c94d; transform-origin: 0 0; }
+  /* The entry of the capture in larger lines, because the app sets it too small for a phone. */
+  #entry { width: 960px; height: 1020px; padding: 64px 44px; background: #191d24; color: #f9fafb; font: 72px/98px 'Segoe UI', sans-serif; }
+  #title { padding-bottom: 30px; margin-bottom: 38px; border-bottom: 2px solid #34373d; font-size: 54px; line-height: 70px; font-weight: 600; }
+  #entry p { white-space: pre; margin-bottom: 30px; }
+  #label { left: 390px; top: 208px; width: 300px; height: 60px; border: 2px solid #4a4740; border-radius: 30px; text-align: center; font-size: 30px; line-height: 55px; font-weight: 600; color: #b8b3a8; }
+  .cap { width: 1080px; top: 300px; text-align: center; font-size: 88px; line-height: 108px; font-weight: 750; letter-spacing: -0.03em; }
+  .cap div { white-space: nowrap; }
+  b { color: #f5c94d; font-weight: inherit; }
+  #hex { width: 960px; height: 1020px; background: #131313; font: 35px/48px Mono, monospace; color: #6b675e; }
+  #head, #find { position: absolute; left: 0; right: 0; padding: 0 36px; background: #1f1f1f; border-bottom: 2px solid #2a2a2a; color: #f0ede6; }
+  #head { top: 0; height: 80px; line-height: 78px; font-size: 32px; }
+  #head span { float: right; color: #8d887d; }
+  #find { top: 80px; height: 120px; line-height: 118px; font-size: 42px; }
+  #res { position: absolute; right: 36px; color: #f5c94d; transform-origin: 100% 50%; }
+  #view { position: absolute; left: 36px; right: 0; top: 200px; bottom: 0; overflow: hidden; }
+  #rows { position: absolute; top: 18px; white-space: pre; }
+  #rows i { font-style: normal; color: #f5c94d; }
+  #end > * { position: absolute; left: 0; width: 1080px; text-align: center; white-space: nowrap; }
+  .caret { display: inline-block; width: 4px; height: 1em; margin: 0 -4px 0 0; vertical-align: -0.14em; background: #f5c94d; }
+</style>
+<div id="glow" class="abs"></div>
+<div id="frame" class="abs">
+  <div id="login" class="abs"><img id="a" class="abs" /></div>
+  <div id="cam" class="abs"><img id="b" class="abs" /><div id="mark" class="abs"></div></div>
+  <div id="hex" class="abs">
+    <div id="head">diary.db<span id="size"></span></div>
+    <div id="find"><span style="color: #8d887d">Find: </span><span id="q"></span><i id="qc" class="caret"></i><span id="res">0 matches</span></div>
+    <div id="view"><div id="rows"></div></div>
+  </div>
+  <div id="entry" class="abs"><div id="title"></div><p id="p1"></p><p id="p2"></p></div>
+</div>
+<div id="label" class="abs">Demo journal</div>
+<div id="caps"></div>
+<div id="end" class="abs">
+  <img src="/repo/docs/brand/fenmark-lockup-light.svg" style="width: 800px; left: 140px; top: 600px" />
+  <div style="top: 860px; font-size: 56px; font-weight: 650; letter-spacing: -0.02em">Free, open-source desktop journal</div>
+  <div style="top: 944px; font-size: 56px; font-weight: 650; letter-spacing: -0.02em">for Windows, macOS and Linux</div>
+  <div style="top: 1090px; font-size: 104px; line-height: 130px; font-weight: 750; letter-spacing: -0.02em; color: #f5c94d">fenmark.app</div>
+</div>
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const M = await (await fetch('/work/cap/meta.json')).json();
+  const C = await (await fetch('/work/cap/cipher.json')).json();
+
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const ease = (x) => { x = clamp(x); return x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2; };
+  const out = (x) => 1 - (1 - clamp(x)) ** 4;
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+  // Stable pseudo-random number, so each frame renders the same on every run.
+  const rnd = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+  const WORD = 'bakery';
+  // The first words are there from the start; the video types only the end of the sentence.
+  const READY = "In March I'm quitting my job to ".length;
+  const T = { write: 0.8, gold: 3.2, file: 4.3, find: 5.9, enter: 7.2, zero: 7.35, pw: 9.1, type: 9.7, unlock: 12.1, open: 12.3, zoom: 13.7, mark: 15.4, claim: 15.0, end: 18.4, stop: 24 };
+  const strokes = (start, count, step, seed) => {
+    let at = start;
+    return Array.from({ length: count }, (_, i) => { const k = at; at += step * (0.7 + 0.6 * rnd(seed + i)); return k; });
+  };
+  const wordKeys = strokes(T.find, WORD.length, 0.17, 1);
+  const pwKeys = strokes(T.type, M.pwN, 0.1, 40);
+  const writeKeys = strokes(T.write, M.L2.length - READY, 0.125, 80);
+  const typed = (keys, t) => keys.filter((k) => k <= t).length;
+
+  window.DURATION = T.stop;
+  // Key sounds for sound.mjs: [time, is a large key]
+  window.KEYS = [...[...wordKeys, ...pwKeys, ...writeKeys].map((k) => [k, false]), [T.enter, true], [T.unlock, true]].sort((x, y) => x[0] - y[0]);
+
+  // Real bytes of the database file, and only the encrypted text of the entry that the video opens.
+  const bytes = C.hex.match(/../g).map((h) => parseInt(h, 16));
+  const lines = [];
+  for (let p = Math.ceil(C.off / 8) * 8; p + 8 <= C.off + C.len; p += 8) {
+    const row = bytes.slice(p - C.start, p - C.start + 8);
+    const chars = row.map((v) => (v > 32 && v < 127 ? String.fromCharCode(v) : '.')).join('');
+    lines.push(`${p.toString(16).padStart(6, '0')}  <i>${row.map((v) => v.toString(16).padStart(2, '0')).join(' ')}</i>  ${chars.replace(/&/g, '&amp;').replace(/</g, '&lt;')}`);
+  }
+  $('rows').innerHTML = lines.join('\n');
+  $('size').textContent = C.size.toLocaleString('en-US') + ' bytes';
+
+  // Each caption line has its own start time.
+  const caps = [
+    [T.file, T.enter - 0.05, [[T.file, 'What if someone'], [T.file + 0.25, '<b>copies my diary file?</b>']], 84],
+    [T.zero, T.pw, [[T.zero, '<b>0 matches</b>']], 132],
+    [T.pw + 0.2, T.zoom + 0.5, [[T.pw + 0.2, 'I unlock it'], [T.pw + 0.4, '<b>in Fenmark.</b>']], 92],
+    [T.claim, T.end, [[T.claim, 'Fenmark encrypts'], [T.claim + 0.5, '<b>your writing on disk.</b>']], 84],
+  ].map(([a, b, rows, size]) => {
+    const e = document.createElement('div');
+    e.className = 'abs cap';
+    e.style.fontSize = size + 'px';
+    if (rows.length === 1) e.style.top = '354px';
+    e.innerHTML = rows.map(([, h]) => `<div>${h}</div>`).join('');
+    $('caps').append(e);
+    return { a, b, rows, e };
+  });
+
+  // Breaks a line of the entry after at most 21 characters.
+  const wrap = (line) => line.split(' ').reduce((rows, w) => ((rows.at(-1) + ' ' + w).trim().length > 21 ? [...rows, w] : [...rows.slice(0, -1), (rows.at(-1) + ' ' + w).trim()]), ['']).join('\n');
+  const line1 = wrap(M.L1), line2 = wrap(M.L2);
+  $('title').textContent = M.title;
+  $('p1').textContent = line1;
+
+  const load = async (img, name) => { const u = `/work/cap/${name}.jpg`; if (img.dataset.u !== u) { img.dataset.u = u; img.src = u; await img.decode(); } };
+  const pwShot = (n) => 'pw' + String(n).padStart(2, '0');
+
+  window.seek = async (t) => {
+    await load($('a'), pwShot(typed(pwKeys, t)));
+    await load($('b'), 'back');
+    // One screen fades out before the next one appears, so two texts never overlap.
+    const swap = (at) => [1 - seg(t, at - 0.2, at), seg(t, at, at + 0.3)];
+    const [entryOut, fileIn] = swap(T.file);
+    const [fileOut, loginIn] = swap(T.pw);
+    const [loginOut, appIn] = swap(T.open);
+    $('entry').style.opacity = entryOut;
+    $('hex').style.opacity = Math.min(fileIn, fileOut);
+    $('login').style.opacity = Math.min(loginIn, loginOut);
+    $('cam').style.opacity = appIn;
+
+    // Each screen has its own camera: focus point (app px) and zoom.
+    const camera = (id, cx, cy, z) => { $(id).style.transform = `translate(${480 - cx * z}px,${420 - cy * z}px) scale(${z})`; };
+    camera('login', 640, 360, 1.54 + 0.06 * seg(t, T.pw, T.open));
+    const k = ease(seg(t, T.zoom, T.zoom + 1.5));
+    $('mark').style.transform = `scaleX(${out(seg(t, T.mark, T.mark + 0.5))})`;
+    const [cx, cy, z] = [400, 350, 1.2].map((v, i) => v + ([621.5, 262, 2.05][i] - v) * k);
+    camera('cam', cx, cy, z);
+
+    // The entry fills a taller window at the start.
+    const small = ease(seg(t, T.file - 0.25, T.file + 0.25));
+    $('frame').style.top = 340 + 220 * small + 'px';
+    $('frame').style.height = 1020 - 180 * small + 'px';
+    const n = READY + typed(writeKeys, t);
+    const gold = t >= T.gold;
+    const caret = !gold && (n < line2.length || t % 1 < 0.6) ? '<i class="caret"></i>' : '';
+    $('p2').innerHTML = line2.slice(0, n).replace(WORD, gold ? `<b>${WORD}</b>` : WORD) + caret;
+    $('label').style.opacity = 1 - seg(t, T.end - 0.2, T.end + 0.1);
+
+    $('rows').style.transform = `translateY(${-(lines.length * 48 + 36 - 640) * seg(t, T.file, T.pw)}px)`;
+    $('q').textContent = WORD.slice(0, typed(wordKeys, t));
+    $('qc').style.opacity = t < T.enter ? 1 : 0;
+    const r = out(seg(t, T.zero, T.zero + 0.3));
+    $('res').style.opacity = r;
+    $('res').style.transform = `scale(${1.3 - 0.3 * r})`;
+
+    const gone = seg(t, T.end - 0.2, T.end + 0.1);
+    $('frame').style.opacity = 1 - gone;
+    for (const { a, b, rows, e } of caps) {
+      e.style.opacity = t < a ? 0 : 1 - seg(t, b - 0.2, b);
+      rows.forEach(([s], i) => {
+        const p = a === T.claim ? ease(seg(t, s, s + 0.8)) : out(seg(t, s, s + 0.45));
+        e.children[i].style.opacity = p;
+        e.children[i].style.transform = `translateY(${(1 - p) * 36}px)`;
+      });
+    }
+    [...$('end').children].forEach((e, i) => {
+      const s = T.end + [0.1, 0.9, 1.2, 1.9][i];
+      const p = ease(seg(t, s, s + 1));
+      e.style.opacity = p;
+      e.style.transform = `translateY(${(1 - p) * 30}px)`;
+    });
+    $('glow').style.opacity = 0.5 + 0.5 * out(seg(t, T.end, T.end + 2));
+  };
+  await Promise.all([document.fonts.load('750 88px Jakarta'), document.fonts.load('35px Mono')]);
+  window.ready = true;
+</script>

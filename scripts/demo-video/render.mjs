@@ -2,12 +2,15 @@
 //   node scripts/demo-video/render.mjs stills 1,5,9     PNG stills for review
 //   node scripts/demo-video/render.mjs video            master.mp4, poster.webp and the web files (1080p60)
 //   node scripts/demo-video/render.mjs encode [master]  only web.av1.mp4 and web.mp4, from a master
+//   node scripts/demo-video/render.mjs vertical-stills 1,5,9   stills of the 9:16 video
+//   node scripts/demo-video/render.mjs vertical                vertical/vertical.mp4 with key sounds (1080x1920)
 import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeKeySounds } from './sound.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
@@ -17,6 +20,10 @@ const WORKERS = 5;
 /** Second of the video that the website shows before playback. */
 const POSTER = 7;
 const [mode = 'video', list = ''] = process.argv.slice(2);
+const vertical = mode.startsWith('vertical');
+const page916 = { html: 'compose-vertical.html', viewport: { width: 1080, height: 1920 }, dir: resolve(work, 'vertical') };
+const page169 = { html: 'compose.html', viewport: { width: 1920, height: 1080 }, dir: work };
+const { html, viewport, dir } = vertical ? page916 : page169;
 
 function ffmpeg(...args) {
   const { status } = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'inherit' }); // NOSONAR — developer-controlled PATH: known toolchain executable
@@ -38,10 +45,18 @@ if (mode === 'encode') {
 
 const types = { html: 'text/html', json: 'application/json', svg: 'image/svg+xml', jpg: 'image/jpeg' };
 const roots = { '/work/': work, '/repo/': repo };
+if (vertical) {
+  // The video shows "0 matches" for this word, so prove it for the file whose bytes are on screen.
+  const db = readFileSync(resolve(work, 'cap/diary.db'));
+  const { start, hex } = JSON.parse(readFileSync(resolve(work, 'cap/cipher.json'), 'utf8'));
+  if (!db.subarray(start).toString('hex').startsWith(hex)) throw new Error('cipher.json is not from this diary.db');
+  for (const encoding of ['utf8', 'utf16le'])
+    if (db.includes(Buffer.from('bakery', encoding))) throw new Error('plaintext in the journal file');
+}
 const server = createServer((req, res) => {
   const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   const prefix = Object.keys(roots).find((p) => url.startsWith(p));
-  const file = prefix ? resolve(roots[prefix], url.slice(prefix.length)) : resolve(here, 'compose.html');
+  const file = prefix ? resolve(roots[prefix], url.slice(prefix.length)) : resolve(here, html);
   if (prefix && !file.startsWith(roots[prefix] + sep)) return res.writeHead(403).end();
   try {
     const body = readFileSync(file);
@@ -54,7 +69,7 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 
 const browser = await chromium.launch({ channel: 'msedge' });
 async function open() {
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const page = await browser.newPage({ viewport });
   page.on('pageerror', (e) => console.error(e));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.waitForFunction(() => window.ready);
@@ -66,13 +81,13 @@ const frame = async (page, t, path) => {
 };
 
 try {
-  if (mode === 'stills') {
-    mkdirSync(resolve(work, 'stills'), { recursive: true });
+  if (mode.endsWith('stills')) {
+    mkdirSync(resolve(dir, 'stills'), { recursive: true });
     const page = await open();
     for (const [i, t] of list.split(',').map(Number).entries())
-      await frame(page, t, resolve(work, 'stills', String(i).padStart(2, '0') + '.png'));
+      await frame(page, t, resolve(dir, 'stills', String(i).padStart(2, '0') + '.png'));
   } else {
-    const frames = resolve(work, 'frames');
+    const frames = resolve(dir, 'frames');
     rmSync(frames, { recursive: true, force: true });
     mkdirSync(frames, { recursive: true });
     const first = await open();
@@ -86,14 +101,23 @@ try {
     };
     const pages = [first, ...(await Promise.all(Array.from({ length: WORKERS - 1 }, open)))];
     await Promise.all(pages.map(run));
-    const master = resolve(work, 'master.mp4');
     // Fast scaling rounds the near-black background to a visible green tint.
     // The screenshots carry an ICC profile, which would replace the BT.709 tags in the file.
     const convert = 'sidedata=mode=delete:type=ICC_PROFILE,format=gbrp,scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709';
-    ffmpeg('-framerate', String(FPS), '-i', resolve(frames, '%05d.jpg'), '-vf', convert, '-c:v', 'libx264', '-crf', '12', ...color, master);
-    encodeWeb(master);
-    ffmpeg('-i', resolve(frames, String(POSTER * FPS).padStart(5, '0') + '.jpg'), '-c:v', 'libwebp', '-q:v', '86', resolve(work, 'poster.webp'));
-    console.log(`${total} frames -> ${work}`);
+    const images = ['-framerate', String(FPS), '-i', resolve(frames, '%05d.jpg')];
+    if (vertical) {
+      const wav = resolve(dir, 'keys.wav');
+      writeKeySounds(wav, resolve(work, 'keys'), total / FPS, await first.evaluate(() => window.KEYS));
+      const h264 = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-level', '4.2', ...color];
+      const aac = ['-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart'];
+      ffmpeg(...images, '-i', wav, '-vf', convert, ...h264, ...aac, resolve(dir, 'vertical.mp4'));
+    } else {
+      const master = resolve(work, 'master.mp4');
+      ffmpeg(...images, '-vf', convert, '-c:v', 'libx264', '-crf', '12', ...color, master);
+      encodeWeb(master);
+      ffmpeg('-i', resolve(frames, String(POSTER * FPS).padStart(5, '0') + '.jpg'), '-c:v', 'libwebp', '-q:v', '86', resolve(work, 'poster.webp'));
+    }
+    console.log(`${total} frames -> ${dir}`);
   }
 } finally {
   await browser.close();

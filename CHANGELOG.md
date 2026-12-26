@@ -34,6 +34,12 @@ Template:
 
 # Versions
 
+## [Unreleased]
+
+### Internal
+
+- **Vertical demo video**: `scripts/demo-video` can also render a 24-second vertical video with key sounds from the same capture.
+
 ## [0.11.0] - 25-12-2026
 
 ### Added

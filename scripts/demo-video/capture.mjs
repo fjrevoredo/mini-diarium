@@ -12,6 +12,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const work = resolve(process.env.DEMO_WORK ?? resolve(here, '../../.agent-dev/demo-video'));
 const cap = resolve(work, 'cap');
 const PASSWORD = 'correct horse battery';
+const TITLE = "Can't sleep";
 const LINE_1 = "I haven't told anyone this yet.";
 const LINE_2 = "In March I'm quitting my job to open the bakery.";
 const ENTRIES = [
@@ -118,9 +119,9 @@ try {
   await sleep(1500);
 
   // Write
-  const meta = { L1: LINE_1, L2: LINE_2, pwN: PASSWORD.length };
+  const meta = { title: TITLE, L1: LINE_1, L2: LINE_2, pwN: PASSWORD.length };
   await park();
-  await page.fill(id('title-input'), 'Not for anyone');
+  await page.fill(id('title-input'), TITLE);
   await page.click('.ProseMirror');
   await sleep(450);
   meta.carets = [await caret()];
@@ -156,7 +157,7 @@ try {
   copyFileSync(resolve(dataDir, 'diary.db'), db);
   const bytes = readFileSync(db);
   // The video claims "0 matches", so the capture must prove it.
-  for (const word of ['bakery', 'March', 'quitting', 'anyone', 'Linden'])
+  for (const word of ['bakery', 'March', 'quitting', 'anyone', 'Linden', 'sleep'])
     for (const encoding of ['utf8', 'utf16le'])
       if (bytes.includes(Buffer.from(word, encoding))) throw new Error('plaintext in the journal file');
   const sqlite = new DatabaseSync(db, { readOnly: true });

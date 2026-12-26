@@ -7,7 +7,9 @@ Source of `demo-v3.av1.mp4`, `demo-v3.mp4` and `demo-v3-poster.webp` in `website
 | `capture.mjs` | Seeds a synthetic journal and captures each app state at 3840x2160. It stops if any diary word is readable in `diary.db`. |
 | `sketch.html` | The drawing in the October entry |
 | `compose.html` | The edit: camera, captions, timing. `seek(t)` draws the frame at `t` seconds. |
-| `render.mjs` | Renders `compose.html` with Edge and encodes with `ffmpeg` |
+| `compose-vertical.html` | The edit of the vertical video. Its `KEYS` list gives the times of the key sounds. |
+| `sound.mjs` | Places recorded key presses at the times of the edit |
+| `render.mjs` | Renders an edit with Edge and encodes with `ffmpeg` |
 
 The hex view shows the real bytes of the captured journal file. Gold marks the encrypted text of the entry on screen.
 
@@ -32,5 +34,20 @@ Copy `web.av1.mp4`, `web.mp4` and `poster.webp` to `website/assets/` under a new
 ```powershell
 node scripts/demo-video/render.mjs encode path/to/demo-v3-master.mp4
 ```
+
+## Vertical video
+
+"Someone copies my diary file" is a 24-second video with sound for YouTube Shorts and TikTok (1080x1920, 60 fps). It uses the same capture as the homepage video.
+
+The key sounds are the `Single Keys` files of [Keyboard Soundpack 1](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes) by unicaegames (CC0). Copy them to `.agent-dev/demo-video/keys/` first. The repository holds no copy.
+
+```powershell
+node scripts/demo-video/render.mjs vertical-stills 0,3.5,8,13,17,23
+node scripts/demo-video/render.mjs vertical
+```
+
+The result is `.agent-dev/demo-video/vertical/vertical.mp4`. The render stops if the searched word is readable in the captured `diary.db`. The hex view shows only the encrypted text of one entry. `compose-vertical.html` sets that entry in larger lines than the app at the start, so that it is readable on a phone. Entry dates and some other details are not encrypted (see [SECURITY.md](../../SECURITY.md)), so the captions must not say that nothing in the file is readable.
+
+## Dates in the capture
 
 `capture.mjs` uses the current date. The seeded entries run from February to December 13, so capture after that day, or change the dates in `ENTRIES`.
