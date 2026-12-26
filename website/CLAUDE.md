@@ -152,24 +152,24 @@ Delete the `.md` file from `posts-src/` and run `bun run website:build-static`. 
 
 Every blog post should target at least one specific search query. The full keyword and
 topic-cluster map (pillar + clusters, target queries, current positions, owning page, and which
-engine surfaces the demand) lives in **[`docs/seo/STRATEGY.md`](../docs/seo/STRATEGY.md) §3**.
+engine surfaces the demand) lives in §3 of the **search strategy**, `channels/search/strategy.md` in the
+maintainer's private marketing repository (normally `../fenmark-marketing` beside this checkout). Paths
+marked "marketing repository" below are in it.
 That is the single source of truth; do not maintain a duplicate table here (per
 [`CONTEXT_FILES_BEST_PRACTICES.md`](../docs/best-practices/CONTEXT_FILES_BEST_PRACTICES.md):
 prefer pointers over copies).
 
 Before writing a new post:
-- Read `STRATEGY.md` §3 to place the post in a cluster and confirm the target query is not
+- Read search strategy §3 to place the post in a cluster and confirm the target query is not
   already the title/H1 of an existing post (cannibalization).
-- Check live positions in the latest export under [`docs/seo/performance/`](../docs/seo/performance/)
-  (do not rely on inline numbers anywhere; they are stale within days).
-- For the "before you write a blog post" checklist, follow `STRATEGY.md` §9.
+- Check live positions in the latest export under `data/search/exports/`
+  (marketing repository; do not rely on inline numbers anywhere; they are stale within days).
+- For the "before you write a blog post" checklist, follow search strategy §9.
 
 ### Target topics
 
 The owned topic and its adjacent framings are defined once in
-[`docs/seo/STRATEGY.md`](../docs/seo/STRATEGY.md) §1 and
-[`docs/seo/product-marketing-context.md`](../docs/seo/product-marketing-context.md). Place every
-post inside that owned topic; do not chase unrelated volume.
+search strategy §1 and `facts/product.md` (marketing repository). Place every post inside that owned topic; do not chase unrelated volume.
 
 ### Title and Description Rules
 
@@ -193,7 +193,7 @@ post inside that owned topic; do not chase unrelated volume.
 
 **GEO (BLUF) rule:**
 
-The BLUF content shape (a self-contained 50–80-word direct answer above the first H2 that names the specific products, trade-off, and constraint) is defined in [`docs/seo/STRATEGY.md`](../docs/seo/STRATEGY.md) §2. The generator-specific mechanic: each post's `BLUF_MAP` entry must hold that answer and be quotable by an LLM verbatim with no surrounding context.
+The BLUF content shape (a self-contained 50–80-word direct answer above the first H2 that names the specific products, trade-off, and constraint) is defined in search strategy §2 (marketing repository). The generator-specific mechanic: each post's `BLUF_MAP` entry must hold that answer and be quotable by an LLM verbatim with no surrounding context.
 
 **Internal linking:**
 
@@ -245,23 +245,23 @@ Current nav order: Features → Security → Blog → Docs → Plugins → Downl
 ### Monitoring Cadence
 
 The recurring, data-driven review is the `seo-performance-review` skill (bi-weekly at current
-volume). It ingests the latest Google Search Console + Bing exports, runs the analysis
-framework in [`docs/seo/STRATEGY.md`](../docs/seo/STRATEGY.md) §5, produces content briefs, and
-updates the action plan. Run it each cycle rather than doing this by hand.
+volume), which lives in the marketing repository. It ingests the latest Google Search Console + Bing
+exports, runs the analysis framework in search strategy §5, produces content briefs, and updates the open
+actions. Run it each cycle rather than doing this by hand.
 
 - Export Google Search Console (3-month window, main + AI-Overview report) and Bing (overview +
   query-level Keyword report + AI/Copilot citations) to a new dated folder under
-  [`docs/seo/performance/`](../docs/seo/performance/) each cycle. The review skill guides the
+  `data/search/exports/` (marketing repository) each cycle. The review skill guides the
   pull when data is stale.
-- Compare against the most recent snapshot: the latest `docs/seo/STATUS_REPORT_*.md` and the
-  prior dated folder under `docs/seo/performance/` (do not inline numbers here; they go stale).
+- Compare against the most recent snapshot: the latest file in `data/search/reports/` and the
+  prior dated folder under `data/search/exports/` (do not inline numbers here; they go stale).
 - Key metrics to watch (baselines in the latest status report, not inlined here):
   - `/encrypted-journal/` CTR (target >2%)
   - Blog post CTR at positions 6-10 (target >1%)
   - US market CTR (target >5%)
   - New blog post positions as they get indexed
-- The prioritized fix queue and the hypothesis log live in
-  [`docs/seo/action-plan.md`](../docs/seo/action-plan.md), kept current by the review skill.
+- The prioritized fix queue is `channels/search/actions.md` and the hypothesis log is
+  `channels/search/history.md` (marketing repository), kept current by the review skill.
 
 ### Production Configuration
 
@@ -336,7 +336,7 @@ full-text sibling of the curated `llms.txt` (every section's Markdown, concatena
 - **Canonicalization, not `noindex`:** each `.md` mirror is near-duplicate content of its HTML
   page, so `nginx.conf` sends an HTTP `Link: <...>; rel="canonical"` header pointing at the HTML
   page instead of blocking it with `X-Robots-Tag: noindex` — consolidates ranking signal per the
-  `seo-audit` skill's duplicate-content guidance. Keep the header's target in sync with that
+  duplicate-content guidance of the `seo-audit` skill (marketing repository). Keep the header's target in sync with that
   section's `<link rel="canonical">`.
 - **The three AI deep-links are unofficial** (`chatgpt.com/?q=`, `claude.ai/new?q=`,
   `perplexity.ai/search?q=`) — reverse-engineered query params, not a stable contract. If one
@@ -409,7 +409,6 @@ To publish a new or changed plugin, after its pull request is merged there:
 | `css/`, `js/` | Edit | Site stylesheet and scripts |
 | `404.html` | Edit | Branded page that nginx serves with status 404 for unknown paths; keep it out of `STATIC_PAGES`, so it stays out of the sitemap |
 | `nginx.conf` | Edit | Ships to production (Coolify builds `Dockerfile`, which `COPY`s this to `/etc/nginx/conf.d/default.conf`); only redirect/TLS/canonical-host enforcement is Coolify-overridden |
-| `../docs/seo/` | Edit | SEO/GEO + growth hub (outside `website/`) — start at [`../docs/seo/README.md`](../docs/seo/README.md) |
 
 ---
 
