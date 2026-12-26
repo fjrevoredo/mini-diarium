@@ -34,6 +34,12 @@ Template:
 
 # Versions
 
+## [Unreleased]
+
+### Internal
+
+- **Website click count**: the website counts clicks on its download buttons on its own server, without an IP address, cookie or identifier. `/yt`, `/tt` and `/x` open the homepage and name the channel. The privacy page describes the count and the server log.
+
 ## [0.11.0] - 25-12-2026
 
 ### Added

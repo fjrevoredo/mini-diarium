@@ -33,6 +33,37 @@ if (
   demoObserver.observe(demoVideo);
 }
 
+// Click count: tells our own server which download button was used and which channel address
+// (/yt, /tt, /x) opened the page. It stores nothing in the browser and sends nothing about the
+// visitor. nginx.conf accepts only these names.
+const CLICK_TARGETS = [
+  ['windows', /\/releases\/download\/.*\.(exe|msi)$/],
+  ['macos', /\/releases\/download\/.*\.dmg$/],
+  ['linux', /\/releases\/download\/.*\.(AppImage|deb|rpm)$/],
+  ['store', /^https:\/\/apps\.microsoft\.com\//],
+  ['sourceforge', /^https:\/\/sourceforge\.net\/projects\/mini-diarium\/files\//],
+  ['releases', /^https:\/\/github\.com\/fjrevoredo\/mini-diarium\/releases\/?$/],
+];
+const CLICK_SOURCES = ['yt', 'tt', 'x'];
+const fromParam = new URLSearchParams(window.location.search).get('from');
+const clickSource = CLICK_SOURCES.includes(fromParam) ? fromParam : 'direct';
+
+function countClick(target) {
+  navigator.sendBeacon?.(`/count/${target}/${clickSource}`);
+}
+
+if (clickSource !== 'direct') countClick('visit');
+
+function onDownloadClick(event) {
+  // "auxclick" is also sent for the right button, which opens a menu and follows no link.
+  if (event.button > 1) return;
+  const href = event.target.closest?.('a[href]')?.href;
+  const match = href && CLICK_TARGETS.find(([, pattern]) => pattern.test(href));
+  if (match) countClick(match[0]);
+}
+document.addEventListener('click', onDownloadClick);
+document.addEventListener('auxclick', onDownloadClick);
+
 // Mobile nav toggle
 const navToggle = document.getElementById('nav-toggle');
 const navLinks = document.getElementById('nav-links');
