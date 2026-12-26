@@ -336,3 +336,25 @@ Parent: [`TODO-0086: Open-core M4c — decide how to protect the name Fenmark`](
 **Status (2026-12-24)**: The product name is Fenmark now, so the audit covers "Fenmark". TODO-0084 is done.
 
 audit the current trademark/name-protection status for "Mini Diarium" and "MiniDiarium+", choose and record the appropriate registration or defensive-use action with jurisdiction and owner, and preserve the distinction between trademark protection and the MIT code license. Acceptance: a dated decision record and evidence/reference to the chosen action exist; any filing or external legal step is explicitly maintainer-approved and tracked without storing confidential details in the repository. Depends on TODO-0084. See [OPEN_CORE_STRATEGY.md §10, M4](../OPEN_CORE_STRATEGY.md#10-open-core-extraction-roadmap).
+
+---
+
+## TODO-0205-01: Show a backup failure when the folder cannot be written
+
+Parent: [`TODO-0205: Show a backup failure when the folder cannot be written`](TODO.md)
+
+- `create_snapshot` (`crates/mini-diarium-core/src/backup/mod.rs`) records a failure in the manifest, and the manifest is in the folder that cannot be written. `save_best_effort` then ignores the second failure.
+- `backups_dir_is_usable` accepts a missing folder when the journal folder exists. `dir_state` (`store.rs`) checks only that the folder can be read.
+- Reproduced on Flatpak (0.10.1 and 0.11.0) with a journal behind a document-portal file grant: `mkdir backups` gives `Operation not permitted`, `last_failure` is empty and `directory_accessible` is true. The read-only and full-disk cases come from the code and are not reproduced.
+- Keep the failure record in the app data folder. Do not add a write test to `backup_health`: it also runs before unlock and on network folders.
+
+---
+
+## TODO-0206-01: Markdown export with pictures on Flatpak
+
+Parent: [`TODO-0206: Markdown export with pictures on Flatpak`](TODO.md)
+
+- `Output::add_asset` (`crates/mini-diarium-core/src/export/output.rs`) makes a folder next to the selected file. A file grant of the document portal refuses this.
+- A script showed that a folder grant permits a temporary file with rename, `mkdir assets`, files in it and a folder rename. So the Flatpak version can ask for a folder and a file name.
+- The folder dialog does not ask before it replaces a file, so the app must ask.
+- Test in a real Flatpak build with default permissions, with a picture and with an attachment.
