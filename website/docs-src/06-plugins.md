@@ -3,7 +3,7 @@ title: Plugins
 slug: plugins
 description: Extend Fenmark with Rhai script plugins for custom import and export formats. Covers the plugins folder, writing your first plugin, and API helpers.
 order: 7
-updated: 2026-12-23
+updated: 2026-12-26
 tags: plugins, Rhai, import, export, customization
 ---
 
@@ -38,7 +38,7 @@ If you add, change or delete files in the plugins folder yourself, click **Reloa
 
 ## Where Is the Plugins Folder?
 
-Click **Open plugins folder** in **Preferences → Plugins** to open it. In the Flatpak version, this button may show an error. Open the folder from the list below in your file manager, or use **Install from file**, which works without the folder.
+Click **Open plugins folder** in **Preferences → Plugins** to open it. If the button shows an error, open the folder from the list below in your file manager, or use **Install from file**, which works without the folder.
 
 The `plugins/` folder is shared across all journals and lives in the app data directory (this location is fixed and does not change when you configure a different journal path in Preferences):
 

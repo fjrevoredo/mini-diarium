@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/backups/#article",
       "headline": "Backups",
       "description": "Fenmark snapshots your journal before risky changes, restores the whole journal or specific entries in-app, and keeps tiered history going back a year.",
-      "dateModified": "2026-12-21T00:00:00Z",
+      "dateModified": "2026-12-26T00:00:00Z",
       "keywords": "backups, data safety, backup rotation, storage, snapshots",
       "publisher": {
         "@type": "Organization",
@@ -612,14 +612,14 @@
         <p>What happens when a snapshot cannot be written depends on the action:</p>
         <ul>
         <li><strong>The action is refused</strong> before a schema migration, an encryption-key replacement, and a whole-journal restore. Your journal is left untouched. Each of these rewrites or replaces the whole journal, so Fenmark does not start without a copy to go back to.</li>
-        <li><strong>The action continues</strong> when you reset a journal, import a file, remove an authentication method, or move your journal. Unlocking, locking, and closing the app continue too. Fenmark records the failure and shows it in <strong>Preferences → Backups</strong>. Before you reset a journal, use <strong>Back up now</strong> if you want to be sure that a copy exists.</li>
+        <li><strong>The action continues</strong> when you reset a journal, import a file, remove an authentication method, or move your journal. Unlocking, locking, and closing the app continue too. Fenmark records the failure and shows it in <strong>Preferences → Backups</strong>. If Fenmark cannot write to the backup folder at all, this panel can miss the failure. <strong>Back up now</strong> always shows an error. Before you reset a journal, use <strong>Back up now</strong> if you want to be sure that a copy exists.</li>
         </ul>
         <h2 id="backup-location">Backup Location</h2><p>By default, user backups are stored in a <code>backups/{journal name}/</code> subfolder inside the same directory as your <code>diary.db</code>, where <code>{journal name}</code> is your database filename without its extension (<code>diary</code> by default). Each journal gets its own folder. Default journal directories by operating system:</p>
         <ul>
         <li><strong>Windows</strong>: <code>%APPDATA%\com.minidiarium\backups\diary\</code></li>
         <li><strong>macOS</strong>: <code>~/Library/Application Support/com.minidiarium/backups/diary/</code></li>
         <li><strong>Linux</strong>: <code>~/.local/share/com.minidiarium/backups/diary/</code></li>
-        <li><strong>Linux (Flatpak)</strong>: <code>~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/backups/diary/</code></li>
+        <li><strong>Linux (Flatpak)</strong>: <code>~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/journals/backups/diary/</code></li>
         </ul>
         <p>If you have changed your journal location in Preferences, user backups are created in <code>{your chosen directory}/backups/{journal name}/</code> instead.</p>
         <p>If several journals share one folder, each still gets its own <code>backups/{journal name}/</code> folder, but anyone who browses that folder can see every journal&#39;s database filename and backups folder name. Entry content stays encrypted. If those names are sensitive, give each journal its own folder.</p>
@@ -629,6 +629,7 @@
         <li>Windows — <code>%APPDATA%\com.minidiarium\safety\&lt;id&gt;\</code></li>
         <li>macOS — <code>~/Library/Application Support/com.minidiarium/safety/&lt;id&gt;/</code></li>
         <li>Linux — <code>$XDG_DATA_HOME/com.minidiarium/safety/&lt;id&gt;/</code>, normally under <code>~/.local/share</code></li>
+        <li>Linux (Flatpak) — <code>~/.var/app/io.github.fjrevoredo.mini-diarium/data/com.minidiarium/safety/&lt;id&gt;/</code></li>
         </ul>
         <p><strong>Remove</strong> in the journal picker leaves the database and user backups alone. Select the deletion checkbox only if you also want to remove the safety copies. Otherwise Fenmark keeps them separately and can clean them up after the newest copy is more than 12 months old. Adding the journal again starts a new safety list. If you selected a backup folder, the backups in that folder stay, but backups that still wait on this device are deleted with the journal. The dialog shows the folder of each group of backups and the number of waiting ones. Fenmark removes the journal only after you select <strong>Delete these backups</strong>. For a local-only journal, you must also select <strong>Delete the key of this journal</strong>, because without that key nothing can open its backups unless you added a password or a key file.</p>
         <h2 id="choose-a-backup-folder">Choose a Backup Folder</h2><p>You can keep the user backups of a journal in a folder that you choose, for example on an external drive, a network drive or in a folder that your cloud software syncs. Each journal has its own setting.</p>
@@ -653,9 +654,19 @@
         <p>A person with a copy can also try to guess your password. Use a strong password if other people can open the folder.</p>
         <h3 id="notes-for-your-installation">Notes for your installation</h3><ul>
         <li><strong>Cloud-synced folders:</strong> the sync software uploads the files, not Fenmark. A backup is safe in the cloud only after that software has finished. Keep the backup files available offline if your software has this option, because a restore needs the complete file.</li>
-        <li><strong>Flatpak:</strong> a folder that you select outside the sandbox is usually shared with Fenmark only for a short time, and Fenmark refuses it. First give Fenmark permanent access to the folder, for example with <a href="https://flathub.org/apps/com.github.tchx84.Flatseal" target="_blank" rel="noopener noreferrer">Flatseal</a>. Then select it.</li>
+        <li><strong>Flatpak:</strong> Fenmark refuses a folder outside its sandbox by default. See <a href="#fenmark-on-flatpak">Fenmark on Flatpak</a>.</li>
         <li><strong>Microsoft Store:</strong> Windows can delete the app data when you uninstall the Store version. This includes a journal in the default location, its default backups and its safety backups. Select a backup folder outside the app data.</li>
         </ul>
+        <h2 id="fenmark-on-flatpak">Fenmark on Flatpak</h2><p>By default, your journal, its backups and its safety backups all stay in the app folder <code>~/.var/app/io.github.fjrevoredo.mini-diarium/</code>. Automatic and manual backups work there without any setup.</p>
+        <p><strong>If you remove Fenmark together with its data, the journal and all these backups are deleted.</strong> Keep a copy in another place:</p>
+        <ol>
+        <li>If your journal has no password, first add a password or a key file in <strong>Preferences → Security</strong>, and keep the key file outside the app folder. Without this, nothing can open the copy after the app data is gone.</li>
+        <li>Open <strong>Preferences → Backups</strong> and click <strong>Back up now</strong>.</li>
+        <li>Click <strong>Open backups folder</strong>. If this shows an error, open the path from <a href="#backup-location">Backup Location</a> in your file manager.</li>
+        <li>Copy the newest <code>backup-….db</code> file to another drive or folder.</li>
+        </ol>
+        <p>The copy is encrypted. To use it, choose <strong>Recover a journal from a backup file</strong> in the journal picker.</p>
+        <p>Automatic backups to a folder outside the sandbox need permanent access. A folder that you only select is usually shared with Fenmark for a short time, so Fenmark refuses it. If you know Flatpak permissions, give access to the folder, for example with <a href="https://flathub.org/apps/com.github.tchx84.Flatseal" target="_blank" rel="noopener noreferrer">Flatseal</a>, and then select it as the backup folder.</p>
         <h2 id="backup-filenames">Backup Filenames</h2><p>Each snapshot is named <code>backup-YYYY-MM-DD-HHhMMmSS.db</code>, for example <code>backup-2026-08-04-14h30m07.db</code>. The timestamp reflects local time at the moment the snapshot was taken.</p>
         <p>Alongside them sits a <code>manifest.json</code> file recording when each snapshot was taken, why, how large it is, how many entries it holds, and which kinds of credential it accepts. It holds no entry text, no titles, no tag names, and no journal names. In a <a href="#choose-a-backup-folder">folder that you choose</a>, the manifest also leaves out the entry counts and the kinds of credential, and adds a checksum for each file and the random journal ID.</p>
         <p>Keep the manifest. Fenmark can rediscover files without it, but their original reasons and check results may be lost.</p>
@@ -748,6 +759,7 @@
           <li class="docs-toc-h3"><a href="#when-the-folder-is-not-available">When the folder is not available</a></li>
           <li class="docs-toc-h3"><a href="#what-other-people-can-see-in-the-folder">What other people can see in the folder</a></li>
           <li class="docs-toc-h3"><a href="#notes-for-your-installation">Notes for your installation</a></li>
+          <li class="docs-toc-h2"><a href="#fenmark-on-flatpak">Fenmark on Flatpak</a></li>
           <li class="docs-toc-h2"><a href="#backup-filenames">Backup Filenames</a></li>
           <li class="docs-toc-h2"><a href="#how-long-snapshots-are-kept">How Long Snapshots Are Kept</a></li>
           <li class="docs-toc-h2"><a href="#seeing-your-backups">Seeing Your Backups</a></li>

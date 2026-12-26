@@ -64,6 +64,8 @@ Entries with no tags have no tags line. Tags appear in alphabetical order.
 
 Attachments are written as decrypted files into an `assets/` folder next to the Markdown file (named `attachment-<n>-<file name>`), and each entry with attachments ends with an `*Attachments:*` list that links to them. Inline attachment references in the text become links to the same files. **The `assets/` folder contains your attachments unencrypted**, like the export itself.
 
+**Flatpak:** if your entries contain pictures or attachments, this export shows **Export Failed** and saves no file. Flatpak lets Fenmark write the file that you select, but not a new `assets/` folder next to it. Use **Markdown (inline images)**, which puts the pictures into the file and lists attachments only by name. With permanent access to the folder, for example through [Flatseal](https://flathub.org/apps/com.github.tchx84.Flatseal), the normal Markdown export works too.
+
 Markdown is a best-effort, text-focused conversion of the stored HTML editor content. Bold, italic, strikethrough, inline code, and links convert to native Markdown syntax. Underline, highlighted/background color, text color, and font family/size have no standard Markdown equivalent, so the formatting is dropped while the text itself is always kept. Complex formatting (tables, images) may not convert perfectly, but the text is always readable. **For full-fidelity export including font metadata, use JSON instead.**
 
 ### Print / PDF
