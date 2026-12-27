@@ -42,7 +42,7 @@ Parent: [`TODO-0212: Tag Manager delete button cannot be clicked on Linux (#453)
 | 8 journals in the picker (scrolls) | Classic | Remove | 5 of 5 | 5 of 5 |
 | Plugins panel in `PanelOverlay` (scrolls) | Overlay and classic | Remove | 5 of 5 | 5 of 5 |
 
-`BackupInspectDialog.tsx` and `NotificationDetailDialog.tsx` have the same correction and were not clicked. Only the default GTK theme was tested. The areas with a smaller overlap are in TODO-0213.
+`BackupInspectDialog.tsx` and `NotificationDetailDialog.tsx` have the same correction and were not clicked. Only the default GTK theme was tested. After the test, `PanelOverlay.tsx` changed from `-mr-8 pr-8` to `-mx-8 px-8`, which keeps the same space at the right edge. The other areas with an overlap are in TODO-0213.
 
 ---
 

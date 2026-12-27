@@ -82,10 +82,11 @@ Parent: [`TODO-0213: Keep the last pixels of rows and the calendar clear of the 
 
 Found in the code during [TODO-0212](TODO_EXTRA_ARCHIVE.md#todo-0212-01-tag-manager-delete-button-cannot-be-clicked-on-linux-453); not tested with a pointer. The overlay scrollbar takes the clicks in the last 21 px of a list that scrolls. These areas leave less space:
 
-- `Sidebar.tsx`: `p-4` (16 px), so about 5 px of the next-month button and of the last calendar column. Only when the window is too low for the calendar.
+- `Sidebar.tsx`: `p-4` (16 px), so about 5 px of the next-month button and of the last calendar column. It scrolls when the window is too low for the calendar, or when a day has many entries (from 1024 px, the entry list of the day is also in the sidebar).
 - `EntryTags.tsx` (tag menu), `SearchOverlay.tsx` (results) and `DailyHeadingsMenu.tsx`: rows with the full width, so the right end of a row does not react.
 - `ImagePickerOverlay.tsx`: `p-3` (12 px), so about 8 px of the pictures in the last column.
 - `EntryNavBar.tsx`: `overflow-x-auto` below 1024 px, when a day has more number buttons than fit. The horizontal scrollbar is at the bottom of the row, and the buttons are only about 24 px high, so it can cover most of each button. Test this area first.
+- `.footer-chips` in `editor.css` (`EntryTags.tsx` and `EntryAttachments.tsx`): `max-height: 10vh` and no space at the right edge. When the chips need more height, the scrollbar can cover the remove button of a chip at that edge, as in TODO-0212. Test this area first too.
 
 The rule and the two solutions are in [Frontend best practices](../best-practices/FRONTEND_BEST_PRACTICES.md#keep-controls-clear-of-the-overlay-scrollbar).
 

@@ -37,7 +37,7 @@ async function openWith(tags: Tag[]) {
     stored = stored.map((tag) => (tag.id === id ? { ...tag, name } : tag));
   });
   renderWithI18n(() => <TagManager isOpen={true} onClose={() => {}} />);
-  await screen.findByText(tags[0].name);
+  await waitFor(() => expect(screen.getByText(tags[0].name)).toBeInTheDocument());
 }
 
 describe('TagManager', () => {
@@ -69,11 +69,15 @@ describe('TagManager', () => {
 
   it('keeps the tag and shows an error when the delete fails', async () => {
     await openWith([WORK]);
-    mocks.deleteTag.mockRejectedValue('Database error');
+    mocks.deleteTag.mockRejectedValue('Journal session changed');
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete tag Work' }));
 
-    await waitFor(() => expect(document.querySelector('p.text-error')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.getByText('The journal was locked or changed in the meantime. Try again.'),
+      ).toBeInTheDocument(),
+    );
     expect(screen.getByText('Work')).toBeInTheDocument();
   });
 
@@ -81,11 +85,12 @@ describe('TagManager', () => {
     await openWith([WORK]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
-    const row = within(await screen.findByRole('listitem'));
-    fireEvent.input(await row.findByRole('textbox'), { target: { value: 'Career' } });
+    await waitFor(() => expect(screen.getByRole('textbox')).toBeInTheDocument());
+    const row = within(screen.getByRole('listitem'));
+    fireEvent.input(row.getByRole('textbox'), { target: { value: 'Career' } });
     fireEvent.click(row.getByRole('button', { name: 'Save' }));
 
-    await screen.findByText('Career');
+    await waitFor(() => expect(screen.getByText('Career')).toBeInTheDocument());
     expect(mocks.renameTag).toHaveBeenCalledExactlyOnceWith('7', WORK.id, 'Career');
   });
 });

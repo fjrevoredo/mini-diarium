@@ -504,7 +504,7 @@ Every recurring visual pattern (primary/destructive buttons, status text, surfac
 The overlay scrollbar of WebKitGTK (Linux) takes no layout space, but it takes all clicks in the last 21 px of an area that scrolls. The width can change with the GTK theme. A control in that strip looks normal and does not react.
 
 - Leave at least 24 px between a control and the right edge of its scroll area. `pr-2` is not sufficient. In an area that scrolls horizontally, the bottom edge needs this space.
-- In a dialog with padding, move the scrollbar into that padding: `-mx-8 px-8` in a `p-8` dialog keeps the content aligned with the title. The left side also needs the space, because the scroll area cuts off focus rings at its edge. `PanelOverlay.tsx` is an example.
+- In a dialog with padding, move the scrollbar into that padding: `-mx-8 px-8` in a `p-8` dialog keeps the content aligned with the title. The left side also needs the space, because the scroll area cuts off focus rings at its edge. If a control touches the top or bottom edge, add `-my-1 py-1`. `PanelOverlay.tsx` is an example.
 - jsdom has no scrollbars, and a script click or a WebDriver element click does not prove that the pointer reaches the control. Check with a real pointer (`xdotool`) on Linux.
 
 ### Use The Standard Overlay Surface Pattern

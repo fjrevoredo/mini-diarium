@@ -53,7 +53,7 @@ export default function NotificationDetailDialog(props: NotificationDetailDialog
             </div>
 
             {/* Body */}
-            <div class="-mx-8 px-8 overflow-y-auto max-h-[65vh] space-y-4">
+            <div class="-mx-8 -my-1 px-8 py-1 overflow-y-auto max-h-[65vh] space-y-4">
               <div
                 class="text-sm text-secondary [&_a]:text-interactive [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-4 [&_li]:mb-0.5 [&_p]:mb-1 [&_p:last-child]:mb-0 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:text-primary [&_h1]:mb-1 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-primary [&_h2]:mb-1 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-primary [&_h3]:mb-1"
                 // eslint-disable-next-line solid/no-innerhtml
