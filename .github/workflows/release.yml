@@ -356,6 +356,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Read by the benchmark snapshot. A failure here must not stop the release.
+      - name: Record frontend sizes
+        if: matrix.platform == 'linux'
+        continue-on-error: true
+        run: |
+          bytes() { find dist -type f -name "$1" -printf '%s\n' | awk '{ sum += $1 } END { print sum + 0 }'; }
+          printf '{"js":%s,"css":%s}\n' "$(bytes '*.js')" "$(bytes '*.css')" | tee frontend-sizes.json
+
+      - name: Upload frontend sizes
+        if: matrix.platform == 'linux'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: frontend-sizes
+          path: frontend-sizes.json
+          retention-days: 7
+
       - name: Upload build artifacts for manual inspection
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -447,6 +464,26 @@ jobs:
             --ref master \
             --field tag="$GITHUB_REF_NAME" \
             --field release_run_id="$GITHUB_RUN_ID"
+
+      # Best-effort: a missing snapshot can be added later by hand (benchmarks/CLAUDE.md).
+      - name: Trigger benchmark snapshot
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sizes=()
+          if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name frontend-sizes; then
+            sizes=(
+              --field "frontend_js_bytes=$(jq -r .js frontend-sizes.json)"
+              --field "frontend_css_bytes=$(jq -r .css frontend-sizes.json)"
+            )
+            rm frontend-sizes.json
+          fi
+          gh workflow run benchmark-release.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref master \
+            --field tag="$GITHUB_REF_NAME" \
+            "${sizes[@]}"
 
       - name: Check out master for changelog cleanup
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
