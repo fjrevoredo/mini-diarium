@@ -391,7 +391,7 @@ mod tests {
         std::fs::create_dir_all(&data_dir).unwrap();
         std::fs::create_dir_all(&out_dir).unwrap();
         let db_path = data_dir.join("diary.db");
-        let conn = crate::db::test_password_journal(&db_path, "pw");
+        let conn = crate::db::test_password_journal(&db_path);
         let sid = conn.session_id();
         let state = DiaryState::new(db_path, data_dir.join("backups"), app_dir);
         *state.db.lock().unwrap() = Some(conn);

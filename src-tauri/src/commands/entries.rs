@@ -537,7 +537,7 @@ mod tests {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = test_password_journal(tmp.path().to_str().unwrap(), "test");
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -621,7 +621,7 @@ mod tests {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = test_password_journal(tmp.path().to_str().unwrap(), "test");
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,

@@ -864,7 +864,7 @@ mod tests {
         };
         std::fs::create_dir_all(&state.app_data_dir).unwrap();
         crate::config::save_journals(&state.app_data_dir, &[journal], "test").unwrap();
-        *state.db.lock().unwrap() = Some(test_password_journal(&db, "pw"));
+        *state.db.lock().unwrap() = Some(test_password_journal(&db));
         snapshot_after_unlock(&state);
         assert!(backup::list_snapshots(&user).unwrap().is_empty());
         assert!(require_journal(&state, "other").is_err());
@@ -913,7 +913,7 @@ mod tests {
         crate::commands::auth::DiaryState,
     ) {
         let (fixture, state, db_path, _backups) = make_state(name);
-        let db = test_password_journal(&db_path, "test");
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("Seed")).unwrap();
         *state.db.lock().unwrap() = Some(db);
         (fixture, state)
@@ -1180,7 +1180,7 @@ mod tests {
         let inspected = backup::open_snapshot_file(
             &backups_dir,
             &target,
-            backup::SnapshotCredential::Password("test".to_string()),
+            backup::SnapshotCredential::Password(crate::db::fixture_password()),
         )
         .unwrap();
         *state.inspection.lock().unwrap() =
@@ -1214,7 +1214,7 @@ mod tests {
     }
 
     fn take_snapshot(db_path: &Path, backups_dir: &Path) -> String {
-        let db = test_password_journal(db_path, "test");
+        let db = test_password_journal(db_path);
         insert_entry(&db, &entry("Seed")).unwrap();
         let ctx = backup::BackupContext::fixture(db_path, backups_dir, Some("0.6.6"));
         backup::create_snapshot(&db, &ctx, SnapshotTrigger::Manual)

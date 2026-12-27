@@ -138,7 +138,7 @@ mod tests {
     #[test]
     fn test_entry_encryption() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = test_password_journal(tmp.path().to_str().unwrap(), "test");
+        let db = test_password_journal(tmp.path().to_str().unwrap());
 
         let entry = create_test_entry("2024-06-01");
         insert_entry(&db, &entry).unwrap();
@@ -241,7 +241,7 @@ mod tests {
     #[test]
     fn test_metadata_encrypted_at_rest() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = test_password_journal(tmp.path().to_str().unwrap(), "test");
+        let db = test_password_journal(tmp.path().to_str().unwrap());
 
         let secret_family = "SecretTestFontFamily";
         let entry = DiaryEntry {

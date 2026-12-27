@@ -458,7 +458,7 @@ mod tests {
     ) {
         let (fixture, state, db_path, backups_dir) = make_state(name);
 
-        let db = test_password_journal(&db_path, "test_password");
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("Inspected")).unwrap();
         backup::create_snapshot(
             &db,
@@ -478,7 +478,8 @@ mod tests {
     fn unlock(state: &DiaryState) {
         let (db_path, backups_dir) = journal_paths(state).unwrap();
         *state.db.lock().unwrap() = Some(
-            crate::db::open_database(&db_path, "test_password".to_string(), &backups_dir).unwrap(),
+            crate::db::open_database(&db_path, crate::db::fixture_password(), &backups_dir)
+                .unwrap(),
         );
     }
 
@@ -489,7 +490,7 @@ mod tests {
 
         let opened = open_backup_readonly_inner(
             file_name.clone(),
-            Some("test_password".to_string()),
+            Some(crate::db::fixture_password()),
             None,
             &state,
         )
@@ -519,7 +520,7 @@ mod tests {
 
         open_backup_readonly_inner(
             file_name.clone(),
-            Some("test_password".to_string()),
+            Some(crate::db::fixture_password()),
             None,
             &state,
         )
@@ -546,7 +547,7 @@ mod tests {
 
         let err = open_backup_readonly_inner(
             file_name,
-            Some("test_password".to_string()),
+            Some(crate::db::fixture_password()),
             Some("C:/keys/journal.key".to_string()),
             &state,
         )
@@ -562,7 +563,7 @@ mod tests {
         assert_eq!(
             open_backup_readonly_inner(
                 file_name.clone(),
-                Some("test_password".into()),
+                Some(crate::db::fixture_password()),
                 None,
                 &state
             )
@@ -588,7 +589,7 @@ mod tests {
         let db = backup::open_snapshot_file(
             &backups_dir,
             &file_name,
-            SnapshotCredential::Password("test_password".to_string()),
+            SnapshotCredential::Password(crate::db::fixture_password()),
         )
         .unwrap();
         *state.inspection.lock().unwrap() = Some(InspectedSnapshot {
@@ -657,7 +658,7 @@ mod tests {
         );
         assert!(open_backup_readonly_inner(
             "backup-../../diary.db".to_string(),
-            Some("test_password".to_string()),
+            Some(crate::db::fixture_password()),
             None,
             &state
         )
@@ -684,7 +685,7 @@ mod tests {
     fn test_status_flags_a_deleted_entry_as_missing() {
         let (_dir, state, file_name) = state_with_snapshot("status_missing");
         unlock(&state);
-        open_backup_readonly_inner(file_name, Some("test_password".to_string()), None, &state)
+        open_backup_readonly_inner(file_name, Some(crate::db::fixture_password()), None, &state)
             .unwrap();
         let entries = list_backup_entries_inner(&state).unwrap();
         let id = entries[0].id;
@@ -710,7 +711,7 @@ mod tests {
     fn test_restore_entries_adds_alongside_without_overwriting() {
         let (_dir, state, file_name) = state_with_snapshot("restore_adds");
         unlock(&state);
-        open_backup_readonly_inner(file_name, Some("test_password".to_string()), None, &state)
+        open_backup_readonly_inner(file_name, Some(crate::db::fixture_password()), None, &state)
             .unwrap();
         let id = list_backup_entries_inner(&state).unwrap()[0].id;
 
@@ -761,7 +762,7 @@ mod tests {
     fn test_restore_entries_rejects_an_empty_selection() {
         let (_dir, state, file_name) = state_with_snapshot("restore_empty");
         unlock(&state);
-        open_backup_readonly_inner(file_name, Some("test_password".to_string()), None, &state)
+        open_backup_readonly_inner(file_name, Some(crate::db::fixture_password()), None, &state)
             .unwrap();
 
         let err = restore_entries_from_backup_inner(vec![], &state).unwrap_err();
@@ -782,7 +783,7 @@ mod tests {
     fn test_restore_entries_requires_an_unlocked_journal() {
         let (_dir, state, file_name) = state_with_snapshot("restore_locked");
         unlock(&state);
-        open_backup_readonly_inner(file_name, Some("test_password".to_string()), None, &state)
+        open_backup_readonly_inner(file_name, Some(crate::db::fixture_password()), None, &state)
             .unwrap();
 
         // Lock the journal without going through the real lock path, so the inspection

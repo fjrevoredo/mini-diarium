@@ -447,7 +447,7 @@ mod tests {
                 .unwrap();
             let db_path = dir.path().join("diary.db");
             let backups_dir = dir.path().join("backups");
-            let live = test_password_journal(&db_path, "test_password");
+            let live = test_password_journal(&db_path);
             Self {
                 _dir: dir,
                 db_path,
@@ -469,7 +469,7 @@ mod tests {
             super::super::open_snapshot_file(
                 &self.backups_dir,
                 &file_name,
-                super::super::SnapshotCredential::Password("test_password".to_string()),
+                super::super::SnapshotCredential::Password(crate::db::fixture_password()),
             )
             .unwrap()
         }
@@ -489,7 +489,7 @@ mod tests {
             super::super::open_snapshot_file(
                 &self.backups_dir,
                 &file_name,
-                super::super::SnapshotCredential::Password("test_password".to_string()),
+                super::super::SnapshotCredential::Password(crate::db::fixture_password()),
             )
             .unwrap()
         }
@@ -959,7 +959,7 @@ mod tests {
             super::super::open_snapshot_file(
                 &self.fixture.backups_dir,
                 &self.snapshot_file,
-                super::super::SnapshotCredential::Password("test_password".to_string()),
+                super::super::SnapshotCredential::Password(crate::db::fixture_password()),
             )
             .unwrap()
         }
@@ -1257,7 +1257,7 @@ mod tests {
         let snapshot = super::super::open_snapshot_file(
             &fixture.backups_dir,
             &file_name,
-            super::super::SnapshotCredential::Password("test_password".to_string()),
+            super::super::SnapshotCredential::Password(crate::db::fixture_password()),
         )
         .unwrap();
 

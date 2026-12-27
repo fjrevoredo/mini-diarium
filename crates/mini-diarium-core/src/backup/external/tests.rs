@@ -46,7 +46,7 @@ impl Fixture {
             fs::create_dir(dir).unwrap();
         }
         let db_path = journal.join("diary.db");
-        let db = test_password_journal(&db_path, "pw");
+        let db = test_password_journal(&db_path);
         let store = ExternalStore::new(&app, ID, &chosen).unwrap();
         let f = Self {
             tmp,

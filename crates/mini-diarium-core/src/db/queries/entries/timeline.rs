@@ -275,7 +275,7 @@ mod tests {
         // preview_enc must store diary content encrypted — the raw column must never
         // contain the plaintext preview, guarding the "no plaintext on disk" invariant.
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = test_password_journal(tmp.path().to_str().unwrap(), "test");
+        let db = test_password_journal(tmp.path().to_str().unwrap());
 
         let secret = "DiarySecretPreviewContent";
         insert_entry(

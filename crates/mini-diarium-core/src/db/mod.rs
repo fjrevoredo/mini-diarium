@@ -77,3 +77,11 @@ pub fn test_journal() -> DatabaseConnection {
 
 #[cfg(any(test, feature = "test-support"))]
 pub use schema::test_password_journal;
+
+/// Reopen test journals within this process. Each journal still has its own salt and master key.
+#[cfg(any(test, feature = "test-support"))]
+pub fn fixture_password() -> String {
+    static PASSWORD: std::sync::LazyLock<String> =
+        std::sync::LazyLock::new(|| format!("{:032x}", rand::random::<u128>()));
+    PASSWORD.clone()
+}

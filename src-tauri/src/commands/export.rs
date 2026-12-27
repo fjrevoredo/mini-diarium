@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn test_fetch_entries_returns_all_when_no_dates() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = test_password_journal(tmp.path().to_str().unwrap(), "test");
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         db::insert_entry(&db, &create_test_entry("2024-01-01", "A", "text a")).unwrap();
         db::insert_entry(&db, &create_test_entry("2024-06-15", "B", "text b")).unwrap();
 
@@ -145,7 +145,7 @@ mod tests {
     #[test]
     fn test_fetch_entries_filters_by_date_range() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = test_password_journal(tmp.path().to_str().unwrap(), "test");
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         db::insert_entry(&db, &create_test_entry("2024-01-01", "Jan", "text")).unwrap();
         db::insert_entry(&db, &create_test_entry("2024-06-15", "Jun", "text")).unwrap();
         db::insert_entry(&db, &create_test_entry("2024-12-31", "Dec", "text")).unwrap();

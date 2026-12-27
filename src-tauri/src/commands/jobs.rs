@@ -324,7 +324,7 @@ pub(crate) mod tests {
 
     fn open_state(name: &str) -> (auth::test_helpers::TestFixture, DiaryState) {
         let (fixture, state, db_path, _) = make_state(name);
-        *state.db.lock().unwrap() = Some(test_password_journal(&db_path, "test"));
+        *state.db.lock().unwrap() = Some(test_password_journal(&db_path));
         (fixture, state)
     }
 
@@ -504,13 +504,14 @@ pub(crate) mod tests {
         let admits = || drop(state.jobs.begin("1".into()).unwrap());
         auth::perform_unlock(auth::UnlockMode::Password("wrong".into()), &state).unwrap_err();
         admits();
-        *state.db.lock().unwrap() = Some(test_password_journal(
-            &state.paths().unwrap().db_path,
-            "test",
-        ));
+        *state.db.lock().unwrap() = Some(test_password_journal(&state.paths().unwrap().db_path));
         lock_diary_inner(&state).unwrap();
         admits();
-        auth::perform_unlock(auth::UnlockMode::Password("test".into()), &state).unwrap();
+        auth::perform_unlock(
+            auth::UnlockMode::Password(crate::db::fixture_password()),
+            &state,
+        )
+        .unwrap();
         admits();
     }
 

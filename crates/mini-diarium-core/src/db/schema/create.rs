@@ -73,13 +73,10 @@ pub fn create_database<P: AsRef<std::path::Path>>(
 /// Real, independently salted slots for on-disk fixtures that must reopen by password.
 /// Tests of password creation and upgrades use the production constructor directly.
 #[cfg(any(test, feature = "test-support"))]
-pub fn test_password_journal(
-    path: impl AsRef<std::path::Path>,
-    password: &str,
-) -> DatabaseConnection {
+pub fn test_password_journal(path: impl AsRef<std::path::Path>) -> DatabaseConnection {
     create_with_password(
         path,
-        password.to_owned(),
+        crate::db::fixture_password(),
         crate::auth::password::PasswordMethod::wrap_master_key_for_tests,
     )
     .unwrap()

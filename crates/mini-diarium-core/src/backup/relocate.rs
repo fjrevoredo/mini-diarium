@@ -356,7 +356,7 @@ mod tests {
             .unwrap();
         let db_path = dir.path().join("diary.db");
         let backups_dir = dir.path().join("backups").join("diary");
-        let db = test_password_journal(&db_path, "test_password");
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("2024-01-15", "Seed")).unwrap();
 
         create_snapshot(
