@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-27 22:07 UTC
-- State: The new suite, scripts, workflows, page and documentation are committed on feat/benchmark-snapshots (not pushed). The A/A test passed. PR 456 (repair of the old workflow) is green and waits for the merge. After it: finish 1.3, rebase, then set 4.3, 4.4 and 4.5 to COMPLETED.
-- Green / Red: pre-commit 17/17 before the last documentation commits
-- Next runnable: 1.3
-- Live environment: worktree D:/Repos/scratch/fenmark-gh-pages (fix/benchmark-data-loss); scratch D:/Repos/scratch/fenmark-bench-salvage and fenmark-bench-harness
+- Updated: 2026-12-27 22:13 UTC
+- State: PR 456 is merged. The branch is rebased on it, and all local checks pass. Two benchmark runs on master prove the repair (Task 1.3). The PR of feat/benchmark-snapshots is open.
+- Green / Red: pre-commit 17/17 after the rebase
+- Next runnable: 1.3, 4.6
+- Live environment: worktree D:/Repos/scratch/fenmark-gh-pages; scratch D:/Repos/scratch/fenmark-bench-salvage and fenmark-bench-harness
 - Next IDs: Task 1.4; DEC-004
-- Risks: The rebase will have conflicts in benchmark.yml and benchmarks/CLAUDE.md. The automatic start from release.yml is visible only at the next release
-- Stop: gate — The maintainer merges PR 456, and gives the OK to push feat/benchmark-snapshots and open its PR
+- Risks: The automatic start from release.yml is visible only at the next release
+- Stop: gate — The maintainer merges the PR of feat/benchmark-snapshots. Then check the first master run and start the snapshots for v0.7.0 to v0.11.0
 
 ## Context For A Clean Session
 
@@ -323,7 +323,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 4.3: `master` workflow
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 1.3, 3.2, 4.1
 - Objective: Each push to `master` is compared with the latest release.
 - Steps:
@@ -337,7 +337,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 4.4: Report page
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 3.2, 4.1, 4.2, 4.3
 - Objective: The page shows the long-term development first.
 - Steps:
@@ -352,7 +352,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 4.5: Remove the old benchmarks and update the documentation
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 4.2, 4.3, 4.4
 - Objective: Only the new system stays in the repository.
 - Steps:
@@ -370,7 +370,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 4.6: Merge and backfill
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 1.3, 4.5
 - Objective: The live page shows 13 releases.
 - Steps:
