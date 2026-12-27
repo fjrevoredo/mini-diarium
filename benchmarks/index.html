@@ -254,6 +254,8 @@
       const [series, surface, muted] = ['--series', '--surface', '--muted'].map(css);
       const many = points.length > 100;
       const ring = points.length <= 20;
+      let plainRadius = ring ? 4 : 2.5;
+      if (many) plainRadius = 0;
       charts.push(
         new Chart(canvas, {
           type: 'line',
@@ -268,7 +270,7 @@
                 borderJoinStyle: 'round',
                 spanGaps: true,
                 pointStyle: points.map((point) => (point.uncertain ? 'triangle' : 'circle')),
-                pointRadius: points.map((point) => (point.uncertain ? 6 : many ? 0 : ring ? 4 : 2.5)),
+                pointRadius: points.map((point) => (point.uncertain ? 6 : plainRadius)),
                 pointHoverRadius: 6,
                 pointBackgroundColor: points.map((point) => (point.uncertain ? surface : series)),
                 pointBorderColor: points.map((point) => (point.uncertain || !ring ? series : surface)),
@@ -586,10 +588,11 @@
           const release = LEGACY_RELEASES[short];
           // A label on each patch release would cover the others.
           if (release) markers[short] = marker(points.length, /^v\d+\.\d+\.0/.exec(release)?.[0]);
+          const suffix = release ? ` (${release})` : '';
           points.push({
             label: formatDay(commit.timestamp ?? date),
             value: bench.value,
-            details: [`${short}${release ? ` (${release})` : ''}`, `Variation ${bench.range}`],
+            details: [`${short}${suffix}`, `Variation ${bench.range}`],
           });
         }
         content.replaceChildren(

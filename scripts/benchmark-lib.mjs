@@ -182,7 +182,7 @@ export function checkLockFile(before, after) {
   const packages = (text) =>
     new Set(
       text
-        .replace(/\r\n/g, '\n')
+        .replaceAll('\r\n', '\n')
         .split('[[package]]\n')
         .slice(1)
         .map((block) => block.trim()),
@@ -219,12 +219,13 @@ export function formatTime(nanoseconds) {
 export function summaryTable(measurement) {
   const { subject, metrics } = measurement;
   const others = Object.keys(measurement.versions).filter((version) => version !== subject);
+  const columns = others.map((other) => `/ ${other}`).join(' | ');
   const lines = [
     `### ${subject} compared with ${others.join(' and ')}`,
     '',
     `CPU: ${measurement.runner.cpu}. A ratio above 1 means slower.`,
     '',
-    `| Metric | ${subject} | ${others.map((other) => `/ ${other}`).join(' | ')} | Spread |  |`,
+    `| Metric | ${subject} | ${columns} | Spread |  |`,
     `|---|---:|${others.map(() => '---:|').join('')}---:|---|`,
   ];
   for (const [name, metric] of Object.entries(metrics)) {
@@ -302,6 +303,6 @@ export function sizesFile(releases) {
 /** An optional byte count from a workflow input. */
 export function parseBytes(text) {
   if (!text) return null;
-  if (!/^[0-9]+$/.test(text)) throw new Error(`Not a number of bytes: ${text}`);
+  if (!/^\d+$/.test(text)) throw new Error(`Not a number of bytes: ${text}`);
   return Number(text);
 }

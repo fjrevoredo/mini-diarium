@@ -23,6 +23,7 @@ import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as lib from './benchmark-lib.mjs';
+import { getGitExecutable } from './check-test-runners.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BRANCH = 'gh-pages';
@@ -44,7 +45,8 @@ const randomWait = () => sleep(1000 + Math.random() * 9000);
 export async function publish({ remote, message, update, wait = randomWait }) {
   for (let attempt = 1; ; attempt++) {
     const folder = fs.mkdtempSync(join(tmpdir(), 'fenmark-pages-'));
-    const git = (...args) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' });
+    const git = (...args) =>
+      execFileSync(getGitExecutable(), args, { cwd: folder, encoding: 'utf8' });
     try {
       git('clone', '--quiet', '--depth', '1', '--branch', BRANCH, remote, '.');
       git('config', 'core.autocrlf', 'false');
@@ -98,7 +100,9 @@ export const updateRelease = (measurement, githubReleases, frontend) => (folder)
 };
 
 function frontendSizes(env) {
-  const [js, css] = [env.FRONTEND_JS_BYTES, env.FRONTEND_CSS_BYTES].map(lib.parseBytes);
+  const [js, css] = [env.FRONTEND_JS_BYTES, env.FRONTEND_CSS_BYTES].map((text) =>
+    lib.parseBytes(text),
+  );
   return js === null && css === null ? null : { js, css };
 }
 

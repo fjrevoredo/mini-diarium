@@ -361,7 +361,7 @@ jobs:
         if: matrix.platform == 'linux'
         continue-on-error: true
         run: |
-          bytes() { find dist -type f -name "$1" -printf '%s\n' | awk '{ sum += $1 } END { print sum + 0 }'; }
+          bytes() { local pattern="$1"; find dist -type f -name "$pattern" -printf '%s\n' | awk '{ sum += $1 } END { print sum + 0 }'; }
           printf '{"js":%s,"css":%s}\n' "$(bytes '*.js')" "$(bytes '*.css')" | tee frontend-sizes.json
 
       - name: Upload frontend sizes

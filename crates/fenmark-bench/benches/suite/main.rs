@@ -92,8 +92,8 @@ fn save(c: &mut Criterion) {
 }
 
 fn unlock(c: &mut Criterion) {
-    let with_device_key = LazyCell::new(|| fixtures::closed_journal(false));
-    let with_password = LazyCell::new(|| fixtures::closed_journal(true));
+    let with_device_key = LazyCell::new(fixtures::device_key_journal);
+    let with_password = LazyCell::new(fixtures::password_journal);
 
     let mut group = c.benchmark_group("journal");
     group.bench_function("open_device_key", |b| {
@@ -108,10 +108,10 @@ fn unlock(c: &mut Criterion) {
     // The key derivation takes more than 100 ms by design.
     group.sample_size(10);
     group.bench_function("unlock_password", |b| {
-        let (folder, path) = &*with_password;
+        let (folder, path, password) = &*with_password;
         let backups = folder.path().join("backups");
         b.iter_batched(
-            || fixtures::PASSWORD.to_string(),
+            || password.clone(),
             |password| open_database(path, password, backups.clone()).unwrap(),
             BatchSize::PerIteration,
         );

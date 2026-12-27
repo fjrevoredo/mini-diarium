@@ -5,10 +5,11 @@ use mini_diarium_core::db::{
     count_words, create_database, create_database_auto, insert_entry, insert_entry_with_images,
     read_content_counts, DatabaseConnection, DiaryEntry,
 };
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
 use std::path::PathBuf;
 use tempfile::TempDir;
 
-pub const PASSWORD: &str = "bench-only-not-a-real-secret";
 pub const DEVICE_KEY: [u8; 32] = [7; 32];
 /// Ten years with one entry on each day.
 pub const ENTRIES: usize = 3_650;
@@ -126,16 +127,22 @@ impl JournalFile {
     }
 }
 
-/// An empty journal file that is closed.
-pub fn closed_journal(password: bool) -> (TempDir, PathBuf) {
+/// An empty, closed journal file that opens with `DEVICE_KEY`.
+pub fn device_key_journal() -> (TempDir, PathBuf) {
     let folder = folder();
     let path = folder.path().join("diary.db");
-    if password {
-        create_database(&path, PASSWORD.to_string()).unwrap();
-    } else {
-        create_database_auto(&path, &DEVICE_KEY).unwrap();
-    }
+    create_database_auto(&path, &DEVICE_KEY).unwrap();
     (folder, path)
+}
+
+/// An empty, closed journal file and its password. The password is different in each process,
+/// so the source has none. The time of the key derivation does not depend on its value.
+pub fn password_journal() -> (TempDir, PathBuf, String) {
+    let folder = folder();
+    let path = folder.path().join("diary.db");
+    let password = format!("{:016x}", RandomState::new().build_hasher().finish());
+    create_database(&path, password.clone()).unwrap();
+    (folder, path, password)
 }
 
 /// An `<img>` with a picture that is different for each `number`. The core stores equal pictures
