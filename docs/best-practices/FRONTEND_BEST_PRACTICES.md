@@ -454,6 +454,12 @@ Reference:
 - `src/test/i18n-test-utils.tsx`
 - `src/test/setup.ts`
 
+### Keep Vitest Files Isolated
+
+The [Vitest configuration](../../vitest.config.ts) reuses workers through `vmForks` and gives each file a separate VM. Keep ordinary tests in the default project. If a test depends on a host API that behaves differently in a VM, reproduce the incompatibility and document it beside `forkTests`. Add the exact file path there and verify [runner ownership](CI_BEST_PRACTICES.md#test-runner-ownership). Keep isolation enabled and restore mocks, globals, and timers after each test.
+
+Use fake timers when elapsed time drives behavior. Advance the clock through the event being tested, then await the resulting UI change. For promise-driven updates, use `waitFor`. A wrapper that changes the polling interval should forward the caller's options after its defaults so an explicit interval, timeout, or container still takes effect.
+
 ### Add Characterization Tests Before Risky Refactors
 
 Before splitting a component, changing an editor lifecycle hook, or moving auth form logic, add tests that describe the current user-visible behavior.

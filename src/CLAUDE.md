@@ -107,6 +107,8 @@ The durable rules for typed wrappers, sanitized Tauri errors, sensitive UI flow 
 
 ### Testing Pattern
 
+See [Vitest isolation and timer guidance](../docs/best-practices/FRONTEND_BEST_PRACTICES.md#keep-vitest-files-isolated) before changing test pools or adding compatibility exceptions.
+
 Tests use **Vitest + @solidjs/testing-library**. Tauri APIs are mocked globally in `src/test/setup.ts`.
 
 ```tsx
