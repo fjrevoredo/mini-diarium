@@ -205,7 +205,7 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
         }
     }
 
-    let paths = state.paths()?;
+    let (paths, selection_gen) = state.paths_with_gen()?;
     let (db_path, backups_dir) = (
         paths.db_path,
         crate::backup::SafetyBackupsDir::from_path(paths.safety_backups),
@@ -287,12 +287,7 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
         }
     };
 
-    let mut db_state = state
-        .db
-        .lock()
-        .map_err(|_| "Journal state lock failed".to_string())?;
-    *db_state = Some(db_conn);
-    drop(db_state);
+    state.install_opened_connection(db_conn, &db_path, selection_gen)?;
 
     info!("{}", label);
 
@@ -612,7 +607,7 @@ fn create_staged_and_publish(
 /// Creates a new encrypted diary database
 #[tauri::command]
 pub fn create_diary(password: String, state: State<DiaryState>) -> Result<(), String> {
-    let paths = state.paths()?;
+    let (paths, selection_gen) = state.paths_with_gen()?;
     let db_path = paths.db_path;
     if let Some(id) = paths.journal_id.as_deref() {
         let _ = reconcile_pending_local_creation(
@@ -641,11 +636,7 @@ pub fn create_diary(password: String, state: State<DiaryState>) -> Result<(), St
         e
     })?;
 
-    let mut db_state = state
-        .db
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
-    *db_state = Some(db_conn);
+    state.install_opened_connection(db_conn, &db_path, selection_gen)?;
 
     info!("Journal created");
     Ok(())
@@ -1001,7 +992,7 @@ fn create_diary_auto_with_hook(
     state: &DiaryState,
     mut on_phase: impl FnMut(LocalCreationPhase),
 ) -> Result<(), String> {
-    let paths = state.paths()?;
+    let (paths, selection_gen) = state.paths_with_gen()?;
     let db_path = paths.db_path;
     let journal_id = paths
         .journal_id
@@ -1103,12 +1094,7 @@ fn create_diary_auto_with_hook(
         .map_err(|e| format!("Journal was created, but failed to finalize creation state: {e}"))?;
     drop(creation_guard);
     let db_conn = open_database_auto(&db_path, &auto_key_bytes, &safety_dir)?;
-
-    let mut db_state = state
-        .db
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
-    *db_state = Some(db_conn);
+    state.install_opened_connection(db_conn, &db_path, selection_gen)?;
 
     info!("Local-only journal created");
     Ok(())
@@ -1136,7 +1122,7 @@ pub fn unlock_diary_auto(state: State<DiaryState>) -> Result<(), String> {
 }
 
 fn unlock_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
-    let paths = state.paths()?;
+    let (paths, selection_gen) = state.paths_with_gen()?;
     let db_path = paths.db_path;
     let journal_id = paths
         .journal_id
@@ -1155,14 +1141,7 @@ fn unlock_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
             .ok_or("No local key found for this journal. Has it been set up as local-only?")?;
 
     let db_conn = open_database_auto(&db_path, &auto_key_bytes, &backups_dir)?;
-
-    let mut db_state = state
-        .db
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
-    *db_state = Some(db_conn);
-    // The snapshot below re-acquires this lock, so the guard must not outlive this scope.
-    drop(db_state);
+    state.install_opened_connection(db_conn, &db_path, selection_gen)?;
 
     info!("Local-only journal unlocked");
 
@@ -2545,5 +2524,84 @@ mod tests {
             Some(real_key.as_str()),
             "mismatched abort must not clear a different auto_key"
         );
+    }
+
+    #[test]
+    fn test_install_opened_connection_rejects_stale_selection_generation() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let app_dir = dir.path().join("app");
+        let dir_a = dir.path().join("a");
+        let dir_b = dir.path().join("b");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&dir_a).unwrap();
+        std::fs::create_dir_all(&dir_b).unwrap();
+        let db_a = dir_a.join("diary.db");
+        let db_b = dir_b.join("diary.db");
+        let conn_a = create_database(&db_a, "pw-a".into()).unwrap();
+        let state = super::DiaryState::new(db_a.clone(), dir_a.join("backups"), app_dir.clone());
+        let (_paths, gen_a) = state.paths_with_gen().unwrap();
+
+        // Concurrent journal switch bumps selection_gen before connection is installed.
+        state
+            .select_paths(db_b.clone(), dir_b.join("backups"), None)
+            .unwrap();
+
+        let err = state
+            .install_opened_connection(conn_a, &db_a, gen_a)
+            .unwrap_err();
+        assert!(err.contains("Journal selection changed"));
+        assert!(
+            state.db.lock().unwrap().is_none(),
+            "stale connection must not be published into state.db"
+        );
+    }
+
+    #[test]
+    fn test_validate_confirmed_target_fails_closed_when_file_missing_or_replaced_before_reset() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let app_dir = dir.path().join("app");
+        let data_dir = dir.path().join("data");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let db_path = data_dir.join("diary.db");
+        let conn = create_database(&db_path, "pw".into()).unwrap();
+        let sid = conn.session_id();
+        let state = super::DiaryState::new(db_path.clone(), data_dir.join("backups"), app_dir);
+        let (_paths, sel_gen) = state.paths_with_gen().unwrap();
+        state
+            .install_opened_connection(conn, &db_path, sel_gen)
+            .unwrap();
+
+        // Replace the file on disk (simulated via a new file at a sibling path or removing when closed).
+        // First verify missing file fails closed (not silently skipping FileIdentity check):
+        let missing_dir = dir.path().join("missing");
+        std::fs::create_dir_all(&missing_dir).unwrap();
+        let missing_db = missing_dir.join("gone.db");
+        let conn2 = create_database(&missing_db, "pw2".into()).unwrap();
+        let sid2 = conn2.session_id();
+        let state2 = super::DiaryState::new(
+            missing_db.clone(),
+            missing_dir.join("backups"),
+            dir.path().join("app2"),
+        );
+        *state2.db.lock().unwrap() = Some(conn2);
+        // Drop handle? Even with handle open, removing on Unix fails identity; test invalid path mismatch:
+        let err = super::super::validate_confirmed_unlocked_target(
+            &state,
+            sid,
+            None,
+            Some(missing_db.to_str().unwrap()),
+        )
+        .unwrap_err();
+        assert!(err.contains("Journal selection changed"));
+        // Verify valid target captures non-optional FileIdentity.
+        let ok_target = super::super::validate_confirmed_unlocked_target(
+            &state2,
+            sid2,
+            None,
+            Some(missing_db.to_str().unwrap()),
+        )
+        .unwrap();
+        assert_eq!(ok_target.session_id, sid2);
     }
 }

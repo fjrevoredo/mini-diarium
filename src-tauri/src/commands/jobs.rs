@@ -390,10 +390,18 @@ pub(crate) mod tests {
     #[test]
     fn a_folder_move_cancels_the_job() {
         let (fixture, state) = open_state("jobs_move");
+        let sess = state
+            .db
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .session_id()
+            .to_string();
         let target = fixture.path().join("moved");
         std::fs::create_dir(&target).unwrap();
         let (was_unlocked, result) = assert_cancels_job(&state, |state| {
-            auth::move_from_open_journal(target.to_str().unwrap(), state, true)
+            auth::move_from_open_journal(target.to_str().unwrap(), state, true, Some(sess.as_str()))
         });
         result.unwrap();
         assert!(was_unlocked);

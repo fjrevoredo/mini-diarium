@@ -153,6 +153,13 @@ pub struct DiaryState {
     pub(crate) external: super::external_backups::ExternalBackups,
     /// A checked backup file that waits for the name and folder of the new journal.
     pub(crate) recovery: Mutex<Option<super::journal_recovery::OpenRecovery>>,
+    /// Monotonic counter bumped on every `publish()` of `paths` so concurrent create/unlock
+    /// operations cannot install a connection for a stale journal selection.
+    selection_gen: std::sync::atomic::AtomicU64,
+    /// On-disk [`crate::fs_publish::FileIdentity`] captured when the current session opened its
+    /// database, keyed by `session_id`, so destructive operations fail closed if the file at
+    /// `db_path` was replaced before confirmation or execution.
+    opened_file_id: Mutex<Option<(u64, crate::fs_publish::FileIdentity)>>,
 }
 
 /// Last component of the placeholder paths used when no saved journal is usable on this host.
@@ -170,8 +177,57 @@ impl DiaryState {
             .map(|p| p.clone())
             .map_err(|_| "Journal state lock failed".into())
     }
+    pub(crate) fn paths_with_gen(&self) -> Result<(JournalPaths, u64), String> {
+        let p = self
+            .paths
+            .lock()
+            .map_err(|_| "Journal state lock failed".to_string())?;
+        let gen = self.selection_gen.load(Ordering::Acquire);
+        Ok((p.clone(), gen))
+    }
     pub(crate) fn publish(&self, paths: JournalPaths) -> Result<(), String> {
-        *self.paths.lock().map_err(|_| "Journal state lock failed")? = paths;
+        let mut guard = self
+            .paths
+            .lock()
+            .map_err(|_| "Journal state lock failed".to_string())?;
+        *guard = paths;
+        self.selection_gen.fetch_add(1, Ordering::AcqRel);
+        Ok(())
+    }
+    pub(crate) fn opened_file_id_for_session(
+        &self,
+        session_id: u64,
+    ) -> Option<crate::fs_publish::FileIdentity> {
+        let guard = self.opened_file_id.lock().ok()?;
+        match *guard {
+            Some((sid, id)) if sid == session_id => Some(id),
+            _ => None,
+        }
+    }
+    /// Installs an opened database connection only if `expected_selection_gen` still matches the
+    /// active journal selection and `paths.db_path == db_path`. Records the opened file identity
+    /// for session-bound destructive operations.
+    pub(crate) fn install_opened_connection(
+        &self,
+        db_conn: DatabaseConnection,
+        db_path: &Path,
+        expected_selection_gen: u64,
+    ) -> Result<(), String> {
+        let file_id = crate::fs_publish::file_identity(db_path)
+            .map_err(|e| format!("Failed to verify journal file identity: {e}"))?;
+        let mut db_state = self
+            .db
+            .lock()
+            .map_err(|_| "State lock poisoned".to_string())?;
+        let (current_paths, current_gen) = self.paths_with_gen()?;
+        if current_gen != expected_selection_gen || current_paths.db_path != db_path {
+            return Err("Journal selection changed".to_string());
+        }
+        let sid = db_conn.session_id();
+        *db_state = Some(db_conn);
+        if let Ok(mut guard) = self.opened_file_id.lock() {
+            *guard = Some((sid, file_id));
+        }
         Ok(())
     }
     pub(crate) fn select_paths(
@@ -195,6 +251,8 @@ impl DiaryState {
             backup_ops: Arc::new(Mutex::new(())),
             external: super::external_backups::ExternalBackups::new(app_data_dir.clone()),
             recovery: Mutex::new(None),
+            selection_gen: std::sync::atomic::AtomicU64::new(0),
+            opened_file_id: Mutex::new(None),
             app_data_dir,
         }
     }
@@ -275,7 +333,7 @@ fn lock_diary_inner_with(state: &DiaryState, completion: LockCompletion) -> Resu
 pub(crate) struct ConfirmedJournalTarget {
     pub paths: JournalPaths,
     pub session_id: u64,
-    pub file_id: Option<crate::fs_publish::FileIdentity>,
+    pub file_id: crate::fs_publish::FileIdentity,
 }
 
 /// Parses a canonical non-zero decimal editor session string.
@@ -324,11 +382,17 @@ pub(crate) fn validate_confirmed_unlocked_target(
     if open_id != expected_session {
         return Err("Journal selection changed".to_string());
     }
-    let file_id = crate::fs_publish::file_identity(&paths.db_path).ok();
+    let current_file_id = crate::fs_publish::file_identity(&paths.db_path)
+        .map_err(|_| "Journal file identity could not be verified".to_string())?;
+    if let Some(opened_id) = state.opened_file_id_for_session(open_id) {
+        if opened_id != current_file_id {
+            return Err("Journal selection changed".to_string());
+        }
+    }
     Ok(ConfirmedJournalTarget {
         paths,
         session_id: expected_session,
-        file_id,
+        file_id: current_file_id,
     })
 }
 
@@ -401,11 +465,9 @@ pub(crate) fn lock_and_revalidate_target<'a>(
             return Err((did_lock, "Journal selection changed".to_string()));
         }
     }
-    if let Some(expected_file_id) = target.file_id {
-        match crate::fs_publish::file_identity(&target.paths.db_path) {
-            Ok(actual_id) if actual_id == expected_file_id => {}
-            _ => return Err((did_lock, "Journal selection changed".to_string())),
-        }
+    match crate::fs_publish::file_identity(&target.paths.db_path) {
+        Ok(actual_id) if actual_id == target.file_id => {}
+        _ => return Err((did_lock, "Journal selection changed".to_string())),
     }
     Ok((did_lock, ops))
 }
