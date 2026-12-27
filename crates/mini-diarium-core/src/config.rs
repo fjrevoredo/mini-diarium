@@ -490,7 +490,7 @@ pub fn load_journals(app_data_dir: &Path) -> Vec<JournalConfig> {
         let Ok(cfg) = read_strict_config_unlocked(app_data_dir) else {
             return Vec::new();
         };
-        if let Some(journals) = cfg.0.journals {
+        if let Some(journals) = cfg.0.journals.clone() {
             return journals;
         }
         if cfg.0.diary_dir.is_none() {
