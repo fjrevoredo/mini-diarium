@@ -48,6 +48,34 @@ Every name users see changes to **Fenmark** and the website moves to `fenmark.ap
 
 ---
 
+## TODO-0212-01: Tag Manager delete button cannot be clicked on Linux (#453)
+
+Parent: [`TODO-0212: Tag Manager delete button cannot be clicked on Linux (#453)`](TODO.md)
+
+**Source**: [issue #453](https://github.com/fjrevoredo/mini-diarium/issues/453), reported for the 0.11.0 AppImage on Fedora, openSUSE Tumbleweed and CachyOS.
+
+**Reproduced (2026-12-27)** with the released 0.11.0 AppImage on Linux Mint 22.1 (WebKitGTK 2.52.6, X11, default GTK theme), with real pointer clicks at five positions on the ×:
+
+| List | Scrollbar | Tags deleted | Click target |
+|---|---|---|---|
+| 17 tags (scrolls) | Overlay (GTK default) | 0 of 5 | the `<ul>`, no `click` event |
+| 17 tags (scrolls) | Classic (`gtk-overlay-scrolling=0`) | 4 of 5; the fifth pointer position was outside the button | the button |
+| 7 tags (does not scroll) | Overlay | 5 of 5 | the button |
+
+- **Cause**: the list in `src/components/overlays/TagManager.tsx` is `max-h-80 overflow-y-auto` without right padding, and the × is 7 px wide at the right edge. The overlay scrollbar takes no layout space, but it takes all clicks in the last 21 px of the list. That strip also covers the last pixels of **Rename**.
+- **Not the cause**: a click from a script on the same button deletes the tag, so the handler and the `delete_tag` command work.
+- **`pr-2` is not sufficient**: right padding of 8 px and 12 px gave 0 of 3 clicks on the ×, 16 px gave 1 of 3, and 20 px and 24 px gave 3 of 3. The width of the strip can change with the GTK theme, so leave a margin.
+- **Current source**: the markup of the list is the same after 0.11.0. Only the 0.11.0 release was run.
+
+**Acceptance**:
+
+- In a list that scrolls, a mouse click anywhere on × deletes the tag and a click anywhere on **Rename** starts the rename, with overlay and with classic scrollbars. **Save** and **Cancel** of the rename row are also clear of the scrollbar.
+- The × has a larger click area and an accessible name.
+- A component test covers the delete action. jsdom has no scrollbars, so also repeat the table above on Linux with a real pointer.
+- Check the other scrolling lists that have controls at the right edge, also those with `pr-2` (for example `PanelOverlay.tsx`). Correct them or make a separate item.
+
+---
+
 ## TODO-0008-01: Cursor is too tall after Shift+Enter (#118)
 
 Parent: [`TODO-0008: Cursor is too tall after Shift+Enter (#118)`](TODO.md)
