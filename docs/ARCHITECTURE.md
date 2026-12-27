@@ -57,10 +57,11 @@ Everything runs locally on the user's machine.
 
 ## Saving an Entry
 
-When saving an entry:
+When loading and saving entries:
 
-1. The content is encrypted using the master key.
-2. The encrypted content is stored in the `entries` table.
+1. **Document ownership and history isolation**: `EditorPanel` owns a monotonic `documentGeneration` and the active `editorSession`. Every entry load, switch, clear, reload, or restore bumps `documentGeneration`, causing `DiaryEditor` to replace its ProseMirror `EditorState` (resetting Undo/Redo history and selection, independent of HTML equality). Promoting an unsaved draft to a database ID preserves `documentGeneration` so local undo history survives.
+2. **Deferred edits and session binding**: Asynchronous image inserts, Markdown imports, and tag operations capture `(editorSession, documentGeneration)` before awaiting and drop stale completions or errors. Backend entry and tag writes require the initiating `editorSession` and reject mismatched sessions or locked entries.
+3. **Save acknowledgement and failed transitions**: Writes serialize through the per-session save queue (`saveQueue.ts`), encrypt title and body with AES-256-GCM using the session master key, and store ciphertext in SQLite. Elective navigation drains pending saves via `canLeaveCurrentEntry()` and aborts on a failed receipt (`saveNotice === 'failed'`), keeping the current document open for retry. Mandatory OS locks close job and search admission before acquiring the database so pending edits can flush within the lock deadline.
 
 <p align="center">
   <picture>

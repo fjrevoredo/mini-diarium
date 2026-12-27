@@ -85,13 +85,14 @@ If you cancel the save dialog, no file is written. PDF generation happens locall
 
 ## Progress, Cancel and Lock
 
-This applies to JSON, Markdown and plugin exports.
+This applies to JSON, Markdown, PDF, and plugin exports.
 
-- The dialog shows how many entries are done. **Cancel** stops the export.
+- The dialog shows how many entries are done for file exports, and **Cancel** stops the export.
+- Pending edits are flushed before export starts.
 - An older file with the same name is replaced only when the export is complete. After **Cancel**, an error or a full disk, it is unchanged.
-- **If the journal locks during the export, the export stops and no file is saved.** This includes the automatic lock.
+- **If the journal locks during the export, the export stops immediately, any temporary print layer is removed, and no file is saved.** This includes the automatic lock.
 - If the journal changes during the export, the export stops, so a file never mixes two states of your journal.
-- Fenmark does not replace files that belong to a journal, for example `diary.db` or a backup.
+- Fenmark does not replace files that belong to a journal, for example `diary.db`, `config.json`, or a backup — including links or aliases pointing to them.
 
 A Markdown export can write many files into `assets/`. Fenmark prepares all of them first and moves them at the end. If this last step fails, some files in `assets/` can already be new, and the message tells you how many. Fenmark never deletes other files in `assets/`.
 

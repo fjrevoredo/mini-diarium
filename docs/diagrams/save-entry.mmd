@@ -13,38 +13,42 @@ flowchart TB
   classDef decision fill:#FFFDE7,stroke:#CA8A04,stroke-width:2px,color:#0F172A;
 
   DATE["Selected date"]
-  LOAD["get_entries_for_date(date)"]
-  STATE["EditorPanel local state<br/>(dayEntries, currentIndex,<br/>pendingEntryId, title, content)"]
-  EDITOR["TipTap + Title Editor"]
+  LOAD["get_entries_for_date(session, date)"]
+  STATE["EditorPanel local state<br/>(editorSession, documentGeneration,<br/>dayEntries, pendingEntryId, title, content)"]
+  EDITOR["TipTap + Title Editor<br/>(fresh EditorState on generation bump;<br/>guards delayed image/Markdown/tag edits)"]
   CHECK{"Has active<br/>entry id?"}
-  CREATE["create_entry(date)"]
-  SAVE["save_entry(id, title, text)"]
+  CREATE["create_entry(session, date)<br/>(keeps draft history & generation)"]
+  SAVE["save_entry(session, id, title, text)"]
   EMPTY{"Title + content<br/>blank?"}
-  DELETE["delete_entry_if_empty(id, title, text)<br/>also refuses if the on-disk row<br/>still holds real content"]
+  DELETE["delete_entry_if_empty(session, id, title, text)<br/>also refuses if the on-disk row<br/>still holds real content"]
+  RECEIPT{"Save receipt<br/>acknowledged?"}
+  RETRY["Keep document open<br/>(saveNotice = failed; block transition)"]
   DATES["get_all_entry_dates()<br/>refresh calendar indicators"]
-  ENC["DB query layer encrypts title/text<br/>AES-256-GCM with master key"]
+  ENC["DB query layer validates session & lock,<br/>encrypts title/text with AES-256-GCM"]
   DB1["SQLite entries<br/>(id-based, multiple entries per date)"]
-  NAV["Navigation away from a blank entry<br/>(entry switch, day change, lock toggle,<br/>Go To Date, Timeline/search jump, etc.)"]
-  GUARD{"canLeaveCurrentEntry():<br/>entry_has_content(id)?"}
+  NAV["Navigation / lock transition<br/>(entry switch, day change, lock toggle,<br/>OS lock cancels search before flush)"]
+  GUARD{"canLeaveCurrentEntry():<br/>flush & entry_has_content(id)?"}
   CONFIRM["In-app confirm dialog<br/>(ConfirmDialog / confirmInApp)"]
-  HARDDEL["delete_entry(id)<br/>explicit hard delete"]
-  RESTORE["restoreEntryFromDisk(id)<br/>re-fetch + commit real content"]
+  HARDDEL["delete_entry(session, id)<br/>explicit hard delete"]
+  RESTORE["restoreEntryFromDisk(id)<br/>re-fetch + bump generation"]
 
   DATE --> LOAD --> STATE --> EDITOR --> CHECK
   CHECK -- Yes --> SAVE
-  CHECK -- No --> CREATE --> LOAD
+  CHECK -- No --> CREATE --> SAVE
   SAVE --> EMPTY
-  EMPTY -- No --> ENC --> DB1 --> DATES
-  EMPTY -- Yes --> DELETE --> DATES
-  CREATE --> DATES
+  EMPTY -- No --> ENC --> DB1 --> RECEIPT
+  EMPTY -- Yes --> DELETE --> RECEIPT
+  RECEIPT -- Yes --> DATES
+  RECEIPT -- No --> RETRY
 
   EDITOR --> NAV --> GUARD
+  GUARD -- "Flush failed" --> RETRY
   GUARD -- "No content (blank)" --> DATES
   GUARD -- "Has real content" --> CONFIRM
   CONFIRM -- Cancel --> RESTORE --> EDITOR
   CONFIRM -- Confirm --> HARDDEL --> DATES
 
-  class DATE,LOAD,STATE,EDITOR,DATES,NAV,CONFIRM,RESTORE ui;
+  class DATE,LOAD,STATE,EDITOR,DATES,NAV,CONFIRM,RESTORE,RETRY ui;
   class CREATE,SAVE,DELETE,ENC,HARDDEL backend;
   class DB1 data;
-  class CHECK,EMPTY,GUARD decision;
+  class CHECK,EMPTY,GUARD,RECEIPT decision;

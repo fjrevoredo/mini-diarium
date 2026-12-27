@@ -838,7 +838,12 @@
         </tr>
         </tbody></table>
         <p>Only documented token names are accepted; unrecognized names are silently ignored. Auth and pre-unlock screens are not affected by theme overrides.</p>
-        <h2 id="reset-journal">Reset Journal</h2><p><strong>Preferences → Data → Reset Journal</strong> deletes all entries and recreates the database. This is irreversible. Use export to make a backup before resetting.</p>
+        <h2 id="reset-journal">Reset Journal</h2><p><strong>Preferences → Data → Reset Journal</strong> takes a best-effort safety snapshot (when possible), locks the journal, permanently deletes its database file, and reloads the app to the missing-journal screen. It does <strong>not</strong> recreate the database automatically.</p>
+        <ul>
+        <li><strong>Password or key-file journals:</strong> the missing-journal screen lets you recover from backups or create a new journal at that path.</li>
+        <li><strong>Local-only journals:</strong> Fenmark keeps the device-bound key in <code>config.json</code> so existing backups remain decryptable, and refuses naive recreation over that registration. To recover, restore from a backup; to start fresh, remove the old journal registration from the journal picker and add a new journal.</li>
+        </ul>
+        <p>Export your entries or verify your backups before resetting.</p>
         
         
                 <div class="docs-prevnext">

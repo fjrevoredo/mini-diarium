@@ -217,4 +217,9 @@ Only documented token names are accepted; unrecognized names are silently ignore
 
 ## Reset Journal
 
-**Preferences → Data → Reset Journal** deletes all entries and recreates the database. This is irreversible. Use export to make a backup before resetting.
+**Preferences → Data → Reset Journal** takes a best-effort safety snapshot (when possible), locks the journal, permanently deletes its database file, and reloads the app to the missing-journal screen. It does **not** recreate the database automatically.
+
+- **Password or key-file journals:** the missing-journal screen lets you recover from backups or create a new journal at that path.
+- **Local-only journals:** Fenmark keeps the device-bound key in `config.json` so existing backups remain decryptable, and refuses naive recreation over that registration. To recover, restore from a backup; to start fresh, remove the old journal registration from the journal picker and add a new journal.
+
+Export your entries or verify your backups before resetting.
