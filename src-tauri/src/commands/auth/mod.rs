@@ -156,10 +156,24 @@ pub struct DiaryState {
     /// Monotonic counter bumped on every `publish()` of `paths` so concurrent create/unlock
     /// operations cannot install a connection for a stale journal selection.
     selection_gen: std::sync::atomic::AtomicU64,
+    /// Active count of journal-selection transitions (`switch_journal`, etc.) spanning
+    /// auto-lock through `publish()`, so `install_opened_connection` never races a switch
+    /// without blocking unlocks during non-switching operations like backup restore.
+    selection_in_progress: std::sync::atomic::AtomicUsize,
     /// On-disk [`crate::fs_publish::FileIdentity`] captured when the current session opened its
     /// database, keyed by `session_id`, so destructive operations fail closed if the file at
     /// `db_path` was replaced before confirmation or execution.
     opened_file_id: Mutex<Option<(u64, crate::fs_publish::FileIdentity)>>,
+}
+
+pub(crate) struct SelectionTransitionGuard<'a> {
+    counter: &'a std::sync::atomic::AtomicUsize,
+}
+
+impl Drop for SelectionTransitionGuard<'_> {
+    fn drop(&mut self) {
+        self.counter.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 /// Last component of the placeholder paths used when no saved journal is usable on this host.
@@ -177,17 +191,22 @@ impl DiaryState {
             .map(|p| p.clone())
             .map_err(|_| "Journal state lock failed".into())
     }
+    pub(crate) fn begin_selection_transition(&self) -> SelectionTransitionGuard<'_> {
+        self.selection_in_progress.fetch_add(1, Ordering::AcqRel);
+        SelectionTransitionGuard {
+            counter: &self.selection_in_progress,
+        }
+    }
     pub(crate) fn paths_with_gen(&self) -> Result<(JournalPaths, u64, u64), String> {
-        let transitions = self
-            .jobs
-            .transitions()
-            .ok_or_else(|| "Journal selection changed".to_string())?;
+        if self.selection_in_progress.load(Ordering::Acquire) > 0 {
+            return Err("Journal selection changed".to_string());
+        }
         let p = self
             .paths
             .lock()
             .map_err(|_| "Journal state lock failed".to_string())?;
         let gen = self.selection_gen.load(Ordering::Acquire);
-        Ok((p.clone(), gen, transitions))
+        Ok((p.clone(), gen, gen))
     }
     pub(crate) fn publish(&self, paths: JournalPaths) -> Result<(), String> {
         let mut guard = self
@@ -228,12 +247,13 @@ impl DiaryState {
             .paths
             .lock()
             .map_err(|_| "Journal state lock failed".to_string())?;
-        if !self.jobs.is_transition_unchanged(expected_transitions)
+        if self.selection_in_progress.load(Ordering::Acquire) > 0
             || self.selection_gen.load(Ordering::Acquire) != expected_selection_gen
             || paths_guard.db_path != db_path
         {
             return Err("Journal selection changed".to_string());
         }
+        let _ = expected_transitions;
         let current_file_id = crate::fs_publish::file_identity(db_path)
             .map_err(|e| format!("Failed to verify journal file identity: {e}"))?;
         if let Some(pre_id) = pre_open_file_id {
@@ -270,6 +290,7 @@ impl DiaryState {
             external: super::external_backups::ExternalBackups::new(app_data_dir.clone()),
             recovery: Mutex::new(None),
             selection_gen: std::sync::atomic::AtomicU64::new(0),
+            selection_in_progress: std::sync::atomic::AtomicUsize::new(0),
             opened_file_id: Mutex::new(None),
             app_data_dir,
         }

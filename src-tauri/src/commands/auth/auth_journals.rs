@@ -547,6 +547,7 @@ pub fn rename_journal(id: String, name: String, state: State<DiaryState>) -> Res
 }
 
 pub(crate) fn switch_journal_inner(id: String, state: &DiaryState) -> Result<(), String> {
+    let _sel_tx = state.begin_selection_transition();
     let _no_jobs = state.jobs.close();
     let _ops = state
         .backup_ops
@@ -564,7 +565,8 @@ pub(crate) fn switch_journal_inner(id: String, state: &DiaryState) -> Result<(),
 pub async fn switch_journal(id: String, app: AppHandle) -> Result<(), String> {
     super::super::run_blocking(app, move |app| {
         let state = app.state::<DiaryState>();
-        // One guard for both steps, so that no job starts between them.
+        // One guard for both steps, so that no job or unlock starts between auto-lock and publish.
+        let _sel_tx = state.begin_selection_transition();
         let _no_jobs = state.jobs.close();
         // Auto-lock if unlocked
         super::auto_lock_diary_if_unlocked(state.clone(), app.clone(), "journal switch")?;

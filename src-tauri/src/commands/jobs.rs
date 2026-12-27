@@ -5,7 +5,6 @@
 
 use super::auth::DiaryState;
 use mini_diarium_core::job::{JobControl, JobProgress, ERR_CANCELLED};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::State;
@@ -37,29 +36,13 @@ struct Slots {
     transitions: u64,
 }
 
-#[derive(Default)]
-struct JobsInner {
-    slots: Mutex<Slots>,
-    /// Lock-free mirrors of `slots.closers` and `slots.transitions` so callers holding
-    /// `db`/`paths` can check transition stability without inverting `jobs -> db` lock order.
-    closers_atomic: AtomicUsize,
-    transitions_atomic: AtomicU64,
-}
-
 #[derive(Clone, Default)]
-pub(crate) struct Jobs(Arc<JobsInner>);
+pub(crate) struct Jobs(Arc<Mutex<Slots>>);
 
 impl Jobs {
     fn slots(&self) -> MutexGuard<'_, Slots> {
         // Each change of `Slots` is one assignment, so a panic cannot leave it half done.
-        self.0.slots.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Lock-free check that no transition is currently closing admission and the transition
-    /// generation still equals `expected`. Safe to call while holding `db` or `paths`.
-    pub(crate) fn is_transition_unchanged(&self, expected: u64) -> bool {
-        self.0.closers_atomic.load(Ordering::Acquire) == 0
-            && self.0.transitions_atomic.load(Ordering::Acquire) == expected
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Admits a job. Call this before the work is scheduled, so that a lock between the two
@@ -204,12 +187,6 @@ impl Jobs {
         let mut slots = self.slots();
         slots.closers += 1;
         slots.transitions += 1;
-        self.0
-            .closers_atomic
-            .store(slots.closers, Ordering::Release);
-        self.0
-            .transitions_atomic
-            .store(slots.transitions, Ordering::Release);
         if let Some((_, control)) = &slots.running {
             control.cancel();
         }
@@ -285,12 +262,7 @@ pub(crate) struct AdmissionClosed(Jobs);
 
 impl Drop for AdmissionClosed {
     fn drop(&mut self) {
-        let mut slots = self.0.slots();
-        slots.closers -= 1;
-        self.0
-             .0
-            .closers_atomic
-            .store(slots.closers, Ordering::Release);
+        self.0.slots().closers -= 1;
     }
 }
 

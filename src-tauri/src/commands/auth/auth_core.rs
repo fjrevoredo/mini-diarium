@@ -2588,9 +2588,9 @@ mod tests {
         let state = super::DiaryState::new(db_a.clone(), dir_a.join("backups"), app_dir.clone());
         let (_paths, gen_a, trans_a) = state.paths_with_gen().unwrap();
 
-        // 1. Concurrent active transition (jobs.close()) must reject installation even before publish().
+        // 1. Active selection transition (between switch auto-lock and publish) must reject installation.
         {
-            let _closing = state.jobs.close();
+            let _switching = state.begin_selection_transition();
             let err_active = state
                 .install_opened_connection(
                     create_database(dir_a.join("tmp.db"), "pw".into()).unwrap(),
