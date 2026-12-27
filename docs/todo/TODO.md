@@ -14,7 +14,7 @@ TODO entry format:
 - After creating a new TODO, update the `Latest TODO ID` marker to reflect the new highest ID
 - Use the `todo-manager` skill (`.agents/skills/todo-manager/`) for creation, tracking, archival, and validation
 
-**Latest TODO ID: TODO-0207** — next new TODO should be TODO-0208
+**Latest TODO ID: TODO-0211** — next new TODO should be TODO-0212
 
 ---
 
@@ -59,6 +59,9 @@ No open items.
 
 ## Low Priority / Future
 
+- [ ] **TODO-0209: Propagate move and creation reconciliation errors in `journal_file_state_inner`** — `journal_file_state_inner` (`src-tauri/src/commands/auth/auth_core.rs`) logs reconciliation failures and continues, which can report misleading journal availability. Acceptance: reconciliation errors propagate to callers instead of being swallowed, with tests covering failed move and creation recovery.
+- [ ] **TODO-0210: Record destination volume identity for disconnected Linux mount points** — On Linux, an unmounted removable drive can leave a readable empty mount-point directory that `reconcile_pending_journal_move` cannot tell apart from a genuinely missing database. Acceptance: `PendingJournalMove` records destination volume/device identity and refuses rollback when the destination mount point does not match the recorded device.
+- [ ] **TODO-0211: Add config-reload failure injection and Unix runtime recovery tests** — Recovery reload failures in `journal_file_state_inner` and Unix `hard_link`/`dev`+`ino` paths for no-replace publication, move rollback, and hard-link destination protection need direct automated coverage. Acceptance: a config-reload failure injection test fails closed without stale paths, and Linux/macOS CI exercises the Unix runtime recovery paths.
 - [ ] **TODO-0204: Keep the minimized tour button clear of the word count** — After a new user minimizes the first-run tour, the round Help button (`OnboardingOverlay.tsx`, `fixed bottom-4 right-4`) covers the end of the word count in the editor footer. Seen on Linux at the default window size; new in 0.11.0. Acceptance: the button covers no footer text or control, in narrow and wide windows.
 - [ ] **TODO-0017: Document keypair hex in JS heap** — Add a comment to `KeypairFiles` (`crates/mini-diarium-crypto/src/auth/mod.rs`): the private key is in the JS heap for a short time before the file is written, and this is an accepted tradeoff.
 - [ ] **TODO-0178: Verify a snapshot before it gets its final name** — `write_atomic` (`crates/mini-diarium-core/src/backup/store.rs`) renames a snapshot before it verifies it, so a crash between the steps can leave an unchecked file with a final name. Acceptance: the check runs on the temporary file.
