@@ -3,9 +3,12 @@ use log::{info, warn};
 #[cfg(any(target_os = "windows", target_os = "macos", test))]
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::{atomic::AtomicBool, Arc, Mutex, MutexGuard};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex, MutexGuard,
+};
 #[cfg(any(target_os = "windows", target_os = "macos", test))]
-use std::sync::{atomic::Ordering, mpsc, PoisonError};
+use std::sync::{mpsc, PoisonError};
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::time::Duration;
 #[cfg(any(target_os = "windows", target_os = "macos", test))]
