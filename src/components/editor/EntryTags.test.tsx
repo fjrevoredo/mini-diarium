@@ -344,7 +344,7 @@ describe('EntryTags', () => {
   it('clears prior tags immediately on document replacement and still refreshes global tag list after navigation', async () => {
     let resolveSecondLoad!: (tags: (typeof WORK_TAG)[]) => void;
     let resolveCreate!: (tag: typeof WORK_TAG) => void;
-    const NEW_TAG = { id: 99, name: 'Travel' };
+    const NEW_TAG = { id: 99, name: 'Travel', created_at: '2026-01-01T00:00:00Z' };
     mocks.getAllTags.mockResolvedValue([WORK_TAG]);
     mocks.getTagsForEntry
       .mockResolvedValueOnce([WORK_TAG])
