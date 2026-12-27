@@ -179,6 +179,67 @@ pub fn relocate_backups(old_dir: &Path, new_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn publish_relocated_backup(
+    staged: &Path,
+    dest: &Path,
+    source: &Path,
+    file_name: &str,
+    expected_len: u64,
+) -> Result<(), String> {
+    match crate::fs_publish::publish_file_no_replace(staged, dest) {
+        Ok(()) => Ok(()),
+        Err(crate::fs_publish::PublishError::AlreadyExists) => {
+            let same = files_have_identical_content(source, dest, expected_len)
+                .map_err(|e| format!("Failed to compare colliding backup {file_name}: {e}"))?;
+            let _ = fs::remove_file(staged);
+            if same {
+                Ok(())
+            } else {
+                Err(format!(
+                    "A different file already exists at the destination for backup \
+                     {file_name} — the move was aborted to avoid discarding either snapshot"
+                ))
+            }
+        }
+        Err(e) => Err(format!(
+            "Failed to finalize relocated backup {file_name}: {e}"
+        )),
+    }
+}
+
+fn stage_and_verify_backup(
+    source: &Path,
+    staged: &Path,
+    mut staged_file: fs::File,
+    file_name: &str,
+    expected_len: u64,
+) -> Result<(), String> {
+    let mut src_file =
+        fs::File::open(source).map_err(|e| format!("Failed to open backup {file_name}: {e}"))?;
+    let copied_bytes = std::io::copy(&mut src_file, &mut staged_file)
+        .map_err(|e| format!("Failed to copy backup {file_name}: {e}"))?;
+    staged_file
+        .sync_all()
+        .map_err(|e| format!("Failed to sync staged backup {file_name}: {e}"))?;
+    drop(staged_file);
+
+    if copied_bytes != expected_len {
+        return Err(format!(
+            "Copy of backup {file_name} was incomplete ({copied_bytes} of {expected_len} \
+             bytes) — the backups directory was not moved"
+        ));
+    }
+    let identical = files_have_identical_content(source, staged, expected_len)
+        .map_err(|e| format!("Failed to verify the staged copy of backup {file_name}: {e}"))?;
+    if !identical {
+        return Err(format!(
+            "The staged copy of backup {file_name} did not match its source after copying \
+             — the backups directory was not moved"
+        ));
+    }
+    Ok(())
+}
+
 /// Copies `source` into `dest_dir` under `file_name` using an exclusive, private, randomly
 /// named staging file and no-replace publication (`publish_file_no_replace`).
 fn relocate_one_file(
@@ -188,62 +249,20 @@ fn relocate_one_file(
     expected_len: u64,
 ) -> Result<(), String> {
     let dest = dest_dir.join(file_name);
-    let (staged, mut staged_file) =
-        crate::fs_publish::create_private_staging_file(&dest, "relocate-bak")?;
-
-    let result = (|| -> Result<(), String> {
-        let mut src_file = fs::File::open(source)
-            .map_err(|e| format!("Failed to open backup {file_name}: {e}"))?;
-        let copied_bytes = std::io::copy(&mut src_file, &mut staged_file)
-            .map_err(|e| format!("Failed to copy backup {file_name}: {e}"))?;
-        staged_file
-            .sync_all()
-            .map_err(|e| format!("Failed to sync staged backup {file_name}: {e}"))?;
-        drop(staged_file);
-
-        if copied_bytes != expected_len {
-            return Err(format!(
-                "Copy of backup {file_name} was incomplete ({copied_bytes} of {expected_len} \
-                 bytes) — the backups directory was not moved"
-            ));
-        }
-        let identical = files_have_identical_content(source, &staged, expected_len)
-            .map_err(|e| format!("Failed to verify the staged copy of backup {file_name}: {e}"))?;
-        if !identical {
-            return Err(format!(
-                "The staged copy of backup {file_name} did not match its source after copying \
-                 — the backups directory was not moved"
-            ));
-        }
-
-        match crate::fs_publish::publish_file_no_replace(&staged, &dest) {
-            Ok(()) => Ok(()),
-            Err(crate::fs_publish::PublishError::AlreadyExists) => {
-                // Concurrent arrival at dest: preserve it if different, accept only if identical.
-                let same = files_have_identical_content(source, &dest, expected_len)
-                    .map_err(|e| format!("Failed to compare colliding backup {file_name}: {e}"))?;
+    crate::fs_publish::create_private_staging_file(&dest, "relocate-bak").and_then(
+        |(staged, staged_file)| {
+            let result =
+                stage_and_verify_backup(source, &staged, staged_file, file_name, expected_len)
+                    .and_then(|()| {
+                        publish_relocated_backup(&staged, &dest, source, file_name, expected_len)
+                    });
+            if result.is_err() {
+                // Never touch `source` or a final `dest`; only our exclusive staged temp is ours.
                 let _ = fs::remove_file(&staged);
-                if same {
-                    Ok(())
-                } else {
-                    Err(format!(
-                        "A different file already exists at the destination for backup \
-                         {file_name} — the move was aborted to avoid discarding either snapshot"
-                    ))
-                }
             }
-            Err(e) => Err(format!(
-                "Failed to finalize relocated backup {file_name}: {e}"
-            )),
-        }
-    })();
-
-    if result.is_err() {
-        // Never touch `source` or a final `dest`; only our exclusive staged temp is ours to discard.
-        let _ = fs::remove_file(&staged);
-    }
-
-    result
+            result
+        },
+    )
 }
 
 /// Unions two manifests' snapshot lists by file name. `dest`'s own record wins on a collision

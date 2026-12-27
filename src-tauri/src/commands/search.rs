@@ -89,17 +89,23 @@ pub async fn search_entries(
     session: EditorSession,
     app: AppHandle,
 ) -> Result<SearchResponse, String> {
-    let state = app.state::<DiaryState>();
+    super::run_blocking(app, move |app| {
+        search_entries_blocking(&app.state::<DiaryState>(), session, &query)
+    })
+    .await
+}
+
+fn search_entries_blocking(
+    state: &DiaryState,
+    session: EditorSession,
+    query: &str,
+) -> Result<SearchResponse, String> {
     let generation = state.searches.admit()?;
     let transition = state
         .jobs
         .transitions()
         .ok_or_else(|| "Search cancelled".to_string())?;
-    super::run_blocking(app, move |app| {
-        let state = app.state::<DiaryState>();
-        run_search_with_transition(&state, session, generation, transition, &query)
-    })
-    .await
+    run_search_with_transition(state, session, generation, transition, query)
 }
 
 pub(crate) fn run_search_with_transition(

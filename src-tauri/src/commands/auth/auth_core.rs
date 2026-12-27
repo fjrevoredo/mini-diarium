@@ -75,6 +75,15 @@ fn parse_private_key_hex(contents: &[u8]) -> Result<Zeroizing<[u8; 32]>, String>
     Ok(private_key)
 }
 
+fn clear_legacy_require_all_auth_flag(state: &super::DiaryState, journal_id: Option<&str>) {
+    if let Some(id) = journal_id {
+        if let Err(e) = crate::config::set_journal_require_all_auth(&state.app_data_dir, id, false)
+        {
+            warn!("Failed to clear legacy require_all_auth in config: {}", e);
+        }
+    }
+}
+
 /// One-time migration: if `db_settings` has no "require_all_auth" key and the legacy
 /// `config.json` had it set to true for the active journal, write "true" to `db_settings`
 /// then clear the config.json flag.
@@ -94,13 +103,7 @@ fn migrate_require_all_auth_to_db(db: &crate::db::DatabaseConnection, state: &su
                 warn!("Failed to migrate require_all_auth to db_settings: {}", e);
             } else {
                 info!("Migrated require_all_auth from config.json to db_settings");
-                if let Some(id) = paths.journal_id.as_deref() {
-                    if let Err(e) =
-                        crate::config::set_journal_require_all_auth(&state.app_data_dir, id, false)
-                    {
-                        warn!("Failed to clear legacy require_all_auth in config: {}", e);
-                    }
-                }
+                clear_legacy_require_all_auth_flag(state, paths.journal_id.as_deref());
             }
         }
     }
@@ -441,6 +444,113 @@ pub(crate) fn reconcile_pending_local_creation(
     reconcile_pending_local_creation_locked(app_data_dir, journal_id, db_path, safety_backups)
 }
 
+struct LocalCreationReconcileCtx<'a> {
+    app_data_dir: &'a std::path::Path,
+    journal_id: &'a str,
+    attempt_id: &'a str,
+    db_path: &'a std::path::Path,
+    staged_path: std::path::PathBuf,
+    safety_dir: crate::backup::SafetyBackupsDir,
+    maybe_key: Option<Zeroizing<[u8; 32]>>,
+    key_hex: Option<Zeroizing<String>>,
+}
+
+fn is_parent_dir_reachable(path: &std::path::Path) -> bool {
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    std::fs::metadata(parent).is_ok_and(|m| m.is_dir()) && std::fs::read_dir(parent).is_ok()
+}
+
+fn reconcile_present_local_target(
+    ctx: &LocalCreationReconcileCtx<'_>,
+    meta: &std::fs::Metadata,
+) -> Result<(), String> {
+    if !meta.is_file() {
+        let _ = std::fs::remove_file(&ctx.staged_path);
+        return crate::config::abort_local_creation(
+            ctx.app_data_dir,
+            ctx.journal_id,
+            ctx.attempt_id,
+            ctx.key_hex.as_deref().map(String::as_str),
+        );
+    }
+    let Some(ref key) = ctx.maybe_key else {
+        let _ = std::fs::remove_file(&ctx.staged_path);
+        return crate::config::finish_local_creation(
+            ctx.app_data_dir,
+            ctx.journal_id,
+            ctx.attempt_id,
+        );
+    };
+    match classify_auto_db_ownership(ctx.db_path, key, &ctx.safety_dir) {
+        AutoDbProbe::Owned => {
+            let _ = std::fs::remove_file(&ctx.staged_path);
+            crate::config::finish_local_creation(ctx.app_data_dir, ctx.journal_id, ctx.attempt_id)
+        }
+        AutoDbProbe::ProvenNotOwned => {
+            let _ = std::fs::remove_file(&ctx.staged_path);
+            crate::config::abort_local_creation(
+                ctx.app_data_dir,
+                ctx.journal_id,
+                ctx.attempt_id,
+                ctx.key_hex.as_deref().map(String::as_str),
+            )
+        }
+        AutoDbProbe::Indeterminate => Ok(()),
+    }
+}
+
+fn publish_recovered_staged_db(ctx: &LocalCreationReconcileCtx<'_>) -> Result<(), String> {
+    match crate::fs_publish::publish_file_no_replace(&ctx.staged_path, ctx.db_path) {
+        Ok(()) => {
+            crate::config::finish_local_creation(ctx.app_data_dir, ctx.journal_id, ctx.attempt_id)
+        }
+        Err(crate::fs_publish::PublishError::AlreadyExists) => {
+            let _ = std::fs::remove_file(&ctx.staged_path);
+            crate::config::abort_local_creation(
+                ctx.app_data_dir,
+                ctx.journal_id,
+                ctx.attempt_id,
+                ctx.key_hex.as_deref().map(String::as_str),
+            )
+        }
+        Err(_) => Ok(()),
+    }
+}
+
+fn reconcile_absent_local_target(ctx: &LocalCreationReconcileCtx<'_>) -> Result<(), String> {
+    match std::fs::symlink_metadata(&ctx.staged_path) {
+        Ok(meta) if meta.is_file() => {
+            let Some(ref key) = ctx.maybe_key else {
+                return Ok(());
+            };
+            match classify_auto_db_ownership(&ctx.staged_path, key, &ctx.safety_dir) {
+                AutoDbProbe::Owned => publish_recovered_staged_db(ctx),
+                AutoDbProbe::ProvenNotOwned => {
+                    let _ = std::fs::remove_file(&ctx.staged_path);
+                    crate::config::abort_local_creation(
+                        ctx.app_data_dir,
+                        ctx.journal_id,
+                        ctx.attempt_id,
+                        ctx.key_hex.as_deref().map(String::as_str),
+                    )
+                }
+                AutoDbProbe::Indeterminate => Ok(()),
+            }
+        }
+        Err(se) if se.kind() == std::io::ErrorKind::NotFound => {
+            crate::config::abort_local_creation(
+                ctx.app_data_dir,
+                ctx.journal_id,
+                ctx.attempt_id,
+                ctx.key_hex.as_deref().map(String::as_str),
+            )
+        }
+        Ok(_) | Err(_) => Ok(()),
+    }
+}
+
 fn reconcile_pending_local_creation_locked(
     app_data_dir: &std::path::Path,
     journal_id: &str,
@@ -452,140 +562,28 @@ fn reconcile_pending_local_creation_locked(
     else {
         return Ok(());
     };
-
-    if std::path::Path::new(&attempt.target_db_path) != db_path {
+    if std::path::Path::new(&attempt.target_db_path) != db_path
+        || crate::config::validate_db_filename(&attempt.staged_filename).is_err()
+        || !is_parent_dir_reachable(db_path)
+    {
         return Ok(());
     }
-    if crate::config::validate_db_filename(&attempt.staged_filename).is_err() {
-        return Ok(());
-    }
-    // Verify the parent directory/volume is reachable BEFORE interpreting `NotFound` on
-    // `db_path` or `staged_path` as genuine absence.
-    let Some(parent) = db_path.parent() else {
-        return Ok(());
-    };
-    if !std::fs::metadata(parent).is_ok_and(|m| m.is_dir()) || std::fs::read_dir(parent).is_err() {
-        return Ok(());
-    }
-    let staged_path = db_path.with_file_name(&attempt.staged_filename);
-    let safety_dir = crate::backup::SafetyBackupsDir::from_path(safety_backups.to_path_buf());
     let key_hex = maybe_key.as_ref().map(|k| Zeroizing::new(hex::encode(k)));
+    let ctx = LocalCreationReconcileCtx {
+        app_data_dir,
+        journal_id,
+        attempt_id: &attempt.attempt_id,
+        db_path,
+        staged_path: db_path.with_file_name(&attempt.staged_filename),
+        safety_dir: crate::backup::SafetyBackupsDir::from_path(safety_backups.to_path_buf()),
+        maybe_key,
+        key_hex,
+    };
 
     match std::fs::symlink_metadata(db_path) {
-        Ok(meta) => {
-            if !meta.is_file() {
-                // Non-regular entry occupies the destination; never delete it.
-                let _ = std::fs::remove_file(&staged_path);
-                crate::config::abort_local_creation(
-                    app_data_dir,
-                    journal_id,
-                    &attempt.attempt_id,
-                    key_hex.as_deref().map(String::as_str),
-                )?;
-                return Ok(());
-            }
-            let Some(ref key) = maybe_key else {
-                // Marker exists without a key; preserve destination and retire only the marker.
-                let _ = std::fs::remove_file(&staged_path);
-                crate::config::finish_local_creation(
-                    app_data_dir,
-                    journal_id,
-                    &attempt.attempt_id,
-                )?;
-                return Ok(());
-            };
-            match classify_auto_db_ownership(db_path, key, &safety_dir) {
-                AutoDbProbe::Owned => {
-                    let _ = std::fs::remove_file(&staged_path);
-                    crate::config::finish_local_creation(
-                        app_data_dir,
-                        journal_id,
-                        &attempt.attempt_id,
-                    )?;
-                }
-                AutoDbProbe::ProvenNotOwned => {
-                    // Positively verified competing file at db_path — preserve it untouched and
-                    // roll back only our attempt bound to the expected key.
-                    let _ = std::fs::remove_file(&staged_path);
-                    crate::config::abort_local_creation(
-                        app_data_dir,
-                        journal_id,
-                        &attempt.attempt_id,
-                        key_hex.as_deref().map(String::as_str),
-                    )?;
-                }
-                AutoDbProbe::Indeterminate => {
-                    // Transient access/lock/IO error: preserve key, marker, and files intact.
-                }
-            }
-            Ok(())
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            match std::fs::symlink_metadata(&staged_path) {
-                Ok(meta) if meta.is_file() => {
-                    let Some(ref key) = maybe_key else {
-                        return Ok(());
-                    };
-                    match classify_auto_db_ownership(&staged_path, key, &safety_dir) {
-                        AutoDbProbe::Owned => {
-                            match crate::fs_publish::publish_file_no_replace(&staged_path, db_path)
-                            {
-                                Ok(()) => {
-                                    crate::config::finish_local_creation(
-                                        app_data_dir,
-                                        journal_id,
-                                        &attempt.attempt_id,
-                                    )?;
-                                }
-                                Err(crate::fs_publish::PublishError::AlreadyExists) => {
-                                    let _ = std::fs::remove_file(&staged_path);
-                                    crate::config::abort_local_creation(
-                                        app_data_dir,
-                                        journal_id,
-                                        &attempt.attempt_id,
-                                        key_hex.as_deref().map(String::as_str),
-                                    )?;
-                                }
-                                Err(_) => {
-                                    // Transient publication failure; leave state intact for retry.
-                                }
-                            }
-                        }
-                        AutoDbProbe::ProvenNotOwned => {
-                            let _ = std::fs::remove_file(&staged_path);
-                            crate::config::abort_local_creation(
-                                app_data_dir,
-                                journal_id,
-                                &attempt.attempt_id,
-                                key_hex.as_deref().map(String::as_str),
-                            )?;
-                        }
-                        AutoDbProbe::Indeterminate => {
-                            // Transient access/lock error on staged file: preserve everything.
-                        }
-                    }
-                    Ok(())
-                }
-                Err(se) if se.kind() == std::io::ErrorKind::NotFound => {
-                    // Both target and staged file are genuinely absent; safe to roll back attempt.
-                    crate::config::abort_local_creation(
-                        app_data_dir,
-                        journal_id,
-                        &attempt.attempt_id,
-                        key_hex.as_deref().map(String::as_str),
-                    )?;
-                    Ok(())
-                }
-                Ok(_) | Err(_) => {
-                    // Non-regular entry or transient metadata error on staged path: preserve state.
-                    Ok(())
-                }
-            }
-        }
-        Err(_) => {
-            // Unreachable folder/volume — keep key and marker intact until reachable.
-            Ok(())
-        }
+        Ok(meta) => reconcile_present_local_target(&ctx, &meta),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => reconcile_absent_local_target(&ctx),
+        Err(_) => Ok(()),
     }
 }
 

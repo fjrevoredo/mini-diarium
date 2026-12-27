@@ -84,12 +84,15 @@ pub(super) fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result
     }
     let dest = names(&dest)?;
     if dest.iter().any(|name| is_backup_store(app, name))
-        || is_journal_place(&dest, state)?
-        || matches_protected_file_identity(&dest, state)?
+        || is_protected_journal_target(&dest, state)?
     {
         return Err(ERR_PROTECTED.to_string());
     }
     Ok(())
+}
+
+fn is_protected_journal_target(dest: &[PathBuf], state: &DiaryState) -> Result<bool, String> {
+    Ok(is_journal_place(dest, state)? || matches_protected_file_identity(dest, state)?)
 }
 
 /// Compares the OS file identity (Windows volume + file ID, Unix device + inode) of any
