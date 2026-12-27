@@ -95,11 +95,21 @@ pub(super) fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result
 /// Compares the OS file identity (Windows volume + file ID, Unix device + inode) of any
 /// existing destination path against protected journal files, catching hard links and aliases
 /// even when the destination uses an innocuous name such as `report.pdf`.
+///
+/// Fails closed if an existing destination or protected file cannot have its identity verified.
 fn matches_protected_file_identity(dest: &[PathBuf], state: &DiaryState) -> Result<bool, String> {
-    let dest_ids: Vec<_> = dest
-        .iter()
-        .filter_map(|p| crate::fs_publish::file_identity(p).ok())
-        .collect();
+    let mut dest_ids = Vec::new();
+    for p in dest {
+        match std::fs::symlink_metadata(p) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return Err(ERR_PROTECTED.to_string()),
+            Ok(_) => {
+                let id =
+                    crate::fs_publish::file_identity(p).map_err(|_| ERR_PROTECTED.to_string())?;
+                dest_ids.push(id);
+            }
+        }
+    }
     if dest_ids.is_empty() {
         return Ok(false);
     }
@@ -117,9 +127,15 @@ fn matches_protected_file_identity(dest: &[PathBuf], state: &DiaryState) -> Resu
     }
 
     for protected in protected_files {
-        if let Ok(pid) = crate::fs_publish::file_identity(&protected) {
-            if dest_ids.contains(&pid) {
-                return Ok(true);
+        match std::fs::symlink_metadata(&protected) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return Err(ERR_PROTECTED.to_string()),
+            Ok(_) => {
+                let pid = crate::fs_publish::file_identity(&protected)
+                    .map_err(|_| ERR_PROTECTED.to_string())?;
+                if dest_ids.contains(&pid) {
+                    return Ok(true);
+                }
             }
         }
     }

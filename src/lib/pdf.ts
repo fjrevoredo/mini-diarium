@@ -108,7 +108,7 @@ export function findSafeRasterSplit(
 
 function checkPdfAbort(signal?: AbortSignal): void {
   if (signal?.aborted) {
-    throw new Error('Job cancelled');
+    throw new Error('The operation was cancelled');
   }
 }
 

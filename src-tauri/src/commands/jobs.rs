@@ -6,15 +6,18 @@
 use super::auth::DiaryState;
 use mini_diarium_core::job::{JobControl, JobProgress, ERR_CANCELLED};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 use tauri::State;
 
 pub(crate) const ERR_JOB_RUNNING: &str = "Another import or export is running";
+const DEFAULT_TOKEN_JOB_TTL: Duration = Duration::from_secs(300);
 
 struct TokenJob {
     id: String,
     token: String,
     session_id: u64,
     transitions: u64,
+    expires_at: Instant,
     control: Arc<JobControl>,
 }
 
@@ -62,20 +65,31 @@ impl Jobs {
 
     fn gc_dead_token_job(slots: &mut Slots) {
         if let Some(ref tj) = slots.token_job {
-            if tj.transitions != slots.transitions || tj.control.is_cancelled() {
+            if tj.transitions != slots.transitions
+                || tj.control.is_cancelled()
+                || Instant::now() >= tj.expires_at
+            {
+                tj.control.cancel();
                 slots.token_job = None;
             }
         }
     }
 
-    /// Admits a cross-command job token bound to `(session_id, transitions)`.
-    ///
-    /// Invalidated automatically by [`Jobs::close`] or [`Jobs::cancel`], even if the
-    /// frontend never runs its `finally` handler (renderer loss, exception, reload).
+    /// Admits a cross-command job token bound to `(session_id, transitions)` with a bounded
+    /// lease so a renderer loss without a journal transition cannot wedge jobs indefinitely.
     pub(crate) fn begin_token_job(
         &self,
         id: String,
         session_id: u64,
+    ) -> Result<(String, Arc<JobControl>), String> {
+        self.begin_token_job_with_ttl(id, session_id, DEFAULT_TOKEN_JOB_TTL)
+    }
+
+    pub(crate) fn begin_token_job_with_ttl(
+        &self,
+        id: String,
+        session_id: u64,
+        ttl: Duration,
     ) -> Result<(String, Arc<JobControl>), String> {
         let mut slots = self.slots();
         if slots.closers > 0 || slots.last_cancelled.as_ref() == Some(&id) {
@@ -92,15 +106,35 @@ impl Jobs {
             token: token.clone(),
             session_id,
             transitions: slots.transitions,
+            expires_at: Instant::now() + ttl,
             control: Arc::clone(&control),
         });
         Ok((token, control))
     }
 
+    /// Fast, non-blocking check whether `token` is still active for `expected_session`.
+    /// Call before creating any staging file and between write chunks so a cancelled or stale
+    /// job never writes plaintext to disk.
+    pub(crate) fn is_token_job_valid(&self, token: &str, expected_session: u64) -> bool {
+        let mut slots = self.slots();
+        if slots.closers > 0 {
+            return false;
+        }
+        Self::gc_dead_token_job(&mut slots);
+        slots.token_job.as_ref().is_some_and(|tj| {
+            tj.token == token
+                && tj.session_id == expected_session
+                && tj.transitions == slots.transitions
+                && !tj.control.is_cancelled()
+        })
+    }
+
     /// Validates `token` against the initiating session and transition generation, runs
     /// `commit` serialized against [`Jobs::close`], and retires only the matching token.
     ///
-    /// `commit` must NOT acquire `backup_ops` or `db` (lock order: `jobs -> backup_ops -> db -> paths`).
+    /// `commit` MUST be a fast, bounded operation (e.g. an atomic rename on the same volume)
+    /// and MUST NOT perform slow directory syncs, config reads, or acquire `backup_ops`/`db`,
+    /// so OS-lock admission closure is never delayed.
     pub(crate) fn validate_and_commit_token_job<F>(
         &self,
         token: &str,
@@ -117,6 +151,7 @@ impl Jobs {
             }
             return Err(ERR_CANCELLED.to_string());
         }
+        Self::gc_dead_token_job(&mut slots);
         let valid = slots.token_job.as_ref().is_some_and(|tj| {
             tj.token == token
                 && tj.session_id == expected_session
@@ -468,5 +503,26 @@ pub(crate) mod tests {
         admits();
         auth::perform_unlock(auth::UnlockMode::Password("test".into()), &state).unwrap();
         admits();
+    }
+
+    #[test]
+    fn expired_token_job_recovers_after_renderer_loss_without_transition() {
+        let jobs = Jobs::default();
+        let (token, _control) = jobs
+            .begin_token_job_with_ttl("pdf-orphan".into(), 42, Duration::from_millis(15))
+            .unwrap();
+        assert_eq!(
+            jobs.begin("blocked".into()).err().as_deref(),
+            Some(ERR_JOB_RUNNING),
+            "active lease must block concurrent jobs"
+        );
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(
+            !jobs.is_token_job_valid(&token, 42),
+            "expired lease must not validate"
+        );
+        // A new job is admitted without any journal lock/switch transition.
+        let next = jobs.begin("recovered".into()).unwrap();
+        drop(next);
     }
 }

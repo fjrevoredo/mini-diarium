@@ -60,6 +60,13 @@ pub(crate) fn write_pdf_file_inner_with_hook(
 ) -> Result<(), String> {
     validate_pdf_extension(file_path)?;
     let expected_session = parse_confirmed_session(session)?;
+
+    // Reject cancelled/stale jobs BEFORE touching the filesystem so zero plaintext is staged.
+    if !state.jobs.is_token_job_valid(job_token, expected_session) {
+        state.jobs.retire_token_job(job_token);
+        return Err(mini_diarium_core::job::ERR_CANCELLED.to_string());
+    }
+
     let dest = Path::new(file_path);
     ensure_safe_destination(dest, state)?;
 
@@ -76,16 +83,31 @@ pub(crate) fn write_pdf_file_inner_with_hook(
         }
     }
 
-    // Stage and fsync privately off the DB and jobs mutexes.
+    // Re-check job validity immediately before creating the private staging file.
+    if !state.jobs.is_token_job_valid(job_token, expected_session) {
+        state.jobs.retire_token_job(job_token);
+        return Err(mini_diarium_core::job::ERR_CANCELLED.to_string());
+    }
+
+    // Stage and fsync privately off the DB and jobs mutexes, checking cancellation between chunks.
     let (staged_path, mut staged_file) =
         crate::fs_publish::create_private_staging_file(&target, "pdf").map_err(|e| {
             state.jobs.retire_token_job(job_token);
             format!("Failed to write PDF: {e}")
         })?;
+    const CHUNK_SIZE: usize = 64 * 1024;
     let write_res = (|| -> Result<(), String> {
-        staged_file
-            .write_all(bytes)
-            .map_err(|e| format!("Failed to write PDF: {e}"))?;
+        for chunk in bytes.chunks(CHUNK_SIZE) {
+            if !state.jobs.is_token_job_valid(job_token, expected_session) {
+                return Err(mini_diarium_core::job::ERR_CANCELLED.to_string());
+            }
+            staged_file
+                .write_all(chunk)
+                .map_err(|e| format!("Failed to write PDF: {e}"))?;
+        }
+        if !state.jobs.is_token_job_valid(job_token, expected_session) {
+            return Err(mini_diarium_core::job::ERR_CANCELLED.to_string());
+        }
         staged_file
             .sync_all()
             .map_err(|e| format!("Failed to write PDF: {e}"))?;
@@ -93,28 +115,41 @@ pub(crate) fn write_pdf_file_inner_with_hook(
     })();
     drop(staged_file);
     if let Err(e) = write_res {
-        let _ = std::fs::remove_file(&staged_path);
+        if let Err(rm_err) = std::fs::remove_file(&staged_path) {
+            if rm_err.kind() != std::io::ErrorKind::NotFound {
+                log::warn!("Failed to clean up cancelled PDF staging file: {rm_err}");
+            }
+        }
         state.jobs.retire_token_job(job_token);
         return Err(e);
     }
 
     before_commit();
 
-    // Serialize final token/session validation, protected destination recheck, and atomic
-    // publication against `Jobs::close()` (lock/switch/reset/move start).
+    // Perform potentially slow destination/config rechecks OUTSIDE the global `jobs` mutex so
+    // an unavailable destination or slow share cannot delay OS-lock admission closure.
+    if let Err(e) =
+        ensure_safe_destination(dest, state).and_then(|()| ensure_safe_destination(&target, state))
+    {
+        let _ = std::fs::remove_file(&staged_path);
+        state.jobs.retire_token_job(job_token);
+        return Err(e);
+    }
+
+    // Hold the `jobs` mutex ONLY for the fast atomic rename on the same volume.
     let commit_res = state
         .jobs
         .validate_and_commit_token_job(job_token, expected_session, || {
-            ensure_safe_destination(dest, state)?;
-            ensure_safe_destination(&target, state)?;
-            std::fs::rename(&staged_path, &target)
-                .map_err(|e| format!("Failed to write PDF: {e}"))?;
-            crate::fs_publish::sync_parent_dir(&target);
-            Ok(())
+            std::fs::rename(&staged_path, &target).map_err(|e| format!("Failed to write PDF: {e}"))
         });
 
-    if commit_res.is_err() {
-        let _ = std::fs::remove_file(&staged_path);
+    if commit_res.is_ok() {
+        // Parent directory sync runs AFTER releasing the `jobs` mutex.
+        crate::fs_publish::sync_parent_dir(&target);
+    } else if let Err(rm_err) = std::fs::remove_file(&staged_path) {
+        if rm_err.kind() != std::io::ErrorKind::NotFound {
+            log::warn!("Failed to clean up rejected PDF staging file: {rm_err}");
+        }
     }
     commit_res
 }
@@ -323,5 +358,45 @@ mod tests {
         let result = read_text_file(path);
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "# Hello\n");
+    }
+
+    #[test]
+    fn write_pdf_file_cancelled_job_performs_zero_disk_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let app_dir = dir.path().join("app");
+        let data_dir = dir.path().join("data");
+        let out_dir = dir.path().join("out");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        std::fs::create_dir_all(&out_dir).unwrap();
+        let db_path = data_dir.join("diary.db");
+        let conn = crate::db::create_database(&db_path, "pw".into()).unwrap();
+        let sid = conn.session_id();
+        let state = DiaryState::new(db_path, data_dir.join("backups"), app_dir);
+        *state.db.lock().unwrap() = Some(conn);
+
+        let (token, control) = state
+            .jobs
+            .begin_token_job("pdf-cancel".into(), sid)
+            .unwrap();
+        control.cancel();
+
+        let dest = out_dir.join("cancelled.pdf");
+        let err = write_pdf_file_inner(
+            dest.to_str().unwrap(),
+            b"%PDF-1.4\nsecret-diary-text",
+            &sid.to_string(),
+            &token,
+            &state,
+        )
+        .unwrap_err();
+        assert_eq!(err, mini_diarium_core::job::ERR_CANCELLED);
+
+        // Zero files — neither destination nor staging temp — were ever created in out_dir.
+        let entries: Vec<_> = std::fs::read_dir(&out_dir).unwrap().collect();
+        assert!(
+            entries.is_empty(),
+            "cancelled PDF job must perform zero disk writes"
+        );
     }
 }

@@ -25,6 +25,7 @@ import {
   cancelJobByUser,
   clearInterruptedJob,
   isJobCancelled,
+  JOB_CANCELLED,
   jobState,
   runJob,
 } from '../../state/jobs';
@@ -192,9 +193,9 @@ export default function ExportOverlay(props: ExportOverlayProps) {
   onCleanup(abortActivePdf);
 
   const raceWithAbort = <T,>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {
-    if (signal.aborted) return Promise.reject(new Error('Job cancelled'));
+    if (signal.aborted) return Promise.reject(new Error(JOB_CANCELLED));
     return new Promise<T>((resolve, reject) => {
-      const onAbort = () => reject(new Error('Job cancelled'));
+      const onAbort = () => reject(new Error(JOB_CANCELLED));
       signal.addEventListener('abort', onAbort, { once: true });
       promise.then(
         (value) => {
@@ -580,7 +581,14 @@ export default function ExportOverlay(props: ExportOverlayProps) {
             <div class="flex justify-end gap-3">
               <button
                 data-testid="export-cancel-button"
-                onClick={() => (exporting() ? cancelJobByUser() : handleClose())}
+                onClick={() => {
+                  if (exporting()) {
+                    abortActivePdf();
+                    cancelJobByUser();
+                  } else {
+                    handleClose();
+                  }
+                }}
                 disabled={exporting() && jobState() !== 'running'}
                 class="px-4 py-2 text-sm font-medium text-secondary hover:bg-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
