@@ -805,7 +805,7 @@ struct RestoreLockedEventPayload {
 mod tests {
     use super::*;
     use crate::commands::auth::test_helpers::make_state;
-    use crate::db::{create_database, insert_entry, DiaryEntry};
+    use crate::db::{insert_entry, test_password_journal, DiaryEntry};
 
     fn journal_paths(state: &DiaryState) -> Result<(PathBuf, PathBuf), String> {
         let paths = state.paths()?;
@@ -864,7 +864,7 @@ mod tests {
         };
         std::fs::create_dir_all(&state.app_data_dir).unwrap();
         crate::config::save_journals(&state.app_data_dir, &[journal], "test").unwrap();
-        *state.db.lock().unwrap() = Some(create_database(&db, "pw".into()).unwrap());
+        *state.db.lock().unwrap() = Some(test_password_journal(&db, "pw"));
         snapshot_after_unlock(&state);
         assert!(backup::list_snapshots(&user).unwrap().is_empty());
         assert!(require_journal(&state, "other").is_err());
@@ -913,7 +913,7 @@ mod tests {
         crate::commands::auth::DiaryState,
     ) {
         let (fixture, state, db_path, _backups) = make_state(name);
-        let db = create_database(&db_path, "test".to_string()).unwrap();
+        let db = test_password_journal(&db_path, "test");
         insert_entry(&db, &entry("Seed")).unwrap();
         *state.db.lock().unwrap() = Some(db);
         (fixture, state)
@@ -1214,7 +1214,7 @@ mod tests {
     }
 
     fn take_snapshot(db_path: &Path, backups_dir: &Path) -> String {
-        let db = create_database(db_path, "test".to_string()).unwrap();
+        let db = test_password_journal(db_path, "test");
         insert_entry(&db, &entry("Seed")).unwrap();
         let ctx = backup::BackupContext::fixture(db_path, backups_dir, Some("0.6.6"));
         backup::create_snapshot(&db, &ctx, SnapshotTrigger::Manual)

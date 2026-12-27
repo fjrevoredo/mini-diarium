@@ -148,8 +148,8 @@ fn escape_plain_text(text: &str) -> String {
 #[cfg(test)]
 mod roundtrip_tests {
     use crate::db::{
-        count_words, create_database, get_all_entries, insert_entry_with_images,
-        resolve_image_refs_in_entries, DatabaseConnection, DiaryEntry,
+        count_words, get_all_entries, insert_entry_with_images, resolve_image_refs_in_entries,
+        test_journal, DatabaseConnection, DiaryEntry,
     };
 
     const TINY_PNG_B64: &str =
@@ -338,7 +338,7 @@ mod roundtrip_tests {
 
     #[test]
     fn import_normalizes_legacy_data_url_images() {
-        let db = create_database(":memory:", "test".to_string()).unwrap();
+        let db = test_journal();
         insert_entry_with_images(&db, &entry("2024-01-03", "Image entry", &tiny_png_html()))
             .unwrap();
 
@@ -352,7 +352,7 @@ mod roundtrip_tests {
 
     #[test]
     fn import_preserves_entries_without_images() {
-        let db = create_database(":memory:", "test".to_string()).unwrap();
+        let db = test_journal();
         let text = "<p>Plain imported text</p>";
         insert_entry_with_images(&db, &entry("2024-01-04", "Text entry", text)).unwrap();
 
@@ -364,7 +364,7 @@ mod roundtrip_tests {
 
     #[test]
     fn minidiary_json_round_trip_preserves_image_export_behavior() {
-        let source_db = create_database(":memory:", "test".to_string()).unwrap();
+        let source_db = test_journal();
         insert_entry_with_images(
             &source_db,
             &entry("2024-01-05", "Round trip", &tiny_png_html()),
@@ -382,7 +382,7 @@ mod roundtrip_tests {
 
         let parsed = super::parse(super::minidiary::read_minidiary_json, &json).unwrap();
 
-        let target_db = create_database(":memory:", "test".to_string()).unwrap();
+        let target_db = test_journal();
         for e in parsed {
             insert_entry_with_images(&target_db, &e).unwrap();
         }

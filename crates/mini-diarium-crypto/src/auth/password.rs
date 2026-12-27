@@ -125,6 +125,12 @@ impl PasswordMethod {
         self.wrap_master_key_with(master_key, KdfParams::CURRENT)
     }
 
+    /// Produces a real v2 password slot at the lowest accepted cost for fixtures.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn wrap_master_key_for_tests(&self, master_key: &[u8]) -> Result<Vec<u8>, String> {
+        self.wrap_master_key_with(master_key, FAST)
+    }
+
     fn wrap_master_key_with(
         &self,
         master_key: &[u8],
@@ -233,6 +239,14 @@ impl PasswordMethod {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+/// The lowest accepted parameters, so tests that run many KDFs stay fast.
+const FAST: KdfParams = KdfParams {
+    m_kib: KdfParams::MIN_M_KIB,
+    t: 1,
+    p: 1,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,16 +259,9 @@ mod tests {
         key
     }
 
-    /// The lowest accepted parameters, so tests that run many KDFs stay fast.
-    const FAST: KdfParams = KdfParams {
-        m_kib: KdfParams::MIN_M_KIB,
-        t: 1,
-        p: 1,
-    };
-
     fn fast_wrap(password: &str, master_key: &[u8]) -> Vec<u8> {
         PasswordMethod::new(password.to_string())
-            .wrap_master_key_with(master_key, FAST)
+            .wrap_master_key_for_tests(master_key)
             .unwrap()
     }
 

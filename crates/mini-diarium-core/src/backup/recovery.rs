@@ -237,7 +237,7 @@ mod tests {
     use super::super::external::RealIo;
     use super::*;
     use crate::config::{save_journals, JournalConfig};
-    use crate::db::{create_database, create_database_auto, open_database, set_db_setting};
+    use crate::db::{create_database_auto, open_database, set_db_setting, test_password_journal};
 
     struct Fixture {
         tmp: tempfile::TempDir,
@@ -256,7 +256,7 @@ mod tests {
 
         fn with_password() -> Self {
             let f = Self::new();
-            drop(create_database(&f.source, "pw".into()).unwrap());
+            drop(test_password_journal(&f.source, "pw"));
             f
         }
 
@@ -443,7 +443,7 @@ mod tests {
     #[test]
     fn the_all_methods_rule_is_reported() {
         let f = Fixture::new();
-        let db = create_database(&f.source, "pw".into()).unwrap();
+        let db = test_password_journal(&f.source, "pw");
         set_db_setting(&db, "require_all_auth", "true").unwrap();
         drop(db);
         assert!(f.prepare().unwrap().info().require_all_auth);

@@ -257,7 +257,7 @@ mod tests {
     use super::test_support::{sample_entries, PLAIN_TEXT_TIMELINE_FIXTURE};
     use super::*;
     use crate::db::queries::with_write_transaction;
-    use crate::db::{create_database, insert_entry, DatabaseConnection, DiaryEntry};
+    use crate::db::{insert_entry, test_journal, DatabaseConnection, DiaryEntry};
     use crate::export::test_support::export_text;
     use crate::import::{collect_entries, ImportReader};
 
@@ -358,7 +358,7 @@ mod tests {
     }
 
     fn journal_of(entries: Vec<DiaryEntry>) -> DatabaseConnection {
-        let db = create_database(":memory:", "test".to_string()).unwrap();
+        let db = test_journal();
         with_write_transaction(&db, || {
             entries
                 .iter()

@@ -4,8 +4,8 @@ use super::run::{run_export, run_export_with, ExportEntry, ExportJournal, Export
 use super::AttachmentsMap;
 use crate::db::queries::EntryMetadata;
 use crate::db::{
-    add_attachment_to_entry, add_tag_to_entry, create_database, create_tag,
-    insert_entry_with_images, DatabaseConnection, DiaryEntry,
+    add_attachment_to_entry, add_tag_to_entry, create_tag, insert_entry_with_images, test_journal,
+    DatabaseConnection, DiaryEntry,
 };
 
 use crate::disk::DiskGuard;
@@ -35,7 +35,7 @@ pub(crate) fn entry(date: &str, title: &str, text: &str) -> DiaryEntry {
 /// Entries with tags, attachments, pictures, a font, no title, no content and a shared date.
 /// The order of the dates differs from the order of the ids.
 pub(crate) fn journal() -> DatabaseConnection {
-    let db = create_database(":memory:", "test".to_string()).unwrap();
+    let db = test_journal();
     let picture = |data: &str| format!(r#"<img src="data:image/png;base64,{data}" alt="">"#);
     let add = |entry: DiaryEntry| insert_entry_with_images(&db, &entry).unwrap();
     let set_text = |id: i64, text: &str| {

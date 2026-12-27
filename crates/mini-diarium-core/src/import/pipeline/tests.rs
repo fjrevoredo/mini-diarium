@@ -1,5 +1,5 @@
 use super::*;
-use crate::db::{create_database, get_all_entries, insert_entry_with_images};
+use crate::db::{get_all_entries, insert_entry_with_images, test_journal};
 use crate::plugin::PluginInfo;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -53,7 +53,7 @@ struct Fixture {
 impl Fixture {
     /// A journal with one entry and one picture.
     fn new() -> Self {
-        let db = create_database(":memory:", "test".to_string()).unwrap();
+        let db = test_journal();
         insert_entry_with_images(&db, &picture(PNG)).unwrap();
         Self {
             db,
@@ -135,11 +135,15 @@ fn a_disk_that_becomes_full_changes_nothing() {
     let mut reads = 0;
     let source = move |_: &Path| {
         reads += 1;
-        Some(if reads < 3 { u64::MAX } else { 0 })
+        Some(if reads < 2 { u64::MAX } else { 0 })
     };
     let error = Fixture::new().fails_with(
-        |sink| loop {
-            sink.add(entry("E", &"a".repeat(5_000_000)))?;
+        |sink| {
+            // Store real rows first. Cross the disk recheck boundary on the
+            // rejected entry so the test need not encrypt megabytes of padding.
+            sink.add(picture(PNG))?;
+            sink.add(entry("E", "text"))?;
+            sink.add(entry("Too large", &"a".repeat(8 * 1024 * 1024)))
         },
         |run, db| {
             let disk = DiskGuard::with_source(Path::new("a/b"), Box::new(source));

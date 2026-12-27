@@ -147,13 +147,7 @@ fn validate(headings: &[String]) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::schema::create_database;
-
-    fn journal() -> (tempfile::TempDir, DatabaseConnection) {
-        let dir = tempfile::tempdir().unwrap();
-        let db = create_database(dir.path().join("diary.db"), "pw".to_string()).unwrap();
-        (dir, db)
-    }
+    use crate::db::test_journal;
 
     fn list(headings: &[&str]) -> Vec<String> {
         headings.iter().map(|h| h.to_string()).collect()
@@ -187,7 +181,7 @@ mod tests {
 
     #[test]
     fn test_daily_headings_round_trip_keeps_order_duplicates_and_non_latin_text() {
-        let (_dir, db) = journal();
+        let db = test_journal();
         assert!(get_daily_headings(&db).unwrap().is_empty());
 
         let headings = list(&["Privat", "健康", "Бизнес", "Privat", "<b>&\"quoted\""]);
@@ -202,7 +196,7 @@ mod tests {
 
     #[test]
     fn test_set_daily_headings_returns_the_trimmed_list() {
-        let (_dir, db) = journal();
+        let db = test_journal();
         let stored = set_daily_headings(&db, &list(&["  Health \n"])).unwrap();
         assert_eq!(stored, list(&["Health"]));
         assert_eq!(get_daily_headings(&db).unwrap(), stored);
@@ -210,7 +204,7 @@ mod tests {
 
     #[test]
     fn test_an_empty_list_deletes_the_row() {
-        let (_dir, db) = journal();
+        let db = test_journal();
         set_daily_headings(&db, &list(&["Health"])).unwrap();
         assert!(set_daily_headings(&db, &[]).unwrap().is_empty());
         assert_eq!(row_count(&db), 0);
@@ -219,7 +213,7 @@ mod tests {
 
     #[test]
     fn test_set_daily_headings_accepts_the_limits_and_refuses_one_more() {
-        let (_dir, db) = journal();
+        let db = test_journal();
         // Four bytes and two UTF-16 units for each character: the limit counts code points.
         let longest = "🏃".repeat(MAX_DAILY_HEADING_CHARS);
         let full = vec![longest.clone(); MAX_DAILY_HEADINGS];
@@ -241,7 +235,7 @@ mod tests {
 
     #[test]
     fn test_set_daily_headings_refuses_empty_and_multi_line_headings() {
-        let (_dir, db) = journal();
+        let db = test_journal();
         for empty in ["", "   ", "\n"] {
             assert_eq!(
                 set_daily_headings(&db, &list(&["Health", empty])).unwrap_err(),
@@ -259,7 +253,7 @@ mod tests {
 
     #[test]
     fn test_the_stored_row_does_not_contain_the_heading_text() {
-        let (_dir, db) = journal();
+        let db = test_journal();
         set_daily_headings(&db, &list(&["Therapy"])).unwrap();
         let body = stored_body(&db);
         assert!(!body.windows(7).any(|w| w == b"Therapy"));
@@ -273,7 +267,7 @@ mod tests {
             r#"{"v":1,"headings":"Therapy"}"#,
             "Therapy",
         ] {
-            let (_dir, db) = journal();
+            let db = test_journal();
             store_raw_body(&db, json);
             let before = stored_body(&db);
 

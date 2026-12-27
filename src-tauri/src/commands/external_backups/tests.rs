@@ -20,7 +20,7 @@ use crate::commands::backup_triggers::{
 };
 use crate::commands::journal_recovery::{cancel_inner, finish_inner, prepare_inner};
 use crate::config::{load_journals, save_journals, JournalConfig};
-use crate::db::{create_database, get_all_entries, insert_entry, set_db_setting, DiaryEntry};
+use crate::db::{get_all_entries, insert_entry, set_db_setting, test_password_journal, DiaryEntry};
 
 const SHORT: Duration = Duration::from_millis(300);
 const LONG: Duration = Duration::from_secs(60);
@@ -144,7 +144,7 @@ impl Journal {
         state
             .select_paths(db.clone(), user, Some("test".into()))
             .unwrap();
-        let open = create_database(&db, "pw".into()).unwrap();
+        let open = test_password_journal(&db, "pw");
         insert_entry(&open, &entry("First")).unwrap();
         *state.db.lock().unwrap() = Some(open);
         let store = ExternalStore::new(&state.app_data_dir, "test", &drive).unwrap();
@@ -704,7 +704,7 @@ fn restore_after_journal_switch_is_refused() {
         lock_diary_inner(&j.state).unwrap();
         switch_journal_inner("other".into(), &j.state).unwrap();
         let db = j.state.paths().unwrap().db_path;
-        *j.state.db.lock().unwrap() = Some(create_database(&db, "pw".into()).unwrap());
+        *j.state.db.lock().unwrap() = Some(test_password_journal(&db, "pw"));
     };
     let interrupts: [&(dyn Fn(&Journal) + Sync); 2] = [&relock, &switch];
     for interrupt in interrupts {
@@ -1031,7 +1031,7 @@ impl Recovery {
     fn new(prepare: impl FnOnce(&crate::db::DatabaseConnection)) -> Self {
         let journal = Journal::with_folder(false);
         let source = journal.fixture.path().join("backup-2024-05-01-10h00m00.db");
-        let db = create_database(&source, "old".into()).unwrap();
+        let db = test_password_journal(&source, "old");
         prepare(&db);
         drop(db);
         let folder = journal.fixture.path().join("recovered");

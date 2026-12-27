@@ -28,7 +28,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join, posix, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -53,6 +53,7 @@ export const PLAYWRIGHT_TEST_DIR = './tests/print';
 const VITEST_EXCLUDED_PREFIXES = VITEST_EXCLUDE.map((pattern) => pattern.replace(/\*\*$/, ''));
 const PLAYWRIGHT_PREFIX = `${PLAYWRIGHT_TEST_DIR.replace(/^\.\//, '')}/`;
 
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const baseName = (file) => file.slice(file.lastIndexOf('/') + 1);
 const isUnder = (file, prefix) => file.startsWith(prefix);
 const hasSegment = (file, segment) => file.split('/').includes(segment);
@@ -87,13 +88,15 @@ export function globToRegExp(glob) {
 
 const WDIO_SPEC_MATCHERS = WDIO_SPECS.map(globToRegExp);
 
+const ownedByVitest = (file) =>
+  TEST_FILE.test(baseName(file)) &&
+  !hasSegment(file, 'node_modules') &&
+  !VITEST_EXCLUDED_PREFIXES.some((prefix) => isUnder(file, prefix));
+
 export const RUNNERS = [
   {
     name: 'Vitest (bun run test:coverage)',
-    owns: (file) =>
-      TEST_FILE.test(baseName(file)) &&
-      !hasSegment(file, 'node_modules') &&
-      !VITEST_EXCLUDED_PREFIXES.some((prefix) => isUnder(file, prefix)),
+    owns: ownedByVitest,
   },
   {
     name: 'WebdriverIO E2E (bun run test:e2e)',
@@ -138,7 +141,12 @@ export function scanTrackedFiles(lsFilesZOutput, runners = RUNNERS) {
  * object spread next to a checked property (it could override the property) are reported as
  * problems. Returns a list of problems; an empty list means the rules match.
  */
-export async function findConfigDrift({ vitestConfig, wdioConfig, playwrightConfig }) {
+export async function findConfigDrift({
+  vitestConfig,
+  wdioConfig,
+  playwrightConfig,
+  trackedFiles,
+}) {
   const { default: ts } = await import('typescript');
   const problems = [];
 
@@ -189,10 +197,13 @@ export async function findConfigDrift({ vitestConfig, wdioConfig, playwrightConf
     ts.isShorthandPropertyAssignment(node) ||
     ts.isMethodDeclaration(node);
 
-  /** Every property, at any depth, whose key path ends with `path` (first key anywhere). */
+  // Only ignore project-level filters once we prove the two projects cover
+  // exactly the same files as the root config.
+  const verifiedPartitions = new Set();
   const propertiesAt = (sourceFile, path) => {
     let found = [];
     const visit = (node) => {
+      if (verifiedPartitions.has(node)) return;
       if (isProperty(node) && propertyName(node) === path[0]) found.push(node);
       ts.forEachChild(node, visit);
     };
@@ -254,8 +265,71 @@ export async function findConfigDrift({ vitestConfig, wdioConfig, playwrightConf
     }
   };
 
+  // One project must exclude precisely what the other includes. Both inherit
+  // the root excludes. Reject new filters, dynamic lists and spread overrides.
+  const partitionFilter = (project, key) => {
+    if (!ts.isObjectLiteralExpression(project) || project.properties.length !== 1) return;
+    const [test] = project.properties;
+    if (!ts.isPropertyAssignment(test) || propertyName(test) !== 'test') return;
+    if (!ts.isObjectLiteralExpression(test.initializer)) return;
+    const props = test.initializer.properties;
+    const filters = props.filter((p) => !['name', 'pool', 'benchmark'].includes(propertyName(p)));
+    if (filters.length !== 1) return;
+    const [filter] = filters;
+    if (
+      ts.isPropertyAssignment(filter) &&
+      propertyName(filter) === key &&
+      ts.isIdentifier(filter.initializer)
+    )
+      return filter.initializer.text;
+  };
+
+  const isPartition = (source, projects) => {
+    if (!ts.isPropertyAssignment(projects) || !ts.isArrayLiteralExpression(projects.initializer))
+      return false;
+    const pair = projects.initializer.elements;
+    if (pair.length !== 2) return false;
+    const list = partitionFilter(pair[0], 'exclude');
+    if (!list || partitionFilter(pair[1], 'include') !== list) return false;
+    const declarations = source.statements
+      .filter(ts.isVariableStatement)
+      .flatMap((stmt) => [...stmt.declarationList.declarations])
+      .filter((decl) => ts.isIdentifier(decl.name) && decl.name.text === list);
+    if (declarations.length !== 1) return false;
+    const [decl] = declarations;
+    if (
+      !(decl.parent.flags & ts.NodeFlags.Const) ||
+      !decl.initializer ||
+      !ts.isArrayLiteralExpression(decl.initializer)
+    )
+      return false;
+    const paths = decl.initializer.elements.map(stringValue);
+    return (
+      paths.length > 0 &&
+      new Set(paths).size === paths.length &&
+      paths.every(
+        (value) =>
+          value &&
+          /^[a-zA-Z0-9_./-]+$/.test(value) &&
+          value.split('/').every((part) => part && part !== '.' && part !== '..') &&
+          ownedByVitest(value) &&
+          (!trackedFiles || trackedFiles.has(value)) &&
+          statSync(join(repoRoot, value), { throwIfNoEntry: false })?.isFile(),
+      )
+    );
+  };
+
   const vitest = parse('vitest.config.ts', vitestConfig);
   if (vitest) {
+    const declarations = propertiesAt(vitest, ['test', 'projects']);
+    for (const projects of declarations) {
+      if (declarations.length === 1 && isPartition(vitest, projects))
+        verifiedPartitions.add(projects);
+      else
+        problems.push(
+          'vitest.config.ts: test.projects must partition the root tests with one shared file list',
+        );
+    }
     expectSame(
       'vitest.config.ts: test.exclude',
       readStrings('vitest.config.ts', vitest, ['test', 'exclude'], {
@@ -317,8 +391,6 @@ export function getGitExecutable({ platform = process.platform, env = process.en
 }
 
 async function main() {
-  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
-
   let tracked;
   try {
     tracked = execFileSync(getGitExecutable(), ['ls-files', '-z'], {
@@ -335,6 +407,7 @@ async function main() {
   const configDirFlag = process.argv.indexOf('--config-dir');
   const configDir = configDirFlag === -1 ? repoRoot : process.argv[configDirFlag + 1];
   const drift = await findConfigDrift({
+    trackedFiles: new Set(tracked.split('\0')),
     vitestConfig: readFileSync(join(configDir, 'vitest.config.ts'), 'utf8'),
     wdioConfig: readFileSync(join(configDir, 'wdio.conf.ts'), 'utf8'),
     playwrightConfig: readFileSync(join(configDir, 'playwright.config.ts'), 'utf8'),

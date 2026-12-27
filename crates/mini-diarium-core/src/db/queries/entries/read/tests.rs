@@ -1,11 +1,10 @@
 use super::super::test_support::*;
 use super::super::*;
-use crate::db::schema::create_database;
+use crate::db::test_journal;
 
 #[test]
 fn test_get_entries_by_date_empty() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+    let db = test_journal();
 
     let result = get_entries_by_date(&db, "2024-12-31").unwrap();
     assert!(result.is_empty());
@@ -13,8 +12,7 @@ fn test_get_entries_by_date_empty() {
 
 #[test]
 fn test_get_entry_by_id() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+    let db = test_journal();
 
     let entry = create_test_entry("2024-02-10");
     insert_entry(&db, &entry).unwrap();
@@ -30,8 +28,7 @@ fn test_get_entry_by_id() {
 
 #[test]
 fn test_get_entry_by_id_not_found() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+    let db = test_journal();
 
     let result = get_entry_by_id(&db, 99999).unwrap();
     assert!(result.is_none());
@@ -39,8 +36,7 @@ fn test_get_entry_by_id_not_found() {
 
 #[test]
 fn test_get_all_entry_dates_distinct() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+    let db = test_journal();
 
     insert_entry(&db, &create_test_entry("2024-01-10")).unwrap();
     insert_entry(&db, &create_test_entry("2024-01-05")).unwrap();
@@ -56,8 +52,7 @@ fn test_get_all_entry_dates_distinct() {
 
 #[test]
 fn test_get_all_entries_returns_all_decrypted() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "pw".to_string()).unwrap();
+    let db = test_journal();
     insert_entry(
         &db,
         &DiaryEntry {
@@ -97,8 +92,7 @@ fn test_get_all_entries_returns_all_decrypted() {
 
 #[test]
 fn test_get_all_entries_corrupted_title_returns_error() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "pw".to_string()).unwrap();
+    let db = test_journal();
 
     insert_entry(
         &db,
@@ -135,8 +129,7 @@ fn test_get_all_entries_corrupted_title_returns_error() {
 
 #[test]
 fn test_get_entries_in_range_no_filter() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+    let db = test_journal();
 
     insert_entry(&db, &create_test_entry("2024-01-10")).unwrap();
     insert_entry(&db, &create_test_entry("2024-02-15")).unwrap();
@@ -148,8 +141,7 @@ fn test_get_entries_in_range_no_filter() {
 
 #[test]
 fn test_get_entries_in_range_from_only() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+    let db = test_journal();
 
     insert_entry(&db, &create_test_entry("2024-01-10")).unwrap();
     insert_entry(&db, &create_test_entry("2024-02-15")).unwrap();
@@ -163,8 +155,7 @@ fn test_get_entries_in_range_from_only() {
 
 #[test]
 fn test_get_entries_in_range_to_only() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+    let db = test_journal();
 
     insert_entry(&db, &create_test_entry("2024-01-10")).unwrap();
     insert_entry(&db, &create_test_entry("2024-02-15")).unwrap();
@@ -178,8 +169,7 @@ fn test_get_entries_in_range_to_only() {
 
 #[test]
 fn test_get_entries_in_range_both_bounds() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+    let db = test_journal();
 
     insert_entry(&db, &create_test_entry("2024-01-10")).unwrap();
     insert_entry(&db, &create_test_entry("2024-02-15")).unwrap();
@@ -194,8 +184,7 @@ fn test_get_entries_in_range_both_bounds() {
 
 #[test]
 fn test_get_entries_in_range_no_match() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+    let db = test_journal();
 
     insert_entry(&db, &create_test_entry("2024-01-10")).unwrap();
     insert_entry(&db, &create_test_entry("2024-02-15")).unwrap();
@@ -206,8 +195,7 @@ fn test_get_entries_in_range_no_match() {
 
 #[test]
 fn test_get_entries_in_range_inclusive_bounds() {
-    let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-    let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+    let db = test_journal();
 
     insert_entry(&db, &create_test_entry("2024-01-10")).unwrap();
     insert_entry(&db, &create_test_entry("2024-01-20")).unwrap();

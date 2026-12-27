@@ -63,6 +63,33 @@ pub fn create_database<P: AsRef<std::path::Path>>(
     db_path: P,
     password: String,
 ) -> Result<DatabaseConnection, String> {
+    create_with_password(
+        db_path,
+        password,
+        crate::auth::password::PasswordMethod::wrap_master_key,
+    )
+}
+
+/// Real, independently salted slots for on-disk fixtures that must reopen by password.
+/// Tests of password creation and upgrades use the production constructor directly.
+#[cfg(any(test, feature = "test-support"))]
+pub fn test_password_journal(
+    path: impl AsRef<std::path::Path>,
+    password: &str,
+) -> DatabaseConnection {
+    create_with_password(
+        path,
+        password.to_owned(),
+        crate::auth::password::PasswordMethod::wrap_master_key_for_tests,
+    )
+    .unwrap()
+}
+
+fn create_with_password(
+    db_path: impl AsRef<std::path::Path>,
+    password: String,
+    wrap: impl FnOnce(&crate::auth::password::PasswordMethod, &[u8]) -> Result<Vec<u8>, String>,
+) -> Result<DatabaseConnection, String> {
     let encryption_key = generate_master_key()?;
 
     let conn = open_connection(&db_path)?;
@@ -70,8 +97,7 @@ pub fn create_database<P: AsRef<std::path::Path>>(
     create_schema(&conn)?;
 
     let method = crate::auth::password::PasswordMethod::new(password);
-    let wrapped_key = method
-        .wrap_master_key(encryption_key.as_bytes())
+    let wrapped_key = wrap(&method, encryption_key.as_bytes())
         .map_err(|e| format!("Failed to wrap master key: {}", e))?;
 
     let now = chrono::Utc::now().to_rfc3339();

@@ -14,7 +14,7 @@ use crate::backup::{
     SkipReason, SnapshotMeta, SnapshotOutcome, SnapshotTrigger, UserBackupsDir, MANIFEST_FILE,
 };
 use crate::config::{save_journals, set_user_backups_dir, JournalConfig};
-use crate::db::{create_database, insert_entry, DatabaseConnection, DiaryEntry};
+use crate::db::{insert_entry, test_password_journal, DatabaseConnection, DiaryEntry};
 
 const ID: &str = "0123456789abcdef";
 
@@ -46,7 +46,7 @@ impl Fixture {
             fs::create_dir(dir).unwrap();
         }
         let db_path = journal.join("diary.db");
-        let db = create_database(&db_path, "pw".into()).unwrap();
+        let db = test_password_journal(&db_path, "pw");
         let store = ExternalStore::new(&app, ID, &chosen).unwrap();
         let f = Self {
             tmp,

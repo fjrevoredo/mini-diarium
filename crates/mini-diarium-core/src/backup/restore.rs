@@ -382,7 +382,7 @@ fn reopen_current(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{create_database, insert_entry, DiaryEntry};
+    use crate::db::{create_database, insert_entry, test_password_journal, DiaryEntry};
 
     fn entry(date: &str, title: &str) -> DiaryEntry {
         DiaryEntry {
@@ -440,7 +440,7 @@ mod tests {
     #[test]
     fn test_restore_replaces_the_journal_with_the_snapshots_content() {
         let fixture = Fixture::new("happy-path");
-        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let db = test_password_journal(&fixture.db_path, "password");
         insert_entry(&db, &entry("2024-01-15", "Before")).unwrap();
         create_snapshot(&db, &fixture.ctx(), SnapshotTrigger::Manual).unwrap();
         let target = super::super::list_snapshots(&fixture.backups_dir).unwrap()[0]
@@ -472,7 +472,7 @@ mod tests {
     #[test]
     fn test_restore_brings_back_the_daily_headings_of_the_snapshot() {
         let fixture = Fixture::new("daily-headings");
-        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let db = test_password_journal(&fixture.db_path, "password");
         let before = vec!["Private".to_string(), "Health".to_string()];
         crate::db::set_daily_headings(&db, &before).unwrap();
         create_snapshot(&db, &fixture.ctx(), SnapshotTrigger::Manual).unwrap();
@@ -499,7 +499,7 @@ mod tests {
 
         // Roll a real v12 journal back, the same trick `open.rs`'s own pre-migration test
         // uses: build the current schema, then reverse the v12->v13 migration.
-        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let db = test_password_journal(&fixture.db_path, "password");
         insert_entry(&db, &entry("2024-01-15", "Written before the migration")).unwrap();
         db.conn()
             .execute_batch(
@@ -570,7 +570,7 @@ mod tests {
     #[test]
     fn test_restore_takes_a_verified_safety_snapshot_first() {
         let fixture = Fixture::new("safety-first");
-        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let db = test_password_journal(&fixture.db_path, "password");
         insert_entry(&db, &entry("2024-01-15", "Original")).unwrap();
         create_snapshot(&db, &fixture.ctx(), SnapshotTrigger::Manual).unwrap();
         let target = super::super::list_snapshots(&fixture.backups_dir).unwrap()[0]
@@ -637,7 +637,7 @@ mod tests {
     #[test]
     fn test_restore_rejects_a_snapshot_the_live_key_cannot_decrypt() {
         let fixture = Fixture::new("wrong-key");
-        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let db = test_password_journal(&fixture.db_path, "password");
         insert_entry(&db, &entry("2024-01-15", "Seed")).unwrap();
         create_snapshot(&db, &fixture.ctx(), SnapshotTrigger::Manual).unwrap();
         let target = super::super::list_snapshots(&fixture.backups_dir).unwrap()[0]
@@ -675,7 +675,7 @@ mod tests {
 
     /// Takes one snapshot of a journal with `entries` entries; returns (db, snapshot name).
     fn journal_with_snapshot(fixture: &Fixture, entries: usize) -> (DatabaseConnection, String) {
-        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let db = test_password_journal(&fixture.db_path, "password");
         for i in 0..entries {
             insert_entry(&db, &entry(&format!("2024-01-{:02}", i + 1), "Seed")).unwrap();
         }
@@ -751,7 +751,7 @@ mod tests {
     #[test]
     fn test_restore_rejects_a_pre_v3_snapshot() {
         let fixture = Fixture::new("pre-v3");
-        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let db = test_password_journal(&fixture.db_path, "password");
         insert_entry(&db, &entry("2024-01-15", "Seed")).unwrap();
         create_snapshot(&db, &fixture.ctx(), SnapshotTrigger::Manual).unwrap();
         let target = super::super::list_snapshots(&fixture.backups_dir).unwrap()[0]
@@ -777,7 +777,7 @@ mod tests {
     #[test]
     fn test_restore_refuses_a_snapshot_from_a_newer_app() {
         let fixture = Fixture::new("too-new");
-        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let db = test_password_journal(&fixture.db_path, "password");
         insert_entry(&db, &entry("2024-01-15", "Seed")).unwrap();
         create_snapshot(&db, &fixture.ctx(), SnapshotTrigger::Manual).unwrap();
         let target = super::super::list_snapshots(&fixture.backups_dir).unwrap()[0]
@@ -837,7 +837,7 @@ mod tests {
     #[test]
     fn test_restore_refuses_a_hostile_file_name() {
         let fixture = Fixture::new("traversal");
-        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let db = test_password_journal(&fixture.db_path, "password");
         insert_entry(&db, &entry("2024-01-15", "Seed")).unwrap();
 
         let outcome = restore_from_snapshot(
@@ -865,7 +865,7 @@ mod tests {
         // Task 4.2's contract is that the recovery mechanism itself puts the journal back —
         // which is exactly what this proves.
         let fixture = Fixture::new("rollback");
-        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let db = test_password_journal(&fixture.db_path, "password");
         insert_entry(&db, &entry("2024-01-15", "Safe content")).unwrap();
         let safety = create_snapshot(&db, &fixture.ctx(), SnapshotTrigger::PreRestore)
             .unwrap()
@@ -924,7 +924,7 @@ mod tests {
         // `test_restore_migrates_a_pre_migration_snapshot_to_the_current_schema` uses: the
         // live journal's master key is what the restore's precheck must decrypt the target
         // with, so the target snapshot and the live journal have to share one.
-        let db = create_database(&fixture.db_path, "password".to_string()).unwrap();
+        let db = test_password_journal(&fixture.db_path, "password");
         insert_entry(&db, &entry("2024-01-15", "Restored, pre-migration content")).unwrap();
         db.conn()
             .execute("UPDATE schema_version SET version = 12", [])

@@ -191,6 +191,33 @@ test('findConfigDrift finds no drift in the real runner configs', async () => {
   assert.deepEqual(await findConfigDrift(realConfigs()), []);
 });
 
+test('findConfigDrift rejects gaps and overrides in the Vitest project split', async () => {
+  const configs = realConfigs();
+  for (const [pattern, replacement] of [
+    ['include: forkTests', 'include: otherFiles'],
+    ['include: forkTests', 'include: forkTests, exclude: extra'],
+    ['include: forkTests', '...override'],
+    ['vite.config.test.ts', 'e2e/example.test.ts'],
+    ['vite.config.test.ts', '**/*.test.ts'],
+    ['vite.config.test.ts', './e2e/example.test.ts'],
+    ['vite.config.test.ts', '../outside.test.ts'],
+    ['vite.config.test.ts', '/abs.test.ts'],
+    ['vite.config.test.ts', 'src//missing.test.ts'],
+    ['vite.config.test.ts', 'src/stale.test.ts'],
+    ['projects: [', 'projects: [], projects: ['],
+    [
+      'projects: [',
+      'projects: [{test:{exclude:forkTests}},{test:{include:forkTests}}], projects: [',
+    ],
+    ["'vite.config.test.ts',", "'vite.config.test.ts', 'vite.config.test.ts',"],
+    ['const forkTests', 'const forkTests = ["vite.config.test.ts"]; const forkTests'],
+  ]) {
+    const vitestConfig = configs.vitestConfig.replace(pattern, replacement);
+    const problems = await findConfigDrift({ ...configs, vitestConfig });
+    assert.match(problems[0], /test.projects must partition/, replacement);
+  }
+});
+
 test('findConfigDrift reads the active value, not a commented old value', async () => {
   const wdioConfig = `export const config = {
   // Previous specs: ['./e2e/specs/**/*.spec.ts']

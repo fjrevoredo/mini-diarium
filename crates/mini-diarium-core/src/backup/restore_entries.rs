@@ -414,7 +414,7 @@ mod tests {
     use super::*;
     use crate::backup::{create_snapshot, list_snapshots, BackupContext, SnapshotTrigger};
     use crate::db::{
-        create_database, create_tag as db_create_tag, get_entries_by_date, insert_entry,
+        create_tag as db_create_tag, get_entries_by_date, insert_entry, test_password_journal,
     };
     use std::path::PathBuf;
 
@@ -447,7 +447,7 @@ mod tests {
                 .unwrap();
             let db_path = dir.path().join("diary.db");
             let backups_dir = dir.path().join("backups");
-            let live = create_database(&db_path, "test_password".to_string()).unwrap();
+            let live = test_password_journal(&db_path, "test_password");
             Self {
                 _dir: dir,
                 db_path,

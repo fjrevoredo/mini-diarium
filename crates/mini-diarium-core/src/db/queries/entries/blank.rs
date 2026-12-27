@@ -149,7 +149,7 @@ mod tests {
     use super::super::*;
     use super::*;
     use crate::db::queries::attachments::add_attachment_to_entry;
-    use crate::db::schema::create_database;
+    use crate::db::test_journal;
 
     #[test]
     fn test_is_blank_html_recognises_editor_empty_shells() {
@@ -242,8 +242,7 @@ mod tests {
 
     #[test]
     fn test_entry_is_empty_for_missing_blank_and_content_entries() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         assert_eq!(entry_is_empty(&db, 9999).unwrap(), None);
 
@@ -268,8 +267,7 @@ mod tests {
     /// together with its attachment blobs.
     #[test]
     fn test_entry_is_empty_false_for_attachment_only_entry() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let id = insert_entry(&db, &blank_entry("2024-08-04")).unwrap();
         add_attachment_to_entry(&db, id, "doc.pdf", b"%PDF").unwrap();

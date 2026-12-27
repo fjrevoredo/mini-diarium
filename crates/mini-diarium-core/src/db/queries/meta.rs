@@ -107,8 +107,8 @@ pub fn get_entry_date_word_counts(db: &DatabaseConnection) -> Result<Vec<(String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::schema::{create_database, SCHEMA_VERSION};
     use crate::db::{insert_entry, DiaryEntry};
+    use crate::db::{test_journal, SCHEMA_VERSION};
 
     fn entry(date: &str, word_count: i32) -> DiaryEntry {
         let now = "2024-01-01T00:00:00Z".to_string();
@@ -127,15 +127,13 @@ mod tests {
 
     #[test]
     fn test_read_schema_version_matches_constant() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         assert_eq!(read_schema_version(&db).unwrap(), SCHEMA_VERSION);
     }
 
     #[test]
     fn test_read_engine_versions_returns_sqlite_version() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         let (_user_version, sqlite_version) = read_engine_versions(&db);
         assert!(!sqlite_version.is_empty());
         assert_ne!(sqlite_version, "unknown");
@@ -143,8 +141,7 @@ mod tests {
 
     #[test]
     fn test_get_entry_date_word_counts_orders_and_sums() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         insert_entry(&db, &entry("2024-01-02", 5)).unwrap();
         insert_entry(&db, &entry("2024-01-01", 3)).unwrap();
         insert_entry(&db, &entry("2024-01-01", 7)).unwrap();
@@ -161,15 +158,13 @@ mod tests {
 
     #[test]
     fn test_get_entry_date_word_counts_empty() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         assert!(get_entry_date_word_counts(&db).unwrap().is_empty());
     }
 
     #[test]
     fn test_read_content_counts_empty_db() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let counts = read_content_counts(&db).unwrap();
         assert_eq!(counts.tags, 0);
@@ -191,8 +186,7 @@ mod tests {
         use crate::db::queries::EntryMetadata;
         use crate::db::set_entry_locked;
 
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         // Two entries via the normal path (both get a preview_enc), one of them locked
         // and one carrying encrypted metadata.

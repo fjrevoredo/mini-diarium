@@ -165,8 +165,7 @@ mod tests {
 
     #[test]
     fn test_update_entry_by_id() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let entry = create_test_entry("2024-02-10");
         insert_entry(&db, &entry).unwrap();
@@ -187,8 +186,7 @@ mod tests {
 
     #[test]
     fn test_update_nonexistent_entry() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let entry = DiaryEntry {
             id: 99999,
@@ -209,8 +207,7 @@ mod tests {
 
     #[test]
     fn test_save_entry_extracts_images_atomically() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let entry = create_test_entry("2024-09-01");
         insert_entry(&db, &entry).unwrap();
@@ -251,8 +248,7 @@ mod tests {
 
     #[test]
     fn test_save_entry_no_images_unchanged() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let entry = create_test_entry("2024-09-02");
         insert_entry(&db, &entry).unwrap();
@@ -276,8 +272,7 @@ mod tests {
 
     #[test]
     fn test_save_entry_idempotent_same_image() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let entry = create_test_entry("2024-09-03");
         insert_entry(&db, &entry).unwrap();
@@ -360,8 +355,7 @@ mod tests {
 
     #[test]
     fn test_save_entry_remove_image() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let entry = create_test_entry("2024-09-04");
         insert_entry(&db, &entry).unwrap();
@@ -385,8 +379,7 @@ mod tests {
 
     #[test]
     fn test_save_entry_metadata_preserved() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let entry = create_test_entry("2024-09-05");
         insert_entry(&db, &entry).unwrap();
@@ -408,8 +401,7 @@ mod tests {
     /// resolved to data URLs by resolve_image_refs_in_entries.
     #[test]
     fn test_entry_with_two_images_both_resolved_in_print() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let entry = create_test_entry("2025-01-01");
         insert_entry(&db, &entry).unwrap();
@@ -462,8 +454,7 @@ mod tests {
     /// must both resolve correctly after being stored and retrieved.
     #[test]
     fn test_two_figure_wrapped_images_both_resolved() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let entry = create_test_entry("2025-02-01");
         insert_entry(&db, &entry).unwrap();

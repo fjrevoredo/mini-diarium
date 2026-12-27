@@ -88,7 +88,7 @@ pub fn get_custom_font_weight_data(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::schema::create_database;
+    use crate::db::test_journal;
 
     fn ttf() -> Vec<u8> {
         vec![0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
@@ -97,8 +97,7 @@ mod tests {
 
     #[test]
     fn test_upsert_list_and_get() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         assert!(list_custom_font_rows(&db).unwrap().is_empty());
 
@@ -119,8 +118,7 @@ mod tests {
 
     #[test]
     fn test_upsert_replaces_and_delete_removes_all() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let orig = vec![0x00, 0x01, 0x00, 0x00, 0xAA];
         let updated = vec![0x00, 0x01, 0x00, 0x00, 0xBB];

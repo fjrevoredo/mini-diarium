@@ -426,7 +426,7 @@ fn load_auto_key(state: &DiaryState) -> Result<[u8; 32], String> {
 mod tests {
     use super::*;
     use crate::commands::auth::test_helpers::make_state;
-    use crate::db::{create_database, insert_entry, DiaryEntry};
+    use crate::db::{insert_entry, test_password_journal, DiaryEntry};
 
     fn entry(title: &str) -> DiaryEntry {
         DiaryEntry {
@@ -458,7 +458,7 @@ mod tests {
     ) {
         let (fixture, state, db_path, backups_dir) = make_state(name);
 
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path, "test_password");
         insert_entry(&db, &entry("Inspected")).unwrap();
         backup::create_snapshot(
             &db,

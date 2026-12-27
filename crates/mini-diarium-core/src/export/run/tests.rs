@@ -173,7 +173,7 @@ fn markdown_with_inline_pictures_is_the_same_as_before() {
 #[test]
 fn an_empty_journal_gives_a_complete_file() {
     let setup = Setup {
-        journal: OpenJournal::new(create_database(":memory:", "test".to_string()).unwrap()),
+        journal: OpenJournal::new(crate::db::test_journal()),
         ..Setup::without_files()
     };
     assert_eq!(setup.run(&JsonExporter), Ok(0));
@@ -191,7 +191,7 @@ fn an_exported_json_file_can_be_imported() {
 
     let setup = Setup::without_files();
     setup.run(&JsonExporter).unwrap();
-    let target = create_database(":memory:", "test".to_string()).unwrap();
+    let target = crate::db::test_journal();
     let run = ImportRun::start(Arc::new(MiniDiaryImporter), &setup.file(), Arc::default()).unwrap();
     let result = run.store(&target, Unreadable::Refuse).unwrap();
     // One entry of the journal has no title and no text.

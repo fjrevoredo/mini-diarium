@@ -117,7 +117,7 @@ mod tests {
     use super::*;
     use crate::commands::auth::test_helpers::make_state;
     use crate::commands::auth::{lock_diary_inner, DiaryState};
-    use crate::db::create_database;
+    use crate::db::test_password_journal;
     use std::cell::Cell;
     use std::sync::Arc;
 
@@ -141,7 +141,7 @@ mod tests {
     fn test_background_panic_locks_a_journal_whose_db_mutex_is_poisoned() {
         let (_fixture, state, db_path, _backups) = make_state("background_panic");
         let state = Arc::new(state);
-        *state.db.lock().unwrap() = Some(create_database(&db_path, "test".to_string()).unwrap());
+        *state.db.lock().unwrap() = Some(test_password_journal(&db_path, "test"));
 
         let (result, locked) = panic_holding_db(&state);
 
@@ -152,8 +152,10 @@ mod tests {
         drop(db_state);
 
         // The journal can be unlocked again.
-        *state.db.lock().unwrap() =
-            Some(create_database(db_path.with_file_name("again.db"), "test".to_string()).unwrap());
+        *state.db.lock().unwrap() = Some(test_password_journal(
+            db_path.with_file_name("again.db"),
+            "test",
+        ));
         assert!(state.db.lock().unwrap().is_some());
     }
 

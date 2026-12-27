@@ -171,7 +171,7 @@ fn tags_of(map: &Map) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::create_database;
+    use crate::db::test_journal;
     use crate::import::{collect_entries, ImportRun, Unreadable};
     use crate::job::{JobControl, ERR_CANCELLED};
     use std::io::Write;
@@ -360,7 +360,7 @@ fn parse() {
             format!("fn parse() {{ for entry in {entries} {{ add_entry(entry); }} }}"),
             format!("fn parse(content) {{ {entries} }}"),
         ] {
-            let db = create_database(":memory:", "test".to_string()).unwrap();
+            let db = test_journal();
             let file = tempfile::NamedTempFile::new().unwrap();
             let run = ImportRun::start(Arc::new(plugin(&source)), file.path(), Arc::default());
             let result = run.unwrap().store(&db, Unreadable::Refuse).unwrap();
@@ -438,7 +438,7 @@ fn parse() {
 
     #[test]
     fn a_cancel_of_an_endless_script_is_the_result_of_the_import() {
-        let db = create_database(":memory:", "test".to_string()).unwrap();
+        let db = test_journal();
         let file = tempfile::NamedTempFile::new().unwrap();
         let job = Arc::new(JobControl::default());
         let source = r#"fn parse() { loop { try { add_entry(#{ date: "2024-01-01", title: "a" }); } catch { } } }"#;

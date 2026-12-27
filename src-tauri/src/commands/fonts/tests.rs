@@ -148,7 +148,7 @@ fn list_fonts_in_dir_sorts_and_deduplicates() {
 fn make_test_db() -> DatabaseConnection {
     // A real in-memory v13 database (with the actual `custom_fonts` table) so the
     // font helpers run against the production schema, not a hand-rolled one.
-    crate::db::create_database(":memory:", "test".to_string()).unwrap()
+    crate::db::test_journal()
 }
 
 fn ttf_bytes() -> Vec<u8> {

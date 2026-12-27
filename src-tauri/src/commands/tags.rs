@@ -125,7 +125,7 @@ pub async fn get_entry_dates_by_tag(tag_id: i64, app: AppHandle) -> Result<Vec<S
 mod tests {
     use super::*;
     use crate::commands::auth::DiaryState;
-    use crate::db::{create_database, DiaryEntry};
+    use crate::db::{test_journal, DiaryEntry};
     use std::path::PathBuf;
 
     fn state_with_db(db: crate::db::DatabaseConnection, name: &str) -> DiaryState {
@@ -156,8 +156,7 @@ mod tests {
 
     #[test]
     fn test_add_tag_to_locked_entry_is_rejected() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         let session = db.session_id().to_string();
         let entry_id = insert_entry_return_id(&db, "2024-06-01");
         let tag = db::create_tag(&db, "work").unwrap();
@@ -175,8 +174,7 @@ mod tests {
 
     #[test]
     fn test_remove_tag_from_locked_entry_is_rejected() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         let session = db.session_id().to_string();
         let entry_id = insert_entry_return_id(&db, "2024-06-02");
         let tag = db::create_tag(&db, "personal").unwrap();
@@ -196,8 +194,7 @@ mod tests {
 
     #[test]
     fn test_add_tag_to_unlocked_entry_succeeds() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         let session = db.session_id().to_string();
         let entry_id = insert_entry_return_id(&db, "2024-06-03");
         let tag = db::create_tag(&db, "idea").unwrap();
@@ -213,14 +210,12 @@ mod tests {
     #[test]
     fn test_stale_session_tag_mutation_rejected_across_matching_entry_ids() {
         // Two distinct journals both have entry_id = 1 and tag_id = 1.
-        let tmp_a = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let tmp_b = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db_a = create_database(tmp_a.path().to_str().unwrap(), "a".into()).unwrap();
+        let db_a = test_journal();
         let session_a = db_a.session_id().to_string();
         let entry_a = insert_entry_return_id(&db_a, "2024-06-04");
         let tag_a = db::create_tag(&db_a, "alpha").unwrap();
 
-        let db_b = create_database(tmp_b.path().to_str().unwrap(), "b".into()).unwrap();
+        let db_b = test_journal();
         let entry_b = insert_entry_return_id(&db_b, "2024-06-04");
         let tag_b = db::create_tag(&db_b, "bravo").unwrap();
         assert_eq!(entry_a, entry_b);

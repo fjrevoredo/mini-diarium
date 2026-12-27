@@ -185,8 +185,7 @@ mod db_tests {
 
     #[test]
     fn empty_query_returns_empty_results() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let resp = search_entries(&db, "").unwrap();
         assert!(resp.results.is_empty());
         assert_eq!(resp.total_matches, 0);
@@ -194,8 +193,7 @@ mod db_tests {
 
     #[test]
     fn whitespace_only_query_returns_empty_results() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let resp = search_entries(&db, "   ").unwrap();
         assert!(resp.results.is_empty());
         assert_eq!(resp.total_matches, 0);
@@ -203,8 +201,7 @@ mod db_tests {
 
     #[test]
     fn returns_matching_entries_with_correct_total_and_snippet() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = crate::db::test_journal();
         insert_entry(
             &db,
             &make_entry(
@@ -234,8 +231,7 @@ mod db_tests {
 
     #[test]
     fn results_are_sorted_newest_first() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = crate::db::test_journal();
         insert_entry(&db, &make_entry("2024-01-01", "Old", "<p>needle</p>")).unwrap();
         insert_entry(&db, &make_entry("2024-12-31", "New", "<p>needle</p>")).unwrap();
 

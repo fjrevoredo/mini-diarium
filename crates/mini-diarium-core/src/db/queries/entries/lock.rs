@@ -64,12 +64,11 @@ pub fn is_entry_locked(db: &DatabaseConnection, id: i64) -> Result<bool, String>
 mod tests {
     use super::super::test_support::*;
     use super::super::*;
-    use crate::db::schema::create_database;
+    use crate::db::test_journal;
 
     #[test]
     fn test_set_entry_locked_round_trips() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         insert_entry(&db, &create_test_entry("2024-05-01")).unwrap();
         let id = db.conn().last_insert_rowid();
@@ -90,8 +89,7 @@ mod tests {
 
     #[test]
     fn test_set_entry_locked_missing_id_errors() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let err = set_entry_locked(&db, 9999, true).unwrap_err();
         assert!(err.contains("No entry found with id"), "got: {}", err);
@@ -99,16 +97,14 @@ mod tests {
 
     #[test]
     fn test_is_entry_locked_missing_id_is_false() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         assert!(!is_entry_locked(&db, 9999).unwrap());
     }
 
     #[test]
     fn test_locked_preserved_across_content_save() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         insert_entry(&db, &create_test_entry("2024-05-02")).unwrap();
         let id = db.conn().last_insert_rowid();
@@ -128,7 +124,6 @@ mod tests {
 
     /// A locked entry with a tag and an attachment, plus a second tag not yet on it.
     struct LockedFixture {
-        _tmp: tempfile::NamedTempFile,
         db: DatabaseConnection,
         id: i64,
         tag_on_entry: i64,
@@ -140,8 +135,7 @@ mod tests {
         use crate::db::queries::attachments::add_attachment_to_entry;
         use crate::db::queries::tags::{add_tag_to_entry, create_tag};
 
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         let id = insert_entry(&db, &create_test_entry("2024-05-03")).unwrap();
         let tag_on_entry = create_tag(&db, "kept").unwrap().id;
         let other_tag = create_tag(&db, "other").unwrap().id;
@@ -151,7 +145,6 @@ mod tests {
             .id;
         set_entry_locked(&db, id, true).unwrap();
         LockedFixture {
-            _tmp: tmp,
             db,
             id,
             tag_on_entry,
@@ -322,8 +315,7 @@ mod tests {
     /// A missing entry is not "locked": each write keeps its own not-found result.
     #[test]
     fn test_lock_check_passes_missing_entry_through() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         assert!(ensure_entry_unlocked(&db, 9999).is_ok());
         assert!(!delete_entry_by_id(&db, 9999).unwrap());
     }
