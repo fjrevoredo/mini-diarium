@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub(crate) mod win_atomic;
 
 const CONFIG_FILE: &str = "config.json";
+const CONFIG_LOCK_FILE: &str = ".config.lock";
 const MAX_TEMP_ATTEMPTS: usize = 16;
 const ERR_CONFIG_READ: &str = "Could not read the journal configuration";
 
@@ -124,6 +125,32 @@ fn read_config_for_update_unlocked(
     }
 }
 
+/// Acquires an OS-level exclusive advisory/mandatory file lock on `{app_data_dir}/.config.lock`
+/// (`LockFileEx` on Windows, `flock` on Unix) so two separate processes sharing one `app_data_dir`
+/// cannot interleave read-modify-replace transactions on `config.json`.
+///
+/// Returns `Ok(None)` if `app_data_dir` itself does not exist yet so callers preserve the
+/// existing missing-directory error contract without creating directories implicitly.
+fn acquire_cross_process_config_lock(app_data_dir: &Path) -> Result<Option<File>, String> {
+    if !app_data_dir.is_dir() {
+        return Ok(None);
+    }
+    let lock_path = app_data_dir.join(CONFIG_LOCK_FILE);
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true).write(true).create(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let file = opts
+        .open(&lock_path)
+        .map_err(|e| format!("Failed to open configuration lock file: {e}"))?;
+    file.lock()
+        .map_err(|e| format!("Failed to acquire cross-process configuration lock: {e}"))?;
+    Ok(Some(file))
+}
+
 /// Runs a serialized read-validate-modify-replace transaction on `{app_data_dir}/config.json`.
 ///
 /// The closure returns `Ok((dirty, value))`. When `dirty` is `true`, the updated configuration
@@ -140,6 +167,7 @@ where
     // Check destination type/symlink/read-only before reading so symlinks are never followed
     // and non-regular/read-only destinations surface their specific errors.
     inspect_destination(&app_data_dir.join(CONFIG_FILE))?;
+    let _os_lock = acquire_cross_process_config_lock(app_data_dir)?;
     let mut cfg = read_config_for_update_unlocked(app_data_dir, missing)?;
     let (dirty, value) = mutate(&mut cfg.0)?;
     if dirty {

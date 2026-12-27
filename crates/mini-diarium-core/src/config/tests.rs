@@ -921,6 +921,7 @@ fn dir_entry_names(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name != CONFIG_LOCK_FILE)
         .collect();
     names.sort();
     names
@@ -1456,4 +1457,52 @@ fn test_concurrent_rename_and_backup_prefs_preserve_all_fields() {
     assert_eq!(f1.user_backups_enabled, Some(false));
     assert_eq!(f1.auto_key.as_deref(), Some(key.as_str()));
     assert_eq!(f2.auto_key.as_deref(), Some("ef".repeat(32).as_str()));
+}
+
+#[test]
+fn test_cross_process_config_lock_serializes_external_writer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
+    let key = "99".repeat(32);
+    save_journals(
+        &dir,
+        &[local_only_journal(&dir, "j1", "Initial", &key)],
+        "j1",
+    )
+    .unwrap();
+
+    // Hold the OS file lock directly (simulating a second process).
+    let ext_lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join(CONFIG_LOCK_FILE))
+        .unwrap();
+    ext_lock.lock().unwrap();
+
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let dir_clone = dir.clone();
+    let writer = std::thread::spawn(move || {
+        rename_journal(&dir_clone, "j1", "AfterLock".to_string()).unwrap();
+        done_tx.send(()).unwrap();
+    });
+
+    // While the external OS lock is held, the writer must block rather than clobber config.
+    assert!(
+        done_rx
+            .recv_timeout(std::time::Duration::from_millis(120))
+            .is_err(),
+        "writer should wait on the cross-process lock"
+    );
+
+    drop(ext_lock);
+    done_rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("writer should complete once cross-process lock is released");
+    writer.join().unwrap();
+
+    let loaded = strict_journals(&dir).unwrap();
+    assert_eq!(loaded[0].name, "AfterLock");
+    assert_eq!(loaded[0].auto_key.as_deref(), Some(key.as_str()));
 }
