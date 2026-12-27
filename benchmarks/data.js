@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798384657608,
+  "lastUpdate": 1798385242025,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42758,6 +42758,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 551000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "5bd81f19d7980627193a9c74d49259c0dcae452f",
+          "message": "fix(search): capture admission counters before queueing blocking worker",
+          "timestamp": "2026-12-27T16:11:23+01:00",
+          "tree_id": "6b8006dbe761f6c389ac70205f5370df172a4806",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/5bd81f19d7980627193a9c74d49259c0dcae452f"
+        },
+        "date": 1798385240486,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 568000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
