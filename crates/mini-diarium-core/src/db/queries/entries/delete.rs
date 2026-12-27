@@ -63,12 +63,11 @@ mod tests {
     use crate::db::queries::attachments::{
         add_attachment_to_entry, list_entry_attachments, read_attachment_bytes,
     };
-    use crate::db::schema::create_database;
+    use crate::db::test_journal;
 
     #[test]
     fn test_delete_entry_by_id() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let entry = create_test_entry("2024-04-01");
         insert_entry(&db, &entry).unwrap();
@@ -83,8 +82,7 @@ mod tests {
 
     #[test]
     fn test_delete_entry_by_id_not_found() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let deleted = delete_entry_by_id(&db, 99999).unwrap();
         assert!(!deleted);
@@ -93,8 +91,7 @@ mod tests {
     #[test]
     fn test_raw_entry_delete_is_blocked_by_attachment_link() {
         // An older app deletes with a plain `DELETE FROM entries`; it must fail, not cascade.
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let entry = create_test_entry("2024-09-05");
         insert_entry(&db, &entry).unwrap();
@@ -129,8 +126,7 @@ mod tests {
 
     #[test]
     fn test_delete_entry_cleans_up_images() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let entry = create_test_entry("2024-09-06");
         insert_entry(&db, &entry).unwrap();
@@ -154,8 +150,7 @@ mod tests {
 
     #[test]
     fn test_delete_entry_keeps_shared_images() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         // Create two entries sharing the same image via the image store
         let e1 = create_test_entry("2024-09-07");

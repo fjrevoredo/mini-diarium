@@ -206,6 +206,8 @@ sealed (`pub(crate)`); the names below are re-exported at `db`.
 
 ### Open / create (unlock)
 - `create_database`, `create_database_auto`
+- `test_password_journal(path)` (tests and `test-support` only) creates a fresh password journal at the minimum accepted cost for backup fixtures. Use `fixture_password()` to reopen these journals in the same test process.
+- `test_journal()` (tests and `test-support` only) creates a fresh in-memory encrypted local-key journal for tests that never reopen it or inspect password slots.
 - `open_database`, `open_database_auto`, `open_database_with_keypair`
 
 ### Entry CRUD

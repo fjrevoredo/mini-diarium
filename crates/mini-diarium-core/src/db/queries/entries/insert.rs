@@ -90,13 +90,12 @@ pub(crate) fn insert_entry_with_pictures(
 mod tests {
     use super::super::test_support::*;
     use super::super::*;
-    use crate::db::schema::create_database;
+    use crate::db::{test_journal, test_password_journal};
     use rusqlite::params;
 
     #[test]
     fn test_insert_and_get_entries_by_date() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let entry = create_test_entry("2024-01-15");
         insert_entry(&db, &entry).unwrap();
@@ -117,8 +116,7 @@ mod tests {
 
     #[test]
     fn test_multiple_entries_same_date() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let mut entry1 = create_test_entry("2024-01-15");
         entry1.title = "First entry".to_string();
@@ -140,7 +138,7 @@ mod tests {
     #[test]
     fn test_entry_encryption() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
 
         let entry = create_test_entry("2024-06-01");
         insert_entry(&db, &entry).unwrap();
@@ -165,8 +163,7 @@ mod tests {
 
     #[test]
     fn test_insert_normalizes_whitespace_family_to_none() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         let entry = DiaryEntry {
             id: 0,
             date: "2024-08-01".to_string(),
@@ -191,8 +188,7 @@ mod tests {
 
     #[test]
     fn test_insert_normalizes_size_too_high() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         let entry = DiaryEntry {
             id: 0,
             date: "2024-08-02".to_string(),
@@ -218,8 +214,7 @@ mod tests {
 
     #[test]
     fn test_insert_normalizes_size_too_low() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
         let entry = DiaryEntry {
             id: 0,
             date: "2024-08-03".to_string(),
@@ -246,7 +241,7 @@ mod tests {
     #[test]
     fn test_metadata_encrypted_at_rest() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
 
         let secret_family = "SecretTestFontFamily";
         let entry = DiaryEntry {
@@ -289,8 +284,7 @@ mod tests {
 
     #[test]
     fn test_insert_entry_with_images_extracts_and_returns_id() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let mut entry = create_test_entry("2024-10-01");
         entry.text = tiny_png_html();
@@ -328,8 +322,7 @@ mod tests {
 
     #[test]
     fn test_insert_entry_with_images_rolls_back_with_failing_outer_unit() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let mut entry = create_test_entry("2024-10-03");
         entry.text = tiny_png_html();
@@ -355,8 +348,7 @@ mod tests {
 
     #[test]
     fn test_insert_entry_with_images_no_images_unchanged() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let mut entry = create_test_entry("2024-10-02");
         entry.text = "<p>Just text, no images.</p>".to_string();

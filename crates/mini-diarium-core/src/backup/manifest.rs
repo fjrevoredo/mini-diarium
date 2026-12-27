@@ -219,7 +219,9 @@ fn adopted_creation_time(store: &impl SnapshotStore, file: &StoredSnapshot) -> D
 mod tests {
     use super::*;
     use crate::backup::store::FsSnapshotStore;
-    use crate::db::{create_database, create_tag, insert_auth_slot, insert_entry, DiaryEntry};
+    use crate::db::{
+        create_tag, insert_auth_slot, insert_entry, test_password_journal, DiaryEntry,
+    };
 
     fn entry(date: &str, title: &str, text: &str) -> DiaryEntry {
         DiaryEntry {
@@ -267,7 +269,7 @@ mod tests {
     fn test_corrupt_manifest_is_rebuilt_from_disk() {
         let dir = tempfile::tempdir().unwrap();
         let db_path = dir.path().join("diary.db");
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("2024-01-15", "Title", "Body")).unwrap();
 
         let backups = dir.path().join("backups");
@@ -331,7 +333,7 @@ mod tests {
     fn test_legacy_backups_are_adopted_into_the_manifest() {
         let dir = tempfile::tempdir().unwrap();
         let db_path = dir.path().join("diary.db");
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("2024-01-15", "First", "Body")).unwrap();
         insert_entry(&db, &entry("2024-03-20", "Second", "Body")).unwrap();
         drop(db);
@@ -386,7 +388,7 @@ mod tests {
         // it reaches the plaintext sidecar.
         let dir = tempfile::tempdir().unwrap();
         let db_path = dir.path().join("diary.db");
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
 
         let secrets = [
             "MyPrivateJournalName",

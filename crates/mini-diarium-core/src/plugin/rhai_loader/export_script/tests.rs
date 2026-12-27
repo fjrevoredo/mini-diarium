@@ -1,5 +1,5 @@
 use super::*;
-use crate::db::{create_database, insert_entry, DatabaseConnection};
+use crate::db::{insert_entry, test_journal, DatabaseConnection};
 use crate::disk::ERR_DISK_SPACE;
 use crate::export::test_support::{
     entry, export_text, export_to_a_disk_that_fills, journal, OpenJournal,
@@ -161,7 +161,7 @@ fn an_error_of_the_script_is_reported() {
 }
 
 fn journal_with_texts(count: usize, bytes: usize) -> DatabaseConnection {
-    let db = create_database(":memory:", "test".to_string()).unwrap();
+    let db = test_journal();
     let text = "x".repeat(bytes);
     for _ in 0..count {
         insert_entry(&db, &entry("2024-01-01", "", &text)).unwrap();

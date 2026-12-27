@@ -487,7 +487,7 @@ fn redact_json_strings(value: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{create_database, insert_entry, DiaryEntry};
+    use crate::db::{insert_entry, test_password_journal, DiaryEntry};
     use std::fs;
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
@@ -535,7 +535,7 @@ mod tests {
     #[test]
     fn test_build_debug_dump_empty_db() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let app_dir = temp_dir("debug_empty");
         let backups = temp_dir("debug_empty_bk");
 
@@ -555,7 +555,7 @@ mod tests {
     #[test]
     fn test_build_debug_dump_with_entries() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         insert_entry(&db, &sample_entry("2024-01-01")).unwrap();
         let locked_id = insert_entry(&db, &sample_entry("2024-01-02")).unwrap();
         crate::db::set_entry_locked(&db, locked_id, true).unwrap();
@@ -581,7 +581,7 @@ mod tests {
     #[test]
     fn test_build_debug_dump_writes_file() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let app_dir = temp_dir("debug_write");
         let backups = temp_dir("debug_write_bk");
         let out = app_dir.join("dump.json");
@@ -603,7 +603,7 @@ mod tests {
     #[test]
     fn test_build_debug_dump_auth_methods_carry_no_label() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let app_dir = temp_dir("debug_auth");
         let backups = temp_dir("debug_auth_bk");
 
@@ -632,7 +632,7 @@ mod tests {
             message: r"opened \\private-server\share\diary.db".into(),
         });
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let app_dir = temp_dir("debug_leaks");
         let backups = temp_dir("debug_leaks_bk");
 
@@ -703,7 +703,7 @@ mod tests {
     #[test]
     fn test_schema_version_reports_the_database_not_the_constant() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let app_dir = temp_dir("debug_schema");
         let backups = temp_dir("debug_schema_bk");
 
@@ -738,7 +738,7 @@ mod tests {
     #[test]
     fn test_journal_summary_flags_a_non_default_db_filename() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let app_dir = temp_dir("debug_dbname");
         let backups = temp_dir("debug_dbname_bk");
 
@@ -782,7 +782,7 @@ mod tests {
     #[test]
     fn test_plugin_file_count_reads_the_central_plugins_dir() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let app_dir = temp_dir("debug_pluginfiles");
         let backups = temp_dir("debug_pluginfiles_bk");
 
@@ -829,7 +829,7 @@ mod tests {
     #[test]
     fn test_client_state_is_forwarded_and_ui_logs_redacted() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let app_dir = temp_dir("debug_client");
         let backups = temp_dir("debug_client_bk");
 
@@ -866,7 +866,7 @@ mod tests {
     #[test]
     fn test_plugins_report_kind_from_their_list() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let app_dir = temp_dir("debug_plugins");
         let backups = temp_dir("debug_plugins_bk");
 
@@ -894,7 +894,7 @@ mod tests {
     #[test]
     fn test_plugin_failures_carry_no_text_of_the_script() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "pass".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let app_dir = temp_dir("debug_plugin_failures");
         let backups = temp_dir("debug_plugin_failures_bk");
         let plugins_dir = app_dir.join("plugins");

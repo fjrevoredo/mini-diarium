@@ -379,7 +379,7 @@ pub(crate) fn snapshot_before_destructive(state: &DiaryState, operation: &'stati
 mod tests {
     use super::*;
     use crate::commands::auth::test_helpers::make_state;
-    use crate::db::{create_database, insert_entry, DiaryEntry};
+    use crate::db::{create_database, insert_entry, test_password_journal, DiaryEntry};
 
     fn entry(title: &str) -> DiaryEntry {
         DiaryEntry {
@@ -460,7 +460,7 @@ mod tests {
     #[test]
     fn test_taking_the_connection_locks_the_journal_before_the_snapshot_finishes() {
         let (_fixture, state, db_path, _backups) = make_state("snapshot_takes_conn");
-        let db = create_database(&db_path, "test".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("Seed")).unwrap();
         *state.db.lock().unwrap() = Some(db);
 
@@ -506,7 +506,7 @@ mod tests {
     /// can be unlocked again, the receiver already fired, and no snapshot written.
     fn assert_lock_survives_poison(name: &str, poisoned: impl FnOnce(&DiaryState)) {
         let (_fixture, state, db_path, backups_dir) = make_state(name);
-        let db = create_database(&db_path, "test".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("Seed")).unwrap();
         *state.db.lock().unwrap() = Some(db);
 
@@ -530,8 +530,7 @@ mod tests {
         );
 
         // The journal can be unlocked again.
-        *state.db.lock().unwrap() =
-            Some(create_database(db_path.with_file_name("again.db"), "test".to_string()).unwrap());
+        *state.db.lock().unwrap() = Some(test_password_journal(db_path.with_file_name("again.db")));
     }
 
     #[test]
@@ -547,7 +546,7 @@ mod tests {
     #[test]
     fn test_snapshot_detached_skips_snapshot_when_backup_ops_is_poisoned() {
         let (_fixture, state, db_path, backups_dir) = make_state("detached_poison_backup_ops");
-        let db = create_database(&db_path, "test".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("Seed")).unwrap();
         poison(&state.backup_ops);
 
@@ -581,7 +580,7 @@ mod tests {
     #[test]
     fn test_destructive_snapshot_runs_before_the_operation_and_is_verified() {
         let (_fixture, state, db_path, backups_dir) = make_state("snapshot_destructive");
-        let db = create_database(&db_path, "test".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("Before reset")).unwrap();
         *state.db.lock().unwrap() = Some(db);
 
@@ -621,7 +620,7 @@ mod tests {
         use crate::commands::auth::test_helpers::assert_serializes_on_backup_ops;
 
         let (_fixture, state, db_path, _backups) = make_state("trigger_ops_lock_unlock");
-        let db = create_database(&db_path, "test".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("Seed")).unwrap();
         *state.db.lock().unwrap() = Some(db);
 
@@ -630,7 +629,7 @@ mod tests {
         });
 
         let (_fixture2, state2, db_path2, _backups2) = make_state("trigger_ops_lock_destructive");
-        let db2 = create_database(&db_path2, "test".to_string()).unwrap();
+        let db2 = test_password_journal(&db_path2);
         insert_entry(&db2, &entry("Seed")).unwrap();
         *state2.db.lock().unwrap() = Some(db2);
 
@@ -644,7 +643,7 @@ mod tests {
         use crate::commands::auth::test_helpers::assert_serializes_on_backup_ops;
 
         let (_fixture, state, db_path, _backups) = make_state("trigger_ops_lock_detached");
-        let db = create_database(&db_path, "test".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("Seed")).unwrap();
 
         // Calls `snapshot_detached` directly, bypassing `take_connection_and_snapshot`'s own
@@ -671,7 +670,7 @@ mod tests {
     #[test]
     fn test_lock_snapshot_waits_for_delete_after_the_unlocked_check() {
         let (_fixture, state, db_path, backups_dir) = make_state("lock_waits_for_delete");
-        let db = create_database(&db_path, "test".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("Seed")).unwrap();
         let file_name = {
             let ctx =
@@ -759,7 +758,7 @@ mod tests {
         let (fixture, state, db_path, backups_dir) = make_state(name);
         // With a wrong key, the check of the new snapshot cannot decrypt the entry and refuses it.
         let key = crate::crypto::cipher::Key::from_slice(&[9u8; 32]).unwrap();
-        let db = create_database(&db_path, "test".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("Seed")).unwrap();
         let db = db.with_key(key);
         std::fs::create_dir_all(&state.app_data_dir).unwrap();
@@ -819,7 +818,7 @@ mod tests {
 
         let db = crate::db::open_database(
             &paths.db_path,
-            "test".to_string(),
+            crate::db::fixture_password(),
             paths.safety_backups.as_path(),
         )
         .unwrap();
@@ -909,7 +908,7 @@ mod tests {
         std::fs::remove_dir(paths.user_backups.join("manifest.json.tmp")).unwrap();
         let db = crate::db::open_database(
             &paths.db_path,
-            "test".to_string(),
+            crate::db::fixture_password(),
             paths.safety_backups.as_path(),
         )
         .unwrap();
@@ -941,7 +940,7 @@ mod tests {
     #[test]
     fn test_trigger_and_ipc_backup_ops_lock_order_completes_after_release() {
         let (_fixture, state, db_path, _backups) = make_state("trigger_ipc_lock_order");
-        let db = create_database(&db_path, "test".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("Seed")).unwrap();
         *state.db.lock().unwrap() = Some(db);
         let state = Arc::new(state);

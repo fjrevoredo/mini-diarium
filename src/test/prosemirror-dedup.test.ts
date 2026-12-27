@@ -1,5 +1,16 @@
 /// <reference types="node" />
-import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import {
+  statSync,
+  writeFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 
@@ -17,38 +28,93 @@ import { describe, it, expect } from 'vitest';
 // Vitest resolves a single hoisted prosemirror-model from node_modules regardless of what
 // bun's own tree looks like, so this walks the installed tree directly instead.
 
-/** Finds every `prosemirror-model` package directory anywhere under `node_modules`. */
-function findProsemirrorModelCopies(dir: string, found: string[], visited: Set<string>): void {
-  let real: string;
-  try {
-    real = realpathSync(dir);
-  } catch {
-    return; // dangling symlink or unreadable — not this guard's concern
-  }
-  if (visited.has(real)) return;
-  visited.add(real);
+function findProsemirrorModelCopies(root: string): string[] {
+  const found = new Set<string>();
+  const visited = new Set<string>();
 
-  let entries;
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
-    if (entry.name === '.bin') continue;
-    if (entry.name === 'prosemirror-model') {
-      found.push(join(dir, entry.name));
-      continue; // a prosemirror-model dir has no nested prosemirror-model of its own
+  // Only install directories can contain dependencies. Skip package source,
+  // build output and assets, including those of linked workspaces.
+  function visit(path: string, kind: 'modules' | 'scope' | 'store') {
+    let dir: string;
+    let entries;
+    try {
+      if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) return;
+      dir = realpathSync(path);
+      const key = `${kind}:${dir}`;
+      if (visited.has(key)) return;
+      visited.add(key);
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return; // A linked install may be inaccessible or disappear during traversal.
     }
-    findProsemirrorModelCopies(join(dir, entry.name), found, visited);
+    for (const entry of entries) {
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+      if (entry.name === '.bin') continue;
+      const child = join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        try {
+          if (!statSync(child).isDirectory()) continue;
+        } catch {
+          continue; // Dangling or inaccessible link.
+        }
+      }
+      if (entry.name === 'node_modules') visit(child, 'modules');
+      else if (kind === 'modules' && entry.name.startsWith('@')) visit(child, 'scope');
+      else if (kind === 'modules' && entry.name.startsWith('.')) visit(child, 'store');
+      else {
+        if (kind === 'modules' && entry.name === 'prosemirror-model') {
+          found.add(realpathSync(child));
+        }
+        visit(join(child, 'node_modules'), 'modules');
+      }
+    }
   }
+
+  visit(root, 'modules');
+  return [...found];
 }
 
 describe('prosemirror-model install dedup guard', () => {
+  it('finds distinct nested installs and follows linked packages without looping', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pm-dedup-'));
+    try {
+      const root = join(dir, 'node_modules');
+      expect(findProsemirrorModelCopies(root)).toEqual([]);
+      const paths = [
+        join(root, 'prosemirror-model'),
+        join(root, '@scope/pkg/node_modules/prosemirror-model'),
+        join(root, '.pnpm/pkg@1/node_modules/prosemirror-model'),
+        join(root, '.bun/pkg@2/node_modules/prosemirror-model'),
+        join(dir, 'workspace/node_modules/prosemirror-model'),
+      ];
+      for (const path of paths) mkdirSync(path, { recursive: true });
+      symlinkSync(join(dir, 'workspace'), join(root, 'linked'), 'junction');
+      symlinkSync(dir, join(root, 'cycle'), 'junction');
+      symlinkSync(join(dir, 'workspace/node_modules'), join(root, '.store-link'), 'junction');
+      const metadata = join(dir, 'metadata');
+      writeFileSync(metadata, '');
+      expect(findProsemirrorModelCopies(metadata)).toEqual([]);
+      try {
+        symlinkSync(metadata, join(root, '.modules.yaml'), 'file');
+      } catch (error) {
+        // Windows file symlinks require Developer Mode or elevated privileges.
+        if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') {
+          throw error;
+        }
+      }
+      const alias = join(root, 'another/node_modules');
+      mkdirSync(alias, { recursive: true });
+      symlinkSync(paths[0], join(alias, 'prosemirror-model'), 'junction');
+      expect(findProsemirrorModelCopies(root).sort()).toEqual(
+        paths.map((path) => realpathSync(path)).sort(),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('resolves to exactly one installed copy', () => {
-    const copies: string[] = [];
-    findProsemirrorModelCopies(join(process.cwd(), 'node_modules'), copies, new Set());
+    const copies = findProsemirrorModelCopies('node_modules');
 
     if (copies.length > 1) {
       const versions = copies.map((path) => {

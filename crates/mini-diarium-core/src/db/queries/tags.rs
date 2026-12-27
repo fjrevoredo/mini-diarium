@@ -248,7 +248,7 @@ pub fn get_entry_dates_by_tag(db: &DatabaseConnection, tag_id: i64) -> Result<Ve
 mod tests {
     use super::*;
     use crate::db::queries::{delete_entry_by_id, insert_entry, DiaryEntry};
-    use crate::db::schema::create_database;
+    use crate::db::test_journal;
 
     fn create_test_entry(date: &str) -> DiaryEntry {
         let now = "2024-01-01T12:00:00Z".to_string();
@@ -267,8 +267,7 @@ mod tests {
 
     #[test]
     fn test_get_tags_names_map() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let entry = create_test_entry("2024-06-01");
         insert_entry(&db, &entry).unwrap();
@@ -294,8 +293,7 @@ mod tests {
 
     #[test]
     fn test_tags_crud() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let all = get_all_tags(&db).unwrap();
         assert!(all.is_empty());
@@ -321,8 +319,7 @@ mod tests {
 
     #[test]
     fn test_entry_tags_and_cascade() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let entry = create_test_entry("2024-06-01");
         insert_entry(&db, &entry).unwrap();

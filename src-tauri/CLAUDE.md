@@ -123,6 +123,8 @@ For **user-scriptable** formats, users drop a `.rhai` file in `{app_data_dir}/pl
 
 ## Verification Commands
 
+See [journal fixture selection](../docs/best-practices/RUST_BEST_PRACTICES.md#choose-a-journal-fixture-by-behavior) before replacing file-backed or authentication setup in tests.
+
 For the canonical post-task checklist (tests + formatting + CHANGELOG + TODO), see [Post-Task Completion Best Practices](../docs/best-practices/POST_TASK_BEST_PRACTICES.md).
 
 Backend-specific:

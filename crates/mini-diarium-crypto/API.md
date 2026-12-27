@@ -127,6 +127,7 @@ paths resolving.
   outside fixed bounds are refused before any KDF work. `unwrap_master_key` dispatches on the
   header and still reads the original layout.
 - `is_current_password_slot_format(wrapped) -> bool` — header check only; runs no KDF.
+- `PasswordMethod::wrap_master_key_for_tests` (test-support only) creates a v2 fixture with the minimum accepted parameters.
 - `PasswordMethod::wrap_master_key_original_layout_for_tests` — only with the `test-support`
   feature; builds fixtures in the original layout.
 - `KeypairMethod::wrap_master_key`, `PrivateKeyMethod::{unwrap_master_key, public_key}` (X25519

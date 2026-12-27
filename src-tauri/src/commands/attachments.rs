@@ -210,7 +210,7 @@ pub async fn save_attachment_copy(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{create_database, DiaryEntry, ERR_ENTRY_LOCKED};
+    use crate::db::{test_password_journal, DiaryEntry, ERR_ENTRY_LOCKED};
     use std::path::PathBuf;
 
     struct Fixture {
@@ -222,7 +222,7 @@ mod tests {
 
     fn fixture(name: &str) -> Fixture {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let now = "2024-01-01T00:00:00Z".to_string();
         let entry = DiaryEntry {
             id: 0,
@@ -263,13 +263,18 @@ mod tests {
 
         /// A fresh connection to the journal file at `path` (password `test`).
         fn reopen(&self, path: &Path) -> db::DatabaseConnection {
-            db::open_database(path, "test".to_string(), self.dir.path().join("backups")).unwrap()
+            db::open_database(
+                path,
+                crate::db::fixture_password(),
+                self.dir.path().join("backups"),
+            )
+            .unwrap()
         }
 
         /// A second journal whose only entry has the same id as `entry_id`.
         fn other_journal(&self) -> tempfile::NamedTempFile {
             let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-            let other = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+            let other = test_password_journal(tmp.path().to_str().unwrap());
             let now = "2024-01-01T00:00:00Z".to_string();
             let id = db::insert_entry(
                 &other,

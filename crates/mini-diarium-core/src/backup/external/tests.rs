@@ -14,7 +14,7 @@ use crate::backup::{
     SkipReason, SnapshotMeta, SnapshotOutcome, SnapshotTrigger, UserBackupsDir, MANIFEST_FILE,
 };
 use crate::config::{save_journals, set_user_backups_dir, JournalConfig};
-use crate::db::{create_database, insert_entry, DatabaseConnection, DiaryEntry};
+use crate::db::{insert_entry, test_password_journal, DatabaseConnection, DiaryEntry};
 
 const ID: &str = "0123456789abcdef";
 
@@ -46,7 +46,7 @@ impl Fixture {
             fs::create_dir(dir).unwrap();
         }
         let db_path = journal.join("diary.db");
-        let db = create_database(&db_path, "pw".into()).unwrap();
+        let db = test_password_journal(&db_path);
         let store = ExternalStore::new(&app, ID, &chosen).unwrap();
         let f = Self {
             tmp,
@@ -544,6 +544,23 @@ fn name_is_unique_after_publish_in_same_second() {
 }
 
 #[test]
+fn unreadable_catalog_still_shows_pending_files_but_blocks_destructive_decisions() {
+    let f = Fixture::new();
+    let name = f.stage_manual();
+    // A directory in place of the file causes a read error even as an administrator.
+    let path = f.store.local_dir().join("catalog.json");
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+
+    let list = list_catalog(&f.store);
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].meta.file_name, name);
+    assert!(list[0].pending);
+    assert!(waiting_count(&f.store).is_err());
+    assert!(path.is_dir());
+}
+
+#[test]
 fn unknown_outbox_file_and_damaged_catalog_lose_no_backup() {
     let f = Fixture::new();
     let name = f.stage_manual();
@@ -801,6 +818,24 @@ fn two_publishers_do_not_damage_each_other() {
         assert_eq!(list.len(), 2);
         assert!(list.iter().all(|s| !s.damaged && !s.pending));
     }
+}
+
+#[test]
+fn equal_size_and_name_are_not_enough_to_reuse_a_backup() {
+    let f = Fixture::new();
+    let name = f.stage_manual();
+    let source = fs::read(f.store.outbox().join(&name)).unwrap();
+    let mut different = source.clone();
+    different[0] ^= 1;
+    let dir = f.store.dir();
+    fs::write(dir.join(&name), &different).unwrap();
+
+    assert_eq!(f.publish(), CopyStatus::Published);
+    assert_eq!(fs::read(dir.join(&name)).unwrap(), different);
+    let mut names = files(&dir);
+    assert!(names.remove(&name));
+    assert_eq!(names.len(), 1);
+    assert_eq!(fs::read(dir.join(names.first().unwrap())).unwrap(), source);
 }
 
 #[test]

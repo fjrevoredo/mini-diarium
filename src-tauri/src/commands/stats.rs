@@ -154,7 +154,7 @@ fn days_between(date1: &str, date2: &str) -> Result<i64, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{create_database, insert_entry, DiaryEntry};
+    use crate::db::{insert_entry, test_journal, DiaryEntry};
 
     fn create_test_entry(date: &str, word_count: i32) -> DiaryEntry {
         let now = chrono::Utc::now().to_rfc3339();
@@ -257,8 +257,7 @@ mod tests {
 
     #[test]
     fn test_statistics_calculation() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         // Insert test entries
         insert_entry(&db, &create_test_entry("2024-01-01", 100)).unwrap();
@@ -276,8 +275,7 @@ mod tests {
 
     #[test]
     fn test_statistics_empty_database() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let stats = calculate_statistics(&db).unwrap();
 
@@ -304,8 +302,7 @@ mod tests {
 
     #[test]
     fn test_entries_per_week() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         // 3 entries over 14 days (2 weeks) = 1.5 entries/week
         insert_entry(&db, &create_test_entry("2024-01-01", 100)).unwrap();

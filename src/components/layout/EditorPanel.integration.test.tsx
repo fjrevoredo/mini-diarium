@@ -7,10 +7,16 @@ vi.mock('../../state/editorSession', () => ({
 /* eslint-disable solid/reactivity -- intentional test shim, not a reactive component */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createEffect, onCleanup, onSettled } from 'solid-js';
-import { screen, waitFor, fireEvent } from '@solidjs/testing-library';
+import { screen, waitFor as waitForDom, fireEvent } from '@solidjs/testing-library';
 import { executeCleanupCallbacks } from '../../state/entries';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 import type { DiaryEntry } from '../../lib/tauri';
+
+// Mock calls and input values can change without a DOM mutation. Poll those
+// promptly while keeping Testing Library's timeout and mutation observer.
+function waitFor<T>(check: () => T | Promise<T>, options?: Parameters<typeof waitForDom>[1]) {
+  return waitForDom(check, { interval: 5, ...options });
+}
 
 /**
  * Integration tests for EditorPanel covering the four flows called out in the
@@ -274,9 +280,8 @@ function typeIntoEditor(html: string) {
 
 /** Flush all pending microtasks — awaits Tauri invoke + state settlement. */
 async function flushMicrotasks() {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
-  });
+  // Let promises and already-due timers settle without advancing the save debounce.
+  await vi.advanceTimersByTimeAsync(0);
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────

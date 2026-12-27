@@ -372,7 +372,7 @@ fn decrypt_field(key: &cipher::Key, ciphertext: &[u8]) -> Result<String, String>
 mod tests {
     use super::*;
     use crate::backup::{create_snapshot, list_snapshots, BackupContext, SnapshotTrigger};
-    use crate::db::{create_database, create_database_auto, insert_entry, DiaryEntry};
+    use crate::db::{create_database_auto, insert_entry, test_password_journal, DiaryEntry};
     use std::path::PathBuf;
 
     fn entry(date: &str, title: &str, text: &str) -> DiaryEntry {
@@ -399,7 +399,7 @@ mod tests {
         let db_path = dir.path().join("diary.db");
         let backups_dir = dir.path().join("backups");
 
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("2024-01-15", "First", "<p>hello world</p>")).unwrap();
         insert_entry(&db, &entry("2024-03-20", "Second", "<p>later</p>")).unwrap();
 
@@ -418,7 +418,7 @@ mod tests {
 
         let db = open_snapshot_readonly(
             &snapshot_path,
-            SnapshotCredential::Password("test_password".to_string()),
+            SnapshotCredential::Password(crate::db::fixture_password()),
         )
         .unwrap();
         let entries = list_snapshot_entries(&db).unwrap();
@@ -464,7 +464,7 @@ mod tests {
 
         let err = open_snapshot_readonly(
             &snapshot_path,
-            SnapshotCredential::Password("test_password".to_string()),
+            SnapshotCredential::Password(crate::db::fixture_password()),
         )
         .expect_err("a snapshot from a newer app must not open");
 
@@ -481,7 +481,7 @@ mod tests {
 
         let db = open_snapshot_readonly(
             &snapshot_path,
-            SnapshotCredential::Password("test_password".to_string()),
+            SnapshotCredential::Password(crate::db::fixture_password()),
         )
         .unwrap();
         list_snapshot_entries(&db).unwrap();
@@ -502,7 +502,7 @@ mod tests {
             let master = {
                 let db = open_snapshot_readonly(
                     &snapshot_path,
-                    SnapshotCredential::Password("test_password".to_string()),
+                    SnapshotCredential::Password(crate::db::fixture_password()),
                 )
                 .unwrap();
                 crate::crypto::cipher::Key::from_slice(db.key().as_bytes()).unwrap()
@@ -510,7 +510,7 @@ mod tests {
             let writable = DatabaseConnection::from_parts(conn, master);
             crate::auth::rewrite_password_slots_original_layout_for_tests(
                 &writable,
-                "test_password",
+                &crate::db::fixture_password(),
             )
             .unwrap();
         }
@@ -518,7 +518,7 @@ mod tests {
 
         let db = open_snapshot_readonly(
             &snapshot_path,
-            SnapshotCredential::Password("test_password".to_string()),
+            SnapshotCredential::Password(crate::db::fixture_password()),
         )
         .unwrap();
         assert_eq!(
@@ -540,7 +540,7 @@ mod tests {
 
         let db = open_snapshot_readonly(
             &snapshot_path,
-            SnapshotCredential::Password("test_password".to_string()),
+            SnapshotCredential::Password(crate::db::fixture_password()),
         )
         .unwrap();
         list_snapshot_entries(&db).unwrap();
@@ -586,7 +586,7 @@ mod tests {
         // `change_password` command performs.
         let db = crate::db::open_database(
             &db_path,
-            "test_password".to_string(),
+            crate::db::fixture_password(),
             db_path.parent().unwrap().join("backups"),
         )
         .unwrap();
@@ -611,7 +611,7 @@ mod tests {
         .is_err());
         assert!(open_snapshot_readonly(
             &snapshot_path,
-            SnapshotCredential::Password("test_password".to_string())
+            SnapshotCredential::Password(crate::db::fixture_password())
         )
         .is_ok());
     }
@@ -678,7 +678,7 @@ mod tests {
         let db_path = dir.path().join("diary.db");
         let backups_dir = dir.path().join("backups");
 
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("2024-02-02", "Old", "<p>ancient text</p>")).unwrap();
         // Roll the schema back to v11: drop both columns the current timeline query needs.
         db.conn()
@@ -699,7 +699,7 @@ mod tests {
         let snapshot_path = backups_dir.join(&list_snapshots(&backups_dir).unwrap()[0].file_name);
         let opened = open_snapshot_readonly(
             &snapshot_path,
-            SnapshotCredential::Password("test_password".to_string()),
+            SnapshotCredential::Password(crate::db::fixture_password()),
         )
         .unwrap();
 

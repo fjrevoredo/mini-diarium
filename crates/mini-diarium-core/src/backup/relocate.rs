@@ -327,7 +327,7 @@ fn read_full(reader: &mut impl Read, buf: &mut [u8]) -> std::io::Result<usize> {
 mod tests {
     use super::*;
     use crate::backup::{create_snapshot, list_snapshots, BackupContext, SnapshotTrigger};
-    use crate::db::{create_database, insert_entry, DiaryEntry};
+    use crate::db::{insert_entry, test_password_journal, DiaryEntry};
 
     fn entry(date: &str, title: &str) -> DiaryEntry {
         DiaryEntry {
@@ -356,7 +356,7 @@ mod tests {
             .unwrap();
         let db_path = dir.path().join("diary.db");
         let backups_dir = dir.path().join("backups").join("diary");
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &entry("2024-01-15", "Seed")).unwrap();
 
         create_snapshot(

@@ -114,7 +114,7 @@ pub async fn print_entries(
 
 #[cfg(test)]
 mod tests {
-    use crate::db::{self, create_database, DiaryEntry};
+    use crate::db::{self, test_password_journal, DiaryEntry};
 
     fn create_test_entry(date: &str, title: &str, text: &str) -> DiaryEntry {
         let now = chrono::Utc::now().to_rfc3339();
@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn test_fetch_entries_returns_all_when_no_dates() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         db::insert_entry(&db, &create_test_entry("2024-01-01", "A", "text a")).unwrap();
         db::insert_entry(&db, &create_test_entry("2024-06-15", "B", "text b")).unwrap();
 
@@ -145,7 +145,7 @@ mod tests {
     #[test]
     fn test_fetch_entries_filters_by_date_range() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         db::insert_entry(&db, &create_test_entry("2024-01-01", "Jan", "text")).unwrap();
         db::insert_entry(&db, &create_test_entry("2024-06-15", "Jun", "text")).unwrap();
         db::insert_entry(&db, &create_test_entry("2024-12-31", "Dec", "text")).unwrap();

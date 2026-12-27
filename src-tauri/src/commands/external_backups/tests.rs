@@ -20,7 +20,7 @@ use crate::commands::backup_triggers::{
 };
 use crate::commands::journal_recovery::{cancel_inner, finish_inner, prepare_inner};
 use crate::config::{load_journals, save_journals, JournalConfig};
-use crate::db::{create_database, get_all_entries, insert_entry, set_db_setting, DiaryEntry};
+use crate::db::{get_all_entries, insert_entry, set_db_setting, test_password_journal, DiaryEntry};
 
 const SHORT: Duration = Duration::from_millis(300);
 const LONG: Duration = Duration::from_secs(60);
@@ -144,7 +144,7 @@ impl Journal {
         state
             .select_paths(db.clone(), user, Some("test".into()))
             .unwrap();
-        let open = create_database(&db, "pw".into()).unwrap();
+        let open = test_password_journal(&db);
         insert_entry(&open, &entry("First")).unwrap();
         *state.db.lock().unwrap() = Some(open);
         let store = ExternalStore::new(&state.app_data_dir, "test", &drive).unwrap();
@@ -202,7 +202,7 @@ impl Journal {
     }
 
     fn reopen(&self) {
-        let mode = UnlockMode::Password("pw".into());
+        let mode = UnlockMode::Password(crate::db::fixture_password());
         perform_unlock(mode, &self.state).unwrap();
     }
 
@@ -346,7 +346,13 @@ fn the_next_start_copies_what_waits_while_the_journal_is_locked() {
 fn a_snapshot_installed_during_the_lock_is_closed() {
     let j = Journal::with_folder(false);
     let name = create_backup_now_inner(&j.state).unwrap().file_name;
-    open_backup_readonly_inner(user(&name), Some("pw".into()), None, &j.state).unwrap();
+    open_backup_readonly_inner(
+        user(&name),
+        Some(crate::db::fixture_password()),
+        None,
+        &j.state,
+    )
+    .unwrap();
     let ops = j.state.backup_ops.lock().unwrap();
     std::thread::scope(|scope| {
         let locking = scope.spawn(|| lock_diary_inner(&j.state).unwrap());
@@ -362,7 +368,7 @@ fn a_snapshot_installed_during_the_lock_is_closed() {
             std::thread::yield_now();
         };
         let dir = j.state.paths().unwrap().user_backups;
-        let credential = backup::SnapshotCredential::Password("pw".into());
+        let credential = backup::SnapshotCredential::Password(crate::db::fixture_password());
         let db = backup::open_snapshot_file(&dir, &name, credential).unwrap();
         *j.state.inspection.lock().unwrap() =
             Some(crate::commands::backup_inspect::InspectedSnapshot {
@@ -565,7 +571,13 @@ fn every_command_works_on_a_copy_of_the_backup() {
     assert!(verify_backup_inner(user(&name), &j.state).unwrap().verified);
     let report = check_backup_credentials_inner(user(&name), &j.state).unwrap();
     assert!(!report.differs_from_live);
-    open_backup_readonly_inner(user(&name), Some("pw".into()), None, &j.state).unwrap();
+    open_backup_readonly_inner(
+        user(&name),
+        Some(crate::db::fixture_password()),
+        None,
+        &j.state,
+    )
+    .unwrap();
     assert!(j.state.inspection.lock().unwrap().is_some());
     j.write("Second");
     assert!(
@@ -598,7 +610,8 @@ fn a_locked_journal_refuses_every_command_on_a_file() {
         assert_eq!(verify_backup_inner(user(&name), s).unwrap_err(), locked);
         assert_eq!(delete_backup_inner(user(&name), s).unwrap_err(), locked);
         assert_eq!(restore_backup_inner(user(&name), s).unwrap_err(), locked);
-        let open = open_backup_readonly_inner(user(&name), Some("pw".into()), None, s);
+        let open =
+            open_backup_readonly_inner(user(&name), Some(crate::db::fixture_password()), None, s);
         assert_eq!(open.unwrap_err(), locked);
         assert_eq!(delete_user_backups_inner("test", s).unwrap_err(), locked);
         let change = set_user_backups_folder_inner("test", None, true, false, s);
@@ -650,7 +663,13 @@ fn restore_after_time_limit_changes_nothing() {
 #[test]
 fn inspection_after_time_limit_installs_nothing() {
     expect_no_answer(|j, name| {
-        open_backup_readonly_inner(user(name), Some("pw".into()), None, &j.state).map(|_| ())
+        open_backup_readonly_inner(
+            user(name),
+            Some(crate::db::fixture_password()),
+            None,
+            &j.state,
+        )
+        .map(|_| ())
     });
 }
 
@@ -704,7 +723,7 @@ fn restore_after_journal_switch_is_refused() {
         lock_diary_inner(&j.state).unwrap();
         switch_journal_inner("other".into(), &j.state).unwrap();
         let db = j.state.paths().unwrap().db_path;
-        *j.state.db.lock().unwrap() = Some(create_database(&db, "pw".into()).unwrap());
+        *j.state.db.lock().unwrap() = Some(test_password_journal(&db));
     };
     let interrupts: [&(dyn Fn(&Journal) + Sync); 2] = [&relock, &switch];
     for interrupt in interrupts {
@@ -1031,7 +1050,7 @@ impl Recovery {
     fn new(prepare: impl FnOnce(&crate::db::DatabaseConnection)) -> Self {
         let journal = Journal::with_folder(false);
         let source = journal.fixture.path().join("backup-2024-05-01-10h00m00.db");
-        let db = create_database(&source, "old".into()).unwrap();
+        let db = test_password_journal(&source);
         prepare(&db);
         drop(db);
         let folder = journal.fixture.path().join("recovered");
@@ -1076,7 +1095,7 @@ fn a_recovered_journal_is_selected_and_locked() {
     assert_eq!(paths.journal_id, Some(info.id));
     assert_eq!(paths.db_path, r.folder.join("back.db"));
     assert_eq!(r.staged(), 0);
-    perform_unlock(UnlockMode::Password("old".into()), state).unwrap();
+    perform_unlock(UnlockMode::Password(crate::db::fixture_password()), state).unwrap();
     assert_eq!(std::fs::read(&r.source).unwrap(), before);
 }
 
@@ -1141,7 +1160,8 @@ fn the_all_methods_rule_applies_to_a_recovered_journal() {
     let offer = prepare_inner(r.source.clone(), state).unwrap();
     assert!(offer.info.require_all_auth);
     r.finish(&offer.token, "back.db").unwrap();
-    let error = perform_unlock(UnlockMode::Password("old".into()), state).unwrap_err();
+    let error =
+        perform_unlock(UnlockMode::Password(crate::db::fixture_password()), state).unwrap_err();
     assert!(state.db.lock().unwrap().is_none(), "{error}");
 }
 

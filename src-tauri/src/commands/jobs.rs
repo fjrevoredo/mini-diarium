@@ -283,7 +283,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::commands::auth::test_helpers::make_state;
     use crate::commands::auth::{self, lock_diary_inner};
-    use crate::db::{create_database, create_database_auto};
+    use crate::db::{create_database_auto, test_password_journal};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
@@ -324,7 +324,7 @@ pub(crate) mod tests {
 
     fn open_state(name: &str) -> (auth::test_helpers::TestFixture, DiaryState) {
         let (fixture, state, db_path, _) = make_state(name);
-        *state.db.lock().unwrap() = Some(create_database(&db_path, "test".into()).unwrap());
+        *state.db.lock().unwrap() = Some(test_password_journal(&db_path));
         (fixture, state)
     }
 
@@ -504,24 +504,31 @@ pub(crate) mod tests {
         let admits = || drop(state.jobs.begin("1".into()).unwrap());
         auth::perform_unlock(auth::UnlockMode::Password("wrong".into()), &state).unwrap_err();
         admits();
-        *state.db.lock().unwrap() =
-            Some(create_database(&state.paths().unwrap().db_path, "test".into()).unwrap());
+        *state.db.lock().unwrap() = Some(test_password_journal(&state.paths().unwrap().db_path));
         lock_diary_inner(&state).unwrap();
         admits();
-        auth::perform_unlock(auth::UnlockMode::Password("test".into()), &state).unwrap();
+        auth::perform_unlock(
+            auth::UnlockMode::Password(crate::db::fixture_password()),
+            &state,
+        )
+        .unwrap();
         admits();
     }
 
     #[test]
     fn expired_token_job_recovers_after_renderer_loss_without_transition() {
         let jobs = Jobs::default();
-        // 1. Live renderer polling renews the lease past its initial TTL.
+        // Simulate elapsed time by moving the deadline. The production progress
+        // and expiry checks still use the real clock, independent of scheduler jitter.
+        let ttl = Duration::from_secs(60);
         let (live_token, _live_ctrl) = jobs
-            .begin_token_job_with_ttl("pdf-live".into(), 42, Duration::from_millis(35))
+            .begin_token_job_with_ttl("pdf-live".into(), 42, ttl)
             .unwrap();
         for _ in 0..3 {
-            std::thread::sleep(Duration::from_millis(20));
+            let now = Instant::now();
+            jobs.slots().token_job.as_mut().unwrap().expires_at = now + ttl / 2;
             assert!(jobs.progress("pdf-live").is_some());
+            assert!(jobs.slots().token_job.as_ref().unwrap().expires_at >= now + ttl);
         }
         assert!(
             jobs.is_token_job_valid(&live_token, 42),
@@ -529,20 +536,21 @@ pub(crate) mod tests {
         );
         jobs.retire_token_job(&live_token);
 
-        // 2. Abandoned renderer stops polling -> lease expires without a journal transition.
-        let (token, _control) = jobs
-            .begin_token_job_with_ttl("pdf-orphan".into(), 42, Duration::from_millis(15))
+        // An abandoned renderer stops polling without a journal transition.
+        let (token, control) = jobs
+            .begin_token_job_with_ttl("pdf-orphan".into(), 42, ttl)
             .unwrap();
         assert_eq!(
             jobs.begin("blocked".into()).err().as_deref(),
             Some(ERR_JOB_RUNNING),
             "active lease must block concurrent jobs"
         );
-        std::thread::sleep(Duration::from_millis(30));
+        jobs.slots().token_job.as_mut().unwrap().expires_at = Instant::now();
         assert!(
             !jobs.is_token_job_valid(&token, 42),
             "expired lease must not validate"
         );
+        assert!(control.is_cancelled());
         // A new job is admitted without any journal lock/switch transition.
         let next = jobs.begin("recovered".into()).unwrap();
         drop(next);

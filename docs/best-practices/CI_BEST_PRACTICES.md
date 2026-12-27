@@ -342,7 +342,20 @@ The hook is a complement to CI, not a replacement: it runs `--write`/auto-fix lo
 - **Pass explicit file lists to a runner when its directory or glob handling differs across versions or shells** — a pattern that silently matches nothing is a passing gate with zero tests
 - **Fail a runner that finds zero tests** — an empty run must not report success
 
+When splitting Vitest projects, preserve default discovery and the root exclusions. Use one shared list of tracked, canonical repository-relative paths. The main project excludes exactly the files the compatibility project includes. Keep benchmark discovery in one project.
+
+After changing discovery, run `bun run check:test-runners` and compare `bunx vitest list --filesOnly --json` on the base and candidate revisions. Normalize checkout roots, compare paths and check that each path occurs once. Equal counts can hide a missing file and a duplicate. Account for intentional additions and removals. Run `bun run bench --run` to verify benchmark routing.
+
 For the Mini Diarium ownership guard, select Git by an absolute executable path, not inherited PATH. The standard OS installation and explicit nonstandard-installation override are documented in [scripts/README.md](../../scripts/README.md#git-executable-for-the-ownership-guard). A missing selected executable must fail rather than fall back to PATH.
+
+---
+
+## Measuring Test Suite Performance
+
+1. Use separate checkouts on the same machine with equivalent dependencies, caches, and worker settings except for the change under test. Coordinate with other builds and benchmarks. Record the revisions, platform, commands, and any overlapping work.
+2. Measure cold builds, warm full suites, and instrumented coverage separately. Warm both checkouts before timing warm runs. Alternate baseline and candidate for at least three complete pairs. Record failures and rerun incomplete pairs. Keep targeted tests separate.
+3. For each complete pair, divide baseline wall time by candidate wall time. Report the median of those ratios, the time ranges for both variants, and any failures. Keep the logs. State which calculation you used because dividing two median times can give a different result.
+4. Verify the test inventory and assertions. Compare fresh coverage reports against the base, mapping unchanged lines across the diff. Investigate previously covered lines that lost coverage even when the patch gate passes. Keep isolation, timeouts, stress cases, and coverage thresholds intact.
 
 ---
 

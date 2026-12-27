@@ -222,6 +222,20 @@ Legacy migration shims and deprecated fields are acceptable when they protect ex
 
 Current example: legacy `require_all_auth` config migration into `db_settings`.
 
+### Choose A Journal Fixture By Behavior
+
+Choose the smallest fixture that still exercises the property under test. The [core API](../../crates/mini-diarium-core/API.md) documents the test-only helpers.
+
+| What the test must prove | Setup |
+| --- | --- |
+| Query or business logic on one open connection | Use a fresh encrypted in-memory `db::test_journal()` per test. |
+| File persistence, snapshot contents, deletion, or password reopen | Use `db::test_password_journal(path)` in a temporary directory. Reopen through the real API with `db::fixture_password()` in the same process. |
+| Production password creation, authentication policy, rotation, upgrades, or KDF parameters | Use production constructors and the credentials or legacy slots the scenario requires. |
+
+The file fixture uses the minimum supported password cost. Its generated password is shared within one test process. Each journal has its own salt and master key. Tests that distinguish credentials need separate credentials. Keep fixture helpers behind the test gate and avoid hard-coded passwords in shared setup. Never exclude a production file from CodeQL to silence fixture alerts.
+
+For lease tests, set the deadline deterministically and exercise the real renewal and expiry paths. Assert the new deadline, cancellation, and admission of the next job. A short sleep can outlast a live lease on a busy runner.
+
 ## Regression Checklist
 
 Run these before accepting Rust backend refactors:

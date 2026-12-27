@@ -796,7 +796,7 @@ pub(crate) fn describe_snapshot(path: &Path) -> SnapshotDescription {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{create_database, insert_entry, DiaryEntry};
+    use crate::db::{insert_entry, test_password_journal, DiaryEntry};
 
     fn seeded_entry(date: &str, title: &str) -> DiaryEntry {
         DiaryEntry {
@@ -819,7 +819,7 @@ mod tests {
             .tempdir()
             .unwrap();
         let db_path = dir.path().join("diary.db");
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         insert_entry(&db, &seeded_entry("2024-01-15", "First")).unwrap();
         insert_entry(&db, &seeded_entry("2024-03-20", "Second")).unwrap();
         (dir, db_path, db)
@@ -961,7 +961,7 @@ mod tests {
     fn test_verification_accepts_a_journal_with_no_encrypted_content() {
         let dir = tempfile::tempdir().unwrap();
         let db_path = dir.path().join("diary.db");
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         let store = FsSnapshotStore::new(dir.path().join("backups"));
 
         // A brand-new journal has auth slots but no entries and no tags.
@@ -1011,7 +1011,7 @@ mod tests {
             .tempdir()
             .unwrap();
         let db_path = dir.path().join("diary.db");
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
 
         let entry = DiaryEntry {
             id: 0,

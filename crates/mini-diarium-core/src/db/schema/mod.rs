@@ -12,6 +12,8 @@ mod open;
 #[cfg(test)]
 pub(crate) use open::after_generation_read_hook_for_tests;
 
+#[cfg(any(test, feature = "test-support"))]
+pub use create::test_password_journal;
 pub use create::{create_database, create_database_auto};
 pub use open::{open_database, open_database_auto, open_database_with_keypair};
 

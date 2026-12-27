@@ -332,7 +332,7 @@ pub async fn get_timeline_entries(app: AppHandle) -> Result<Vec<TimelineEntry>, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::create_database;
+    use crate::db::{create_database, test_password_journal};
 
     fn current(state: &DiaryState) -> EditorSession {
         EditorSession(state.db.lock().unwrap().as_ref().unwrap().session_id())
@@ -415,8 +415,7 @@ mod tests {
 
     #[test]
     fn test_create_entry_workflow() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         // Create a blank entry
         let now = chrono::Utc::now().to_rfc3339();
@@ -445,8 +444,7 @@ mod tests {
 
     #[test]
     fn test_save_entry_workflow() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         // Create entry
         let now = chrono::Utc::now().to_rfc3339();
@@ -477,8 +475,7 @@ mod tests {
 
     #[test]
     fn test_get_entries_for_date_multiple() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let now = chrono::Utc::now().to_rfc3339();
         let make_entry = |title: &str| DiaryEntry {
@@ -507,8 +504,7 @@ mod tests {
 
     #[test]
     fn test_delete_entry_if_empty_workflow() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         // Insert entry
         let now = chrono::Utc::now().to_rfc3339();
@@ -541,7 +537,7 @@ mod tests {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -625,7 +621,7 @@ mod tests {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -667,8 +663,7 @@ mod tests {
     fn test_delete_entry_if_empty_still_allows_genuinely_blank_entry() {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -706,8 +701,7 @@ mod tests {
     fn test_attachment_only_entry_is_not_empty() {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -754,8 +748,7 @@ mod tests {
     fn test_entry_has_content_true_for_entry_with_real_content() {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -785,8 +778,7 @@ mod tests {
     fn test_entry_has_content_false_for_blank_entry() {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -816,8 +808,7 @@ mod tests {
     fn test_entry_has_content_errors_for_missing_entry() {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let state = DiaryState::new(
             PathBuf::from("test_entry_has_content_missing.db"),
@@ -834,8 +825,7 @@ mod tests {
     fn test_delete_entry_if_empty_refuses_non_empty_title() {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -865,8 +855,7 @@ mod tests {
 
     #[test]
     fn test_get_all_dates_workflow() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         let now = chrono::Utc::now().to_rfc3339();
         let make_entry = |date: &str| DiaryEntry {
@@ -903,8 +892,7 @@ mod tests {
 
     #[test]
     fn test_delete_entry_workflow() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         // Insert an entry
         let now = chrono::Utc::now().to_rfc3339();
@@ -932,8 +920,7 @@ mod tests {
 
     #[test]
     fn test_delete_entry_not_found() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
 
         // delete_entry_by_id returns Ok(false) for a non-existent id — the command
         // maps this to Err("Entry not found")
@@ -958,8 +945,7 @@ mod tests {
     fn test_save_entry_unlocked_updates_content() {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let now = chrono::Utc::now().to_rfc3339();
         let blank = DiaryEntry {
             id: 0,
@@ -1000,8 +986,7 @@ mod tests {
     fn test_save_entry_rejects_locked_entry() {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -1049,8 +1034,7 @@ mod tests {
     fn test_delete_entry_if_empty_refuses_locked_blank_entry_without_error() {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -1089,8 +1073,7 @@ mod tests {
     fn test_delete_entry_rejects_locked_entry_with_exact_lock_error() {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let now = chrono::Utc::now().to_rfc3339();
         let entry = DiaryEntry {
             id: 0,
@@ -1144,8 +1127,7 @@ mod tests {
     fn test_recalculate_word_counts_delegates_and_returns_counts() {
         use crate::commands::auth::DiaryState;
         use std::path::PathBuf;
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = crate::db::test_journal();
         let now = chrono::Utc::now().to_rfc3339();
 
         // Stale entry — should be updated.

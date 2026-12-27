@@ -121,7 +121,7 @@ fn read_slots(conn: &Connection) -> Result<Vec<AuthSlotPeek>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::schema::{create_database, create_database_auto};
+    use crate::db::schema::{create_database_auto, test_password_journal};
     use crate::db::set_db_setting;
 
     /// Returns a path inside a temp dir for a journal that does not exist yet.
@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn test_peek_password_journal_reports_password_slot() {
         let (_dir, db_path) = temp_db_path("password");
-        create_database(&db_path, "test_password".to_string()).unwrap();
+        test_password_journal(&db_path);
 
         let peek = peek_auth_slot_types(&db_path).unwrap();
 
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn test_peek_lists_keypair_slot_ordered_by_id() {
         let (_dir, db_path) = temp_db_path("keypair");
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         let now = chrono::Utc::now().to_rfc3339();
         crate::db::insert_auth_slot(&db, "keypair", "My Key", Some(&[3u8; 32]), &[0u8; 92], &now)
             .unwrap();
@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn test_peek_reports_require_all_auth() {
         let (_dir, db_path) = temp_db_path("require_all");
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         set_db_setting(&db, "require_all_auth", "true").unwrap();
         drop(db);
 
@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn test_peek_pre_v6_journal_without_db_settings_table() {
         let (_dir, db_path) = temp_db_path("pre_v6");
-        let db = create_database(&db_path, "test_password".to_string()).unwrap();
+        let db = test_password_journal(&db_path);
         // Simulate a pre-v6 journal: `db_settings` did not exist before schema v6.
         // Reaching for `conn()` is legal in-crate and keeps the test free of raw SQL setup.
         db.conn().execute("DROP TABLE db_settings", []).unwrap();

@@ -52,12 +52,11 @@ pub fn recalculate_all_word_counts(
 mod tests {
     use super::super::test_support::*;
     use super::super::*;
-    use crate::db::schema::create_database;
+    use crate::db::test_journal;
 
     #[test]
     fn test_recalculate_fixes_stale_word_count() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let mut entry = create_test_entry("2024-10-01");
         entry.word_count = 999; // deliberately stale
@@ -75,8 +74,7 @@ mod tests {
 
     #[test]
     fn test_recalculate_skips_locked_entry() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let mut entry = create_test_entry("2024-10-02");
         entry.word_count = 999;
@@ -98,8 +96,7 @@ mod tests {
 
     #[test]
     fn test_recalculate_already_correct_reports_no_update() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let entry = create_test_entry("2024-10-03");
         let correct_count = count_words(&entry.text);
@@ -115,8 +112,7 @@ mod tests {
 
     #[test]
     fn test_recalculate_empty_journal() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let result = recalculate_all_word_counts(&db).unwrap();
         assert_eq!(result, WordCountRecalculationResult::default());
@@ -124,8 +120,7 @@ mod tests {
 
     #[test]
     fn test_recalculate_leaves_date_updated_unchanged() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let mut entry = create_test_entry("2024-10-04");
         entry.word_count = 999;

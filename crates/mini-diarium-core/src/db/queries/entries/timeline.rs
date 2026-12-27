@@ -169,7 +169,7 @@ pub fn get_locked_entry_dates(db: &DatabaseConnection) -> Result<Vec<String>, St
 #[cfg(test)]
 mod tests {
     use super::super::*;
-    use crate::db::schema::create_database;
+    use crate::db::{test_journal, test_password_journal};
 
     #[test]
     fn test_preview_strips_html_and_collapses_whitespace() {
@@ -206,8 +206,7 @@ mod tests {
 
     #[test]
     fn test_get_entries_for_timeline_order_and_preview() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let make_entry = |date: &str, title: &str, text: &str| DiaryEntry {
             id: 0,
@@ -239,8 +238,7 @@ mod tests {
     fn test_get_entries_for_timeline_null_preview_enc_fallback() {
         // Simulate a legacy entry (preview_enc IS NULL) — timeline must fall back to
         // full-text decryption so entries saved before v12 still render correctly.
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         insert_entry(
             &db,
@@ -277,7 +275,7 @@ mod tests {
         // preview_enc must store diary content encrypted — the raw column must never
         // contain the plaintext preview, guarding the "no plaintext on disk" invariant.
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_password_journal(tmp.path().to_str().unwrap());
 
         let secret = "DiarySecretPreviewContent";
         insert_entry(
@@ -317,8 +315,7 @@ mod tests {
 
     #[test]
     fn test_get_locked_entry_dates_returns_only_locked() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let make = |date: &str, title: &str| DiaryEntry {
             id: 0,
@@ -353,8 +350,7 @@ mod tests {
 
     #[test]
     fn test_timeline_reflects_locked_flag() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         insert_entry(
             &db,
@@ -383,8 +379,7 @@ mod tests {
     fn test_timeline_tag_ids_are_per_entry() {
         use crate::db::queries::tags::{add_tag_to_entry, create_tag};
 
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = create_database(tmp.path().to_str().unwrap(), "test".to_string()).unwrap();
+        let db = test_journal();
 
         let make = |date: &str, title: &str| DiaryEntry {
             id: 0,

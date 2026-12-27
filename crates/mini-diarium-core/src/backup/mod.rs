@@ -527,7 +527,7 @@ pub fn create_pre_v3_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{create_database, insert_entry, DiaryEntry};
+    use crate::db::{insert_entry, test_password_journal, DiaryEntry};
     use chrono::{Duration, Months};
 
     fn entry(date: &str, title: &str) -> DiaryEntry {
@@ -559,7 +559,7 @@ mod tests {
                 .unwrap();
             let db_path = dir.path().join("diary.db");
             let backups_dir = dir.path().join("backups");
-            let db = create_database(&db_path, "test_password".to_string()).unwrap();
+            let db = test_password_journal(&db_path);
             insert_entry(&db, &entry("2024-01-15", "Seed")).unwrap();
             Self {
                 _dir: dir,

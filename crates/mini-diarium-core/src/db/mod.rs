@@ -66,3 +66,22 @@ pub use queries::{
 // enforces this: test and bench builds unify `test-support` into core.
 #[cfg(any(test, feature = "test-support"))]
 pub use queries::{insert_entry, update_entry};
+
+/// Fresh encrypted journal for tests that do not exercise password authentication.
+/// Use the real local-key creation path so each fixture has its own master key,
+/// schema, auth slot and session, without deriving a password key for every test.
+#[cfg(any(test, feature = "test-support"))]
+pub fn test_journal() -> DatabaseConnection {
+    create_database_auto(":memory:", &rand::random()).unwrap()
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub use schema::test_password_journal;
+
+/// Reopen test journals within this process. Each journal still has its own salt and master key.
+#[cfg(any(test, feature = "test-support"))]
+pub fn fixture_password() -> String {
+    static PASSWORD: std::sync::LazyLock<String> =
+        std::sync::LazyLock::new(|| format!("{:032x}", rand::random::<u128>()));
+    PASSWORD.clone()
+}
