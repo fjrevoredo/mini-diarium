@@ -246,7 +246,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
         );
         jobToken = printResult.job_token;
         if (!jobToken || editorSession() !== session) {
-          throw new Error('Job cancelled');
+          throw new Error(JOB_CANCELLED);
         }
 
         const abortController = new AbortController();
@@ -271,7 +271,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
         try {
           if (editorSession() !== session) {
             abortActivePdf();
-            throw new Error('Job cancelled');
+            throw new Error(JOB_CANCELLED);
           }
           // Ensure images are fully decoded before html2canvas captures the layer,
           // racing against abort so lock removes the layer immediately.
@@ -284,12 +284,12 @@ export default function ExportOverlay(props: ExportOverlayProps) {
             abortController.signal,
           );
           if (abortController.signal.aborted || editorSession() !== session) {
-            throw new Error('Job cancelled');
+            throw new Error(JOB_CANCELLED);
           }
           const bytes = await generatePdfFromElement(layer, abortController.signal);
           layer.remove();
           if (abortController.signal.aborted || editorSession() !== session) {
-            throw new Error('Job cancelled');
+            throw new Error(JOB_CANCELLED);
           }
           await writePdfFile(filePath, bytes, session, jobToken);
           committed = true;

@@ -42,6 +42,7 @@ import { useI18n } from '../../i18n';
 import ImagePickerOverlay from '../overlays/ImagePickerOverlay';
 import { isImagePickerOpen, setIsImagePickerOpen } from '../../state/ui';
 import { editorDraining, editorSession } from '../../state/editorSession';
+import { isInputFrozen } from '../../lib/input-freeze';
 
 /** Escapes a string for safe use as a CSS quoted value (e.g. inside font-family: "..."). */
 function cssString(value: string): string {
@@ -207,6 +208,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
       targetEditor.isEditable &&
       !untrack(() => props.locked) &&
       !untrack(() => editorDraining()) &&
+      !isInputFrozen() &&
       untrack(() => props.documentGeneration) === gen &&
       untrack(() => editorSession()) === sess;
   };

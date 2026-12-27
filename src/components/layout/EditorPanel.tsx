@@ -1,5 +1,6 @@
 import { saveNotice, serialized } from './editor-panel/saveQueue';
 import { captureEditorSession, editorDraining, editorSession } from '../../state/editorSession';
+import { isInputFrozen } from '../../lib/input-freeze';
 import { createSignal, createEffect, onSettled, Show, untrack } from 'solid-js';
 import { Editor } from '@tiptap/core';
 import { createLogger } from '../../lib/logger';
@@ -244,6 +245,7 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
     const isStillCurrent = () =>
       !lifecycle.isDisposed() &&
       !editorDraining() &&
+      !isInputFrozen() &&
       editorSession() === session &&
       documentGeneration() === targetGeneration &&
       !currentLocked();

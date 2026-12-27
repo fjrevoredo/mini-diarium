@@ -125,6 +125,7 @@ describe('DiaryEditor undo/redo history isolation', () => {
       ...view,
       editor: () => editor!,
       updates,
+      setContent,
       setLocked,
       switchDocument,
       html: () => editor!.getHTML(),
@@ -182,16 +183,16 @@ describe('DiaryEditor undo/redo history isolation', () => {
   });
 
   it('preserves draft undo history when parent promotes draft and syncs content without generation bump', async () => {
-    const { editor, html, updates } = await mountIsolated('');
-    const [promotedEntryId, setPromotedEntryId] = createSignal<number | null>(null);
+    const { editor, html, updates, setContent } = await mountIsolated('');
     editor().commands.insertContent('First draft');
-    expect(html()).toContain('First draft');
+    const draftHtml = html();
+    expect(draftHtml).toContain('First draft');
     expect(updates.length).toBeGreaterThan(0);
 
-    // Simulate parent draft-promotion lifecycle: backend assigns a database ID and
-    // currentEntry updates while documentGeneration stays constant.
-    flush(() => setPromotedEntryId(42));
-    expect(promotedEntryId()).toBe(42);
+    // Simulate the real parent draft-promotion lifecycle: after createEntry assigns a DB ID,
+    // EditorPanel updates its content prop with the saved draft HTML while keeping
+    // documentGeneration unchanged — DiaryEditor must NOT reset EditorState/history.
+    flush(() => setContent(draftHtml));
     expect(editor().can().undo()).toBe(true);
     expect(editor().commands.undo()).toBe(true);
     expect(editor().getText()).toBe('');
