@@ -6,10 +6,9 @@
 
 ## Resume here
 
-- Where we stopped: the proposal is complete and reviewed. No code is changed.
 - Decisions D1 to D6: all accepted by the maintainer (2026-12-27).
-- Next step: the maintainer approves the [plan](../plans/2026-12-27-benchmark-overhaul-and-release-snapshots-plan.md).
-- **Time limit:** GitHub deletes CI logs after 90 days. The first complete logs expire about 2027-01-02. A local copy of the lost results is in `D:\Repos\scratch\fenmark-bench-salvage\salvaged.json` (no backup). Commit it to `gh-pages` in step 1.
+- The work continues in the [plan](../plans/2026-12-27-benchmark-overhaul-and-release-snapshots-plan.md). Its task statuses show the progress.
+- The lost results are saved on `gh-pages` in `benchmarks/legacy/recovered-ci-results.json`.
 
 ## Scope and assumptions
 
@@ -126,6 +125,15 @@ A small suite in its own crate, which uses only `mini-diarium-core`, was put int
 - The build took 82 s (v0.7.0, full LTO; 65 s with thin LTO) with 8 threads. The old benchmarks took 14 to 15 minutes, but three builds ran together on a busy PC, so the two numbers are not directly comparable.
 - The root `Cargo.toml` already includes `crates/*`, so an old tag needs no manual change. `Cargo.lock` only got the new crate, so each version keeps its own dependencies. This matters: F7 was a dependency problem.
 - One API difference appeared: v0.11.0 gives `insert_entry` only with the feature `test-support`.
+
+### F9. The A/A test on hosted runners passed
+
+v0.11.0 was compared with itself in 5 separate GitHub jobs (run 52177066900, 2026-12-27):
+
+- 69 of the 70 median ratios are inside ±5%. The one outside is `calendar/dates` with 0.949. The largest spread between the passes of one job is 1.054, so no result was noisy.
+- All 14 metrics have at least 4 good jobs of 5, so all of them can give an alert.
+- A comparison of `master` with the latest release takes 8 min 36 s, a release snapshot with three versions 12 min 23 s. `/dev/shm` had 7.9 GiB free.
+- The table with all ratios is in Task 3.2 of the [plan](../plans/2026-12-27-benchmark-overhaul-and-release-snapshots-plan.md).
 
 ## Requirements
 
@@ -310,7 +318,7 @@ Rollback: restore `benchmark.yml` and the old page. The `gh-pages` history keeps
 - Build of the old tags with their own benchmark files: v0.4.14, v0.6.2 and v0.7.4 all build with Rust 1.95 on Windows and run (F7). Each build took 14 to 15 minutes, but three ran at the same time on a busy PC, so this is not a CI estimate.
 
 - Compared the results of 25 groups of runs with identical Rust code (F4).
-- Not checked: CI run time of the new design, the RAM disk, and the A/A test.
+- CI run time of the new design, the RAM disk, and the A/A test (F9).
 
 ## Review disposition
 

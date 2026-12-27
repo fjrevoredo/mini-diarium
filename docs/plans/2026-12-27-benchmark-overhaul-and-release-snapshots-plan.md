@@ -14,14 +14,19 @@
 
 ## Resume
 
-- Updated: never
-- State: not started
-- Green / Red: not run
-- Next runnable: 1.1, 1.2, 2.1
-- Live environment: none
-- Next IDs: DEC-001
-- Risks: the first complete CI logs expire about 2027-01-02. A local copy exists, without a backup (Task 1.1)
-- Stop: gate — the maintainer approves this plan
+<!--
+Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Continue <plan> from
+its Resume block". Stop: done | ask | gate | question | context | limit.
+-->
+
+- Updated: 2026-12-27 22:07 UTC
+- State: The new suite, scripts, workflows, page and documentation are committed on feat/benchmark-snapshots (not pushed). The A/A test passed. PR 456 (repair of the old workflow) is green and waits for the merge. After it: finish 1.3, rebase, then set 4.3, 4.4 and 4.5 to COMPLETED.
+- Green / Red: pre-commit 17/17 before the last documentation commits
+- Next runnable: 1.3
+- Live environment: worktree D:/Repos/scratch/fenmark-gh-pages (fix/benchmark-data-loss); scratch D:/Repos/scratch/fenmark-bench-salvage and fenmark-bench-harness
+- Next IDs: Task 1.4; DEC-004
+- Risks: The rebase will have conflicts in benchmark.yml and benchmarks/CLAUDE.md. The automatic start from release.yml is visible only at the next release
+- Stop: gate — The maintainer merges PR 456, and gives the OK to push feat/benchmark-snapshots and open its PR
 
 ## Context For A Clean Session
 
@@ -126,7 +131,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 1.1: Put the recovered results on `gh-pages`
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: none
 - Objective: The 126 recovered commits have complete results in `benchmarks/data.js`, and the raw data is in the repository.
 - Steps:
@@ -158,7 +163,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 1.3: Merge and confirm
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 1.1, 1.2
 - Objective: The repair works on `master`.
 - Steps:
@@ -245,7 +250,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 3.2: A/A test on the hosted runners
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 3.1
 - Objective: Know which metrics can show a change of 10%.
 - Steps:
@@ -257,6 +262,26 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
   6. Write the result, with the spread of each job, in this plan and in the exploration. Put the group of each metric in `scripts/benchmark-lib.mjs`. Delete the temporary workflow and the trial branch.
 - Validation: a table with 14 metrics, and 5 ratios with their spread for each. The normal pair takes 12 minutes or less.
 - Notes: **Gate:** if more than 4 metrics fail, or `search/*`, `entry/save_text` or `crypto/*` fail, stop and ask the maintainer. If the time is too long, reduce the measurement time first, then prepare the backup journal one time as a file and copy it.
+- Result (2026-12-27, run 52177066900, v0.11.0 against itself): all 14 metrics pass and stay in the group "alert". No metric was noisy in a job. Each cell is the median ratio and, in brackets, the spread (highest / lowest pass). Job 1 had a Xeon 8370C, the other four an EPYC 9V74.
+
+  | Metric | Inside ±5% | Job 1 | Job 2 | Job 3 | Job 4 | Job 5 |
+  |---|---|---|---|---|---|---|
+  | `journal/unlock_password` | 5/5 | 0.997 (1.013) | 0.999 (1.003) | 1.010 (1.020) | 0.998 (1.004) | 0.999 (1.008) |
+  | `journal/open_device_key` | 5/5 | 1.014 (1.026) | 1.000 (1.020) | 0.996 (1.034) | 0.995 (1.016) | 0.997 (1.023) |
+  | `entry/load_day` | 5/5 | 1.005 (1.020) | 0.989 (1.013) | 1.029 (1.024) | 1.005 (1.009) | 1.004 (1.007) |
+  | `entry/save_text` | 5/5 | 1.003 (1.018) | 1.007 (1.015) | 1.015 (1.033) | 0.994 (1.007) | 0.997 (1.008) |
+  | `entry/save_image` | 5/5 | 0.999 (1.004) | 0.996 (1.004) | 1.008 (1.013) | 0.993 (1.014) | 0.988 (1.015) |
+  | `calendar/dates` | 4/5 | 1.004 (1.005) | 0.994 (1.021) | 1.002 (1.020) | 1.033 (1.029) | **0.949** (1.039) |
+  | `timeline/list` | 5/5 | 0.981 (1.015) | 1.005 (1.023) | 1.012 (1.017) | 1.035 (1.015) | 0.990 (1.016) |
+  | `search/all_match` | 5/5 | 1.001 (1.007) | 1.005 (1.010) | 1.014 (1.020) | 1.001 (1.006) | 0.997 (1.008) |
+  | `search/no_match` | 5/5 | 0.991 (1.017) | 0.977 (1.023) | 1.022 (1.028) | 1.004 (1.010) | 0.997 (1.019) |
+  | `export/json` | 5/5 | 0.995 (1.004) | 0.997 (1.006) | 0.998 (1.022) | 1.010 (1.001) | 1.006 (1.007) |
+  | `backup/text` | 5/5 | 0.991 (1.016) | 1.002 (1.015) | 1.008 (1.026) | 0.993 (1.003) | 1.003 (1.016) |
+  | `backup/images` | 5/5 | 1.004 (1.005) | 0.997 (1.008) | 0.982 (1.036) | 1.004 (1.005) | 0.996 (1.042) |
+  | `crypto/encrypt_10k` | 5/5 | 0.998 (1.008) | 1.001 (1.005) | 0.997 (1.054) | 1.000 (1.001) | 1.002 (1.002) |
+  | `crypto/decrypt_10k` | 5/5 | 0.999 (1.011) | 1.000 (1.003) | 0.998 (1.007) | 0.999 (1.007) | 1.001 (1.007) |
+
+- Times: the normal pair took 491 s (complete job 8 min 36 s). A release snapshot with three versions took 721 s (complete job 12 min 23 s). `/dev/shm` had 7.9 GiB free.
 
 ### Milestone 4: Publication
 
@@ -282,7 +307,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 4.2: Release workflow
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 3.2, 4.1
 - Objective: Each release gets a snapshot automatically.
 - Steps:
