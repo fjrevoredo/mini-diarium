@@ -1,0 +1,543 @@
+{
+ "schema": 1,
+ "suite": 1,
+ "measuredAt": "2026-12-27T23:46:46.306Z",
+ "runUrl": "https://github.com/fjrevoredo/mini-diarium/actions/runs/52189052830",
+ "runner": {
+  "os": "Ubuntu 26.04.1 LTS",
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl tsc_reliable nonstop_tsc cpuid extd_apicid aperfmperf tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy svm cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves user_shstk clzero xsaveerptr rdpru arat npt nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold v_vmsave_vmload umip vaes vpclmulqdq rdpid fsrm"
+ },
+ "versions": {
+  "v0.7.2": {
+   "commit": "e596b956c890276109538ca78b465a340ce935a6",
+   "date": "2026-09-01T00:32:06+02:00",
+   "rust": "rustc 1.95.0 (59807616e 2026-04-14)"
+  },
+  "v0.7.1": {
+   "commit": "21021187ff822bb46aab4c45cf42971606a79591",
+   "date": "2026-08-28T00:48:51+02:00",
+   "rust": "rustc 1.95.0 (59807616e 2026-04-14)"
+  },
+  "v0.11.0": {
+   "commit": "da4f002ba921349230fa7f35150c42bd8e06516e",
+   "date": "2026-12-26T18:48:40+01:00",
+   "rust": "rustc 1.95.0 (59807616e 2026-04-14)"
+  }
+ },
+ "metrics": {
+  "journal/unlock_password": {
+   "group": "alert",
+   "values": {
+    "v0.7.2": {
+     "median": 127244000,
+     "low": 126701000,
+     "high": 128778000
+    },
+    "v0.7.1": {
+     "median": 126791000,
+     "low": 125589000,
+     "high": 127521000
+    },
+    "v0.11.0": {
+     "median": 125784000,
+     "low": 125527000,
+     "high": 126626000
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 1.0036,
+     "passes": [
+      1.0163,
+      1.0036,
+      0.99327
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.0116,
+     "passes": [
+      1.0172,
+      1.0116,
+      0.99826
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "journal/open_device_key": {
+   "group": "alert",
+   "values": {
+    "v0.7.2": {
+     "median": 357329,
+     "low": 356229,
+     "high": 358129
+    },
+    "v0.7.1": {
+     "median": 359650,
+     "low": 358868,
+     "high": 360177
+    },
+    "v0.11.0": {
+     "median": 478835,
+     "low": 477933,
+     "high": 480495
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 1.0009,
+     "passes": [
+      0.98477,
+      1.0009,
+      1.0036
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.74462,
+     "passes": [
+      0.74462,
+      0.73625,
+      0.74625
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "entry/load_day": {
+   "group": "alert",
+   "values": {
+    "v0.7.2": {
+     "median": 8836.19,
+     "low": 8826.37,
+     "high": 8845.55
+    },
+    "v0.7.1": {
+     "median": 8693.09,
+     "low": 8686.37,
+     "high": 8707.2
+    },
+    "v0.11.0": {
+     "median": 8587.79,
+     "low": 8569.14,
+     "high": 8606.45
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 1.0181,
+     "passes": [
+      1.019,
+      1.0181,
+      1.0102
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.0226,
+     "passes": [
+      1.013,
+      1.0417,
+      1.0226
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "entry/save_text": {
+   "group": "alert",
+   "values": {
+    "v0.7.2": {
+     "median": 43320.3,
+     "low": 43228.8,
+     "high": 43472.9
+    },
+    "v0.7.1": {
+     "median": 42038,
+     "low": 41983.3,
+     "high": 42227.9
+    },
+    "v0.11.0": {
+     "median": 43095.2,
+     "low": 43014.5,
+     "high": 43281.3
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 1.0393,
+     "passes": [
+      1.0261,
+      1.0494,
+      1.0393
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.0052,
+     "passes": [
+      1.0036,
+      1.0238,
+      1.0052
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "entry/save_image": {
+   "group": "alert",
+   "values": {
+    "v0.7.2": {
+     "median": 4598600,
+     "low": 4592710,
+     "high": 4607210
+    },
+    "v0.7.1": {
+     "median": 4610010,
+     "low": 4598980,
+     "high": 4615720
+    },
+    "v0.11.0": {
+     "median": 4670480,
+     "low": 4665710,
+     "high": 4676100
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 0.99753,
+     "passes": [
+      0.99753,
+      0.99326,
+      0.99932
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.98302,
+     "passes": [
+      0.98727,
+      0.98068,
+      0.98302
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "calendar/dates": {
+   "group": "alert",
+   "values": {
+    "v0.7.2": {
+     "median": 810097,
+     "low": 808782,
+     "high": 812524
+    },
+    "v0.7.1": {
+     "median": 815904,
+     "low": 813219,
+     "high": 817444
+    },
+    "v0.11.0": {
+     "median": 900171,
+     "low": 899484,
+     "high": 901740
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 0.99288,
+     "passes": [
+      0.96273,
+      0.99288,
+      1.0175
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.90409,
+     "passes": [
+      0.87268,
+      0.90561,
+      0.90409
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "timeline/list": {
+   "group": "alert",
+   "values": {
+    "v0.7.2": {
+     "median": 4809030,
+     "low": 4775170,
+     "high": 4816890
+    },
+    "v0.7.1": {
+     "median": 4759140,
+     "low": 4756170,
+     "high": 4782890
+    },
+    "v0.11.0": {
+     "median": 4945800,
+     "low": 4923630,
+     "high": 4978120
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 1.0112,
+     "passes": [
+      1.0112,
+      1.0376,
+      0.99547
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.98238,
+     "passes": [
+      0.98238,
+      0.99843,
+      0.97111
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "search/all_match": {
+   "group": "alert",
+   "values": {
+    "v0.7.2": {
+     "median": 95950000,
+     "low": 95700200,
+     "high": 96295800
+    },
+    "v0.7.1": {
+     "median": 95035500,
+     "low": 94851600,
+     "high": 95327200
+    },
+    "v0.11.0": {
+     "median": 95360100,
+     "low": 95283800,
+     "high": 95443100
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 1.0096,
+     "passes": [
+      1.0096,
+      1.0231,
+      1.0072
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.0066,
+     "passes": [
+      1.0066,
+      1.0194,
+      1.0031
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "search/no_match": {
+   "group": "alert",
+   "values": {
+    "v0.7.2": {
+     "median": 93634600,
+     "low": 93409400,
+     "high": 94037300
+    },
+    "v0.7.1": {
+     "median": 92956400,
+     "low": 92815400,
+     "high": 93053500
+    },
+    "v0.11.0": {
+     "median": 108111000,
+     "low": 107994000,
+     "high": 108427000
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 1.0074,
+     "passes": [
+      1.0074,
+      1.0162,
+      1.0038
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.87386,
+     "passes": [
+      0.8645,
+      0.87386,
+      0.87879
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "backup/text": {
+   "group": "alert",
+   "bytes": 7655424,
+   "values": {
+    "v0.7.2": {
+     "median": 20196400,
+     "low": 20105300,
+     "high": 20238700
+    },
+    "v0.7.1": {
+     "median": 20294800,
+     "low": 20218600,
+     "high": 20389400
+    },
+    "v0.11.0": {
+     "median": 22046800,
+     "low": 21941700,
+     "high": 22131300
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 0.99548,
+     "passes": [
+      0.99548,
+      0.99643,
+      0.99498
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.91607,
+     "passes": [
+      0.921,
+      0.90933,
+      0.91607
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "backup/images": {
+   "group": "alert",
+   "bytes": 67829760,
+   "values": {
+    "v0.7.2": {
+     "median": 161161000,
+     "low": 160518000,
+     "high": 162196000
+    },
+    "v0.7.1": {
+     "median": 160263000,
+     "low": 159841000,
+     "high": 160621000
+    },
+    "v0.11.0": {
+     "median": 122788000,
+     "low": 121914000,
+     "high": 124357000
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 1.0021,
+     "passes": [
+      1.0227,
+      1.0021,
+      1.0018
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.3087,
+     "passes": [
+      1.3242,
+      1.3087,
+      1.3076
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "crypto/encrypt_10k": {
+   "group": "alert",
+   "values": {
+    "v0.7.2": {
+     "median": 6434.13,
+     "low": 6432.37,
+     "high": 6442.81
+    },
+    "v0.7.1": {
+     "median": 6388.63,
+     "low": 6385.54,
+     "high": 6397.01
+    },
+    "v0.11.0": {
+     "median": 6416.72,
+     "low": 6408.48,
+     "high": 6427.24
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 1.0069,
+     "passes": [
+      1.0046,
+      1.0069,
+      1.0072
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.0027,
+     "passes": [
+      1.0002,
+      1.0038,
+      1.0027
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "crypto/decrypt_10k": {
+   "group": "alert",
+   "values": {
+    "v0.7.2": {
+     "median": 5716.65,
+     "low": 5715.63,
+     "high": 5721.96
+    },
+    "v0.7.1": {
+     "median": 5652.12,
+     "low": 5650.52,
+     "high": 5658.4
+    },
+    "v0.11.0": {
+     "median": 5650.34,
+     "low": 5647.87,
+     "high": 5660.81
+    }
+   },
+   "ratios": {
+    "v0.7.1": {
+     "median": 1.0102,
+     "passes": [
+      1.0131,
+      1.0102,
+      1.0077
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.0117,
+     "passes": [
+      1.0117,
+      1.0124,
+      1.0091
+     ]
+    }
+   },
+   "noisy": false
+  }
+ },
+ "version": "v0.7.2",
+ "anchor": "v0.11.0",
+ "previous": "v0.7.1",
+ "frontend": null
+}
