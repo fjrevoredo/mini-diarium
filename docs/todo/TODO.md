@@ -14,7 +14,7 @@ TODO entry format:
 - After creating a new TODO, update the `Latest TODO ID` marker to reflect the new highest ID
 - Use the `todo-manager` skill (`.agents/skills/todo-manager/`) for creation, tracking, archival, and validation
 
-**Latest TODO ID: TODO-0211** — next new TODO should be TODO-0212
+**Latest TODO ID: TODO-0213** — next new TODO should be TODO-0214
 
 ---
 
@@ -59,6 +59,7 @@ No open items.
 
 ## Low Priority / Future
 
+- [ ] **TODO-0213: Keep the last pixels of rows and the calendar clear of the Linux scrollbar** — Follow-up of TODO-0212. In the sidebar, tag menu, search results, daily headings menu, image picker, and the tag and attachment chips below an entry, the overlay scrollbar of WebKitGTK can cover a part of a control, or all of a small one, when the area scrolls. In a narrow window, a horizontal scrollbar can cover the entry number buttons. Acceptance: a click anywhere on these controls works with the overlay scrollbar. [Detail](TODO_EXTRA.md#todo-0213-01-keep-the-last-pixels-of-rows-and-the-calendar-clear-of-the-linux-scrollbar)
 - [ ] **TODO-0209: Propagate move and creation reconciliation errors in `journal_file_state_inner`** — `journal_file_state_inner` (`src-tauri/src/commands/auth/auth_core.rs`) logs reconciliation failures and continues, which can report misleading journal availability. Acceptance: reconciliation errors propagate to callers instead of being swallowed, with tests covering failed move and creation recovery.
 - [ ] **TODO-0210: Record destination volume identity for disconnected Linux mount points** — On Linux, an unmounted removable drive can leave a readable empty mount-point directory that `reconcile_pending_journal_move` cannot tell apart from a genuinely missing database. Acceptance: `PendingJournalMove` records destination volume/device identity and refuses rollback when the destination mount point does not match the recorded device.
 - [ ] **TODO-0211: Add config-reload failure injection and Unix runtime recovery tests** — Recovery reload failures in `journal_file_state_inner` and Unix `hard_link`/`dev`+`ino` paths for no-replace publication, move rollback, and hard-link destination protection need direct automated coverage. Acceptance: a config-reload failure injection test fails closed without stale paths, and Linux/macOS CI exercises the Unix runtime recovery paths.

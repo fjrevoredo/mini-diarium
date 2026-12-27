@@ -921,6 +921,7 @@
     "tagManager": "Schlagwort-Verwaltung",
     "rename": "Umbenennen",
     "deleteTag": "Schlagwort löschen",
+    "deleteTagAria": "Schlagwort {{ name }} löschen",
     "entriesWithTag_one": "{{ count }} Eintrag",
     "entriesWithTag_other": "{{ count }} Einträge",
     "errorLoading": "Schlagwörter konnten nicht geladen werden",

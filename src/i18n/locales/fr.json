@@ -921,6 +921,7 @@
     "tagManager": "Gestionnaire de tags",
     "rename": "Renommer",
     "deleteTag": "Supprimer le tag",
+    "deleteTagAria": "Supprimer le tag {{ name }}",
     "entriesWithTag_one": "{{ count }} entrée",
     "entriesWithTag_other": "{{ count }} entrées",
     "errorLoading": "Échec du chargement des tags",

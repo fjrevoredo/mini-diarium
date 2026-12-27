@@ -921,6 +921,7 @@
     "tagManager": "Управление тегами",
     "rename": "Переименовать",
     "deleteTag": "Удалить тег",
+    "deleteTagAria": "Удалить тег {{ name }}",
     "entriesWithTag_one": "{{ count }} запись",
     "entriesWithTag_other": "{{ count }} записей",
     "errorLoading": "Не удалось загрузить теги",

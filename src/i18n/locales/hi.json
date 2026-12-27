@@ -921,6 +921,7 @@
     "tagManager": "टैग प्रबंधक",
     "rename": "नाम बदलें",
     "deleteTag": "टैग हटाएं",
+    "deleteTagAria": "टैग {{ name }} हटाएं",
     "entriesWithTag_one": "{{ count }} एंट्री",
     "entriesWithTag_other": "{{ count }} एंट्री",
     "errorLoading": "टैग लोड करने में विफल",

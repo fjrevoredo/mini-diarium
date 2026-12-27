@@ -921,6 +921,7 @@
     "tagManager": "管理标签",
     "rename": "重命名",
     "deleteTag": "删除标签",
+    "deleteTagAria": "删除标签 {{ name }}",
     "entriesWithTag_one": "{{ count }} 条记录",
     "entriesWithTag_other": "{{ count }} 条记录",
     "errorLoading": "无法加载标签",

@@ -921,6 +921,7 @@
     "tagManager": "タグマネージャー",
     "rename": "名前を変更",
     "deleteTag": "タグを削除",
+    "deleteTagAria": "タグ「{{ name }}」を削除",
     "entriesWithTag_one": "{{ count }} 件のエントリー",
     "entriesWithTag_other": "{{ count }} 件のエントリー",
     "errorLoading": "タグを読み込めませんでした",

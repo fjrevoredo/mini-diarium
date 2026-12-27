@@ -1106,6 +1106,7 @@ const en = {
     tagManager: 'Tag Manager',
     rename: 'Rename',
     deleteTag: 'Delete tag',
+    deleteTagAria: 'Delete tag {{ name }}',
     entriesWithTag_one: '{{ count }} entry',
     entriesWithTag_other: '{{ count }} entries',
     errorLoading: 'Failed to load tags',

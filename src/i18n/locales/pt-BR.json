@@ -921,6 +921,7 @@
     "tagManager": "Gerenciador de etiquetas",
     "rename": "Renomear",
     "deleteTag": "Excluir etiqueta",
+    "deleteTagAria": "Excluir a etiqueta {{ name }}",
     "entriesWithTag_one": "{{ count }} entrada",
     "entriesWithTag_other": "{{ count }} entradas",
     "errorLoading": "Falha ao carregar etiquetas",

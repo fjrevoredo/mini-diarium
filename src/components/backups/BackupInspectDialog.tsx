@@ -327,7 +327,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
               {t('prefs.backups.restoreEntriesDescription')}
             </Dialog.Description>
 
-            <div class="overflow-y-auto max-h-[65vh] pr-2 space-y-4">
+            <div class="-mx-8 -my-1 px-8 py-1 overflow-y-auto max-h-[65vh] space-y-4">
               <Show when={phase() === 'credential' && props.autoProtected}>
                 {/* Local-only journal: no password, no key file — a single click reaches
                     `SnapshotCredential::AutoKey` on the backend (this device's key). */}

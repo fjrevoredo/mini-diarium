@@ -499,6 +499,14 @@ Every recurring visual pattern (primary/destructive buttons, status text, surfac
 - Similar-looking tokens are not interchangeable: `.interactive-destructive` (filled button) and `.text-destructive` (text-only link) both signal "destructive," but swapping one for the other changes the control's visual weight and must be a deliberate design call, not a drive-by substitution — this exact mix-up downgraded the Reset Journal button from a filled destructive button to a link and had to be reverted.
 - If no existing token fits, that is a design-system gap, not license to style the one component by hand: add the token to `src/index.css` (see "Registering a new semantic theme token" above) and document it in `DESIGN_SYSTEM.md` in the same change.
 
+### Keep Controls Clear Of The Overlay Scrollbar
+
+The overlay scrollbar of WebKitGTK (Linux) takes no layout space, but it takes all clicks in the last 21 px of an area that scrolls. The width can change with the GTK theme. A control in that strip looks normal and does not react.
+
+- Leave at least 24 px between a control and the right edge of its scroll area. `pr-2` is not sufficient. In an area that scrolls horizontally, the bottom edge needs this space.
+- In a dialog with padding, move the scrollbar into that padding: `-mx-8 px-8` in a `p-8` dialog keeps the content aligned with the title. The left side also needs the space, because the scroll area cuts off focus rings at its edge. If a control touches the top or bottom edge, add `-my-1 py-1`. `PanelOverlay.tsx` is an example.
+- jsdom has no scrollbars, and a script click or a WebDriver element click does not prove that the pointer reaches the control. Check with a real pointer (`xdotool`) on Linux.
+
 ### Use The Standard Overlay Surface Pattern
 
 Dialog and overlay surfaces should follow the existing tokenized pattern used by `ImportOverlay`, `ExportOverlay`, `PreferencesOverlay`, `LinkOverlay`, and other working dialogs:
