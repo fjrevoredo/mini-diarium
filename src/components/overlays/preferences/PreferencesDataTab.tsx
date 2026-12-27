@@ -66,6 +66,11 @@ export default function PreferencesDataTab(props: TabProps) {
 
   const handleChangeJournalDirectory = async () => {
     setChangeDirError(null);
+    // Capture confirmed journal identity BEFORE opening the folder chooser or backup dialog.
+    const confirmedSession = editorSession();
+    const confirmedJournalId = activeJournalId();
+    const confirmedDbPath = journalPath() || (await tauri.getJournalPath().catch(() => null));
+
     const selected = await openDirDialog({
       directory: true,
       multiple: false,
@@ -73,7 +78,7 @@ export default function PreferencesDataTab(props: TabProps) {
     });
     if (!selected || typeof selected !== 'string') return;
 
-    const oldPath = journalPath();
+    const oldPath = confirmedDbPath ?? '';
     let hadBackups = false;
     let moveBackups = false;
     try {
@@ -91,10 +96,20 @@ export default function PreferencesDataTab(props: TabProps) {
       log.error('Failed to check for existing backups before moving the journal:', err);
     }
 
+    if (editorSession() !== confirmedSession || activeJournalId() !== confirmedJournalId) {
+      return;
+    }
+
     setIsChangingDir(true);
     try {
       cancelJobForTransition();
-      await tauri.changeJournalDirectory(selected, moveBackups);
+      await tauri.changeJournalDirectory(
+        selected,
+        moveBackups,
+        confirmedSession,
+        confirmedJournalId,
+        confirmedDbPath,
+      );
       if (hadBackups && !moveBackups) {
         // `journalPath()` can still be empty if its own load failed silently (see the
         // createEffect above) — fall back rather than showing a message that trails off

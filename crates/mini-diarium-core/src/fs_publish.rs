@@ -151,6 +151,26 @@ pub fn publish_file_no_replace(staged: &Path, dest: &Path) -> Result<(), Publish
     }
 }
 
+/// Streams `path` and returns its lowercase hex SHA-256 digest.
+pub fn sha256_file_hex(path: &Path) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+
+    let mut file = File::open(path).map_err(|e| format!("Failed to read file: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| format!("Failed to read file: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hex::encode(hasher.finalize()))
+}
+
 /// Platform-specific stable identity of an existing filesystem entry (survives renames and
 /// identifies hard links / aliases pointing to the same underlying file).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

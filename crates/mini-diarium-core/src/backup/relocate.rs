@@ -63,12 +63,20 @@ fn relocate_temp_name(file_name: &str) -> String {
 /// (length first, then a chunked streaming byte comparison) before a decision is made: identical
 /// content is skipped as redundant, differing content aborts the whole relocation with both
 /// copies left intact.
-pub fn relocate_backups(old_dir: &Path, new_dir: &Path) -> Result<(), String> {
-    if !old_dir.is_dir() {
-        // Nothing to move. Also what makes a retry after a partial failure cheap: the source
-        // is only ever deleted after a fully successful copy, so a retry that finds it already
-        // gone is a retry that already succeeded.
-        return Ok(());
+/// Copies and verifies every snapshot and merges the manifest from `old_dir` into `new_dir`,
+/// without deleting `old_dir`. Call [`retire_old_backups`] only after the journal registration
+/// durably points to the new location.
+///
+/// Uses a fallible metadata check on `old_dir` so an inaccessible directory fails closed rather
+/// than looking absent.
+pub fn copy_backups_for_move(old_dir: &Path, new_dir: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(old_dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("Failed to inspect the backups directory: {e}")),
+        Ok(meta) if !meta.is_dir() => {
+            return Err("Backups path is not a directory".to_string());
+        }
+        Ok(_) => {}
     }
 
     fs::create_dir_all(new_dir)
@@ -78,9 +86,7 @@ pub fn relocate_backups(old_dir: &Path, new_dir: &Path) -> Result<(), String> {
     let new_store = FsSnapshotStore::new(new_dir);
 
     // Reconcile both sides against their manifests *before* anything is copied, so each
-    // snapshot's real trigger/verified/change-counter is recovered up front. This is the step
-    // that prevents the "silently downgraded to `Adopted`" regression: a naive move-then-list
-    // at the destination would describe every file as if it had never been seen before.
+    // snapshot's real trigger/verified/change-counter is recovered up front.
     let old_manifest = manifest::load_reconciled(old_dir, &old_store);
     let new_manifest = manifest::load_reconciled(new_dir, &new_store);
 
@@ -88,10 +94,6 @@ pub fn relocate_backups(old_dir: &Path, new_dir: &Path) -> Result<(), String> {
         let source = old_dir.join(&snapshot.file_name);
         let dest = new_dir.join(&snapshot.file_name);
         if dest.exists() {
-            // A same-named file already at the destination. Names are timestamp-derived, so
-            // this is an edge case, not the common path — but a same name is not proof of same
-            // content: compare before deciding whether to skip (identical) or abort (differing),
-            // rather than clobbering or silently discarding either snapshot.
             let identical = files_have_identical_content(&source, &dest, snapshot.byte_size)
                 .map_err(|e| format!("Failed to compare backup {}: {e}", snapshot.file_name))?;
             if identical {
@@ -110,19 +112,28 @@ pub fn relocate_backups(old_dir: &Path, new_dir: &Path) -> Result<(), String> {
     let merged = merge_manifests(new_manifest, old_manifest);
     manifest::save(new_dir, &merged)?;
 
-    // Only now — the single irreversible step, run last, only after every snapshot has been
-    // copied and verified, and only after the merged manifest describing them is durable at
-    // the destination.
-    if let Err(e) = fs::remove_dir_all(old_dir) {
-        warn!("Backups were relocated, but the old directory could not be removed: {e}");
-    }
-
     info!(
-        "Backups relocated to {}: {} snapshot(s)",
+        "Backups copied to {}: {} snapshot(s)",
         new_dir.display(),
         merged.snapshots.len()
     );
 
+    Ok(true)
+}
+
+/// Removes `old_dir` best-effort after a move has durably committed its new location.
+pub fn retire_old_backups(old_dir: &Path) {
+    if let Err(e) = fs::remove_dir_all(old_dir) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            warn!("Backups were relocated, but the old directory could not be removed: {e}");
+        }
+    }
+}
+
+pub fn relocate_backups(old_dir: &Path, new_dir: &Path) -> Result<(), String> {
+    if copy_backups_for_move(old_dir, new_dir)? {
+        retire_old_backups(old_dir);
+    }
     Ok(())
 }
 

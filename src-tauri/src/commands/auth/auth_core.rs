@@ -601,6 +601,11 @@ impl JournalFileState {
 pub(crate) fn journal_file_state_inner(state: &DiaryState) -> Result<JournalFileState, String> {
     let paths = state.paths()?;
     if let Some(id) = paths.journal_id.as_deref() {
+        if let Err(e) =
+            super::auth_directory::reconcile_pending_journal_move(&state.app_data_dir, id)
+        {
+            warn!("Pending journal move reconciliation skipped: {e}");
+        }
         if let Err(e) = reconcile_pending_local_creation(
             &state.app_data_dir,
             id,

@@ -1,8 +1,18 @@
-use log::info;
+use log::{info, warn};
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
 use super::DiaryState;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) enum MovePhase {
+    StagedAndVerified,
+    BackupsCopied,
+    DestinationPublished,
+    ConfigCommitted,
+}
 
 fn journal_filename(path: &std::path::Path) -> &str {
     path.file_name()
@@ -35,65 +45,132 @@ fn move_destination(
     Ok((journals, moving, new_backups_dir))
 }
 
-/// Check collisions and verify the copy before relocating any backups.
-/// A new journal can change directories before its first database exists.
+/// Stages a verified, fsynced private copy of `current_db_path` next to `new_db_path`.
+///
+/// Uses fallible metadata checks so an inaccessible source is never mistaken for a new
+/// journal, and allocates a unique private staging file so unrelated sibling files (such as
+/// a pre-existing `*.staging` sentinel) can never be clobbered.
 fn stage_database(
     current_db_path: &std::path::Path,
     new_db_path: &std::path::Path,
-) -> Result<Option<PathBuf>, String> {
-    if !current_db_path.exists() {
-        return Ok(None);
-    }
-    if new_db_path.exists() {
-        return Err("A journal file already exists at the chosen location. \
-             Move or remove it first, then try again."
-            .to_string());
+) -> Result<Option<(PathBuf, String)>, String> {
+    match std::fs::symlink_metadata(current_db_path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // Distinguish an intentionally new journal (reachable parent, absent file) from
+            // an unreachable/disconnected parent directory.
+            if !current_db_path
+                .parent()
+                .is_some_and(std::path::Path::is_dir)
+            {
+                return Err("Journal location is not reachable".to_string());
+            }
+            return Ok(None);
+        }
+        Err(e) => return Err(format!("Failed to inspect journal file: {e}")),
+        Ok(meta) if !meta.is_file() => {
+            return Err("Journal path is not a regular file".to_string());
+        }
+        Ok(_) => {}
     }
 
-    let staged_db_path =
-        new_db_path.with_file_name(format!("{}.staging", journal_filename(current_db_path)));
-    let source_len = std::fs::metadata(current_db_path)
-        .map_err(|e| format!("Failed to read journal file: {}", e))?
-        .len();
-    let copied_bytes = std::fs::copy(current_db_path, &staged_db_path)
-        .map_err(|e| format!("Failed to copy journal file: {}", e))?;
-    if copied_bytes != source_len {
-        let _ = std::fs::remove_file(&staged_db_path);
-        return Err(format!(
-            "Copy of the journal file was incomplete ({copied_bytes} of {source_len} bytes) \
-                 — the journal was not moved"
-        ));
+    match std::fs::symlink_metadata(new_db_path) {
+        Ok(_) => {
+            return Err("A journal file already exists at the chosen location. \
+                 Move or remove it first, then try again."
+                .to_string());
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Failed to inspect destination path: {e}")),
     }
-    Ok(Some(staged_db_path))
+
+    let source_sha = crate::fs_publish::sha256_file_hex(current_db_path)?;
+    let (staged_db_path, mut staged_file) =
+        crate::fs_publish::create_private_staging_file(new_db_path, "move")?;
+
+    let copy_result = (|| -> Result<(), String> {
+        let mut src = std::fs::File::open(current_db_path)
+            .map_err(|e| format!("Failed to read journal file: {e}"))?;
+        let mut buf = [0u8; 64 * 1024];
+        loop {
+            let n = src
+                .read(&mut buf)
+                .map_err(|e| format!("Failed to read journal file: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            staged_file
+                .write_all(&buf[..n])
+                .map_err(|e| format!("Failed to copy journal file: {e}"))?;
+        }
+        staged_file
+            .sync_all()
+            .map_err(|e| format!("Failed to sync staged journal file: {e}"))?;
+        Ok(())
+    })();
+    drop(staged_file);
+    if let Err(e) = copy_result {
+        let _ = std::fs::remove_file(&staged_db_path);
+        return Err(e);
+    }
+
+    let staged_sha = match crate::fs_publish::sha256_file_hex(&staged_db_path) {
+        Ok(h) => h,
+        Err(e) => {
+            let _ = std::fs::remove_file(&staged_db_path);
+            return Err(e);
+        }
+    };
+    if staged_sha != source_sha {
+        let _ = std::fs::remove_file(&staged_db_path);
+        return Err(
+            "Copy of the journal file failed integrity verification — the journal was not moved"
+                .to_string(),
+        );
+    }
+
+    Ok(Some((staged_db_path, source_sha)))
 }
 
-fn finish_move(
-    staged_db_path: PathBuf,
-    current_db_path: &std::path::Path,
-    new_db_path: &std::path::Path,
-    move_backups: bool,
+/// Reconciles any interrupted journal move recorded in `config.json`.
+///
+/// Only removes the original file when the new destination file exists with the proven
+/// matching SHA-256 AND the original file still matches that same SHA-256. Ambiguous
+/// duplicates (differing bytes) are retained rather than deleted.
+pub(crate) fn reconcile_pending_journal_move(
+    app_data_dir: &std::path::Path,
+    journal_id: &str,
 ) -> Result<(), String> {
-    std::fs::rename(&staged_db_path, new_db_path).map_err(|e| {
-        let _ = std::fs::remove_file(&staged_db_path);
-        format!("Failed to move journal file to destination: {}", e)
-    })?;
-    // The one step with no earlier safe rollback: the destination now holds a verified
-    // copy, so a failure here is not data loss, but it does leave two copies of the
-    // journal on disk until the user resolves it manually.
-    std::fs::remove_file(current_db_path).map_err(|e| {
-        format!(
-            "The journal was copied to the new location{}, but the old file at {} could \
-                 not be removed: {}. Verify the journal opens correctly at the new location, \
-                 then manually delete the old file before retrying.",
-            if move_backups {
-                " and its backups were relocated"
+    let Some(pending) = crate::config::pending_journal_move(app_data_dir, journal_id)? else {
+        return Ok(());
+    };
+    let new_db = PathBuf::from(&pending.new_db_path);
+    let old_db = PathBuf::from(&pending.old_db_path);
+
+    let dest_ok = match (&pending.source_sha256, std::fs::symlink_metadata(&new_db)) {
+        (Some(expected_sha), Ok(meta)) if meta.is_file() => {
+            crate::fs_publish::sha256_file_hex(&new_db).is_ok_and(|h| h == *expected_sha)
+        }
+        (None, _) => true,
+        _ => false,
+    };
+    if !dest_ok {
+        return Ok(());
+    }
+
+    if let Some(expected_sha) = &pending.source_sha256 {
+        if old_db.is_file() {
+            if crate::fs_publish::sha256_file_hex(&old_db).is_ok_and(|h| h == *expected_sha) {
+                let _ = std::fs::remove_file(&old_db);
             } else {
-                ""
-            },
-            current_db_path.display(),
-            e
-        )
-    })
+                warn!("Retaining ambiguous duplicate at old journal location during move recovery");
+            }
+        }
+    }
+    if pending.move_backups {
+        crate::backup::retire_old_backups(&PathBuf::from(&pending.old_backups_dir));
+    }
+    crate::config::finish_journal_move(app_data_dir, journal_id, &pending.move_id)?;
+    Ok(())
 }
 
 fn change_diary_directory_inner(
@@ -102,12 +179,22 @@ fn change_diary_directory_inner(
     app_data_dir: &std::path::Path,
     move_backups: bool,
 ) -> Result<(), String> {
+    change_diary_directory_inner_with_hook(new_dir_path, paths, app_data_dir, move_backups, |_| {})
+}
+
+fn change_diary_directory_inner_with_hook(
+    new_dir_path: PathBuf,
+    paths: &mut super::JournalPaths,
+    app_data_dir: &std::path::Path,
+    move_backups: bool,
+    mut on_phase: impl FnMut(MovePhase),
+) -> Result<(), String> {
     if !new_dir_path.is_dir() {
         return Err("Selected directory does not exist".to_string());
     }
 
-    let current_db_path = &paths.db_path;
-    let db_filename = journal_filename(current_db_path);
+    let current_db_path = paths.db_path.clone();
+    let db_filename = journal_filename(&current_db_path);
     let new_db_path = new_dir_path.join(db_filename);
     // Same-directory no-op check using canonicalize when possible
     let cur_dir = current_db_path
@@ -121,50 +208,116 @@ fn change_diary_directory_inner(
     }
 
     let (journals, moving, new_backups_dir) =
-        move_destination(app_data_dir, current_db_path, &new_dir_path)?;
+        move_destination(app_data_dir, &current_db_path, &new_dir_path)?;
 
-    let staged = stage_database(current_db_path, &new_db_path)?;
-    if move_backups {
-        if let Err(e) = crate::backup::relocate_backups(&paths.user_backups, &new_backups_dir) {
-            if let Some(path) = staged {
-                let _ = std::fs::remove_file(path);
+    // Respect external backup store ownership: backups in a user-selected external folder
+    // never move with the journal directory.
+    let effective_move_backups = move_backups && paths.external.is_none();
+
+    // 1. Stage and verify the database copy privately on the destination volume.
+    let staged = stage_database(&current_db_path, &new_db_path)?;
+    on_phase(MovePhase::StagedAndVerified);
+
+    // 2. Copy (do not delete!) user backups to the destination before publishing config.
+    let backups_copied = if effective_move_backups {
+        match crate::backup::copy_backups_for_move(&paths.user_backups, &new_backups_dir) {
+            Ok(copied) => copied,
+            Err(e) => {
+                if let Some((ref path, _)) = staged {
+                    let _ = std::fs::remove_file(path);
+                }
+                return Err(e);
             }
-            return Err(e);
         }
-    }
+    } else {
+        false
+    };
+    on_phase(MovePhase::BackupsCopied);
 
-    if let Some(staged_db_path) = staged {
-        finish_move(staged_db_path, current_db_path, &new_db_path, move_backups)?;
-    }
+    // 3. Publish the staged database to new_db_path without replacing any late arrival.
+    let source_sha256 = if let Some((staged_db_path, sha)) = staged {
+        match crate::fs_publish::publish_file_no_replace(&staged_db_path, &new_db_path) {
+            Ok(()) => Some(sha),
+            Err(crate::fs_publish::PublishError::AlreadyExists) => {
+                let _ = std::fs::remove_file(&staged_db_path);
+                return Err("A journal file already exists at the chosen location. \
+                     Move or remove it first, then try again."
+                    .to_string());
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&staged_db_path);
+                return Err(format!("Failed to move journal file to destination: {e}"));
+            }
+        }
+    } else {
+        None
+    };
+    on_phase(MovePhase::DestinationPublished);
 
-    // Persist choice and update in-memory state under the config serialization boundary.
-    if let Some(i) = moving {
+    // 4. Durably update registration (and persist PendingJournalMove) BEFORE retiring originals.
+    // If config persistence fails (e.g. read-only config.json), roll back our newly published
+    // destination copy so the original file, backups, and registration remain completely intact.
+    let move_id = crate::config::generate_journal_id();
+    let committed_journal_id = if let Some(i) = moving {
         let moved_id = journals[i].id.clone();
         let new_path_str = new_dir_path.to_string_lossy().into_owned();
         let backups_folder = journals[i].backups_folder.clone();
-        crate::config::mutate_journals(app_data_dir, false, |latest, active_id| {
-            let mut matches = latest
-                .iter()
-                .enumerate()
-                .filter_map(|(idx, j)| (j.id == moved_id).then_some(idx));
-            let idx = match (matches.next(), matches.next()) {
-                (Some(idx), None) => idx,
-                (None, _) => return Err("Journal not found".to_string()),
-                (Some(_), Some(_)) => {
-                    return Err("Ambiguous journal ID in configuration".to_string())
-                }
-            };
-            let mut entry = latest.remove(idx);
-            entry.path = new_path_str;
-            entry.backups_folder = backups_folder;
-            crate::config::assign_backup_folder(&mut entry, latest, false)?;
-            latest.insert(idx, entry);
-            *active_id = Some(moved_id);
-            Ok((true, ()))
-        })?;
+        let pending = crate::config::PendingJournalMove {
+            journal_id: moved_id.clone(),
+            move_id: move_id.clone(),
+            old_db_path: current_db_path.to_string_lossy().into_owned(),
+            new_db_path: new_db_path.to_string_lossy().into_owned(),
+            old_backups_dir: paths.user_backups.to_string_lossy().into_owned(),
+            new_backups_dir: new_backups_dir.to_string_lossy().into_owned(),
+            move_backups: backups_copied,
+            source_sha256: source_sha256.clone(),
+        };
+        if let Err(e) = crate::config::commit_journal_move(
+            app_data_dir,
+            &moved_id,
+            &new_path_str,
+            backups_folder,
+            pending,
+        ) {
+            if source_sha256.is_some() {
+                let _ = std::fs::remove_file(&new_db_path);
+            }
+            return Err(e);
+        }
+        Some(moved_id)
     } else {
-        crate::config::save_diary_dir(app_data_dir, &new_dir_path)?;
+        if let Err(e) = crate::config::save_diary_dir(app_data_dir, &new_dir_path) {
+            if source_sha256.is_some() {
+                let _ = std::fs::remove_file(&new_db_path);
+            }
+            return Err(e);
+        }
+        None
+    };
+    on_phase(MovePhase::ConfigCommitted);
+
+    // 5. Retire originals only after config durably points to the new location.
+    let mut retirement_complete = true;
+    if let Some(ref expected_sha) = source_sha256 {
+        if crate::fs_publish::sha256_file_hex(&current_db_path).is_ok_and(|h| h == *expected_sha) {
+            if let Err(e) = std::fs::remove_file(&current_db_path) {
+                retirement_complete = false;
+                warn!("Journal moved to new location, but original file could not be removed: {e}");
+            }
+        } else {
+            retirement_complete = false;
+            warn!("Original journal file changed during move; retaining duplicate for safety");
+        }
     }
+    if backups_copied {
+        crate::backup::retire_old_backups(&paths.user_backups);
+    }
+    if retirement_complete {
+        if let Some(ref moved_id) = committed_journal_id {
+            let _ = crate::config::finish_journal_move(app_data_dir, moved_id, &move_id);
+        }
+    }
+
     paths.db_path = new_db_path;
     paths.user_backups = new_backups_dir;
     Ok(())
@@ -175,81 +328,136 @@ fn change_diary_directory_inner(
 fn lock_for_move<'a>(
     state: &'a DiaryState,
     paths: &super::JournalPaths,
-) -> Result<std::sync::MutexGuard<'a, ()>, String> {
+) -> Result<(bool, std::sync::MutexGuard<'a, ()>), (bool, String)> {
     crate::commands::backup_triggers::snapshot_before_destructive(state, "change_diary_directory");
 
     // Auto-lock: close the DB connection before moving the file.
     // Safe on all platforms — SQLite holds a file lock while open. `AwaitFileRelease`
     // because the lock-time snapshot runs on a background thread that keeps the file open;
     // moving it out from under that handle fails on Windows.
-    if super::lock_diary_inner_with(state, super::LockCompletion::AwaitFileRelease)? {
+    let did_lock = super::lock_diary_inner_with(state, super::LockCompletion::AwaitFileRelease)
+        .map_err(|e| (false, e))?;
+    if did_lock {
         info!("Journal auto-locked for directory change");
     }
 
     let ops = state
         .backup_ops
         .lock()
-        .map_err(|_| "Journal state lock failed")?;
-    if &state.paths()? != paths {
-        return Err("Journal selection changed".into());
+        .map_err(|_| (did_lock, "Journal state lock failed".to_string()))?;
+    if &state.paths().map_err(|e| (did_lock, e))? != paths {
+        return Err((did_lock, "Journal selection changed".into()));
     }
-    Ok(ops)
+    Ok((did_lock, ops))
 }
 
-/// Auto-lock and move without emitting events. The command handles notification.
+/// Auto-lock and move without emitting events. Test helper for unconfirmed callers.
+#[cfg(test)]
 pub(crate) fn change_diary_directory_with_auto_lock_inner(
     new_dir: &str,
     state: &DiaryState,
     move_backups: bool,
 ) -> Result<(), String> {
-    // Refuse an unusable destination **before** anything is snapshotted, locked, or moved.
-    // This path reaches the same folder chooser as journal creation, so on Flatpak it can hand
-    // back the same per-grant `/run/user/*/doc/` handle — and here that is worse than a bad
-    // config entry: the live database is *relocated* to a path that later stops resolving.
-    // Moving a journal inside a `backups/` tree is refused for the same reason it cannot be
-    // opened from one — retention prunes files there.
-    let mut paths = state.paths()?;
-    super::validate_destination(
+    move_for_target(new_dir, state, move_backups, None, None, None).1
+}
+
+/// Moves the journal bound to an optional confirmed UI identity (`session`, `journal_id`, `db_path`),
+/// returning `(did_lock, result)` so the command emits `diary-locked` if and only if a session
+/// was closed.
+pub(crate) fn move_for_target(
+    new_dir: &str,
+    state: &DiaryState,
+    move_backups: bool,
+    expected_session: Option<&str>,
+    expected_journal_id: Option<&str>,
+    expected_db_path: Option<&str>,
+) -> (bool, Result<(), String>) {
+    // Refuse mismatched registration/path before closing jobs or touching files.
+    let initial_paths = match state.paths() {
+        Ok(p) => p,
+        Err(e) => return (false, Err(e)),
+    };
+    if expected_journal_id.is_some_and(|id| initial_paths.journal_id.as_deref() != Some(id))
+        || expected_db_path.is_some_and(|p| initial_paths.db_path != std::path::Path::new(p))
+    {
+        return (false, Err("Journal selection changed".into()));
+    }
+    if let Err(e) = super::validate_destination(
         &state.app_data_dir,
         new_dir,
-        Some(journal_filename(&paths.db_path)),
-    )?;
+        Some(journal_filename(&initial_paths.db_path)),
+    ) {
+        return (false, Err(e));
+    }
 
+    // Close job admission before acquiring `db` or `backup_ops`.
     let _no_jobs = state.jobs.close();
-    // The pre-move snapshot stays in app data even when the user history moves.
-    let _ops = lock_for_move(state, &paths)?;
-    change_diary_directory_inner(
-        PathBuf::from(new_dir),
-        &mut paths,
-        &state.app_data_dir,
-        move_backups,
-    )?;
-    state.publish(paths)?;
-    info!("Journal directory changed");
-    Ok(())
+
+    let (did_lock, _ops, mut paths) = if let Some(sess_str) = expected_session {
+        let sess_id = match super::parse_confirmed_session(sess_str) {
+            Ok(id) => id,
+            Err(e) => return (false, Err(e)),
+        };
+        let target = match super::validate_confirmed_unlocked_target(
+            state,
+            sess_id,
+            expected_journal_id,
+            expected_db_path,
+        ) {
+            Ok(t) => t,
+            Err(e) => return (false, Err(e)),
+        };
+        match super::lock_and_revalidate_target(
+            state,
+            &target,
+            "change_diary_directory",
+            || {},
+            || {},
+        ) {
+            Ok((locked, ops)) => (locked, ops, target.paths),
+            Err((locked, e)) => return (locked, Err(e)),
+        }
+    } else {
+        match lock_for_move(state, &initial_paths) {
+            Ok((locked, ops)) => (locked, ops, initial_paths),
+            Err((locked, e)) => return (locked, Err(e)),
+        }
+    };
+
+    let result = (|| -> Result<(), String> {
+        change_diary_directory_inner(
+            PathBuf::from(new_dir),
+            &mut paths,
+            &state.app_data_dir,
+            move_backups,
+        )?;
+        state.publish(paths)?;
+        info!("Journal directory changed");
+        Ok(())
+    })();
+    (did_lock, result)
 }
 
 /// Changes the directory where the diary file is stored.
-///
-/// The diary must be locked before calling this command. The file is moved
-/// (copy + delete) to the new directory, and the choice is persisted in
-/// `{app_data_dir}/config.json` so the app finds it on the next launch.
-///
-/// If both the current directory and the new directory already contain a
-/// `diary.db`, the command refuses to proceed to avoid data loss.
-///
-/// `move_backups` controls whether the journal's existing backup history moves alongside it
-/// (TODO-0098 Task 5.1). When `false`, the history is left behind at the old location and the
-/// frontend is responsible for telling the user so.
 #[tauri::command]
 pub async fn change_diary_directory(
     new_dir: String,
     move_backups: bool,
+    session: Option<String>,
+    journal_id: Option<String>,
+    db_path: Option<String>,
     app: AppHandle,
 ) -> Result<(), String> {
     super::super::run_blocking(app, move |app| {
         let state = app.state::<DiaryState>();
-        let (was_unlocked, result) = move_from_open_journal(&new_dir, &state, move_backups);
+        let (was_unlocked, result) = move_for_target(
+            &new_dir,
+            &state,
+            move_backups,
+            session.as_deref(),
+            journal_id.as_deref(),
+            db_path.as_deref(),
+        );
         // Emit regardless of move outcome — the DB is already locked at this point if was_unlocked.
         if was_unlocked {
             super::emit_diary_locked(app, "directory change");
@@ -259,17 +467,14 @@ pub async fn change_diary_directory(
     .await
 }
 
-/// Moves the journal and returns whether it was open before.
+/// Moves the journal and returns whether it was open before. Test helper for `jobs.rs`.
+#[cfg(test)]
 pub(crate) fn move_from_open_journal(
     new_dir: &str,
     state: &DiaryState,
     move_backups: bool,
 ) -> (bool, Result<(), String>) {
-    // A running job holds the journal, so it must stop before anything reads `db`.
-    let _no_jobs = state.jobs.close();
-    let was_unlocked = state.db.lock().is_ok_and(|db| db.is_some());
-    let result = change_diary_directory_with_auto_lock_inner(new_dir, state, move_backups);
-    (was_unlocked, result)
+    move_for_target(new_dir, state, move_backups, None, None, None)
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -318,7 +523,7 @@ mod tests {
         let original = state.paths().unwrap();
         state.select_paths(db, user, Some("other".into())).unwrap();
         assert_eq!(
-            lock_for_move(&state, &original).unwrap_err(),
+            lock_for_move(&state, &original).unwrap_err().1,
             "Journal selection changed"
         );
     }
@@ -410,12 +615,13 @@ mod tests {
 
     #[test]
     fn test_change_diary_directory_no_diary_yet_updates_path() {
+        let src = tempfile::tempdir().unwrap();
         let dst = tempfile::tempdir().unwrap();
         let cfg = tempfile::tempdir().unwrap();
 
-        // db_path doesn't exist yet (fresh install scenario)
-        let nonexistent = dst.path().join("nonexistent/diary.db");
-        let mut paths = test_paths(nonexistent.clone(), dst.path().join("nonexistent/backups"));
+        // Reachable source folder with no diary.db yet (fresh install scenario)
+        let absent_db = src.path().join("diary.db");
+        let mut paths = test_paths(absent_db, src.path().join("backups").join("diary"));
 
         let result =
             change_diary_directory_inner(dst.path().to_path_buf(), &mut paths, cfg.path(), false);
@@ -643,9 +849,9 @@ mod tests {
         .unwrap();
         drop(db);
 
-        // Occupy the staged copy's destination path with a directory, so `fs::copy` into it
-        // fails on every platform without needing a permissions trick.
-        std::fs::create_dir_all(dst.path().join("diary.db.staging")).unwrap();
+        // Occupy the destination database path with a directory so staging fails before any
+        // backup relocation or config mutation occurs.
+        std::fs::create_dir_all(dst.path().join("diary.db")).unwrap();
 
         let mut paths = test_paths(src_db.clone(), src_backups.clone());
 
@@ -739,5 +945,248 @@ mod tests {
             paths.user_backups, src_backups,
             "state must still point at the original backups directory"
         );
+    }
+
+    #[test]
+    fn move_preserves_staging_sentinel_and_recovers_on_readonly_config() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app_dir = tmp.path().join("app");
+        let src_dir = tmp.path().join("src");
+        let dst_dir = tmp.path().join("dst");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&dst_dir).unwrap();
+
+        let src_db = src_dir.join("diary.db");
+        let src_backups = src_dir.join("backups").join("diary");
+        let safety_dir = app_dir.join("safety").join("move-j1");
+        {
+            let conn = crate::db::create_database(&src_db, "pw-move".into()).unwrap();
+            let entry = crate::db::DiaryEntry {
+                id: 0,
+                date: "2026-12-27".into(),
+                title: "Move".into(),
+                text: "<p>move-sentinel-proof</p>".into(),
+                word_count: 1,
+                date_created: "2026-12-27T00:00:00Z".into(),
+                date_updated: "2026-12-27T00:00:00Z".into(),
+                metadata: None,
+                locked: false,
+            };
+            crate::db::insert_entry(&conn, &entry).unwrap();
+            let ctx = crate::backup::BackupContext::fixture(&src_db, &src_backups, None);
+            crate::backup::create_snapshot(&conn, &ctx, crate::backup::SnapshotTrigger::Manual)
+                .unwrap();
+        }
+
+        let journal = crate::config::JournalConfig {
+            id: "move-j1".into(),
+            name: "Move".into(),
+            path: src_dir.to_str().unwrap().into(),
+            auto_key: None,
+            user_backups_enabled: None,
+            backups_folder: None,
+            user_backups_dir: None,
+            db_filename: None,
+            require_all_auth: None,
+        };
+        crate::config::save_journals(&app_dir, &[journal], "move-j1").unwrap();
+
+        // Place an unrelated sentinel at the old predictable `diary.db.staging` filename.
+        let sentinel_path = dst_dir.join("diary.db.staging");
+        let sentinel_bytes = b"unrelated-user-staging-sentinel";
+        std::fs::write(&sentinel_path, sentinel_bytes).unwrap();
+
+        // 1. Make config.json read-only -> move must fail cleanly, preserve sentinel, original DB,
+        //    original backups, and original registration, and roll back destination DB.
+        let cfg_path = app_dir.join("config.json");
+        let mut perms = std::fs::metadata(&cfg_path).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&cfg_path, perms).unwrap();
+
+        let mut paths = JournalPaths::build(
+            &app_dir,
+            src_db.clone(),
+            src_backups.clone(),
+            Some("move-j1".into()),
+        )
+        .unwrap();
+        let err =
+            change_diary_directory_inner(dst_dir.clone(), &mut paths, &app_dir, true).unwrap_err();
+        assert!(err.contains("read-only"), "got: {err}");
+
+        // Restore writable config permissions before verifying & retrying.
+        let mut perms = std::fs::metadata(&cfg_path).unwrap().permissions();
+        // Test-only tempdir fixture cleanup; never ships to production.
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        std::fs::set_permissions(&cfg_path, perms).unwrap();
+
+        assert_eq!(std::fs::read(&sentinel_path).unwrap(), sentinel_bytes);
+        assert!(
+            src_db.exists(),
+            "original DB must survive failed config save"
+        );
+        assert!(
+            !dst_dir.join("diary.db").exists(),
+            "destination DB must be rolled back"
+        );
+        assert_eq!(
+            crate::backup::list_snapshots(&src_backups).unwrap().len(),
+            1
+        );
+        assert_eq!(
+            crate::config::strict_journals(&app_dir).unwrap()[0].path,
+            src_dir.to_str().unwrap()
+        );
+
+        // 2. Normal move succeeds, preserves sentinel, moves DB + backups, and reopens cleanly.
+        change_diary_directory_inner(dst_dir.clone(), &mut paths, &app_dir, true).unwrap();
+        assert_eq!(std::fs::read(&sentinel_path).unwrap(), sentinel_bytes);
+        assert!(!src_db.exists());
+        let dst_db = dst_dir.join("diary.db");
+        assert!(dst_db.exists());
+        assert_eq!(
+            crate::config::strict_journals(&app_dir).unwrap()[0].path,
+            dst_dir.to_str().unwrap()
+        );
+        let reopened = crate::db::open_database(&dst_db, "pw-move".into(), &safety_dir).unwrap();
+        assert_eq!(
+            crate::db::get_entries_by_date(&reopened, "2026-12-27").unwrap()[0].text,
+            "<p>move-sentinel-proof</p>"
+        );
+        let dst_backups = dst_dir.join("backups").join("diary");
+        assert_eq!(
+            crate::backup::list_snapshots(&dst_backups).unwrap().len(),
+            1
+        );
+    }
+
+    #[test]
+    fn move_refuses_late_destination_arrival_and_inaccessible_source() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app_dir = tmp.path().join("app");
+        let src_dir = tmp.path().join("src");
+        let dst_dir = tmp.path().join("dst");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&dst_dir).unwrap();
+
+        let src_db = src_dir.join("diary.db");
+        drop(crate::db::create_database(&src_db, "pw".into()).unwrap());
+        let competing = b"late-arriving-competing-db";
+        let dst_db = dst_dir.join("diary.db");
+
+        let mut paths = test_paths(src_db.clone(), src_dir.join("backups").join("diary"));
+        let err = change_diary_directory_inner_with_hook(
+            dst_dir.clone(),
+            &mut paths,
+            &app_dir,
+            false,
+            |phase| {
+                if phase == MovePhase::StagedAndVerified {
+                    std::fs::write(&dst_db, competing).unwrap();
+                }
+            },
+        )
+        .unwrap_err();
+        assert!(err.contains("already exists"), "got: {err}");
+        assert_eq!(
+            std::fs::read(&dst_db).unwrap(),
+            competing,
+            "competing destination must survive byte for byte"
+        );
+        assert!(src_db.exists(), "source DB must survive");
+
+        // Inaccessible source (missing parent directory) must fail, not treat as absent new journal.
+        let missing_src = tmp.path().join("unplugged_vol").join("diary.db");
+        let mut bad_paths = test_paths(
+            missing_src,
+            tmp.path()
+                .join("unplugged_vol")
+                .join("backups")
+                .join("diary"),
+        );
+        let err2 =
+            change_diary_directory_inner(dst_dir, &mut bad_paths, &app_dir, false).unwrap_err();
+        assert!(err2.contains("not reachable"), "got: {err2}");
+    }
+
+    #[test]
+    fn move_reconcile_on_restart_retires_identical_old_copy_and_keeps_ambiguous_duplicate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app_dir = tmp.path().join("app");
+        let src_dir = tmp.path().join("src");
+        let dst_dir = tmp.path().join("dst");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&dst_dir).unwrap();
+
+        let src_db = src_dir.join("diary.db");
+        let dst_db = dst_dir.join("diary.db");
+        std::fs::write(&src_db, b"identical-db-bytes").unwrap();
+        std::fs::write(&dst_db, b"identical-db-bytes").unwrap();
+        let sha = crate::fs_publish::sha256_file_hex(&src_db).unwrap();
+
+        let journal = crate::config::JournalConfig {
+            id: "rec-j1".into(),
+            name: "Rec".into(),
+            path: src_dir.to_str().unwrap().into(),
+            auto_key: None,
+            user_backups_enabled: None,
+            backups_folder: None,
+            user_backups_dir: None,
+            db_filename: None,
+            require_all_auth: None,
+        };
+        crate::config::save_journals(&app_dir, &[journal], "rec-j1").unwrap();
+        crate::config::commit_journal_move(
+            &app_dir,
+            "rec-j1",
+            dst_dir.to_str().unwrap(),
+            None,
+            crate::config::PendingJournalMove {
+                journal_id: "rec-j1".into(),
+                move_id: "m1".into(),
+                old_db_path: src_db.to_string_lossy().into_owned(),
+                new_db_path: dst_db.to_string_lossy().into_owned(),
+                old_backups_dir: src_dir.join("backups").to_string_lossy().into_owned(),
+                new_backups_dir: dst_dir.join("backups").to_string_lossy().into_owned(),
+                move_backups: false,
+                source_sha256: Some(sha.clone()),
+            },
+        )
+        .unwrap();
+
+        // Identical old copy is retired on restart reconciliation.
+        reconcile_pending_journal_move(&app_dir, "rec-j1").unwrap();
+        assert!(!src_db.exists());
+        assert!(dst_db.exists());
+        assert!(crate::config::pending_journal_move(&app_dir, "rec-j1")
+            .unwrap()
+            .is_none());
+
+        // Ambiguous duplicate (differing bytes at old path) is RETAINED, never deleted.
+        std::fs::write(&src_db, b"different-modified-bytes").unwrap();
+        crate::config::commit_journal_move(
+            &app_dir,
+            "rec-j1",
+            dst_dir.to_str().unwrap(),
+            None,
+            crate::config::PendingJournalMove {
+                journal_id: "rec-j1".into(),
+                move_id: "m2".into(),
+                old_db_path: src_db.to_string_lossy().into_owned(),
+                new_db_path: dst_db.to_string_lossy().into_owned(),
+                old_backups_dir: src_dir.join("backups").to_string_lossy().into_owned(),
+                new_backups_dir: dst_dir.join("backups").to_string_lossy().into_owned(),
+                move_backups: false,
+                source_sha256: Some(sha),
+            },
+        )
+        .unwrap();
+        reconcile_pending_journal_move(&app_dir, "rec-j1").unwrap();
+        assert_eq!(std::fs::read(&src_db).unwrap(), b"different-modified-bytes");
+        assert!(dst_db.exists());
     }
 }

@@ -35,8 +35,20 @@ export async function getJournalPath(): Promise<string> {
   return await invoke('get_diary_path');
 }
 
-export async function changeJournalDirectory(newDir: string, moveBackups: boolean): Promise<void> {
-  await invoke('change_diary_directory', { newDir, moveBackups });
+export async function changeJournalDirectory(
+  newDir: string,
+  moveBackups: boolean,
+  session?: string | null,
+  journalId?: string | null,
+  dbPath?: string | null,
+): Promise<void> {
+  await invoke('change_diary_directory', {
+    newDir,
+    moveBackups,
+    ...(session !== undefined ? { session } : {}),
+    ...(journalId !== undefined ? { journalId } : {}),
+    ...(dbPath !== undefined ? { dbPath } : {}),
+  });
 }
 
 export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {

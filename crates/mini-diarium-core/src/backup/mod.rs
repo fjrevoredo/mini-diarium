@@ -57,7 +57,7 @@ pub use policy::{
     SnapshotTrigger, DAILY_DAYS, MIN_AUTOMATIC_INTERVAL_SECS, MIN_STORAGE_BUDGET_BYTES,
     MONTHLY_MONTHS, RECENT_SNAPSHOTS, WEEKLY_WEEKS,
 };
-pub use relocate::relocate_backups;
+pub use relocate::{copy_backups_for_move, relocate_backups, retire_old_backups};
 pub use restore::{restore_from_snapshot, RestoreOutcome};
 pub use restore_entries::{
     list_snapshot_entries_with_status, restore_entries_from_snapshot, EntryMatchStatus,

@@ -117,7 +117,13 @@ describe('PreferencesDataTab', () => {
     fireEvent.click(screen.getByText('Change Location'));
 
     await vi.waitFor(() => {
-      expect(mockChangeJournalDirectory).toHaveBeenCalledWith('/new/dir', false);
+      expect(mockChangeJournalDirectory).toHaveBeenCalledWith(
+        '/new/dir',
+        false,
+        '77',
+        'j1',
+        '/journals/mine',
+      );
     });
     expect(dialogConfirm).not.toHaveBeenCalled();
     expect(alertSpy).not.toHaveBeenCalled();
@@ -136,7 +142,13 @@ describe('PreferencesDataTab', () => {
     fireEvent.click(screen.getByText('Change Location'));
 
     await vi.waitFor(() => {
-      expect(mockChangeJournalDirectory).toHaveBeenCalledWith('/new/dir', true);
+      expect(mockChangeJournalDirectory).toHaveBeenCalledWith(
+        '/new/dir',
+        true,
+        '77',
+        'j1',
+        '/journals/mine',
+      );
     });
     expect(dialogConfirm).toHaveBeenCalled();
     expect(alertSpy).not.toHaveBeenCalled();
@@ -155,7 +167,13 @@ describe('PreferencesDataTab', () => {
     fireEvent.click(screen.getByText('Change Location'));
 
     await vi.waitFor(() => {
-      expect(mockChangeJournalDirectory).toHaveBeenCalledWith('/new/dir', false);
+      expect(mockChangeJournalDirectory).toHaveBeenCalledWith(
+        '/new/dir',
+        false,
+        '77',
+        'j1',
+        '/journals/mine',
+      );
     });
     await vi.waitFor(() => {
       expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('/journals/mine'));
@@ -174,7 +192,13 @@ describe('PreferencesDataTab', () => {
     fireEvent.click(screen.getByText('Change Location'));
 
     await vi.waitFor(() => expect(reloadSpy).toHaveBeenCalled());
-    expect(mockChangeJournalDirectory).toHaveBeenCalledWith('/new/dir', false);
+    expect(mockChangeJournalDirectory).toHaveBeenCalledWith(
+      '/new/dir',
+      false,
+      '77',
+      'j1',
+      '/journals/mine',
+    );
     expect(dialogConfirm).not.toHaveBeenCalled();
     expect(alertSpy).not.toHaveBeenCalled();
   });

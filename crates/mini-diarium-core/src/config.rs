@@ -211,6 +211,24 @@ pub struct PendingLocalCreation {
     pub target_db_path: String,
 }
 
+/// Recoverable marker for an in-progress journal directory move.
+///
+/// Persisted atomically alongside the updated journal location in `config.json` before
+/// retiring the original source file and backup folder. Retired once original cleanup
+/// completes (or reconciled on restart). Contains no key material or entry content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingJournalMove {
+    pub journal_id: String,
+    pub move_id: String,
+    pub old_db_path: String,
+    pub new_db_path: String,
+    pub old_backups_dir: String,
+    pub new_backups_dir: String,
+    pub move_backups: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_sha256: Option<String>,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct AppConfig {
     diary_dir: Option<String>,
@@ -218,6 +236,8 @@ struct AppConfig {
     active_journal_id: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pending_local_creations: Vec<PendingLocalCreation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pending_journal_moves: Vec<PendingJournalMove>,
 }
 
 /// Generates a random 16-char hex string for use as a journal ID.
@@ -1188,6 +1208,76 @@ pub fn abort_local_creation(
             }
         }
         Ok((true, ()))
+    })
+}
+
+/// Atomically updates a registered journal's directory and backup folder AND persists a
+/// [`PendingJournalMove`] marker in one `config.json` transaction.
+pub fn commit_journal_move(
+    app_data_dir: &Path,
+    journal_id: &str,
+    new_dir: &str,
+    backups_folder: Option<String>,
+    pending: PendingJournalMove,
+) -> Result<(), String> {
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        let journals = config.journals.as_mut().ok_or("Journal not found")?;
+        let idx = find_unique_journal_index(journals, journal_id)?;
+        let mut entry = journals.remove(idx);
+        entry.path = new_dir.to_string();
+        entry.backups_folder = backups_folder;
+        assign_backup_folder(&mut entry, journals, false)?;
+        journals.insert(idx, entry);
+        config.active_journal_id = Some(journal_id.to_string());
+        config.diary_dir = Some(new_dir.to_string());
+        config
+            .pending_journal_moves
+            .retain(|m| m.journal_id != journal_id);
+        config.pending_journal_moves.push(pending);
+        Ok((true, ()))
+    })
+}
+
+/// Returns any pending journal move marker for `journal_id`.
+pub fn pending_journal_move(
+    app_data_dir: &Path,
+    journal_id: &str,
+) -> Result<Option<PendingJournalMove>, String> {
+    let lock = config_lock(app_data_dir);
+    let _guard = lock
+        .lock()
+        .map_err(|_| "Configuration lock failed".to_string())?;
+    let path = app_data_dir.join(CONFIG_FILE);
+    let cfg = match std::fs::read(&path) {
+        Ok(bytes) => {
+            let raw = zeroize::Zeroizing::new(bytes);
+            let parsed: AppConfig =
+                serde_json::from_slice(&raw).map_err(|_| ERR_CONFIG_READ.to_string())?;
+            StrictConfig(parsed)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(ERR_CONFIG_READ.to_string()),
+    };
+    Ok(cfg
+        .0
+        .pending_journal_moves
+        .iter()
+        .find(|m| m.journal_id == journal_id)
+        .cloned())
+}
+
+/// Retires the [`PendingJournalMove`] marker for `(journal_id, move_id)`.
+pub fn finish_journal_move(
+    app_data_dir: &Path,
+    journal_id: &str,
+    move_id: &str,
+) -> Result<(), String> {
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        let before = config.pending_journal_moves.len();
+        config
+            .pending_journal_moves
+            .retain(|m| !(m.journal_id == journal_id && m.move_id == move_id));
+        Ok((config.pending_journal_moves.len() != before, ()))
     })
 }
 
