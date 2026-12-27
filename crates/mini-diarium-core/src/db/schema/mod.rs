@@ -125,6 +125,13 @@ impl DatabaseConnection {
     pub fn from_parts(conn: Connection, encryption_key: cipher::Key) -> Self {
         Self::new(conn, encryption_key)
     }
+
+    /// Test-only: the same journal with another key. With a wrong key, the check of a new
+    /// snapshot fails, which makes a backup fail on every system.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_key(self, encryption_key: cipher::Key) -> Self {
+        Self::new(self.conn, encryption_key)
+    }
 }
 
 /// Current schema version

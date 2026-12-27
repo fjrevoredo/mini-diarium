@@ -4,6 +4,17 @@ Detail sections of closed items, moved out of [`TODO_EXTRA.md`](TODO_EXTRA.md). 
 
 ---
 
+## TODO-0205-01: Show a backup failure when the folder cannot be written
+
+Parent: [`TODO-0205: Show a backup failure when the folder cannot be written`](TODO_ARCHIVE.md)
+
+- `create_snapshot` (`crates/mini-diarium-core/src/backup/mod.rs`) records a failure in the manifest, and the manifest is in the folder that cannot be written. `save_best_effort` then ignores the second failure.
+- `backups_dir_is_usable` accepts a missing folder when the journal folder exists. `dir_state` (`store.rs`) checks only that the folder can be read.
+- Reproduced on Flatpak (0.10.1 and 0.11.0) with a journal behind a document-portal file grant: `mkdir backups` gives `Operation not permitted`, `last_failure` is empty and `directory_accessible` is true. The read-only and full-disk cases come from the code and are not reproduced.
+- Keep the failure record in the app data folder. Do not add a write test to `backup_health`: it also runs before unlock and on network folders.
+
+---
+
 ## TODO-0180-01: Remove the start and click races from the Windows E2E suite
 
 Parent: [`TODO-0180: Remove the start and click races from the Windows E2E suite`](TODO_ARCHIVE.md)

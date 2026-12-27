@@ -41,6 +41,10 @@ Template:
 - **Shorter life for encryption keys in memory**: Fenmark now overwrites the internal AES-GCM cipher state after each encryption and decryption. Creating, opening, and migrating a journal, and replacing its encryption key, keep fewer copies of the master key. Each temporary copy is overwritten as soon as it is no longer needed, also when the operation fails. The journal format does not change.
 - **Clearer limits in the security policy**: `SECURITY.md` promised more about keys in memory than an app can guarantee. It now names swap, hibernation files, and crash dumps as places where the operating system can store a key or readable text, and recommends full-disk encryption that also covers swap.
 
+### Fixed
+
+- **Failed backups are always shown** (TODO-0205): If Fenmark could read the backup folder but not write to it, **Preferences → Backups** still said that backups work or will start. This happened with a read-only or full folder, and on Flatpak with a journal outside the sandbox. The panel now shows the last failure, also after a restart and on the unlock screen, until a backup works again.
+
 ### Internal
 - **Website click count**: the website counts clicks on its download buttons on its own server, without an IP address, cookie or identifier. `/yt`, `/tt`, `/ig`, `/pin` and `/x` open the homepage and name the channel. The privacy page describes the count and the server log.
 - **Marketing files moved out of this repository**: the search strategy, performance exports, newsletter archive, two search skills and the source of the homepage video are now in a separate repository of the maintainer. Removed `scripts/ping-indexnow.sh`, which nothing used; `submit-indexnow.mjs` stays

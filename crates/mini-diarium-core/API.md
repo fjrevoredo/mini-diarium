@@ -198,6 +198,7 @@ sealed (`pub(crate)`); the names below are re-exported at `db`.
   master key was replaced through another handle after this handle opened it (see
   [Error policy](#error-policy))
 - `from_parts(conn, key)` — test-only constructor, gated behind `#[cfg(any(test, feature = "test-support"))]`.
+- `with_key(self, key)` — test-only, behind the same gate: the same connection with another key.
 
 ### Types
 `DiaryEntry`, `EntryMetadata`, `TimelineRow`, `Tag`, `ImageData`, `ImageSummary`,
@@ -487,6 +488,13 @@ number describes it.
   indicator. Like `list_snapshots`, needs **no key and no open journal**: `db_path` is only
   `stat`ed, for the storage budget and to tell "never backed up yet" (normal) from "the
   journal's directory is gone" (broken).
+- `FailureRecord::new(app_data_dir, journal_id, backups_dir)` with `observe(&result, trigger)`,
+  `latest()` and `clear()`: the last failed user backup, in app data. Each `backups_dir` has its
+  own record. `FailureRecord::forget_journal(app_data_dir, journal_id)` removes all records of a
+  journal. `backup_health` cannot know about a failure when the backups directory is not
+  writable, because the manifest is in it. Add the record with
+  `BackupHealth::with_recorded_failure(record.latest())`. Call `observe` under the lock that
+  serializes backups and the removal of a journal.
 - `verify_snapshot_file(db, backups_dir, file_name) -> Result<SnapshotMeta, String>` —
   re-checks one snapshot against the live master key and persists the result. A snapshot that
   fails is **reported, not deleted**: it may still be readable with the credential it was

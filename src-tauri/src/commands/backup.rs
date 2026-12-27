@@ -268,10 +268,22 @@ pub async fn get_backup_health(app: AppHandle) -> Result<BackupHealth, String> {
 
 pub(crate) fn get_backup_health_inner(state: &DiaryState) -> Result<BackupHealth, String> {
     let paths = state.paths()?;
-    Ok(match &paths.external {
+    Ok(user_backup_health(state, &paths))
+}
+
+/// The state of the user backups, with a failure that the backups folder could not record.
+pub(super) fn user_backup_health(
+    state: &DiaryState,
+    paths: &super::auth::JournalPaths,
+) -> BackupHealth {
+    match &paths.external {
         Some(store) => external::catalog_health(store, &paths.db_path),
-        None => backup::backup_health(&paths.user_backups, &paths.db_path),
-    })
+        None => backup::backup_health(&paths.user_backups, &paths.db_path).with_recorded_failure(
+            paths
+                .failure_record(&state.app_data_dir)
+                .and_then(|record| record.latest()),
+        ),
+    }
 }
 
 /// The pre-auth read: snapshots plus health, with no database opened and no key involved.
@@ -292,8 +304,7 @@ pub(super) fn backup_overview(state: &DiaryState) -> Result<BackupOverview, Stri
         .map_err(|_| "Journal state lock failed")?;
     let paths = state.paths()?;
     state.ensure_journal_selected(&paths.db_path)?;
-    let read = |dir: &Path, kind| {
-        let health = backup::store_health(dir, &paths.db_path, kind);
+    let read = |dir: &Path, health: BackupHealth| {
         let snapshots = local_snapshots(dir);
         StoreOverview {
             error: snapshots.is_err() || !health.directory_accessible,
@@ -307,13 +318,16 @@ pub(super) fn backup_overview(state: &DiaryState) -> Result<BackupOverview, Stri
             &state.app_data_dir,
             paths.journal_id.as_deref(),
         ),
-        journal_id: paths.journal_id,
-        journal_key: paths.journal_key,
         user: match &paths.external {
             Some(store) => external_overview(state, store, &paths.db_path),
-            None => read(&paths.user_backups, StoreKind::User),
+            None => read(&paths.user_backups, user_backup_health(state, &paths)),
         },
-        safety: read(&paths.safety_backups, StoreKind::Safety),
+        safety: read(
+            &paths.safety_backups,
+            backup::store_health(&paths.safety_backups, &paths.db_path, StoreKind::Safety),
+        ),
+        journal_id: paths.journal_id,
+        journal_key: paths.journal_key,
     })
 }
 
@@ -392,6 +406,13 @@ pub(crate) fn delete_user_backups_inner(
     let Some(store) = paths.external else {
         close_matching(state, StoreKind::User, None)?;
         let summary = backup::clear_snapshots(&paths.user_backups)?;
+        // The manifest and its failure record go away with the last snapshot, so this one does too.
+        // When files stay, the folder still has the problem.
+        if summary.failed == 0 {
+            if let Some(record) = paths.failure_record(&state.app_data_dir) {
+                record.clear();
+            }
+        }
         return Ok(external::ExternalDeleteSummary {
             deleted: summary.deleted,
             failed: summary.failed,
@@ -485,8 +506,7 @@ fn create_locally(state: &DiaryState) -> Result<(SnapshotMeta, Option<ExternalSt
         crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref());
     let outcome = super::backup_triggers::take_user_snapshot(
         db,
-        &paths.db_path,
-        &paths.user_location(),
+        &paths.user_target(&state.app_data_dir),
         enabled,
         SnapshotTrigger::Manual,
     )?;

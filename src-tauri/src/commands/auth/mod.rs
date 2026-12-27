@@ -67,6 +67,25 @@ impl JournalPaths {
             None => BackupLocation::Default(self.user_backups.clone()),
         }
     }
+
+    /// The record of the last failed backup in the default folder. `None` for a journal without a
+    /// registration, and for a selected folder, whose catalog has its own record.
+    pub(crate) fn failure_record(&self, app: &Path) -> Option<crate::backup::FailureRecord> {
+        if self.external.is_some() {
+            return None;
+        }
+        let id = self.journal_id.as_deref()?;
+        crate::backup::FailureRecord::new(app, id, &self.user_backups).ok()
+    }
+
+    /// Where and how to take a user backup of this journal.
+    pub(crate) fn user_target(&self, app: &Path) -> super::backup_triggers::UserTarget {
+        super::backup_triggers::UserTarget {
+            db_path: self.db_path.clone(),
+            location: self.user_location(),
+            failures: self.failure_record(app),
+        }
+    }
 }
 
 /// Shared state for the database connection

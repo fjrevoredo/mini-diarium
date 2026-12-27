@@ -34,7 +34,9 @@ use std::time::Duration;
 use log::warn;
 
 use crate::backup::external::BackupLocation;
-use crate::backup::{BackupContext, SnapshotOutcome, SnapshotTrigger, UserBackupsDir};
+use crate::backup::{
+    BackupContext, FailureRecord, SnapshotOutcome, SnapshotTrigger, UserBackupsDir,
+};
 use crate::commands::auth::{DiaryState, JournalPaths};
 use crate::commands::external_backups::ExternalBackups;
 use crate::db::DatabaseConnection;
@@ -61,38 +63,47 @@ pub(crate) fn snapshot_blocking(
     }
 }
 
+/// One journal, the place of its user backups, and the record of the last failure.
+#[derive(Clone)]
+pub(crate) struct UserTarget {
+    pub db_path: std::path::PathBuf,
+    pub location: BackupLocation,
+    pub failures: Option<FailureRecord>,
+}
+
 /// Takes a user snapshot where the user keeps the backups of the journal.
+///
+/// The caller holds `backup_ops`, which [`FailureRecord::observe`] needs.
 ///
 /// For a selected folder this writes only to the local queue, so the caller may hold the
 /// journal locks. Release them and call [`ExternalBackups::kick_if_pending`] afterwards.
 pub(crate) fn take_user_snapshot(
     db: &DatabaseConnection,
-    db_path: &std::path::Path,
-    location: &BackupLocation,
+    target: &UserTarget,
     enabled: bool,
     trigger: SnapshotTrigger,
 ) -> Result<SnapshotOutcome, String> {
     let version = Some(env!("CARGO_PKG_VERSION"));
-    match location {
+    let db_path = &target.db_path;
+    let result = match &target.location {
         BackupLocation::Default(dir) => {
             let user = UserBackupsDir(dir.clone());
             let ctx = BackupContext::user(db_path, &user, version, enabled);
-            crate::backup::create_snapshot(db, &ctx, trigger)
+            crate::backup::create_snapshot(db, &ctx, trigger.clone())
         }
         BackupLocation::External(store) => {
-            crate::backup::external::stage_snapshot(db, store, db_path, version, trigger)
+            crate::backup::external::stage_snapshot(db, store, db_path, version, trigger.clone())
         }
+    };
+    if let Some(failures) = &target.failures {
+        failures.observe(&result, trigger);
     }
+    result
 }
 
 /// [`take_user_snapshot`] for an automatic trigger: a failure is logged and not returned.
-fn take_automatic_snapshot(
-    db: &DatabaseConnection,
-    db_path: &std::path::Path,
-    location: &BackupLocation,
-    trigger: SnapshotTrigger,
-) {
-    if let Err(e) = take_user_snapshot(db, db_path, location, true, trigger.clone()) {
+fn take_automatic_snapshot(db: &DatabaseConnection, target: &UserTarget, trigger: SnapshotTrigger) {
+    if let Err(e) = take_user_snapshot(db, target, true, trigger.clone()) {
         warn!("Snapshot failed on {trigger:?}: {e}");
     }
 }
@@ -117,8 +128,7 @@ fn log_spawn_error(error: std::io::Error) {
 /// (shutdown) can wait on it. Callers with no deadline drop it.
 pub(crate) fn snapshot_detached(
     db: DatabaseConnection,
-    db_path: std::path::PathBuf,
-    location: BackupLocation,
+    target: UserTarget,
     trigger: SnapshotTrigger,
     backup_ops: Arc<Mutex<()>>,
     external: ExternalBackups,
@@ -134,11 +144,12 @@ pub(crate) fn snapshot_detached(
             if let Ok(_backup_ops) = backup_ops.lock() {
                 // The journal can be removed before this thread gets the lock. A backup for its
                 // selected folder would then write the deleted local queue again.
-                let removed = location
+                let removed = target
+                    .location
                     .external()
                     .is_some_and(|store| external.is_removed(store.journal_id()));
                 if !removed {
-                    take_automatic_snapshot(&db, &db_path, &location, trigger);
+                    take_automatic_snapshot(&db, &target, trigger);
                 }
             } else {
                 warn!("backup_ops lock poisoned; skipping the detached snapshot on {trigger:?}");
@@ -147,7 +158,7 @@ pub(crate) fn snapshot_detached(
             drop(db);
             // Only starts the copy. Exit waits for the local part and not for the folder; the
             // next start copies what still waits.
-            if let Some(store) = location.external() {
+            if let Some(store) = target.location.external() {
                 external.kick_if_pending(store);
             }
             let _ = tx.send(());
@@ -253,7 +264,7 @@ pub(crate) fn take_connection_and_snapshot_if_session(
     // detached snapshot below, so this guard's job is done.
     drop(backup_ops);
 
-    let Some((db_path, location)) = automatic_paths(state, paths, poisoned) else {
+    let Some(target) = automatic_target(state, paths, poisoned) else {
         // Close SQLite and zeroize the key before signalling completion.
         drop(db);
         let (tx, rx) = mpsc::channel();
@@ -263,25 +274,20 @@ pub(crate) fn take_connection_and_snapshot_if_session(
 
     Some(snapshot_detached(
         db,
-        db_path,
-        location,
+        target,
         trigger,
         Arc::clone(&state.backup_ops),
         state.external.clone(),
     ))
 }
 
-fn automatic_paths(
-    state: &DiaryState,
-    paths: JournalPaths,
-    poisoned: bool,
-) -> Option<(std::path::PathBuf, BackupLocation)> {
+fn automatic_target(state: &DiaryState, paths: JournalPaths, poisoned: bool) -> Option<UserTarget> {
     if poisoned {
         warn!("A journal state lock was poisoned; locked without a snapshot");
         return None;
     }
     crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref())
-        .then(|| (paths.db_path.clone(), paths.user_location()))
+        .then(|| paths.user_target(&state.app_data_dir))
 }
 
 /// Snapshots the journal just unlocked, on the calling thread.
@@ -317,9 +323,9 @@ fn snapshot_after_unlock_locally(state: &DiaryState) -> Option<crate::backup::Ex
         warn!("State lock failed; skipping the post-unlock snapshot");
         return None;
     };
-    let (db_path, location) = automatic_paths(state, paths, false)?;
-    take_automatic_snapshot(db, &db_path, &location, SnapshotTrigger::Unlock);
-    location.external().cloned()
+    let target = automatic_target(state, paths, false)?;
+    take_automatic_snapshot(db, &target, SnapshotTrigger::Unlock);
+    target.location.external().cloned()
 }
 
 /// Snapshots the currently unlocked journal, if any, before a destructive command runs.
@@ -547,8 +553,7 @@ mod tests {
 
         let done = snapshot_detached(
             db,
-            db_path,
-            BackupLocation::Default(backups_dir.clone()),
+            state.paths().unwrap().user_target(&state.app_data_dir),
             SnapshotTrigger::Lock,
             Arc::clone(&state.backup_ops),
             state.external.clone(),
@@ -638,7 +643,7 @@ mod tests {
     fn test_backup_ops_serializes_detached_lock_snapshot() {
         use crate::commands::auth::test_helpers::assert_serializes_on_backup_ops;
 
-        let (_fixture, state, db_path, backups_dir) = make_state("trigger_ops_lock_detached");
+        let (_fixture, state, db_path, _backups) = make_state("trigger_ops_lock_detached");
         let db = create_database(&db_path, "test".to_string()).unwrap();
         insert_entry(&db, &entry("Seed")).unwrap();
 
@@ -653,8 +658,7 @@ mod tests {
         assert_serializes_on_backup_ops(&state, || {
             let rx = snapshot_detached(
                 db,
-                db_path,
-                BackupLocation::Default(backups_dir),
+                state.paths().unwrap().user_target(&state.app_data_dir),
                 SnapshotTrigger::Lock,
                 Arc::clone(&state.backup_ops),
                 state.external.clone(),
@@ -744,6 +748,193 @@ mod tests {
             listed.len() <= 1,
             "expected at most one snapshot (the possible post-delete lock snapshot), found {}",
             listed.len()
+        );
+    }
+
+    /// An unlocked registered journal whose next snapshot fails, in a backups folder that can be
+    /// read but does not accept a manifest. That is what a read-only folder looks like.
+    fn unwritable_backups(
+        name: &str,
+    ) -> (crate::commands::auth::test_helpers::TestFixture, DiaryState) {
+        let (fixture, state, db_path, backups_dir) = make_state(name);
+        // With a wrong key, the check of the new snapshot cannot decrypt the entry and refuses it.
+        let key = crate::crypto::cipher::Key::from_slice(&[9u8; 32]).unwrap();
+        let db = create_database(&db_path, "test".to_string()).unwrap();
+        insert_entry(&db, &entry("Seed")).unwrap();
+        let db = db.with_key(key);
+        std::fs::create_dir_all(&state.app_data_dir).unwrap();
+        std::fs::write(
+            state.app_data_dir.join("config.json"),
+            r#"{"journals":[{"id":"test","name":"Test","path":"."}]}"#,
+        )
+        .unwrap();
+        state
+            .select_paths(db_path, backups_dir.clone(), Some("test".into()))
+            .unwrap();
+        // A folder in the place of the temporary manifest makes every save of it fail.
+        std::fs::create_dir_all(backups_dir.join("manifest.json.tmp")).unwrap();
+        *state.db.lock().unwrap() = Some(db);
+        (fixture, state)
+    }
+
+    fn last_failure(state: &DiaryState) -> Option<crate::backup::BackupFailure> {
+        let health = crate::commands::backup::get_backup_health_inner(state).unwrap();
+        assert!(health.directory_accessible);
+        let overview = crate::commands::backup::backup_overview(state).unwrap();
+        assert_eq!(overview.user.health.last_failure, health.last_failure);
+        health.last_failure
+    }
+
+    #[test]
+    fn test_a_failure_in_an_unwritable_folder_is_shown_until_a_backup_works() {
+        let (_fixture, state) = unwritable_backups("failure_unwritable");
+        let paths = state.paths().unwrap();
+        assert!(last_failure(&state).is_none());
+
+        take_connection_and_snapshot(&state, SnapshotTrigger::Lock)
+            .unwrap()
+            .recv_timeout(Duration::from_secs(30))
+            .unwrap();
+
+        // The folder itself knows nothing about the failure.
+        let health = crate::backup::backup_health(&paths.user_backups, &paths.db_path);
+        assert!(health.last_failure.is_none() && health.directory_accessible);
+        // A new state stands for a restarted app with a locked journal.
+        let restarted = DiaryState::new(
+            paths.db_path.clone(),
+            paths.user_backups.clone(),
+            state.app_data_dir.clone(),
+        );
+        restarted
+            .select_paths(
+                paths.db_path.clone(),
+                paths.user_backups.clone(),
+                Some("test".into()),
+            )
+            .unwrap();
+        assert_eq!(
+            last_failure(&restarted).unwrap().trigger,
+            SnapshotTrigger::Lock
+        );
+
+        let db = crate::db::open_database(
+            &paths.db_path,
+            "test".to_string(),
+            paths.safety_backups.as_path(),
+        )
+        .unwrap();
+        *restarted.db.lock().unwrap() = Some(db);
+        crate::commands::backup::create_backup_now_inner(&restarted).unwrap();
+        assert!(last_failure(&restarted).is_none());
+    }
+
+    #[test]
+    fn test_the_failure_record_goes_away_with_the_backups_and_with_the_journal() {
+        let (_fixture, state) = unwritable_backups("failure_cleanup");
+        let app = state.app_data_dir.clone();
+        let record = state.paths().unwrap().failure_record(&app).unwrap();
+
+        snapshot_after_unlock(&state);
+        assert_eq!(record.latest().unwrap().trigger, SnapshotTrigger::Unlock);
+        crate::config::set_user_backups_enabled(&app, "test", false).unwrap();
+        // The blocking folder is not a file of the engine, so the deletion needs it gone.
+        std::fs::remove_dir(
+            state
+                .paths()
+                .unwrap()
+                .user_backups
+                .join("manifest.json.tmp"),
+        )
+        .unwrap();
+        crate::commands::backup::delete_user_backups_inner("test", &state).unwrap();
+        assert!(record.latest().is_none());
+
+        assert!(crate::commands::backup::create_backup_now_inner(&state).is_err());
+        assert!(record.latest().is_some());
+        crate::commands::auth::remove_registration("test", false, 0, &state, || Ok(())).unwrap();
+        assert!(record.latest().is_none());
+    }
+
+    #[test]
+    fn test_a_failure_stays_with_the_folder_of_the_journal_that_moved_away() {
+        let (_fixture, state) = unwritable_backups("failure_move");
+        let old = state.paths().unwrap().user_target(&state.app_data_dir);
+        let new_dir = tempfile::tempdir().unwrap();
+        // The move locks the journal, and the backup of that lock fails in the old folder.
+        crate::commands::auth::change_diary_directory_with_auto_lock_inner(
+            new_dir.path().to_str().unwrap(),
+            &state,
+            false,
+        )
+        .unwrap();
+        let failures = old.failures.unwrap();
+        assert!(failures.latest().is_some());
+        assert!(last_failure(&state).is_none());
+
+        // A backup that started before the move can also fail after it.
+        failures.observe(&Err("late".into()), SnapshotTrigger::Lock);
+        assert!(last_failure(&state).is_none());
+    }
+
+    /// The deletion cannot remove a file that another program holds open.
+    #[cfg(windows)]
+    #[test]
+    fn test_an_incomplete_deletion_keeps_the_failure() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (_fixture, state) = unwritable_backups("failure_incomplete_delete");
+        let paths = state.paths().unwrap();
+        snapshot_after_unlock(&state);
+        assert!(last_failure(&state).is_some());
+        let _held = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .share_mode(0)
+            .open(paths.user_backups.join("backup-2026-01-02-03h04.db"))
+            .unwrap();
+
+        crate::config::set_user_backups_enabled(&state.app_data_dir, "test", false).unwrap();
+        let summary = crate::commands::backup::delete_user_backups_inner("test", &state).unwrap();
+        assert_eq!(summary.failed, 1);
+        let record = paths.failure_record(&state.app_data_dir).unwrap();
+        assert!(record.latest().is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_a_failure_in_a_read_only_folder_is_shown() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_fixture, state) = unwritable_backups("failure_read_only");
+        let paths = state.paths().unwrap();
+        std::fs::remove_dir(paths.user_backups.join("manifest.json.tmp")).unwrap();
+        let db = crate::db::open_database(
+            &paths.db_path,
+            "test".to_string(),
+            paths.safety_backups.as_path(),
+        )
+        .unwrap();
+        *state.db.lock().unwrap() = Some(db);
+
+        let set = |mode| {
+            let permissions = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&paths.user_backups, permissions).unwrap();
+        };
+        set(0o500);
+        // The root user can write to every folder, so the check has no meaning there.
+        let probe = paths.user_backups.join("probe");
+        let is_root = std::fs::write(&probe, b"").is_ok();
+        snapshot_after_unlock(&state);
+        // Restore first, so that a failed check does not stop the removal of the folder.
+        set(0o700);
+        if is_root {
+            return;
+        }
+        assert!(crate::backup::list_snapshots(&paths.user_backups)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            last_failure(&state).unwrap().trigger,
+            SnapshotTrigger::Unlock
         );
     }
 

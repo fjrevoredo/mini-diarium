@@ -512,6 +512,7 @@ pub(crate) fn remove_registration(
         return Err(ERR_WAITING_NOT_CONFIRMED.into());
     }
     remove_journal_inner(id.to_owned(), state)?;
+    crate::backup::FailureRecord::forget_journal(&state.app_data_dir, id);
     if let Some(store) = &store {
         crate::backup::external::forget_local(store);
     }

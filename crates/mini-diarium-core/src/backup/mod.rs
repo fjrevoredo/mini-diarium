@@ -16,6 +16,7 @@
 //! | [`restore_entries`] | Restoring individual entries out of a snapshot (Milestone 4). |
 //! | [`external`] | User backups in a folder that the user selected. |
 //! | [`recovery`] | Turning a backup file into a new journal file. |
+//! | [`FailureRecord`] | The last failed user backup, in app data. |
 //! | [`relocate`] | Moving the backups directory when a journal moves (Milestone 5). |
 //! | this file | Orchestration — the sequence the layers run in. |
 //!
@@ -67,8 +68,10 @@ pub use store::{
 };
 
 mod directories;
+mod failure;
 mod lifecycle;
 pub use directories::*;
+pub use failure::FailureRecord;
 pub use lifecycle::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -405,10 +408,10 @@ pub fn store_health(backups_dir: &Path, db_path: &Path, kind: StoreKind) -> Back
 /// beside it, on every platform.
 ///
 /// A directory that exists and enumerates is still not proof of write permission. That last
-/// failure surfaces through `last_failure` — but only when the manifest beside it is
-/// writable, which a blocked path is precisely not. So this signal is the only honest one
-/// there: when the path cannot hold a snapshot it cannot hold the record of that failure
-/// either, and `directory_accessible` has to carry it alone.
+/// failure surfaces through `last_failure`. The manifest can hold it only while the folder is
+/// writable, so the app also keeps a [`FailureRecord`] in app data and adds it with
+/// [`BackupHealth::with_recorded_failure`]. There is no write test here: this also runs before
+/// unlock and on network folders.
 fn backups_dir_is_usable(backups_dir: &Path, db_path: &Path) -> bool {
     match store::dir_state(backups_dir) {
         store::DirState::Usable => true,

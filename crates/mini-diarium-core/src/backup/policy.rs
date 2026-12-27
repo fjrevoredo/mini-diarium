@@ -237,6 +237,22 @@ pub fn summarize_health(
     }
 }
 
+impl BackupHealth {
+    /// Adds the failure that the app recorded outside the backups folder.
+    ///
+    /// The newer of the two failures counts. A record that is older than the newest snapshot
+    /// is out of date and is ignored, for example when another computer made that snapshot.
+    pub fn with_recorded_failure(mut self, recorded: Option<BackupFailure>) -> Self {
+        let recorded = recorded.filter(|f| self.newest_created_at.is_none_or(|at| at < f.at));
+        self.last_failure = self
+            .last_failure
+            .into_iter()
+            .chain(recorded)
+            .max_by_key(|f| f.at);
+        self
+    }
+}
+
 // ── Decision: take a snapshot at all? ─────────────────────────────────────────────────
 
 /// Why an automatic snapshot was not taken.
@@ -567,6 +583,33 @@ mod tests {
                 snapshot(&format!("backup-{:04}.db", count - i), created, size)
             })
             .collect()
+    }
+
+    #[test]
+    fn a_recorded_failure_counts_only_when_it_is_the_newest_event() {
+        let failure = |hours| BackupFailure {
+            at: now() - Duration::hours(hours),
+            trigger: SnapshotTrigger::Lock,
+        };
+        // The newest snapshot is five hours old.
+        let files = [snapshot("backup-1.db", now() - Duration::hours(5), 1)];
+        let shown = |files: &[SnapshotMeta], manifest, recorded| {
+            summarize_health(files, &RetentionPolicy::default(), manifest, true)
+                .with_recorded_failure(recorded)
+                .last_failure
+        };
+        assert_eq!(shown(&files, None, Some(failure(1))), Some(failure(1)));
+        assert_eq!(shown(&files, None, Some(failure(6))), None);
+        assert_eq!(shown(&[], None, Some(failure(6))), Some(failure(6)));
+        assert_eq!(
+            shown(&files, Some(failure(3)), Some(failure(1))),
+            Some(failure(1))
+        );
+        assert_eq!(
+            shown(&files, Some(failure(1)), Some(failure(3))),
+            Some(failure(1))
+        );
+        assert_eq!(shown(&files, Some(failure(6)), None), Some(failure(6)));
     }
 
     #[test]

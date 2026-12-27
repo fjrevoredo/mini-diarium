@@ -1097,7 +1097,7 @@ Two rules keep this from filling your disk:
 What happens when a snapshot cannot be written depends on the action:
 
 - **The action is refused** before a schema migration, an encryption-key replacement, and a whole-journal restore. Your journal is left untouched. Each of these rewrites or replaces the whole journal, so Fenmark does not start without a copy to go back to.
-- **The action continues** when you reset a journal, import a file, remove an authentication method, or move your journal. Unlocking, locking, and closing the app continue too. Fenmark records the failure and shows it in **Preferences → Backups**. If Fenmark cannot write to the backup folder at all, this panel can miss the failure. **Back up now** always shows an error. Before you reset a journal, use **Back up now** if you want to be sure that a copy exists.
+- **The action continues** when you reset a journal, import a file, remove an authentication method, or move your journal. Unlocking, locking, and closing the app continue too. Fenmark records the failure and shows it in **Preferences → Backups**. This also works when Fenmark cannot write to the backup folder, because the record is kept on this device. **Back up now** always shows an error. Before you reset a journal, use **Back up now** if you want to be sure that a copy exists.
 
 ## Backup Location
 
@@ -1231,8 +1231,8 @@ Everything you need to answer "is there a backup, and how recent is it?" still w
 
 The panel replaces "Backups are working." with a plain-language cause when it can find one:
 
-- **The last attempt failed.** Backups taken as the app locks or exits run in the background, so a failure has nowhere to appear at the time. It is recorded and shown here instead. Open the backups folder and check it is reachable and has free space.
-- **The folder cannot be used.** Usually a journal on a removable or synced drive that is disconnected, so reconnect it. It also covers the case where the backups folder still has an address but nothing usable at it: something else, a file for instance, has taken its place, or the folder itself can no longer be read. That second case is worth stating separately because no failure record can be written into a folder that cannot be written to, so this line is the only warning you get.
+- **The last attempt failed.** Backups taken as the app locks or exits run in the background, so a failure has nowhere to appear at the time. It is recorded and shown here instead. Open the backups folder and check that it is reachable, has free space, and lets Fenmark write to it. The message goes away after the next successful backup.
+- **The folder cannot be used.** Usually a journal on a removable or synced drive that is disconnected, so reconnect it. It also covers the case where the backups folder still has an address but nothing usable at it: something else, a file for instance, has taken its place, or the folder itself can no longer be read.
 - **Fenmark waits for the backup folder that you chose.** The drive can be disconnected, full or read-only. The line says which. See [When the folder is not available](#when-the-folder-is-not-available).
 - **Backups are over their storage limit.** Not an error. Fenmark trims the most recent snapshots first and keeps the older ones.
 

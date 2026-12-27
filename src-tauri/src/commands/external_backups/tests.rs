@@ -943,8 +943,7 @@ fn a_lock_snapshot_after_the_removal_writes_nothing() {
         }
         snapshot_detached(
             db,
-            paths.db_path.clone(),
-            paths.user_location(),
+            paths.user_target(&j.state.app_data_dir),
             SnapshotTrigger::Lock,
             Arc::clone(&j.state.backup_ops),
             j.state.external.clone(),

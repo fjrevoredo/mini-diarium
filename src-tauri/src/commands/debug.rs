@@ -168,7 +168,7 @@ pub async fn generate_debug_dump(
         let registry = crate::commands::plugin::lock_registry(&registry);
 
         let paths = state.paths()?;
-        let (db_path, backups_dir) = (paths.db_path, paths.user_backups);
+        let (db_path, backups_dir) = (paths.db_path.clone(), paths.user_backups.clone());
 
         let client: ClientState = serde_json::from_str(&client_state_json).unwrap_or_default();
 
@@ -186,6 +186,7 @@ pub async fn generate_debug_dump(
             &db_path,
             crate::backup::StoreKind::Safety,
         ));
+        content.user_backup_health = Some(super::backup::user_backup_health(&state, &paths));
         content.automatic_backups =
             crate::config::user_backups_enabled(&state.app_data_dir, paths.journal_id.as_deref());
         if let Some(store) = &paths.external {

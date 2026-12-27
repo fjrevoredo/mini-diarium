@@ -67,7 +67,7 @@ pub fn clear_snapshots(dir: &Path) -> Result<DeleteSummary, String> {
     })
 }
 
-fn live_keys(app: &Path) -> Result<HashSet<String>, String> {
+pub(super) fn live_keys(app: &Path) -> Result<HashSet<String>, String> {
     crate::config::strict_journals(app)?
         .iter()
         .map(|j| journal_key(Some(&j.id)))
