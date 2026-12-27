@@ -58,7 +58,35 @@ jobs:
 
       - name: Run benchmarks (bencher output format)
         working-directory: src-tauri
-        run: cargo bench --benches -- --output-format bencher | tee ../bench-output.txt
+        env:
+          # The Rust cache restores target/criterion with empty result folders. Criterion then
+          # prints an error into the result line, and the parser drops that result.
+          CRITERION_HOME: ${{ runner.temp }}/criterion
+        run: |
+          set -o pipefail
+          cargo bench --benches -- --output-format bencher | tee ../bench-output.txt
+
+      - name: Check that no result is missing
+        env:
+          EXPECTED_RESULTS: 26
+        run: |
+          result='^test [^ ]+ \.\.\. bench: +[0-9,]+ ns/iter \(\+/- [0-9,]+\)$'
+          count=$(grep -cE "$result" bench-output.txt || true)
+          if [ "$count" -ne "$EXPECTED_RESULTS" ]; then
+            echo "::error::Found $count complete benchmark results, expected $EXPECTED_RESULTS. Other lines follow."
+            grep -vE "$result" bench-output.txt || true
+            exit 1
+          fi
+
+      - name: Record the runner CPU
+        run: |
+          {
+            echo "### Runner CPU"
+            echo '```'
+            grep -m1 'model name' /proc/cpuinfo
+            grep -m1 'flags' /proc/cpuinfo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Compute and publish CI pipeline duration
         if: always()
