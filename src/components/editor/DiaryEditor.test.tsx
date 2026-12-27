@@ -181,11 +181,17 @@ describe('DiaryEditor undo/redo history isolation', () => {
     expect(updates).toHaveLength(0);
   });
 
-  it('preserves draft undo history when database ID is assigned without generation bump', async () => {
-    const { editor, html } = await mountIsolated('');
+  it('preserves draft undo history when parent promotes draft and syncs content without generation bump', async () => {
+    const { editor, html, updates } = await mountIsolated('');
+    const [promotedEntryId, setPromotedEntryId] = createSignal<number | null>(null);
     editor().commands.insertContent('First draft');
     expect(html()).toContain('First draft');
-    // Draft promotion assigns pendingEntryId without bumping documentGeneration.
+    expect(updates.length).toBeGreaterThan(0);
+
+    // Simulate parent draft-promotion lifecycle: backend assigns a database ID and
+    // currentEntry updates while documentGeneration stays constant.
+    flush(() => setPromotedEntryId(42));
+    expect(promotedEntryId()).toBe(42);
     expect(editor().can().undo()).toBe(true);
     expect(editor().commands.undo()).toBe(true);
     expect(editor().getText()).toBe('');

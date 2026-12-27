@@ -340,4 +340,48 @@ describe('EntryTags', () => {
       expect(mocks.removeTagFromEntry).not.toHaveBeenCalled();
     });
   });
+
+  it('clears prior tags immediately on document replacement and still refreshes global tag list after navigation', async () => {
+    let resolveSecondLoad!: (tags: (typeof WORK_TAG)[]) => void;
+    let resolveCreate!: (tag: typeof WORK_TAG) => void;
+    const NEW_TAG = { id: 99, name: 'Travel' };
+    mocks.getAllTags.mockResolvedValue([WORK_TAG]);
+    mocks.getTagsForEntry
+      .mockResolvedValueOnce([WORK_TAG])
+      .mockImplementationOnce(() => new Promise((r) => (resolveSecondLoad = r)));
+    mocks.createTag.mockImplementationOnce(() => new Promise((r) => (resolveCreate = r)));
+    await loadAllTags();
+
+    const { createSignal, flush } = await import('solid-js');
+    const [entryId, setEntryId] = createSignal(1);
+    const [docGen, setDocGen] = createSignal(1);
+
+    renderWithI18n(() => <EntryTags entryId={entryId()} documentGeneration={docGen()} />);
+    await screen.findByText('Work');
+
+    // Start creating a tag on entry 1
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
+    const input = await screen.findByPlaceholderText('New tag…');
+    fireEvent.input(input, { target: { value: 'Travel' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    // Navigate to entry 2 BEFORE createTag or entry 2's getTagsForEntry resolves
+    flush(() => {
+      setEntryId(2);
+      setDocGen(2);
+    });
+
+    // Prior entry's 'Work' tag must be cleared immediately while entry 2 is loading
+    expect(screen.queryByText('Work')).toBeNull();
+
+    // Complete entry 1's createTag after navigation: must refresh global tags for the same
+    // session, but must NOT attach 'Travel' to entry 2!
+    mocks.getAllTags.mockResolvedValue([WORK_TAG, NEW_TAG]);
+    resolveCreate(NEW_TAG);
+    resolveSecondLoad([]);
+
+    await waitFor(() => expect(mocks.getAllTags).toHaveBeenCalledTimes(2));
+    expect(mocks.addTagToEntry).not.toHaveBeenCalled();
+    expect(screen.queryByText('Travel')).toBeNull();
+  });
 });

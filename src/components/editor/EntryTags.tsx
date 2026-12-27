@@ -47,11 +47,15 @@ export default function EntryTags(props: EntryTagsProps) {
   let inputRef: HTMLInputElement | undefined;
   let dropdownRef: HTMLDivElement | undefined;
 
-  // Load tags for this entry whenever entryId or logical document generation changes
+  // Load tags for this entry whenever entryId or logical document generation changes,
+  // clearing prior document tags immediately so stale chips never flash during load.
   createEffect(
     () => ({ id: props.entryId, gen: props.documentGeneration }),
     ({ id, gen }) => {
       setError(null);
+      setEntryTagIds([]);
+      setIsDropdownOpen(false);
+      setNewTagName('');
       void loadEntryTags(id, gen);
     },
   );
@@ -69,6 +73,7 @@ export default function EntryTags(props: EntryTagsProps) {
     const session = editorSession();
     return {
       session,
+      isSameSession: () => editorSession() === session,
       isStillCurrent: () =>
         editorSession() === session &&
         props.entryId === entryId &&
@@ -100,13 +105,15 @@ export default function EntryTags(props: EntryTagsProps) {
   const handleRemoveTag = async (tagId: number) => {
     if (props.locked) return;
     const entryId = props.entryId;
-    const { session, isStillCurrent } = captureTagTarget(entryId);
+    const { session, isSameSession, isStillCurrent } = captureTagTarget(entryId);
     if (!session) return;
     try {
       await removeTagFromEntry(session, entryId, tagId);
+      if (isSameSession()) {
+        void refreshTagFilter();
+      }
       if (!isStillCurrent()) return;
       setEntryTagIds((prev) => prev.filter((id) => id !== tagId));
-      void refreshTagFilter();
     } catch (err) {
       if (!isStillCurrent()) return;
       setError(mapTauriError(err, t));
@@ -116,15 +123,17 @@ export default function EntryTags(props: EntryTagsProps) {
   const handleAddExistingTag = async (tag: Tag) => {
     if (props.locked) return;
     const entryId = props.entryId;
-    const { session, isStillCurrent } = captureTagTarget(entryId);
+    const { session, isSameSession, isStillCurrent } = captureTagTarget(entryId);
     if (!session) return;
     try {
       await addTagToEntry(session, entryId, tag.id);
+      if (isSameSession()) {
+        void refreshTagFilter();
+      }
       if (!isStillCurrent()) return;
       setEntryTagIds((prev) => (prev.includes(tag.id) ? prev : [...prev, tag.id]));
       setIsDropdownOpen(false);
       setNewTagName('');
-      void refreshTagFilter();
     } catch (err) {
       if (!isStillCurrent()) return;
       setError(mapTauriError(err, t));
@@ -136,19 +145,23 @@ export default function EntryTags(props: EntryTagsProps) {
     const name = newTagName().trim();
     if (!name) return;
     const entryId = props.entryId;
-    const { session, isStillCurrent } = captureTagTarget(entryId);
+    const { session, isSameSession, isStillCurrent } = captureTagTarget(entryId);
     if (!session) return;
     try {
       const tag = await createTag(session, name);
-      if (!isStillCurrent() || props.locked) return;
+      if (!isStillCurrent() || props.locked) {
+        if (isSameSession()) void loadAllTags();
+        return;
+      }
       await addTagToEntry(session, entryId, tag.id);
-      if (!isStillCurrent()) return;
-      await loadAllTags();
+      if (isSameSession()) {
+        await loadAllTags();
+        void refreshTagFilter();
+      }
       if (!isStillCurrent()) return;
       setEntryTagIds((prev) => (prev.includes(tag.id) ? prev : [...prev, tag.id]));
       setIsDropdownOpen(false);
       setNewTagName('');
-      void refreshTagFilter();
     } catch (err) {
       if (!isStillCurrent()) return;
       setError(mapTauriError(err, t));

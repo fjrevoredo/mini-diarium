@@ -243,6 +243,7 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
     const targetGeneration = documentGeneration();
     const isStillCurrent = () =>
       !lifecycle.isDisposed() &&
+      !editorDraining() &&
       editorSession() === session &&
       documentGeneration() === targetGeneration &&
       !currentLocked();

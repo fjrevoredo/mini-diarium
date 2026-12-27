@@ -41,7 +41,7 @@ import { extractImageSourcesFromHtml, htmlHasImages } from '../../lib/image-drag
 import { useI18n } from '../../i18n';
 import ImagePickerOverlay from '../overlays/ImagePickerOverlay';
 import { isImagePickerOpen, setIsImagePickerOpen } from '../../state/ui';
-import { editorSession } from '../../state/editorSession';
+import { editorDraining, editorSession } from '../../state/editorSession';
 
 /** Escapes a string for safe use as a CSS quoted value (e.g. inside font-family: "..."). */
 function cssString(value: string): string {
@@ -206,6 +206,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
       targetEditor === untrack(() => editor()) &&
       targetEditor.isEditable &&
       !untrack(() => props.locked) &&
+      !untrack(() => editorDraining()) &&
       untrack(() => props.documentGeneration) === gen &&
       untrack(() => editorSession()) === sess;
   };
