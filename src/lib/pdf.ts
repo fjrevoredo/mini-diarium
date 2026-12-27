@@ -106,7 +106,17 @@ export function findSafeRasterSplit(
   return undefined;
 }
 
-export async function generatePdfFromElement(element: HTMLElement): Promise<number[]> {
+function checkPdfAbort(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new Error('Job cancelled');
+  }
+}
+
+export async function generatePdfFromElement(
+  element: HTMLElement,
+  signal?: AbortSignal,
+): Promise<number[]> {
+  checkPdfAbort(signal);
   const tempStyle = document.createElement('style');
   tempStyle.textContent = SCREEN_PRINT_STYLES;
   document.head.appendChild(tempStyle);
@@ -114,6 +124,7 @@ export async function generatePdfFromElement(element: HTMLElement): Promise<numb
   try {
     const { default: jsPDF } = await import('jspdf');
     const { default: html2canvas } = await import('html2canvas');
+    checkPdfAbort(signal);
 
     const windowWidth = Math.max(1, Math.ceil(element.scrollWidth));
     const windowHeight = Math.max(1, Math.ceil(element.scrollHeight));
@@ -143,6 +154,7 @@ export async function generatePdfFromElement(element: HTMLElement): Promise<numb
         renderLayout = measureRenderLayout(clonedElement);
       },
     });
+    checkPdfAbort(signal);
     if (!renderLayout) throw new Error('Unable to measure PDF render layout');
 
     const cssToMm = CONTENT_WIDTH_MM / renderLayout.elementWidthPx;
@@ -157,6 +169,7 @@ export async function generatePdfFromElement(element: HTMLElement): Promise<numb
     let pageIndex = 0;
 
     while (pageTopPx < renderLayout.elementHeightPx) {
+      checkPdfAbort(signal);
       const nominalBottomPx = Math.min(pageTopPx + contentHeightPx, renderLayout.elementHeightPx);
       const renderHeightPx = nominalBottomPx - pageTopPx;
       if (renderHeightPx <= 0) break;
@@ -175,6 +188,7 @@ export async function generatePdfFromElement(element: HTMLElement): Promise<numb
         height: renderHeightPx,
         onclone: (_document, clonedElement) => prepareClone(clonedElement),
       });
+      checkPdfAbort(signal);
       const isLastPage = nominalBottomPx >= renderLayout.elementHeightPx;
       let pageBottomPx = nominalBottomPx;
       let outputCanvas = candidateCanvas;

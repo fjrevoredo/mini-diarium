@@ -9,6 +9,15 @@ export async function readTextFile(path: string): Promise<string> {
   return await invoke('read_text_file', { path });
 }
 
-export async function writePdfFile(filePath: string, bytes: number[]): Promise<void> {
-  await invoke('write_pdf_file', { filePath, bytes });
+export async function writePdfFile(
+  filePath: string,
+  bytes: number[],
+  session: string,
+  jobToken: string,
+): Promise<void> {
+  await invoke('write_pdf_file', { filePath, bytes, session, jobToken });
+}
+
+export async function retirePdfExport(jobToken: string): Promise<void> {
+  await invoke('retire_pdf_export', { jobToken });
 }

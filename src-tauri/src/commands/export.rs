@@ -1,13 +1,17 @@
-use crate::commands::auth::with_unlocked_db;
+use crate::commands::auth::{parse_confirmed_session, with_unlocked_db, DiaryState};
+use crate::commands::destination::ensure_safe_destination;
 use crate::db::{self, DatabaseConnection, DiaryEntry};
 pub use crate::export::PrintLabels;
 use log::{debug, info};
-use tauri::AppHandle;
+use std::path::Path;
+use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PrintResult {
     pub entries_exported: usize,
     pub html: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub job_token: Option<String>,
 }
 
 pub(crate) fn fetch_entries(
@@ -22,40 +26,88 @@ pub(crate) fn fetch_entries(
     }
 }
 
-/// Generates print-optimized HTML for one or more entries; caller triggers window.print()
+/// Generates print-optimized HTML for one or more entries.
+///
+/// When `session` and `job_id` are supplied (the PDF export flow), registers a backend-owned
+/// cross-command job token bound to the initiating session and transition generation, and
+/// pre-checks `file_path` against protected journal destinations before reading entries.
 #[tauri::command]
 pub async fn print_entries(
     date_from: Option<String>,
     date_to: Option<String>,
     labels: PrintLabels,
+    session: Option<String>,
+    job_id: Option<String>,
+    file_path: Option<String>,
     app: AppHandle,
 ) -> Result<PrintResult, String> {
     if labels.months.len() != 12 {
         return Err("labels.months must have exactly 12 entries".to_string());
     }
     info!("Starting print export");
-    super::run_journal_command(app, move |journal| {
-        with_unlocked_db(journal, |db| {
-            let entries = fetch_entries(db, date_from.as_deref(), date_to.as_deref())?;
-            let entries = db::resolve_image_refs_in_entries(db, entries)?;
-            let tags = db::get_tags_names_map(db)?;
-            let attachments = db::get_attachments_map(db)?;
-            let entries_exported = entries.len();
-            let generated_at = chrono::Utc::now().format("%Y-%m-%d").to_string();
-            debug!("Generating print HTML for {} entries", entries_exported);
-            let html_output = crate::export::generate_print_html(
-                entries,
-                &tags,
-                &attachments,
-                &generated_at,
-                &labels,
-            );
-            info!("Print HTML generated: {} entries", entries_exported);
-            Ok(PrintResult {
-                entries_exported,
-                html: html_output,
+    super::run_blocking(app, move |app| {
+        let state = app.state::<DiaryState>();
+        if let Some(ref path) = file_path {
+            crate::commands::files::validate_pdf_extension(path)?;
+            ensure_safe_destination(Path::new(path), &state)?;
+        }
+
+        let expected_session = match session.as_deref() {
+            Some(s) => Some(parse_confirmed_session(s)?),
+            None => None,
+        };
+
+        let token_handle = match (job_id, expected_session) {
+            (Some(jid), Some(sid)) => Some(state.jobs.begin_token_job(jid, sid)?),
+            (Some(_), None) => return Err("Journal must be unlocked".to_string()),
+            (None, _) => None,
+        };
+
+        let result = (|| -> Result<PrintResult, String> {
+            if let Some((_, ref control)) = token_handle {
+                control.check()?;
+            }
+            with_unlocked_db(&*state, |db| {
+                if let Some(expected) = expected_session {
+                    if db.session_id() != expected {
+                        return Err("Journal selection changed".to_string());
+                    }
+                }
+                if let Some((_, ref control)) = token_handle {
+                    control.check()?;
+                }
+                let entries = fetch_entries(db, date_from.as_deref(), date_to.as_deref())?;
+                if let Some((_, ref control)) = token_handle {
+                    control.check()?;
+                }
+                let entries = db::resolve_image_refs_in_entries(db, entries)?;
+                let tags = db::get_tags_names_map(db)?;
+                let attachments = db::get_attachments_map(db)?;
+                let entries_exported = entries.len();
+                let generated_at = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                debug!("Generating print HTML for {} entries", entries_exported);
+                let html_output = crate::export::generate_print_html(
+                    entries,
+                    &tags,
+                    &attachments,
+                    &generated_at,
+                    &labels,
+                );
+                info!("Print HTML generated: {} entries", entries_exported);
+                Ok(PrintResult {
+                    entries_exported,
+                    html: html_output,
+                    job_token: token_handle.as_ref().map(|(tok, _)| tok.clone()),
+                })
             })
-        })
+        })();
+
+        if result.is_err() {
+            if let Some((tok, _)) = token_handle {
+                state.jobs.retire_token_job(&tok);
+            }
+        }
+        result
     })
     .await
 }

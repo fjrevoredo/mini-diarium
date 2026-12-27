@@ -83,10 +83,47 @@ pub(super) fn ensure_safe_destination(dest: &Path, state: &DiaryState) -> Result
         return Err(ERR_PROTECTED.to_string());
     }
     let dest = names(&dest)?;
-    if dest.iter().any(|name| is_backup_store(app, name)) || is_journal_place(&dest, state)? {
+    if dest.iter().any(|name| is_backup_store(app, name))
+        || is_journal_place(&dest, state)?
+        || matches_protected_file_identity(&dest, state)?
+    {
         return Err(ERR_PROTECTED.to_string());
     }
     Ok(())
+}
+
+/// Compares the OS file identity (Windows volume + file ID, Unix device + inode) of any
+/// existing destination path against protected journal files, catching hard links and aliases
+/// even when the destination uses an innocuous name such as `report.pdf`.
+fn matches_protected_file_identity(dest: &[PathBuf], state: &DiaryState) -> Result<bool, String> {
+    let dest_ids: Vec<_> = dest
+        .iter()
+        .filter_map(|p| crate::fs_publish::file_identity(p).ok())
+        .collect();
+    if dest_ids.is_empty() {
+        return Ok(false);
+    }
+
+    let paths = state.paths()?;
+    let mut protected_files = vec![
+        state.app_data_dir.join("config.json"),
+        paths.db_path.clone(),
+        paths.user_backups.join("manifest.json"),
+    ];
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let mut side = paths.db_path.clone().into_os_string();
+        side.push(suffix);
+        protected_files.push(side.into());
+    }
+
+    for protected in protected_files {
+        if let Ok(pid) = crate::fs_publish::file_identity(&protected) {
+            if dest_ids.contains(&pid) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// On Windows, `diary.db:name` is a part of the file `diary.db`.
@@ -287,5 +324,15 @@ mod tests {
         std::os::unix::fs::symlink(root.join("app/config.json"), root.join("link")).unwrap();
         f.assert_protected("link");
         assert!(f.check("missing/../app/config.json").is_err());
+    }
+
+    #[test]
+    fn a_hard_link_to_config_json_with_pdf_name_is_refused() {
+        let f = fixture();
+        let cfg = f.dir.path().join("app/config.json");
+        fs::write(&cfg, b"{\"journals\":[]}").unwrap();
+        let alias = f.dir.path().join("innocent-report.pdf");
+        fs::hard_link(&cfg, &alias).unwrap();
+        f.assert_protected("innocent-report.pdf");
     }
 }

@@ -13,9 +13,12 @@ import { interruptedJob, JOB_CANCELLED } from '../../state/jobs';
 import { changePlugins } from '../../state/plugins';
 import ExportOverlay from './ExportOverlay';
 
+const mockSession = vi.hoisted(() => ({ current: '7' as string | null }));
+
 vi.mock('../../state/editorSession', async (original) => ({
   ...(await original<typeof import('../../state/editorSession')>()),
-  captureEditorSession: () => '7',
+  captureEditorSession: () => mockSession.current ?? '7',
+  editorSession: () => mockSession.current,
 }));
 
 const JOB = { jobId: expect.any(String), session: '7' };
@@ -37,6 +40,7 @@ const mockExportResult = {
 const mockPrintResult = {
   entries_exported: 5,
   html: '<p>Test HTML</p>',
+  job_token: 'tok-1',
 };
 
 function renderOverlay() {
@@ -312,7 +316,12 @@ describe('ExportOverlay', () => {
     await waitFor(() => {
       expect(tauri.printEntries).toHaveBeenCalled();
       expect(pdfLib.generatePdfFromElement).toHaveBeenCalled();
-      expect(tauri.writePdfFile).toHaveBeenCalledWith('/test/export.pdf', expect.any(Array));
+      expect(tauri.writePdfFile).toHaveBeenCalledWith(
+        '/test/export.pdf',
+        expect.any(Array),
+        '7',
+        'tok-1',
+      );
     });
   });
 
@@ -397,6 +406,7 @@ describe('ExportOverlay', () => {
       vi.spyOn(tauri, 'printEntries').mockResolvedValueOnce({
         entries_exported: 1,
         html: '<img src="data:image/png;base64,AAAA" /><img src="data:image/png;base64,BBBB" />',
+        job_token: 'tok-img-1',
       });
       vi.mocked(saveDialog).mockResolvedValueOnce('/test/export.pdf');
 
@@ -419,6 +429,7 @@ describe('ExportOverlay', () => {
         html:
           '<div class="md-print-entry"><style>* { display: none }</style>' +
           '<p onclick="x()">Text<img src="https://e.example/a.png"></p></div>',
+        job_token: 'tok-img-2',
       });
       vi.mocked(saveDialog).mockResolvedValueOnce('/test/export.pdf');
 
@@ -439,6 +450,7 @@ describe('ExportOverlay', () => {
       vi.spyOn(tauri, 'printEntries').mockResolvedValueOnce({
         entries_exported: 1,
         html: '<img src="data:image/png;base64,AAAA" />',
+        job_token: 'tok-img-3',
       });
       vi.mocked(saveDialog).mockResolvedValueOnce('/test/export.pdf');
 

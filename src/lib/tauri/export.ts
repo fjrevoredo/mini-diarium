@@ -37,11 +37,21 @@ export interface PrintLabels {
 export interface PrintResult {
   entries_exported: number;
   html: string;
+  job_token?: string;
 }
 
 export async function printEntries(
   labels: PrintLabels,
   options?: ExportOptions,
+  session?: string,
+  jobId?: string,
+  filePath?: string,
 ): Promise<PrintResult> {
-  return await invoke<PrintResult>('print_entries', { labels, ...options });
+  return await invoke<PrintResult>('print_entries', {
+    labels,
+    ...options,
+    ...(session !== undefined ? { session } : {}),
+    ...(jobId !== undefined ? { jobId } : {}),
+    ...(filePath !== undefined ? { filePath } : {}),
+  });
 }

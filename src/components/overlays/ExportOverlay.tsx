@@ -1,4 +1,4 @@
-import { createSignal, createEffect, Show } from 'solid-js';
+import { createSignal, createEffect, onCleanup, Show } from 'solid-js';
 import { Dialog } from '../ui/Dialog';
 import PluginSelect from '../plugins/PluginSelect';
 import { visibleText } from '../../lib/untrusted-text';
@@ -11,6 +11,7 @@ import {
   runExportPlugin,
   printEntries,
   writePdfFile,
+  retirePdfExport,
   type PluginInfo,
   type ExportResult,
   type PrintLabels,
@@ -172,52 +173,149 @@ export default function ExportOverlay(props: ExportOverlayProps) {
     if (e.key === 'Escape') handleClose();
   };
 
+  let activePdfAbort: AbortController | null = null;
+  let activePdfLayer: HTMLDivElement | null = null;
+  let activePdfSession: string | null = null;
+
+  const abortActivePdf = () => {
+    activePdfAbort?.abort();
+    activePdfLayer?.remove();
+    activePdfLayer = null;
+  };
+
+  // Immediately abort rendering and strip the decrypted print layer on lock/switch/teardown.
+  createEffect(editorSession, (current) => {
+    if (activePdfSession !== null && current !== activePdfSession) {
+      abortActivePdf();
+    }
+  });
+  onCleanup(abortActivePdf);
+
+  const raceWithAbort = <T,>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {
+    if (signal.aborted) return Promise.reject(new Error('Job cancelled'));
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(new Error('Job cancelled'));
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(
+        (value) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(value);
+        },
+        (err) => {
+          signal.removeEventListener('abort', onAbort);
+          reject(err);
+        },
+      );
+    });
+  };
+
   const handlePrint = async () => {
+    const session = editorSession();
+    if (!session) return;
+
     setExporting(true);
     clearOutcome();
 
-    try {
-      const printResult = await printEntries(buildPrintLabels(), computedExportOptions());
+    let jobToken: string | undefined;
+    let committed = false;
 
+    try {
+      // 1. Pick destination first so cancelling the dialog does zero journal work.
       const filePath = await saveDialog({
         defaultPath: `mini-diarium-export-${exportTimestamp()}.pdf`,
         filters: [{ name: 'PDF', extensions: ['pdf'] }],
       });
-      if (!filePath) {
-        return; // finally handles setExporting(false)
+      if (!filePath || editorSession() !== session) {
+        return;
       }
 
-      const layer = document.createElement('div');
-      layer.id = 'mini-diarium-print-layer';
-      // Keep the temporary layer under the dialog so it never flashes over the UI.
-      layer.style.display = 'block';
-      layer.style.position = 'fixed';
-      layer.style.top = '0';
-      layer.style.left = '0';
-      layer.style.zIndex = '0';
-      layer.style.visibility = 'hidden';
-      layer.style.pointerEvents = 'none';
-      // This layer has no editor schema, and older entries may hold any markup.
-      layer.innerHTML = sanitizeEntryHtml(printResult.html);
-      document.body.appendChild(layer);
+      // 2. Flush pending edits and recheck the initiating session before reading entries.
+      await executeCleanupCallbacks();
+      if (editorSession() !== session) {
+        return;
+      }
 
-      try {
-        // Ensure images are fully decoded before html2canvas captures the layer
-        await Promise.all(
-          [...layer.querySelectorAll<HTMLImageElement>('img')].map((img) =>
-            img.decode().catch(() => {}),
-          ),
+      await runJob('export', async (job) => {
+        const printResult = await printEntries(
+          buildPrintLabels(),
+          computedExportOptions(),
+          session,
+          job.jobId,
+          filePath,
         );
-        const bytes = await generatePdfFromElement(layer);
-        await writePdfFile(filePath, bytes);
-        setResult({ entries_exported: printResult.entries_exported, file_path: filePath });
-      } finally {
-        layer.remove();
-      }
+        jobToken = printResult.job_token;
+        if (!jobToken || editorSession() !== session) {
+          throw new Error('Job cancelled');
+        }
+
+        const abortController = new AbortController();
+        const layer = document.createElement('div');
+        layer.id = 'mini-diarium-print-layer';
+        // Keep the temporary layer under the dialog so it never flashes over the UI.
+        layer.style.display = 'block';
+        layer.style.position = 'fixed';
+        layer.style.top = '0';
+        layer.style.left = '0';
+        layer.style.zIndex = '0';
+        layer.style.visibility = 'hidden';
+        layer.style.pointerEvents = 'none';
+        // This layer has no editor schema, and older entries may hold any markup.
+        layer.innerHTML = sanitizeEntryHtml(printResult.html);
+        document.body.appendChild(layer);
+
+        activePdfAbort = abortController;
+        activePdfLayer = layer;
+        activePdfSession = session;
+
+        try {
+          if (editorSession() !== session) {
+            abortActivePdf();
+            throw new Error('Job cancelled');
+          }
+          // Ensure images are fully decoded before html2canvas captures the layer,
+          // racing against abort so lock removes the layer immediately.
+          await raceWithAbort(
+            Promise.all(
+              [...layer.querySelectorAll<HTMLImageElement>('img')].map((img) =>
+                img.decode().catch(() => {}),
+              ),
+            ),
+            abortController.signal,
+          );
+          if (abortController.signal.aborted || editorSession() !== session) {
+            throw new Error('Job cancelled');
+          }
+          const bytes = await generatePdfFromElement(layer, abortController.signal);
+          layer.remove();
+          if (abortController.signal.aborted || editorSession() !== session) {
+            throw new Error('Job cancelled');
+          }
+          await writePdfFile(filePath, bytes, session, jobToken);
+          committed = true;
+          if (editorSession() === session) {
+            setResult({ entries_exported: printResult.entries_exported, file_path: filePath });
+          }
+        } finally {
+          layer.remove();
+          if (activePdfAbort === abortController) {
+            activePdfAbort = null;
+            activePdfLayer = null;
+            activePdfSession = null;
+          }
+        }
+      });
     } catch (err) {
+      if (editorSession() !== session) return;
+      if (isJobCancelled(err)) {
+        setCancelled(true);
+        return;
+      }
       log.error('PDF export failed:', err);
       setError(mapTauriError(err, t) || t('export.exportFailed'));
     } finally {
+      if (!committed && jobToken) {
+        void retirePdfExport(jobToken).catch(() => {});
+      }
       setExporting(false);
     }
   };

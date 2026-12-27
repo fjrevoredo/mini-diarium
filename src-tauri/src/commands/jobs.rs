@@ -10,11 +10,22 @@ use tauri::State;
 
 pub(crate) const ERR_JOB_RUNNING: &str = "Another import or export is running";
 
+struct TokenJob {
+    id: String,
+    token: String,
+    session_id: u64,
+    transitions: u64,
+    control: Arc<JobControl>,
+}
+
 #[derive(Default)]
 struct Slots {
     /// The number of [`AdmissionClosed`] guards that exist.
     closers: usize,
     running: Option<(String, Arc<JobControl>)>,
+    /// A cross-command export job (e.g. PDF render spanning `print_entries` -> WebView ->
+    /// `write_pdf_file`), bound to its initiating session and transition generation.
+    token_job: Option<TokenJob>,
     /// A cancel can overtake the start of its job, because both are separate IPC calls.
     last_cancelled: Option<String>,
     /// Counts the calls of [`Jobs::close`]. An equal number means the same open journal.
@@ -37,7 +48,8 @@ impl Jobs {
         if slots.closers > 0 || slots.last_cancelled.as_ref() == Some(&id) {
             return Err(ERR_CANCELLED.to_string());
         }
-        if slots.running.is_some() {
+        Self::gc_dead_token_job(&mut slots);
+        if slots.running.is_some() || slots.token_job.is_some() {
             return Err(ERR_JOB_RUNNING.to_string());
         }
         let control = Arc::new(JobControl::default());
@@ -46,6 +58,87 @@ impl Jobs {
             jobs: self.clone(),
             control,
         })
+    }
+
+    fn gc_dead_token_job(slots: &mut Slots) {
+        if let Some(ref tj) = slots.token_job {
+            if tj.transitions != slots.transitions || tj.control.is_cancelled() {
+                slots.token_job = None;
+            }
+        }
+    }
+
+    /// Admits a cross-command job token bound to `(session_id, transitions)`.
+    ///
+    /// Invalidated automatically by [`Jobs::close`] or [`Jobs::cancel`], even if the
+    /// frontend never runs its `finally` handler (renderer loss, exception, reload).
+    pub(crate) fn begin_token_job(
+        &self,
+        id: String,
+        session_id: u64,
+    ) -> Result<(String, Arc<JobControl>), String> {
+        let mut slots = self.slots();
+        if slots.closers > 0 || slots.last_cancelled.as_ref() == Some(&id) {
+            return Err(ERR_CANCELLED.to_string());
+        }
+        Self::gc_dead_token_job(&mut slots);
+        if slots.running.is_some() || slots.token_job.is_some() {
+            return Err(ERR_JOB_RUNNING.to_string());
+        }
+        let control = Arc::new(JobControl::default());
+        let token = crate::config::generate_journal_id();
+        slots.token_job = Some(TokenJob {
+            id,
+            token: token.clone(),
+            session_id,
+            transitions: slots.transitions,
+            control: Arc::clone(&control),
+        });
+        Ok((token, control))
+    }
+
+    /// Validates `token` against the initiating session and transition generation, runs
+    /// `commit` serialized against [`Jobs::close`], and retires only the matching token.
+    ///
+    /// `commit` must NOT acquire `backup_ops` or `db` (lock order: `jobs -> backup_ops -> db -> paths`).
+    pub(crate) fn validate_and_commit_token_job<F>(
+        &self,
+        token: &str,
+        expected_session: u64,
+        commit: F,
+    ) -> Result<(), String>
+    where
+        F: FnOnce() -> Result<(), String>,
+    {
+        let mut slots = self.slots();
+        if slots.closers > 0 {
+            if slots.token_job.as_ref().is_some_and(|tj| tj.token == token) {
+                slots.token_job = None;
+            }
+            return Err(ERR_CANCELLED.to_string());
+        }
+        let valid = slots.token_job.as_ref().is_some_and(|tj| {
+            tj.token == token
+                && tj.session_id == expected_session
+                && tj.transitions == slots.transitions
+                && !tj.control.is_cancelled()
+        });
+        if !valid {
+            return Err(ERR_CANCELLED.to_string());
+        }
+        let result = commit();
+        if slots.token_job.as_ref().is_some_and(|tj| tj.token == token) {
+            slots.token_job = None;
+        }
+        result
+    }
+
+    /// Retires the active token job if and only if its token matches `token`.
+    pub(crate) fn retire_token_job(&self, token: &str) {
+        let mut slots = self.slots();
+        if slots.token_job.as_ref().is_some_and(|tj| tj.token == token) {
+            slots.token_job = None;
+        }
     }
 
     /// Cancels the running job and refuses new ones until the guard drops.
@@ -60,6 +153,9 @@ impl Jobs {
         if let Some((_, control)) = &slots.running {
             control.cancel();
         }
+        if let Some(tj) = slots.token_job.take() {
+            tj.control.cancel();
+        }
         AdmissionClosed(self.clone())
     }
 
@@ -71,20 +167,40 @@ impl Jobs {
 
     fn cancel(&self, id: String) {
         let mut slots = self.slots();
-        match &slots.running {
-            Some((running, control)) if *running == id => {
+        let mut matched = false;
+        if let Some((running, control)) = &slots.running {
+            if *running == id {
                 control.cancel();
+                matched = true;
             }
-            _ => slots.last_cancelled = Some(id),
+        }
+        if let Some(ref tj) = slots.token_job {
+            if tj.id == id {
+                tj.control.cancel();
+                slots.token_job = None;
+                matched = true;
+            }
+        }
+        if !matched {
+            slots.last_cancelled = Some(id);
         }
     }
 
     fn progress(&self, id: &str) -> Option<JobProgress> {
-        self.slots()
+        let slots = self.slots();
+        if let Some(p) = slots
             .running
             .as_ref()
             .filter(|(running, _)| running == id)
             .map(|(_, control)| control.progress())
+        {
+            return Some(p);
+        }
+        slots
+            .token_job
+            .as_ref()
+            .filter(|tj| tj.id == id)
+            .map(|tj| tj.control.progress())
     }
 }
 
