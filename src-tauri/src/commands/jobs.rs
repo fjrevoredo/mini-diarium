@@ -5,18 +5,20 @@
 
 use super::auth::DiaryState;
 use mini_diarium_core::job::{JobControl, JobProgress, ERR_CANCELLED};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::State;
 
 pub(crate) const ERR_JOB_RUNNING: &str = "Another import or export is running";
-const DEFAULT_TOKEN_JOB_TTL: Duration = Duration::from_secs(300);
+const DEFAULT_TOKEN_JOB_TTL: Duration = Duration::from_secs(30);
 
 struct TokenJob {
     id: String,
     token: String,
     session_id: u64,
     transitions: u64,
+    lease_ttl: Duration,
     expires_at: Instant,
     control: Arc<JobControl>,
 }
@@ -35,13 +37,29 @@ struct Slots {
     transitions: u64,
 }
 
+#[derive(Default)]
+struct JobsInner {
+    slots: Mutex<Slots>,
+    /// Lock-free mirrors of `slots.closers` and `slots.transitions` so callers holding
+    /// `db`/`paths` can check transition stability without inverting `jobs -> db` lock order.
+    closers_atomic: AtomicUsize,
+    transitions_atomic: AtomicU64,
+}
+
 #[derive(Clone, Default)]
-pub(crate) struct Jobs(Arc<Mutex<Slots>>);
+pub(crate) struct Jobs(Arc<JobsInner>);
 
 impl Jobs {
     fn slots(&self) -> MutexGuard<'_, Slots> {
         // Each change of `Slots` is one assignment, so a panic cannot leave it half done.
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.slots.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Lock-free check that no transition is currently closing admission and the transition
+    /// generation still equals `expected`. Safe to call while holding `db` or `paths`.
+    pub(crate) fn is_transition_unchanged(&self, expected: u64) -> bool {
+        self.0.closers_atomic.load(Ordering::Acquire) == 0
+            && self.0.transitions_atomic.load(Ordering::Acquire) == expected
     }
 
     /// Admits a job. Call this before the work is scheduled, so that a lock between the two
@@ -106,6 +124,7 @@ impl Jobs {
             token: token.clone(),
             session_id,
             transitions: slots.transitions,
+            lease_ttl: ttl,
             expires_at: Instant::now() + ttl,
             control: Arc::clone(&control),
         });
@@ -185,6 +204,12 @@ impl Jobs {
         let mut slots = self.slots();
         slots.closers += 1;
         slots.transitions += 1;
+        self.0
+            .closers_atomic
+            .store(slots.closers, Ordering::Release);
+        self.0
+            .transitions_atomic
+            .store(slots.transitions, Ordering::Release);
         if let Some((_, control)) = &slots.running {
             control.cancel();
         }
@@ -222,7 +247,7 @@ impl Jobs {
     }
 
     fn progress(&self, id: &str) -> Option<JobProgress> {
-        let slots = self.slots();
+        let mut slots = self.slots();
         if let Some(p) = slots
             .running
             .as_ref()
@@ -231,11 +256,16 @@ impl Jobs {
         {
             return Some(p);
         }
-        slots
-            .token_job
-            .as_ref()
-            .filter(|tj| tj.id == id)
-            .map(|tj| tj.control.progress())
+        Self::gc_dead_token_job(&mut slots);
+        if let Some(ref mut tj) = slots.token_job {
+            if tj.id == id {
+                // Live renderer polling renews the lease so legitimate long PDF renders
+                // never expire, while an abandoned renderer stops polling and expires quickly.
+                tj.expires_at = Instant::now() + tj.lease_ttl;
+                return Some(tj.control.progress());
+            }
+        }
+        None
     }
 }
 
@@ -255,7 +285,12 @@ pub(crate) struct AdmissionClosed(Jobs);
 
 impl Drop for AdmissionClosed {
     fn drop(&mut self) {
-        self.0.slots().closers -= 1;
+        let mut slots = self.0.slots();
+        slots.closers -= 1;
+        self.0
+             .0
+            .closers_atomic
+            .store(slots.closers, Ordering::Release);
     }
 }
 
@@ -508,6 +543,21 @@ pub(crate) mod tests {
     #[test]
     fn expired_token_job_recovers_after_renderer_loss_without_transition() {
         let jobs = Jobs::default();
+        // 1. Live renderer polling renews the lease past its initial TTL.
+        let (live_token, _live_ctrl) = jobs
+            .begin_token_job_with_ttl("pdf-live".into(), 42, Duration::from_millis(35))
+            .unwrap();
+        for _ in 0..3 {
+            std::thread::sleep(Duration::from_millis(20));
+            assert!(jobs.progress("pdf-live").is_some());
+        }
+        assert!(
+            jobs.is_token_job_valid(&live_token, 42),
+            "renewed lease must remain valid while renderer polls progress"
+        );
+        jobs.retire_token_job(&live_token);
+
+        // 2. Abandoned renderer stops polling -> lease expires without a journal transition.
         let (token, _control) = jobs
             .begin_token_job_with_ttl("pdf-orphan".into(), 42, Duration::from_millis(15))
             .unwrap();

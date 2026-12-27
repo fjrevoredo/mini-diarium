@@ -160,19 +160,8 @@ pub fn retire_old_backups(old_dir: &Path, new_dir: &Path) {
         return;
     }
 
-    // Remove only known backup metadata and temp artifacts, never arbitrary files.
-    if let Ok(entries) = fs::read_dir(old_dir) {
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let is_known_artifact = name == "manifest.json"
-                || name == "manifest.json.tmp"
-                || (name.starts_with("relocating-") && name.ends_with(".tmp"))
-                || (name.starts_with("snapshot-") && name.ends_with(".tmp"));
-            if is_known_artifact {
-                let _ = fs::remove_file(entry.path());
-            }
-        }
-    }
+    // Remove only the manifest file itself; never delete arbitrary `.tmp` files by glob.
+    let _ = fs::remove_file(old_dir.join("manifest.json"));
 
     // Non-recursive remove_dir: succeeds only if old_dir is now completely empty, so any
     // unrelated or late-arriving file or subdirectory is preserved intact.

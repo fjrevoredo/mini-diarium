@@ -58,6 +58,26 @@ pub(crate) fn write_pdf_file_inner_with_hook(
     state: &DiaryState,
     before_commit: impl FnOnce(),
 ) -> Result<(), String> {
+    write_pdf_file_inner_with_hooks(
+        file_path,
+        bytes,
+        session,
+        job_token,
+        state,
+        || {},
+        before_commit,
+    )
+}
+
+pub(crate) fn write_pdf_file_inner_with_hooks(
+    file_path: &str,
+    bytes: &[u8],
+    session: &str,
+    job_token: &str,
+    state: &DiaryState,
+    before_stage: impl FnOnce(),
+    before_commit: impl FnOnce(),
+) -> Result<(), String> {
     validate_pdf_extension(file_path)?;
     let expected_session = parse_confirmed_session(session)?;
 
@@ -90,6 +110,7 @@ pub(crate) fn write_pdf_file_inner_with_hook(
     }
 
     // Stage and fsync privately off the DB and jobs mutexes, checking cancellation between chunks.
+    before_stage();
     let (staged_path, mut staged_file) =
         crate::fs_publish::create_private_staging_file(&target, "pdf").map_err(|e| {
             state.jobs.retire_token_job(job_token);
@@ -382,15 +403,24 @@ mod tests {
         control.cancel();
 
         let dest = out_dir.join("cancelled.pdf");
-        let err = write_pdf_file_inner(
+        let mut staging_entered = false;
+        let err = write_pdf_file_inner_with_hooks(
             dest.to_str().unwrap(),
             b"%PDF-1.4\nsecret-diary-text",
             &sid.to_string(),
             &token,
             &state,
+            || {
+                staging_entered = true;
+            },
+            || {},
         )
         .unwrap_err();
         assert_eq!(err, mini_diarium_core::job::ERR_CANCELLED);
+        assert!(
+            !staging_entered,
+            "cancelled PDF job must abort BEFORE entering staging (zero disk writes)"
+        );
 
         // Zero files — neither destination nor staging temp — were ever created in out_dir.
         let entries: Vec<_> = std::fs::read_dir(&out_dir).unwrap().collect();

@@ -484,19 +484,32 @@ pub fn save_diary_dir(app_data_dir: &Path, diary_dir: &Path) -> Result<(), Strin
 /// - If neither exists (fresh install) or the file is unreadable, returns an empty vec
 ///   without overwriting `config.json`.
 pub fn load_journals(app_data_dir: &Path) -> Vec<JournalConfig> {
-    let lock = config_lock(app_data_dir);
-    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-    let Ok(mut cfg) = read_strict_config_unlocked(app_data_dir) else {
-        return Vec::new();
-    };
-    if let Some(journals) = cfg.0.journals.clone() {
-        return journals;
+    {
+        let lock = config_lock(app_data_dir);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let Ok(cfg) = read_strict_config_unlocked(app_data_dir) else {
+            return Vec::new();
+        };
+        if let Some(journals) = cfg.0.journals {
+            return journals;
+        }
+        if cfg.0.diary_dir.is_none() {
+            return Vec::new();
+        }
     }
-    if migrate_legacy_diary_dir(&mut cfg.0) {
-        let _ = save_config(app_data_dir, &cfg.0);
-        return cfg.0.journals.clone().unwrap_or_default();
-    }
-    Vec::new()
+    // Route legacy `diary_dir` -> `journals` migration through the full cross-process
+    // serialized `update_config` transaction so concurrent processes cannot interleave.
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        if let Some(journals) = config.journals.clone() {
+            return Ok((false, journals));
+        }
+        if migrate_legacy_diary_dir(config) {
+            let journals = config.journals.clone().unwrap_or_default();
+            return Ok((true, journals));
+        }
+        Ok((false, Vec::new()))
+    })
+    .unwrap_or_default()
 }
 
 /// Persists the full journal list and active journal id.
@@ -1270,6 +1283,38 @@ pub fn commit_journal_move(
             .pending_journal_moves
             .retain(|m| m.journal_id != journal_id);
         config.pending_journal_moves.push(pending);
+        Ok((true, ()))
+    })
+}
+
+/// Restores a journal's registered directory back to `old_dir` and retires `move_id` if and
+/// only if `move_id` is still the active [`PendingJournalMove`] for `journal_id`.
+pub fn rollback_journal_move(
+    app_data_dir: &Path,
+    journal_id: &str,
+    move_id: &str,
+    old_dir: &str,
+) -> Result<(), String> {
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        let Some(pos) = config
+            .pending_journal_moves
+            .iter()
+            .position(|m| m.journal_id == journal_id && m.move_id == move_id)
+        else {
+            return Ok((false, ()));
+        };
+        config.pending_journal_moves.remove(pos);
+        if let Some(journals) = config.journals.as_mut() {
+            if let Ok(idx) = find_unique_journal_index(journals, journal_id) {
+                let mut entry = journals.remove(idx);
+                entry.path = old_dir.to_string();
+                assign_backup_folder(&mut entry, journals, false)?;
+                journals.insert(idx, entry);
+                if config.active_journal_id.as_deref() == Some(journal_id) {
+                    config.diary_dir = Some(old_dir.to_string());
+                }
+            }
+        }
         Ok((true, ()))
     })
 }

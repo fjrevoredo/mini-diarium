@@ -154,6 +154,23 @@ pub(crate) fn reconcile_pending_journal_move(
         _ => false,
     };
     if !dest_ok {
+        // Destination is missing or tampered after config commit. If the original journal
+        // file still matches the recorded SHA-256, restore registration back to it so the
+        // journal and its backup history remain discoverable and openable on restart.
+        if let Some(expected_sha) = &pending.source_sha256 {
+            if old_db.is_file()
+                && crate::fs_publish::sha256_file_hex(&old_db).is_ok_and(|h| h == *expected_sha)
+            {
+                if let Some(old_dir) = old_db.parent().and_then(|p| p.to_str()) {
+                    let _ = crate::config::rollback_journal_move(
+                        app_data_dir,
+                        journal_id,
+                        &pending.move_id,
+                        old_dir,
+                    );
+                }
+            }
+        }
         return Ok(());
     }
 
@@ -326,14 +343,34 @@ fn change_diary_directory_inner_with_hook(
 
     // 5. Retire originals only after config durably points to the new location AND the
     // published destination is re-verified immediately before removing the original.
+    // If destination verification fails, preserve original DB and backups, restore
+    // registration when safe, and return an actionable error instead of reporting success.
     let mut retirement_complete = true;
     if let Some(ref expected_sha) = source_sha256 {
         if !destination_still_ours(expected_sha) {
-            retirement_complete = false;
-            warn!("Published destination changed before original retirement; preserving original file for safety");
-        } else if crate::fs_publish::sha256_file_hex(&current_db_path)
-            .is_ok_and(|h| h == *expected_sha)
-        {
+            warn!("Published destination changed before original retirement; preserving original file and backups");
+            if crate::fs_publish::sha256_file_hex(&current_db_path)
+                .is_ok_and(|h| h == *expected_sha)
+            {
+                if let (Some(ref moved_id), Some(old_dir)) = (
+                    &committed_journal_id,
+                    current_db_path.parent().and_then(|p| p.to_str()),
+                ) {
+                    let _ = crate::config::rollback_journal_move(
+                        app_data_dir,
+                        moved_id,
+                        &move_id,
+                        old_dir,
+                    );
+                }
+            }
+            return Err(
+                "Moved journal destination changed before completion; original journal and \
+                 backups were preserved"
+                    .to_string(),
+            );
+        }
+        if crate::fs_publish::sha256_file_hex(&current_db_path).is_ok_and(|h| h == *expected_sha) {
             if let Err(e) = std::fs::remove_file(&current_db_path) {
                 retirement_complete = false;
                 warn!("Journal moved to new location, but original file could not be removed: {e}");
@@ -558,8 +595,10 @@ mod tests {
         state
             .select_paths(db.clone(), user, Some(original.id.clone()))
             .unwrap();
-        let (_, sel_gen) = state.paths_with_gen().unwrap();
-        state.install_opened_connection(conn, &db, sel_gen).unwrap();
+        let (_, sel_gen, trans) = state.paths_with_gen().unwrap();
+        state
+            .install_opened_connection(conn, &db, sel_gen, trans, None)
+            .unwrap();
         let before = state.paths().unwrap();
         let dst = tempfile::tempdir().unwrap();
         change_diary_directory_with_auto_lock_inner(dst.path().to_str().unwrap(), &state, false)
@@ -1338,7 +1377,8 @@ mod tests {
         assert_eq!(std::fs::read(&src_db).unwrap(), b"original-journal-bytes");
 
         // 2. Clean dst_db, run move, and at ConfigCommitted tamper with dst_db.
-        // Original src_db MUST be preserved because destination no longer proves to be ours!
+        // Move MUST fail, preserve original src_db, restore registration back to src_dir,
+        // and leave in-memory paths pointing to src_db!
         std::fs::remove_file(&dst_db).unwrap();
         let res2 = change_diary_directory_inner_with_hook(
             dst_dir.clone(),
@@ -1351,11 +1391,24 @@ mod tests {
                 }
             },
         );
-        assert!(res2.is_ok());
+        assert!(
+            res2.is_err(),
+            "tampered destination must fail the move instead of reporting success"
+        );
         assert_eq!(
             std::fs::read(&src_db).unwrap(),
             b"original-journal-bytes",
             "original must be preserved when destination changed before retirement"
+        );
+        assert_eq!(
+            paths.db_path, src_db,
+            "in-memory path must remain at src_db"
+        );
+        let restored = crate::config::strict_journals(&app_dir).unwrap();
+        assert_eq!(
+            restored[0].path,
+            src_dir.to_string_lossy(),
+            "config registration must be restored to original directory"
         );
     }
 }

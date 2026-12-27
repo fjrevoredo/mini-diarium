@@ -177,13 +177,17 @@ impl DiaryState {
             .map(|p| p.clone())
             .map_err(|_| "Journal state lock failed".into())
     }
-    pub(crate) fn paths_with_gen(&self) -> Result<(JournalPaths, u64), String> {
+    pub(crate) fn paths_with_gen(&self) -> Result<(JournalPaths, u64, u64), String> {
+        let transitions = self
+            .jobs
+            .transitions()
+            .ok_or_else(|| "Journal selection changed".to_string())?;
         let p = self
             .paths
             .lock()
             .map_err(|_| "Journal state lock failed".to_string())?;
         let gen = self.selection_gen.load(Ordering::Acquire);
-        Ok((p.clone(), gen))
+        Ok((p.clone(), gen, transitions))
     }
     pub(crate) fn publish(&self, paths: JournalPaths) -> Result<(), String> {
         let mut guard = self
@@ -204,29 +208,43 @@ impl DiaryState {
             _ => None,
         }
     }
-    /// Installs an opened database connection only if `expected_selection_gen` still matches the
-    /// active journal selection and `paths.db_path == db_path`. Records the opened file identity
-    /// for session-bound destructive operations.
+    /// Atomically validates transition stability, selection generation, path equality, and
+    /// on-disk file identity while holding BOTH `db` and `paths` (respecting `db -> paths`
+    /// lock order) so `publish()` can never interleave and leave a mismatched connection/path
+    /// pair.
     pub(crate) fn install_opened_connection(
         &self,
         db_conn: DatabaseConnection,
         db_path: &Path,
         expected_selection_gen: u64,
+        expected_transitions: u64,
+        pre_open_file_id: Option<crate::fs_publish::FileIdentity>,
     ) -> Result<(), String> {
-        let file_id = crate::fs_publish::file_identity(db_path)
-            .map_err(|e| format!("Failed to verify journal file identity: {e}"))?;
         let mut db_state = self
             .db
             .lock()
             .map_err(|_| "State lock poisoned".to_string())?;
-        let (current_paths, current_gen) = self.paths_with_gen()?;
-        if current_gen != expected_selection_gen || current_paths.db_path != db_path {
+        let paths_guard = self
+            .paths
+            .lock()
+            .map_err(|_| "Journal state lock failed".to_string())?;
+        if !self.jobs.is_transition_unchanged(expected_transitions)
+            || self.selection_gen.load(Ordering::Acquire) != expected_selection_gen
+            || paths_guard.db_path != db_path
+        {
             return Err("Journal selection changed".to_string());
+        }
+        let current_file_id = crate::fs_publish::file_identity(db_path)
+            .map_err(|e| format!("Failed to verify journal file identity: {e}"))?;
+        if let Some(pre_id) = pre_open_file_id {
+            if pre_id != current_file_id {
+                return Err("Journal selection changed".to_string());
+            }
         }
         let sid = db_conn.session_id();
         *db_state = Some(db_conn);
         if let Ok(mut guard) = self.opened_file_id.lock() {
-            *guard = Some((sid, file_id));
+            *guard = Some((sid, current_file_id));
         }
         Ok(())
     }

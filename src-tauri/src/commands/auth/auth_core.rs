@@ -205,7 +205,7 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
         }
     }
 
-    let (paths, selection_gen) = state.paths_with_gen()?;
+    let (paths, selection_gen, transitions) = state.paths_with_gen()?;
     let (db_path, backups_dir) = (
         paths.db_path,
         crate::backup::SafetyBackupsDir::from_path(paths.safety_backups),
@@ -213,6 +213,7 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
 
     state.ensure_journal_selected(&db_path)?;
     ensure_file_present(&db_path)?;
+    let pre_open_file_id = crate::fs_publish::file_identity(&db_path).ok();
 
     let (db_conn, label) = match mode {
         UnlockMode::Password(password) => {
@@ -287,7 +288,13 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
         }
     };
 
-    state.install_opened_connection(db_conn, &db_path, selection_gen)?;
+    state.install_opened_connection(
+        db_conn,
+        &db_path,
+        selection_gen,
+        transitions,
+        pre_open_file_id,
+    )?;
 
     info!("{}", label);
 
@@ -330,24 +337,51 @@ enum AutoDbProbe {
     Indeterminate,
 }
 
-/// Process-local serialization for local-only journal creation and pending-creation
-/// reconciliation per `app_data_dir`. Acquired outside `state.db` and `config_lock`.
-fn local_creation_mutex(app_data_dir: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<()>> {
+/// Process-local + cross-process serialization guard for local-only journal creation and
+/// pending-creation reconciliation per `app_data_dir`. Acquired outside `state.db` and `config_lock`.
+struct LocalCreationLockGuard {
+    _os_lock: Option<std::fs::File>,
+    _in_process: std::sync::MutexGuard<'static, ()>,
+}
+
+fn acquire_local_creation_lock(app_data_dir: &std::path::Path) -> LocalCreationLockGuard {
     use std::collections::HashMap;
-    use std::sync::{Arc, Mutex, OnceLock};
-    static LOCKS: OnceLock<Mutex<HashMap<std::path::PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+    use std::sync::{Mutex, OnceLock};
+    static LOCKS: OnceLock<Mutex<HashMap<std::path::PathBuf, &'static Mutex<()>>>> =
+        OnceLock::new();
     let map = LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
     let key = std::fs::canonicalize(app_data_dir).unwrap_or_else(|_| app_data_dir.to_path_buf());
-    let mut guard = map.lock().unwrap_or_else(|p| p.into_inner());
-    guard
-        .entry(key)
-        .or_insert_with(|| Arc::new(Mutex::new(())))
-        .clone()
+    let mutex: &'static Mutex<()> = {
+        let mut guard = map.lock().unwrap_or_else(|p| p.into_inner());
+        *guard
+            .entry(key)
+            .or_insert_with(|| Box::leak(Box::new(Mutex::new(()))))
+    };
+    let in_process = mutex.lock().unwrap_or_else(|p| p.into_inner());
+    let os_lock = if app_data_dir.is_dir() {
+        let lock_path = app_data_dir.join(".local-creation.lock");
+        let mut opts = std::fs::OpenOptions::new();
+        opts.read(true).write(true).create(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        opts.open(&lock_path)
+            .ok()
+            .and_then(|f| f.lock().ok().map(|()| f))
+    } else {
+        None
+    };
+    LocalCreationLockGuard {
+        _os_lock: os_lock,
+        _in_process: in_process,
+    }
 }
 
 /// Positively distinguishes a database owned by `key`, a readable competing file proven not to
 /// belong to `key`, and an indeterminate/transient error (permission denied, SQLite lock, I/O
-/// failure) where preserving the key and marker is mandatory.
+/// failure, empty or truncated file) where preserving the key and marker is mandatory.
 fn classify_auto_db_ownership(
     path: &std::path::Path,
     key: &[u8; 32],
@@ -360,8 +394,9 @@ fn classify_auto_db_ownership(
     };
     let mut header = [0u8; 16];
     match file.read(&mut header) {
-        Ok(0) => return AutoDbProbe::ProvenNotOwned,
-        Ok(n) if n < 16 || &header != b"SQLite format 3\0" => {
+        // Empty or truncated files (< 16 bytes) are never sufficient proof to discard auto_key.
+        Ok(n) if n < 16 => return AutoDbProbe::Indeterminate,
+        Ok(_) if &header != b"SQLite format 3\0" => {
             return AutoDbProbe::ProvenNotOwned;
         }
         Ok(_) => {}
@@ -387,18 +422,16 @@ fn classify_auto_db_ownership(
 /// Reconciles an interrupted local-only journal creation attempt for `(journal_id, db_path)`.
 ///
 /// Only acts when `config.json` contains a [`crate::config::PendingLocalCreation`] matching
-/// both `journal_id` and `db_path`. Never discards `auto_key` or removes files when ownership
-/// or accessibility is indeterminate (transient I/O, permission, or SQLite lock errors).
-/// Legacy key-only configurations (no pending marker) and pre-existing empty files are never
-/// modified automatically.
+/// both `journal_id` and `db_path`. Never discards `auto_key` or removes files when the parent
+/// directory is unavailable or ownership/accessibility is indeterminate (transient I/O,
+/// permission, SQLite lock, or empty/truncated file).
 pub(crate) fn reconcile_pending_local_creation(
     app_data_dir: &std::path::Path,
     journal_id: &str,
     db_path: &std::path::Path,
     safety_backups: &std::path::Path,
 ) -> Result<(), String> {
-    let lock = local_creation_mutex(app_data_dir);
-    let _guard = lock.lock().unwrap_or_else(|p| p.into_inner());
+    let _guard = acquire_local_creation_lock(app_data_dir);
     reconcile_pending_local_creation_locked(app_data_dir, journal_id, db_path, safety_backups)
 }
 
@@ -418,6 +451,14 @@ fn reconcile_pending_local_creation_locked(
         return Ok(());
     }
     if crate::config::validate_db_filename(&attempt.staged_filename).is_err() {
+        return Ok(());
+    }
+    // Verify the parent directory/volume is reachable BEFORE interpreting `NotFound` on
+    // `db_path` or `staged_path` as genuine absence.
+    let Some(parent) = db_path.parent() else {
+        return Ok(());
+    };
+    if !std::fs::metadata(parent).is_ok_and(|m| m.is_dir()) || std::fs::read_dir(parent).is_err() {
         return Ok(());
     }
     let staged_path = db_path.with_file_name(&attempt.staged_filename);
@@ -607,7 +648,7 @@ fn create_staged_and_publish(
 /// Creates a new encrypted diary database
 #[tauri::command]
 pub fn create_diary(password: String, state: State<DiaryState>) -> Result<(), String> {
-    let (paths, selection_gen) = state.paths_with_gen()?;
+    let (paths, selection_gen, transitions) = state.paths_with_gen()?;
     let db_path = paths.db_path;
     if let Some(id) = paths.journal_id.as_deref() {
         let _ = reconcile_pending_local_creation(
@@ -636,7 +677,7 @@ pub fn create_diary(password: String, state: State<DiaryState>) -> Result<(), St
         e
     })?;
 
-    state.install_opened_connection(db_conn, &db_path, selection_gen)?;
+    state.install_opened_connection(db_conn, &db_path, selection_gen, transitions, None)?;
 
     info!("Journal created");
     Ok(())
@@ -992,7 +1033,7 @@ fn create_diary_auto_with_hook(
     state: &DiaryState,
     mut on_phase: impl FnMut(LocalCreationPhase),
 ) -> Result<(), String> {
-    let (paths, selection_gen) = state.paths_with_gen()?;
+    let (paths, selection_gen, transitions) = state.paths_with_gen()?;
     let db_path = paths.db_path;
     let journal_id = paths
         .journal_id
@@ -1000,8 +1041,7 @@ fn create_diary_auto_with_hook(
         .or_else(|| crate::config::load_active_journal_id(&state.app_data_dir))
         .ok_or("No active journal configured")?;
 
-    let lock = local_creation_mutex(&state.app_data_dir);
-    let creation_guard = lock.lock().unwrap_or_else(|p| p.into_inner());
+    let creation_guard = acquire_local_creation_lock(&state.app_data_dir);
 
     reconcile_pending_local_creation_locked(
         &state.app_data_dir,
@@ -1094,7 +1134,7 @@ fn create_diary_auto_with_hook(
         .map_err(|e| format!("Journal was created, but failed to finalize creation state: {e}"))?;
     drop(creation_guard);
     let db_conn = open_database_auto(&db_path, &auto_key_bytes, &safety_dir)?;
-    state.install_opened_connection(db_conn, &db_path, selection_gen)?;
+    state.install_opened_connection(db_conn, &db_path, selection_gen, transitions, None)?;
 
     info!("Local-only journal created");
     Ok(())
@@ -1122,7 +1162,7 @@ pub fn unlock_diary_auto(state: State<DiaryState>) -> Result<(), String> {
 }
 
 fn unlock_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
-    let (paths, selection_gen) = state.paths_with_gen()?;
+    let (paths, selection_gen, transitions) = state.paths_with_gen()?;
     let db_path = paths.db_path;
     let journal_id = paths
         .journal_id
@@ -1140,8 +1180,15 @@ fn unlock_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
         crate::config::load_auto_key_for_db_path(&state.app_data_dir, &db_path)?
             .ok_or("No local key found for this journal. Has it been set up as local-only?")?;
 
+    let pre_open_file_id = crate::fs_publish::file_identity(&db_path).ok();
     let db_conn = open_database_auto(&db_path, &auto_key_bytes, &backups_dir)?;
-    state.install_opened_connection(db_conn, &db_path, selection_gen)?;
+    state.install_opened_connection(
+        db_conn,
+        &db_path,
+        selection_gen,
+        transitions,
+        pre_open_file_id,
+    )?;
 
     info!("Local-only journal unlocked");
 
@@ -2539,15 +2586,30 @@ mod tests {
         let db_b = dir_b.join("diary.db");
         let conn_a = create_database(&db_a, "pw-a".into()).unwrap();
         let state = super::DiaryState::new(db_a.clone(), dir_a.join("backups"), app_dir.clone());
-        let (_paths, gen_a) = state.paths_with_gen().unwrap();
+        let (_paths, gen_a, trans_a) = state.paths_with_gen().unwrap();
 
-        // Concurrent journal switch bumps selection_gen before connection is installed.
+        // 1. Concurrent active transition (jobs.close()) must reject installation even before publish().
+        {
+            let _closing = state.jobs.close();
+            let err_active = state
+                .install_opened_connection(
+                    create_database(&dir_a.join("tmp.db"), "pw".into()).unwrap(),
+                    &db_a,
+                    gen_a,
+                    trans_a,
+                    None,
+                )
+                .unwrap_err();
+            assert!(err_active.contains("Journal selection changed"));
+        }
+
+        // 2. Concurrent journal switch bumps selection_gen before connection is installed.
         state
             .select_paths(db_b.clone(), dir_b.join("backups"), None)
             .unwrap();
 
         let err = state
-            .install_opened_connection(conn_a, &db_a, gen_a)
+            .install_opened_connection(conn_a, &db_a, gen_a, trans_a, None)
             .unwrap_err();
         assert!(err.contains("Journal selection changed"));
         assert!(
@@ -2567,9 +2629,9 @@ mod tests {
         let conn = create_database(&db_path, "pw".into()).unwrap();
         let sid = conn.session_id();
         let state = super::DiaryState::new(db_path.clone(), data_dir.join("backups"), app_dir);
-        let (_paths, sel_gen) = state.paths_with_gen().unwrap();
+        let (_paths, sel_gen, trans) = state.paths_with_gen().unwrap();
         state
-            .install_opened_connection(conn, &db_path, sel_gen)
+            .install_opened_connection(conn, &db_path, sel_gen, trans, None)
             .unwrap();
 
         // Replace the file on disk (simulated via a new file at a sibling path or removing when closed).
@@ -2603,5 +2665,108 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ok_target.session_id, sid2);
+    }
+
+    #[test]
+    fn test_local_creation_recovery_preserves_key_on_disconnected_parent_and_truncated_file() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let app_dir = dir.path().join("app");
+        let data_dir = dir.path().join("removable");
+        let disconnected_dir = dir.path().join("removable-offline");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let db_path = data_dir.join("offline.db");
+        let j = crate::config::JournalConfig {
+            id: "j-offline".to_string(),
+            name: "Offline".to_string(),
+            path: data_dir.to_string_lossy().to_string(),
+            db_filename: Some("offline.db".to_string()),
+            require_all_auth: None,
+            auto_key: None,
+            user_backups_enabled: None,
+            user_backups_dir: None,
+            backups_folder: None,
+        };
+        crate::config::save_journals(&app_dir, &[j], "j-offline").unwrap();
+        let state =
+            super::DiaryState::new(db_path.clone(), data_dir.join("backups"), app_dir.clone());
+
+        // Interrupt after ConfigPersisted (staged file exists, db_path does not yet).
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = super::create_diary_auto_with_hook(&state, |phase| {
+                if phase == super::LocalCreationPhase::ConfigPersisted {
+                    panic!("simulated crash after ConfigPersisted");
+                }
+            });
+        }));
+        let (_, orig_key) = crate::config::pending_local_creation(&app_dir, "j-offline")
+            .unwrap()
+            .expect("marker must exist");
+        let orig_key = orig_key.expect("auto_key must exist");
+
+        // Disconnect the parent directory (simulating unplugged removable volume).
+        std::fs::rename(&data_dir, &disconnected_dir).unwrap();
+        super::reconcile_pending_local_creation(
+            &app_dir,
+            "j-offline",
+            &db_path,
+            &state.paths().unwrap().safety_backups,
+        )
+        .unwrap();
+        let (_, key_after_offline) = crate::config::pending_local_creation(&app_dir, "j-offline")
+            .unwrap()
+            .expect("marker must survive disconnected parent dir");
+        assert_eq!(key_after_offline.expect("key must survive"), orig_key);
+
+        // Reconnect parent directory -> reconciliation publishes staged DB and unlocks!
+        std::fs::rename(&disconnected_dir, &data_dir).unwrap();
+        super::unlock_diary_auto_inner(&state).unwrap();
+        assert!(crate::config::pending_local_creation(&app_dir, "j-offline")
+            .unwrap()
+            .is_none());
+        *state.db.lock().unwrap() = None;
+
+        // Truncated/empty file with a pending marker must NEVER discard auto_key.
+        let trunc_db = data_dir.join("trunc.db");
+        std::fs::write(&trunc_db, b"SQLite f").unwrap();
+        let j2 = crate::config::JournalConfig {
+            id: "j-trunc".to_string(),
+            name: "Trunc".to_string(),
+            path: data_dir.to_string_lossy().to_string(),
+            db_filename: Some("trunc.db".to_string()),
+            require_all_auth: None,
+            auto_key: None,
+            user_backups_enabled: None,
+            user_backups_dir: None,
+            backups_folder: None,
+        };
+        crate::config::save_journals(&app_dir, &[j2], "j-trunc").unwrap();
+        let trunc_key = "77".repeat(32);
+        crate::config::begin_local_creation(
+            &app_dir,
+            "j-trunc",
+            &trunc_db,
+            &trunc_key,
+            crate::config::PendingLocalCreation {
+                journal_id: "j-trunc".into(),
+                attempt_id: "att-trunc".into(),
+                staged_filename: ".trunc-staged.tmp".into(),
+                target_db_path: trunc_db.to_string_lossy().into_owned(),
+            },
+        )
+        .unwrap();
+        super::reconcile_pending_local_creation(
+            &app_dir,
+            "j-trunc",
+            &trunc_db,
+            &state.paths().unwrap().safety_backups,
+        )
+        .unwrap();
+        let loaded = crate::config::strict_journals(&app_dir).unwrap();
+        assert_eq!(
+            loaded[0].auto_key.as_deref(),
+            Some(trunc_key.as_str()),
+            "truncated file must never cause auto_key to be discarded"
+        );
     }
 }
