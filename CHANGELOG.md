@@ -48,6 +48,7 @@ Template:
 ### Internal
 - **Website click count**: the website counts clicks on its download buttons on its own server, without an IP address, cookie or identifier. `/yt`, `/tt`, `/ig`, `/pin` and `/x` open the homepage and name the channel. The privacy page describes the count and the server log.
 - **Marketing files moved out of this repository**: the search strategy, performance exports, newsletter archive, two search skills and the source of the homepage video are now in a separate repository of the maintainer. Removed `scripts/ping-indexnow.sh`, which nothing used; `submit-indexnow.mjs` stays
+- **Dependency updates (Dependabot #444, #423)**: `es-toolkit` moves from 1.47.1 to 1.54.0 for the transitive `mermaid` toolchain, pinned by a root override and applied to both npm lockfiles with the refreshed `npmDepsHash`. Re-evaluated and integrated #423: `windows-sys` moves from 0.61 to 0.101 in both manifests, and `Cargo.lock` adds only `windows-sys` 0.101.0 and its `windows-link` 0.101.0 pair. All local frontend, backend, format, lint, and Windows E2E checks pass.
 
 ## [0.11.0] - 26-12-2026
 
