@@ -314,65 +314,200 @@ fn ensure_file_present(db_path: &std::path::Path) -> Result<(), String> {
     }
 }
 
+/// Reconciles any interrupted local-only creation attempt for `(journal_id, db_path)`.
+///
+/// Runs before normal file detection, unlock, and creation. Only acts on artifacts proven
+/// to belong to a recorded [`crate::config::PendingLocalCreation`] attempt:
+/// - If `db_path` exists and opens with the attempt's `auto_key`, retires the marker (live journal).
+/// - If `db_path` exists and does NOT open with `auto_key`, leaves `db_path` untouched (competing file),
+///   removes only our owned staging file, and rolls back only this attempt's key/marker.
+/// - If `db_path` is absent and our verified staging file exists, completes no-replace publication
+///   and retires the marker.
+/// - If `db_path` is absent and our staging file is missing/unusable, removes any owned staging file
+///   and rolls back only this attempt's key/marker so the user can retry cleanly.
+/// - If `db_path` cannot be inspected (unreachable volume), leaves all state untouched.
+/// - Ambiguous legacy key-only entries (`auto_key.is_some()` without a pending marker) and
+///   pre-existing empty files are never modified automatically.
+pub(crate) fn reconcile_pending_local_creation(
+    app_data_dir: &std::path::Path,
+    journal_id: &str,
+    db_path: &std::path::Path,
+    safety_backups: &std::path::Path,
+) -> Result<(), String> {
+    let Some((attempt, maybe_key)) =
+        crate::config::pending_local_creation(app_data_dir, journal_id)?
+    else {
+        return Ok(());
+    };
+
+    if std::path::Path::new(&attempt.target_db_path) != db_path {
+        return Ok(());
+    }
+    if crate::config::validate_db_filename(&attempt.staged_filename).is_err() {
+        return Ok(());
+    }
+    let staged_path = db_path.with_file_name(&attempt.staged_filename);
+    let safety_dir = crate::backup::SafetyBackupsDir::from_path(safety_backups.to_path_buf());
+
+    match std::fs::symlink_metadata(db_path) {
+        Ok(meta) => {
+            if !meta.is_file() {
+                // Non-regular entry occupies the destination; never delete it.
+                let _ = std::fs::remove_file(&staged_path);
+                crate::config::abort_local_creation(app_data_dir, journal_id, &attempt.attempt_id)?;
+                return Ok(());
+            }
+            let opens_with_key = maybe_key
+                .as_ref()
+                .is_some_and(|key| open_database_auto(db_path, key, &safety_dir).is_ok());
+            let _ = std::fs::remove_file(&staged_path);
+            if opens_with_key {
+                crate::config::finish_local_creation(
+                    app_data_dir,
+                    journal_id,
+                    &attempt.attempt_id,
+                )?;
+            } else {
+                // Competing file at db_path — preserve it untouched and roll back only our attempt.
+                crate::config::abort_local_creation(app_data_dir, journal_id, &attempt.attempt_id)?;
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let staged_valid = staged_path.is_file()
+                && maybe_key
+                    .as_ref()
+                    .is_some_and(|key| open_database_auto(&staged_path, key, &safety_dir).is_ok());
+            if staged_valid {
+                match crate::fs_publish::publish_file_no_replace(&staged_path, db_path) {
+                    Ok(()) => {
+                        crate::config::finish_local_creation(
+                            app_data_dir,
+                            journal_id,
+                            &attempt.attempt_id,
+                        )?;
+                        return Ok(());
+                    }
+                    Err(crate::fs_publish::PublishError::AlreadyExists) => {
+                        // Competing file arrived concurrently; preserve it and roll back our attempt.
+                        let _ = std::fs::remove_file(&staged_path);
+                        crate::config::abort_local_creation(
+                            app_data_dir,
+                            journal_id,
+                            &attempt.attempt_id,
+                        )?;
+                        return Ok(());
+                    }
+                    Err(_) => {
+                        // Transient publication failure; leave state intact for a future retry.
+                        return Ok(());
+                    }
+                }
+            }
+            let _ = std::fs::remove_file(&staged_path);
+            crate::config::abort_local_creation(app_data_dir, journal_id, &attempt.attempt_id)?;
+            Ok(())
+        }
+        Err(_) => {
+            // Unreachable folder/volume — keep key and marker intact until reachable.
+            Ok(())
+        }
+    }
+}
+
 /// Refuses to create a journal unless its folder is reachable and holds no file of that name.
 /// Also refuses when the list entry holds a local key: it is the only key of the file that is
 /// not there now, and a new journal replaces it.
-fn ensure_can_create(state: &DiaryState, db_path: &std::path::Path) -> Result<(), String> {
+fn ensure_can_create(
+    state: &DiaryState,
+    db_path: &std::path::Path,
+    journal_id: Option<&str>,
+) -> Result<(), String> {
     state.ensure_journal_selected(db_path)?;
     match JournalFileState::of(db_path) {
         JournalFileState::Absent => {}
         JournalFileState::Present => return Err(ALREADY_EXISTS.to_string()),
         JournalFileState::Unreachable => return Err(UNREACHABLE.to_string()),
     }
-    let active_id = crate::config::load_active_journal_id(&state.app_data_dir);
-    let has_local_key = crate::config::strict_journals(&state.app_data_dir)?
-        .iter()
-        .any(|j| active_id.as_deref() == Some(j.id.as_str()) && j.auto_key.is_some());
+    let has_local_key = match journal_id {
+        Some(id) => crate::config::strict_journals(&state.app_data_dir)?
+            .iter()
+            .any(|j| j.id == id && j.auto_key.is_some()),
+        None => {
+            let active_id = crate::config::load_active_journal_id(&state.app_data_dir);
+            crate::config::strict_journals(&state.app_data_dir)?
+                .iter()
+                .any(|j| active_id.as_deref() == Some(j.id.as_str()) && j.auto_key.is_some())
+        }
+    };
     if has_local_key {
         return Err("This journal already has a local key".to_string());
     }
     Ok(())
 }
 
-/// Runs `create` on a file that this call made. SQLite opens a file that is already there, so
-/// without the reservation a journal that appears after the check (for example from a sync
-/// client) would get a second key. A failed `create` leaves no file.
-fn create_in_new_file(
+/// Builds a new database in a private sibling staging file and publishes it to `db_path`
+/// without replacing any pre-existing file. Prevents zero-byte live databases on crash and
+/// preserves any file that appears concurrently at `db_path`.
+fn create_staged_and_publish(
     db_path: &std::path::Path,
-    create: impl FnOnce() -> Result<crate::db::DatabaseConnection, String>,
+    create: impl FnOnce(&std::path::Path) -> Result<crate::db::DatabaseConnection, String>,
+    reopen: impl FnOnce(&std::path::Path) -> Result<crate::db::DatabaseConnection, String>,
 ) -> Result<crate::db::DatabaseConnection, String> {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(db_path)
-        .map_err(|e| match e.kind() {
-            std::io::ErrorKind::AlreadyExists => ALREADY_EXISTS.to_string(),
-            _ => format!("Failed to create the journal file: {e}"),
-        })?;
-    let created = create();
-    if created.is_err() {
-        let _ = std::fs::remove_file(db_path);
+    let (staged_path, file) = crate::fs_publish::create_private_staging_file(db_path, "create")?;
+    drop(file);
+    let created = create(&staged_path);
+    match created {
+        Ok(conn) => drop(conn),
+        Err(e) => {
+            let _ = std::fs::remove_file(&staged_path);
+            return Err(e);
+        }
     }
-    created
+    match crate::fs_publish::publish_file_no_replace(&staged_path, db_path) {
+        Ok(()) => reopen(db_path),
+        Err(crate::fs_publish::PublishError::AlreadyExists) => {
+            let _ = std::fs::remove_file(&staged_path);
+            Err(ALREADY_EXISTS.to_string())
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&staged_path);
+            Err(format!("Failed to create the journal file: {e}"))
+        }
+    }
 }
 
 /// Creates a new encrypted diary database
 #[tauri::command]
 pub fn create_diary(password: String, state: State<DiaryState>) -> Result<(), String> {
-    let db_path = state.paths()?.db_path;
+    let paths = state.paths()?;
+    let db_path = paths.db_path;
+    if let Some(id) = paths.journal_id.as_deref() {
+        let _ = reconcile_pending_local_creation(
+            &state.app_data_dir,
+            id,
+            &db_path,
+            &paths.safety_backups,
+        );
+    }
 
-    ensure_can_create(&state, &db_path)?;
+    ensure_can_create(&state, &db_path, paths.journal_id.as_deref())?;
 
     // Log the raw cause before it is sanitized for the UI. `create_diary` used to log nothing,
     // so the real reason a journal could not be created never reached anyone — a Flathub user
     // spent two weeks blocked behind a generic "check your permissions" message. Error text
     // only: `db_path` must not appear at Info-and-above (see src-tauri/CLAUDE.md Gotcha #10).
-    // `map_err`, not `inspect_err`: the latter is stable only since 1.76 and the MSRV is 1.75.
-    let db_conn =
-        create_in_new_file(&db_path, || create_database(&db_path, password)).map_err(|e| {
-            log::error!("Journal creation failed: {e}");
-            e
-        })?;
+    let safety_dir = crate::backup::SafetyBackupsDir::from_path(paths.safety_backups);
+    let pass_for_open = Zeroizing::new(password.clone());
+    let db_conn = create_staged_and_publish(
+        &db_path,
+        |staged| create_database(staged, password),
+        |live| open_database(live, pass_for_open.to_string(), &safety_dir),
+    )
+    .map_err(|e| {
+        log::error!("Journal creation failed: {e}");
+        e
+    })?;
 
     let mut db_state = state
         .db
@@ -463,15 +598,30 @@ impl JournalFileState {
     }
 }
 
+pub(crate) fn journal_file_state_inner(state: &DiaryState) -> Result<JournalFileState, String> {
+    let paths = state.paths()?;
+    if let Some(id) = paths.journal_id.as_deref() {
+        if let Err(e) = reconcile_pending_local_creation(
+            &state.app_data_dir,
+            id,
+            &paths.db_path,
+            &paths.safety_backups,
+        ) {
+            warn!("Pending local creation reconciliation skipped: {e}");
+        }
+    }
+    let file_state = JournalFileState::of(&paths.db_path);
+    log::debug!("Journal file state: {file_state:?}");
+    Ok(file_state)
+}
+
 /// Reports whether the file of the selected journal is present, absent or not reachable.
 ///
 /// Off the event thread: a network share that is offline can take many seconds to answer.
 #[tauri::command]
 pub async fn journal_file_state(app: AppHandle) -> Result<JournalFileState, String> {
     super::super::run_blocking(app, |app| {
-        let file_state = JournalFileState::of(&app.state::<DiaryState>().paths()?.db_path);
-        log::debug!("Journal file state: {file_state:?}");
-        Ok(file_state)
+        journal_file_state_inner(&app.state::<DiaryState>())
     })
     .await
 }
@@ -592,17 +742,45 @@ pub(crate) fn reset_diary_inner(state: &DiaryState) -> Result<bool, String> {
 
 /// Creates a new local-only journal (no user password).
 ///
-/// Generates a 32-byte random local key, saves it to the active JournalConfig
-/// in config.json, and creates the database with an 'auto' auth slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) enum LocalCreationPhase {
+    StageVerified,
+    ConfigPersisted,
+    DbPublished,
+}
+
+/// Generates a 32-byte random local key, stages and verifies the encrypted database on the
+/// same volume, atomically persists the key + attempt marker, publishes without replacing any
+/// existing file, and retires the marker.
 #[tauri::command]
 pub fn create_diary_auto(state: State<DiaryState>) -> Result<(), String> {
     create_diary_auto_inner(&state)
 }
 
 fn create_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
-    let db_path = state.paths()?.db_path;
+    create_diary_auto_with_hook(state, |_| {})
+}
 
-    ensure_can_create(state, &db_path)?;
+fn create_diary_auto_with_hook(
+    state: &DiaryState,
+    mut on_phase: impl FnMut(LocalCreationPhase),
+) -> Result<(), String> {
+    let paths = state.paths()?;
+    let db_path = paths.db_path;
+    let journal_id = paths
+        .journal_id
+        .clone()
+        .or_else(|| crate::config::load_active_journal_id(&state.app_data_dir))
+        .ok_or("No active journal configured")?;
+
+    reconcile_pending_local_creation(
+        &state.app_data_dir,
+        &journal_id,
+        &db_path,
+        &paths.safety_backups,
+    )?;
+    ensure_can_create(state, &db_path, Some(&journal_id))?;
 
     // Generate a 32-byte random local key.
     // Zeroizing<T> auto-zeroizes on drop — ensures memory is wiped even on early return via `?`.
@@ -610,20 +788,68 @@ fn create_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
     use rand_core::RngCore;
     let mut auto_key_bytes = Zeroizing::new([0u8; 32]);
     OsRng.fill_bytes(auto_key_bytes.as_mut());
-    let auto_key_hex = hex::encode(auto_key_bytes.as_ref());
+    let auto_key_hex = Zeroizing::new(hex::encode(auto_key_bytes.as_ref()));
 
-    // Persist the auto key to the active journal's config entry
-    let active_id = crate::config::load_active_journal_id(&state.app_data_dir)
-        .ok_or("No active journal configured")?;
-    crate::config::save_journal_auto_key(&state.app_data_dir, &active_id, Some(&auto_key_hex))?;
+    // 1. Stage and verify the encrypted database privately on the same volume BEFORE touching config.
+    let (staged_path, file) =
+        crate::fs_publish::create_private_staging_file(&db_path, "create-auto")?;
+    drop(file);
+    let staged_filename = staged_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("Invalid staging filename")?
+        .to_string();
+    let safety_dir = crate::backup::SafetyBackupsDir::from_path(paths.safety_backups);
 
-    // Create the database. auto_key_bytes drops (and zeroizes) at end of scope regardless of outcome.
-    let db_conn = create_in_new_file(&db_path, || create_database_auto(&db_path, &auto_key_bytes))
-        .inspect_err(|_| {
-            // Roll back config change on failure
-            let _ = crate::config::save_journal_auto_key(&state.app_data_dir, &active_id, None);
-        })?;
-    // auto_key_bytes zeroizes here on drop (Zeroizing<T>)
+    let staged_conn = match create_database_auto(&staged_path, &auto_key_bytes) {
+        Ok(conn) => conn,
+        Err(e) => {
+            let _ = std::fs::remove_file(&staged_path);
+            return Err(e);
+        }
+    };
+    drop(staged_conn);
+    // Verify the staged encrypted database opens and decrypts cleanly before persisting the key.
+    if let Err(e) = open_database_auto(&staged_path, &auto_key_bytes, &safety_dir) {
+        let _ = std::fs::remove_file(&staged_path);
+        return Err(e);
+    }
+    on_phase(LocalCreationPhase::StageVerified);
+
+    // 2. Atomically persist auto_key + PendingLocalCreation marker together in config.json.
+    let attempt_id = crate::config::generate_journal_id();
+    let attempt = crate::config::PendingLocalCreation {
+        journal_id: journal_id.clone(),
+        attempt_id: attempt_id.clone(),
+        staged_filename,
+        target_db_path: db_path.to_string_lossy().into_owned(),
+    };
+    if let Err(e) = crate::config::begin_local_creation(
+        &state.app_data_dir,
+        &journal_id,
+        &db_path,
+        &auto_key_hex,
+        attempt,
+    ) {
+        let _ = std::fs::remove_file(&staged_path);
+        return Err(e);
+    }
+    on_phase(LocalCreationPhase::ConfigPersisted);
+
+    // 3. Publish staged database to db_path without replacing any existing file.
+    if let Err(pub_err) = crate::fs_publish::publish_file_no_replace(&staged_path, &db_path) {
+        let _ = std::fs::remove_file(&staged_path);
+        let _ = crate::config::abort_local_creation(&state.app_data_dir, &journal_id, &attempt_id);
+        return match pub_err {
+            crate::fs_publish::PublishError::AlreadyExists => Err(ALREADY_EXISTS.to_string()),
+            other => Err(format!("Failed to create the journal file: {other}")),
+        };
+    }
+    on_phase(LocalCreationPhase::DbPublished);
+
+    // 4. Retire the pending creation marker (keeping auto_key), then open the live database.
+    let _ = crate::config::finish_local_creation(&state.app_data_dir, &journal_id, &attempt_id);
+    let db_conn = open_database_auto(&db_path, &auto_key_bytes, &safety_dir)?;
 
     let mut db_state = state
         .db
@@ -653,40 +879,25 @@ fn create_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
 /// `docs/decisions/2026-04-passwordless-journal.md` for the full rationale.
 #[tauri::command]
 pub fn unlock_diary_auto(state: State<DiaryState>) -> Result<(), String> {
+    unlock_diary_auto_inner(&state)
+}
+
+fn unlock_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
     let paths = state.paths()?;
-    let (db_path, backups_dir) = (
-        paths.db_path,
-        crate::backup::SafetyBackupsDir::from_path(paths.safety_backups),
-    );
+    let db_path = paths.db_path;
+    if let Some(id) = paths.journal_id.as_deref() {
+        reconcile_pending_local_creation(&state.app_data_dir, id, &db_path, &paths.safety_backups)?;
+    }
+    let backups_dir = crate::backup::SafetyBackupsDir::from_path(paths.safety_backups);
 
     state.ensure_journal_selected(&db_path)?;
     ensure_file_present(&db_path)?;
 
-    // Load auto key from config
-    let active_id = crate::config::load_active_journal_id(&state.app_data_dir)
-        .ok_or("No active journal configured")?;
-    let journals = crate::config::load_journals(&state.app_data_dir);
-    let auto_key_hex = journals
-        .iter()
-        .find(|j| j.id == active_id)
-        .and_then(|j| j.auto_key.as_deref())
-        .ok_or("No local key found for this journal. Has it been set up as local-only?")?
-        .to_string();
-
-    // Decode hex → bytes, zeroizing on any exit path
-    let auto_key_bytes_vec = Zeroizing::new(
-        hex::decode(&auto_key_hex)
-            .map_err(|_| "Local key in config is not valid hex".to_string())?,
-    );
-    if auto_key_bytes_vec.len() != 32 {
-        return Err("Local key in config has wrong length".to_string());
-    }
-    let mut auto_key_bytes = Zeroizing::new([0u8; 32]);
-    auto_key_bytes.copy_from_slice(&auto_key_bytes_vec);
-    // auto_key_bytes_vec zeroizes here on drop
+    let auto_key_bytes =
+        crate::config::load_auto_key_for_db_path(&state.app_data_dir, &db_path)?
+            .ok_or("No local key found for this journal. Has it been set up as local-only?")?;
 
     let db_conn = open_database_auto(&db_path, &auto_key_bytes, &backups_dir)?;
-    // auto_key_bytes zeroizes here on drop
 
     let mut db_state = state
         .db
@@ -702,7 +913,7 @@ pub fn unlock_diary_auto(state: State<DiaryState>) -> Result<(), String> {
     // app to read produces nothing, while a crash-only workflow (never locking, never
     // exiting cleanly) still accumulates snapshots. The pre-migration snapshot that matters
     // most was already taken inside `open_database*`, before `apply_pending` ran.
-    crate::commands::backup_triggers::snapshot_after_unlock(&state);
+    crate::commands::backup_triggers::snapshot_after_unlock(state);
 
     Ok(())
 }
@@ -767,20 +978,15 @@ mod tests {
     #[test]
     fn test_create_diary_auto_clears_key_and_preserves_database_error() {
         let (fixture, state, _db_path, _backups_dir) = make_state("auto_create_failure");
-        // The folder is reachable and the file is absent, but SQLite cannot open its rollback
-        // journal, because a folder has that name.
+        // Mismatched registration path (stale selection) must be rejected without leaving
+        // a live database or a retained local key.
         let blocked_path = fixture.path().join("blocked.db");
-        std::fs::create_dir(fixture.path().join("blocked.db-journal")).unwrap();
         state.paths.lock().unwrap().db_path = blocked_path.clone();
         configure_auto_journal(&state);
-        let expected_error = crate::db::create_database_auto(&blocked_path, &[0; 32])
-            .err()
-            .unwrap();
-        let _ = std::fs::remove_file(&blocked_path);
 
         let error = super::create_diary_auto_inner(&state).unwrap_err();
 
-        assert_eq!(error, expected_error);
+        assert_eq!(error, "Journal path mismatch in configuration");
         assert!(state.db.lock().unwrap().is_none());
         assert!(!blocked_path.exists());
         let journals = crate::config::load_journals(&state.app_data_dir);
@@ -863,9 +1069,13 @@ mod tests {
         let db_path = dir.path().join("diary.db");
         std::fs::write(&db_path, b"synced journal").unwrap();
 
-        let error = super::create_in_new_file(&db_path, || panic!("must not run"))
-            .err()
-            .unwrap();
+        let error = super::create_staged_and_publish(
+            &db_path,
+            |staged| create_database(staged, "pw".into()),
+            |_| panic!("must not reopen competing file"),
+        )
+        .err()
+        .unwrap();
 
         assert_eq!(error, "Journal already exists");
         assert_eq!(std::fs::read(&db_path).unwrap(), b"synced journal");
@@ -928,16 +1138,20 @@ mod tests {
     #[test]
     fn test_create_refuses_present_and_unreachable_locations() {
         let (fixture, state, db_path, _backups_dir) = make_state("create_refusals");
-        assert!(super::ensure_can_create(&state, &db_path).is_ok());
+        assert!(super::ensure_can_create(&state, &db_path, None).is_ok());
 
         std::fs::write(&db_path, b"test").unwrap();
         assert_eq!(
-            super::ensure_can_create(&state, &db_path).unwrap_err(),
+            super::ensure_can_create(&state, &db_path, None).unwrap_err(),
             "Journal already exists"
         );
         assert_eq!(
-            super::ensure_can_create(&state, &fixture.path().join("unplugged").join("diary.db"))
-                .unwrap_err(),
+            super::ensure_can_create(
+                &state,
+                &fixture.path().join("unplugged").join("diary.db"),
+                None,
+            )
+            .unwrap_err(),
             "Journal location is not reachable"
         );
     }
@@ -964,7 +1178,7 @@ mod tests {
         let key = "ab".repeat(32);
         crate::config::save_journal_auto_key(&state.app_data_dir, "auto-test", Some(&key)).unwrap();
 
-        assert!(super::ensure_can_create(&state, &db_path).is_err());
+        assert!(super::ensure_can_create(&state, &db_path, None).is_err());
         assert!(super::create_diary_auto_inner(&state).is_err());
 
         assert!(!db_path.exists());
@@ -1461,5 +1675,265 @@ mod tests {
         assert_eq!(crate::auth::password_slot_formats(&db).unwrap(), vec![true]);
         drop(db);
         assert!(open_database(&db_path, "new".to_string(), &backups_dir).is_ok());
+    }
+
+    fn setup_registered_local_state(
+        root: &std::path::Path,
+    ) -> (super::DiaryState, std::path::PathBuf) {
+        let app_dir = root.join("app");
+        let data_dir = root.join("data");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let db_path = data_dir.join("diary.db");
+        let backups_dir = data_dir.join("backups").join("diary");
+        let journal = crate::config::JournalConfig {
+            id: "local-crash-test".into(),
+            name: "Local".into(),
+            path: data_dir.to_str().unwrap().into(),
+            auto_key: None,
+            user_backups_enabled: None,
+            backups_folder: None,
+            user_backups_dir: None,
+            db_filename: None,
+            require_all_auth: None,
+        };
+        crate::config::save_journals(&app_dir, &[journal], "local-crash-test").unwrap();
+        let state = super::DiaryState::new(db_path.clone(), backups_dir.clone(), app_dir);
+        state
+            .select_paths(
+                db_path.clone(),
+                backups_dir,
+                Some("local-crash-test".into()),
+            )
+            .unwrap();
+        (state, db_path)
+    }
+
+    /// Child-process crash helper invoked by `test_local_creation_recovers_from_child_process_exit_81`.
+    #[test]
+    #[ignore]
+    fn child_local_creation_crash_worker() {
+        let root = std::path::PathBuf::from(
+            std::env::var("MINI_DIARIUM_TEST_CRASH_DIR").expect("missing crash dir"),
+        );
+        let phase_name =
+            std::env::var("MINI_DIARIUM_TEST_CRASH_PHASE").expect("missing crash phase");
+        let target_phase = match phase_name.as_str() {
+            "after_stage" => super::LocalCreationPhase::StageVerified,
+            "after_config" => super::LocalCreationPhase::ConfigPersisted,
+            "after_publish" => super::LocalCreationPhase::DbPublished,
+            other => panic!("unknown crash phase: {other}"),
+        };
+        let app_dir = root.join("app");
+        let data_dir = root.join("data");
+        let db_path = data_dir.join("diary.db");
+        let backups_dir = data_dir.join("backups").join("diary");
+        let state = super::DiaryState::new(db_path.clone(), backups_dir.clone(), app_dir);
+        state
+            .select_paths(db_path, backups_dir, Some("local-crash-test".into()))
+            .unwrap();
+        let _ = super::create_diary_auto_with_hook(&state, |phase| {
+            if phase == target_phase {
+                std::process::exit(81);
+            }
+        });
+    }
+
+    #[test]
+    fn test_local_creation_recovers_from_child_process_exit_81() {
+        let exe = std::env::current_exe().unwrap();
+
+        for (phase_arg, expect_present_after_crash) in [
+            ("after_stage", false),
+            ("after_config", true),
+            ("after_publish", true),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (_init_state, db_path) = setup_registered_local_state(tmp.path());
+
+            // Spawn child process that exits 81 right at the durable transition.
+            let status = std::process::Command::new(&exe)
+                .args([
+                    "--exact",
+                    "commands::auth::auth_core::tests::child_local_creation_crash_worker",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env("MINI_DIARIUM_TEST_CRASH_DIR", tmp.path())
+                .env("MINI_DIARIUM_TEST_CRASH_PHASE", phase_arg)
+                .status()
+                .unwrap();
+            assert_eq!(
+                status.code(),
+                Some(81),
+                "child must exit 81 at phase {phase_arg}"
+            );
+
+            // Restart #1: reconcile via journal_file_state_inner.
+            let app_dir = tmp.path().join("app");
+            let backups_dir = tmp.path().join("data").join("backups").join("diary");
+            let restart1 =
+                super::DiaryState::new(db_path.clone(), backups_dir.clone(), app_dir.clone());
+            restart1
+                .select_paths(
+                    db_path.clone(),
+                    backups_dir.clone(),
+                    Some("local-crash-test".into()),
+                )
+                .unwrap();
+            let file_state = super::journal_file_state_inner(&restart1).unwrap();
+            if expect_present_after_crash {
+                assert_eq!(
+                    file_state,
+                    super::JournalFileState::Present,
+                    "phase {phase_arg} should recover to Present"
+                );
+                super::unlock_diary_auto_inner(&restart1).unwrap();
+            } else {
+                assert_eq!(
+                    file_state,
+                    super::JournalFileState::Absent,
+                    "phase {phase_arg} should remain Absent for clean retry"
+                );
+                assert!(!db_path.exists(), "no zero-byte live database allowed");
+                super::create_diary_auto_inner(&restart1).unwrap();
+            }
+
+            // Write an entry marker and take a backup snapshot.
+            {
+                let db_guard = restart1.db.lock().unwrap();
+                let conn = db_guard.as_ref().unwrap();
+                let entry = crate::db::DiaryEntry {
+                    id: 0,
+                    date: "2026-12-27".into(),
+                    title: format!("Phase {phase_arg}"),
+                    text: format!("<p>marker-{phase_arg}</p>"),
+                    word_count: 1,
+                    date_created: "2026-12-27T00:00:00Z".into(),
+                    date_updated: "2026-12-27T00:00:00Z".into(),
+                    metadata: None,
+                    locked: false,
+                };
+                crate::db::insert_entry(conn, &entry).unwrap();
+                let ctx = crate::backup::BackupContext::fixture(&db_path, &backups_dir, None);
+                crate::backup::create_snapshot(conn, &ctx, crate::backup::SnapshotTrigger::Manual)
+                    .unwrap();
+            }
+            drop(restart1);
+
+            // Restart #2: verify clean unlock, marker entry, backup access, and retired marker.
+            let restart2 =
+                super::DiaryState::new(db_path.clone(), backups_dir.clone(), app_dir.clone());
+            restart2
+                .select_paths(
+                    db_path.clone(),
+                    backups_dir.clone(),
+                    Some("local-crash-test".into()),
+                )
+                .unwrap();
+            assert!(
+                crate::config::pending_local_creation(&app_dir, "local-crash-test")
+                    .unwrap()
+                    .is_none(),
+                "pending marker must be retired for phase {phase_arg}"
+            );
+            super::unlock_diary_auto_inner(&restart2).unwrap();
+            {
+                let db_guard = restart2.db.lock().unwrap();
+                let conn = db_guard.as_ref().unwrap();
+                let rows = crate::db::get_entries_by_date(conn, "2026-12-27").unwrap();
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0].text, format!("<p>marker-{phase_arg}</p>"));
+            }
+            let snaps = crate::backup::list_snapshots(&backups_dir).unwrap();
+            assert!(!snaps.is_empty(), "at least one backup snapshot must exist");
+            let key = crate::config::load_auto_key_for_db_path(&app_dir, &db_path)
+                .unwrap()
+                .unwrap();
+            let snap_conn = crate::db::open_database_auto(
+                backups_dir.join(&snaps[0].file_name),
+                &key,
+                &restart2.paths().unwrap().safety_backups,
+            )
+            .unwrap();
+            assert_eq!(
+                crate::db::get_entries_by_date(&snap_conn, "2026-12-27").unwrap()[0].text,
+                format!("<p>marker-{phase_arg}</p>")
+            );
+        }
+    }
+
+    #[test]
+    fn test_local_creation_competing_file_arrival_preserves_competing_bytes_and_rolls_back_attempt()
+    {
+        let tmp = tempfile::tempdir().unwrap();
+        let (state, db_path) = setup_registered_local_state(tmp.path());
+        let competing = b"competing-journal-sentinel-bytes";
+
+        let err = super::create_diary_auto_with_hook(&state, |phase| {
+            if phase == super::LocalCreationPhase::ConfigPersisted {
+                std::fs::write(&db_path, competing).unwrap();
+            }
+        })
+        .unwrap_err();
+
+        assert_eq!(err, super::ALREADY_EXISTS);
+        assert_eq!(
+            std::fs::read(&db_path).unwrap(),
+            competing,
+            "competing file must survive byte for byte"
+        );
+        // Owned attempt key and marker must be rolled back cleanly.
+        assert!(
+            crate::config::load_auto_key_for_db_path(&state.app_data_dir, &db_path)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            crate::config::pending_local_creation(&state.app_data_dir, "local-crash-test")
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn test_local_creation_preserves_legacy_key_only_and_preexisting_empty_file() {
+        // 1. Legacy key-only (auto_key set without pending marker) is never auto-cleared.
+        let tmp1 = tempfile::tempdir().unwrap();
+        let (state1, db_path1) = setup_registered_local_state(tmp1.path());
+        let legacy_key = "11".repeat(32);
+        crate::config::save_journal_auto_key(
+            &state1.app_data_dir,
+            "local-crash-test",
+            Some(&legacy_key),
+        )
+        .unwrap();
+
+        assert_eq!(
+            super::journal_file_state_inner(&state1).unwrap(),
+            super::JournalFileState::Absent
+        );
+        let err = super::create_diary_auto_inner(&state1).unwrap_err();
+        assert!(err.contains("already has a local key"), "got: {err}");
+        assert_eq!(
+            crate::config::strict_journals(&state1.app_data_dir).unwrap()[0]
+                .auto_key
+                .as_deref(),
+            Some(legacy_key.as_str())
+        );
+
+        // 2. Pre-existing 0-byte file is never auto-deleted.
+        let tmp2 = tempfile::tempdir().unwrap();
+        let (state2, db_path2) = setup_registered_local_state(tmp2.path());
+        std::fs::write(&db_path2, b"").unwrap();
+        assert_eq!(
+            super::journal_file_state_inner(&state2).unwrap(),
+            super::JournalFileState::Present
+        );
+        let err2 = super::create_diary_auto_inner(&state2).unwrap_err();
+        assert_eq!(err2, super::ALREADY_EXISTS);
+        assert!(db_path2.exists());
+        assert_eq!(std::fs::metadata(&db_path2).unwrap().len(), 0);
+        let _ = db_path1;
     }
 }

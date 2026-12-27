@@ -198,11 +198,26 @@ impl From<&JournalConfig> for JournalInfo {
     }
 }
 
+/// Recoverable marker for an in-progress local-only journal creation.
+///
+/// Persisted atomically in `config.json` alongside the attempt's `auto_key` before
+/// publishing the staged database file, and retired once publication completes.
+/// Contains no key material or entry content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingLocalCreation {
+    pub journal_id: String,
+    pub attempt_id: String,
+    pub staged_filename: String,
+    pub target_db_path: String,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct AppConfig {
     diary_dir: Option<String>,
     journals: Option<Vec<JournalConfig>>,
     active_journal_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pending_local_creations: Vec<PendingLocalCreation>,
 }
 
 /// Generates a random 16-char hex string for use as a journal ID.
@@ -1048,6 +1063,130 @@ pub fn set_journal_require_all_auth(
         let journals = config.journals.as_mut().ok_or("Journal not found")?;
         let j = find_unique_journal_mut(journals, journal_id)?;
         j.require_all_auth = if enabled { Some(true) } else { None };
+        Ok((true, ()))
+    })
+}
+
+/// Pending local-creation marker paired with its decoded 32-byte device key (if present).
+pub type PendingCreationWithKey = (PendingLocalCreation, Option<zeroize::Zeroizing<[u8; 32]>>);
+
+/// Returns any pending local creation marker for `journal_id` together with the journal's
+/// decoded `auto_key` (if present and valid 32-byte hex).
+pub fn pending_local_creation(
+    app_data_dir: &Path,
+    journal_id: &str,
+) -> Result<Option<PendingCreationWithKey>, String> {
+    let lock = config_lock(app_data_dir);
+    let _guard = lock
+        .lock()
+        .map_err(|_| "Configuration lock failed".to_string())?;
+    let path = app_data_dir.join(CONFIG_FILE);
+    let cfg = match std::fs::read(&path) {
+        Ok(bytes) => {
+            let raw = zeroize::Zeroizing::new(bytes);
+            let parsed: AppConfig =
+                serde_json::from_slice(&raw).map_err(|_| ERR_CONFIG_READ.to_string())?;
+            StrictConfig(parsed)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(ERR_CONFIG_READ.to_string()),
+    };
+    let Some(attempt) = cfg
+        .0
+        .pending_local_creations
+        .iter()
+        .find(|p| p.journal_id == journal_id)
+        .cloned()
+    else {
+        return Ok(None);
+    };
+    let key = cfg
+        .journals()
+        .iter()
+        .find(|j| j.id == journal_id)
+        .and_then(|j| j.auto_key.as_deref())
+        .and_then(|hex_key| {
+            let mut buf = zeroize::Zeroizing::new([0u8; 32]);
+            hex::decode_to_slice(hex_key, buf.as_mut())
+                .ok()
+                .map(|()| buf)
+        });
+    Ok(Some((attempt, key)))
+}
+
+/// Atomically persists both the new `auto_key` and its [`PendingLocalCreation`] marker.
+///
+/// Rejects missing/ambiguous journal IDs, mismatched registered paths, pre-existing local keys,
+/// or an already-pending creation attempt for the same journal.
+pub fn begin_local_creation(
+    app_data_dir: &Path,
+    journal_id: &str,
+    db_path: &Path,
+    auto_key_hex: &str,
+    attempt: PendingLocalCreation,
+) -> Result<(), String> {
+    if attempt.journal_id != journal_id {
+        return Err("Pending creation attempt does not match journal ID".to_string());
+    }
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        if config
+            .pending_local_creations
+            .iter()
+            .any(|p| p.journal_id == journal_id)
+        {
+            return Err("A local journal creation is already pending".to_string());
+        }
+        let journals = config.journals.as_mut().ok_or("Journal not found")?;
+        let j = find_unique_journal_mut(journals, journal_id)?;
+        let (registered_db, _) = registered_paths(j)?;
+        if registered_db != db_path {
+            return Err("Journal path mismatch in configuration".to_string());
+        }
+        if j.auto_key.is_some() {
+            return Err("This journal already has a local key".to_string());
+        }
+        j.auto_key = Some(auto_key_hex.to_string());
+        config.pending_local_creations.push(attempt);
+        Ok((true, ()))
+    })
+}
+
+/// Retires the [`PendingLocalCreation`] marker for `attempt_id` while retaining `auto_key`.
+pub fn finish_local_creation(
+    app_data_dir: &Path,
+    journal_id: &str,
+    attempt_id: &str,
+) -> Result<(), String> {
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        let before = config.pending_local_creations.len();
+        config
+            .pending_local_creations
+            .retain(|p| !(p.journal_id == journal_id && p.attempt_id == attempt_id));
+        Ok((config.pending_local_creations.len() != before, ()))
+    })
+}
+
+/// Rolls back ONLY the owned `attempt_id`: removes its marker and clears `auto_key` if and
+/// only if `attempt_id` is still the active pending attempt for `journal_id`.
+pub fn abort_local_creation(
+    app_data_dir: &Path,
+    journal_id: &str,
+    attempt_id: &str,
+) -> Result<(), String> {
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        let Some(pos) = config
+            .pending_local_creations
+            .iter()
+            .position(|p| p.journal_id == journal_id && p.attempt_id == attempt_id)
+        else {
+            return Ok((false, ()));
+        };
+        config.pending_local_creations.remove(pos);
+        if let Some(journals) = config.journals.as_mut() {
+            if let Ok(j) = find_unique_journal_mut(journals, journal_id) {
+                j.auto_key = None;
+            }
+        }
         Ok((true, ()))
     })
 }

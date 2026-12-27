@@ -25,6 +25,7 @@ pub use mini_diarium_crypto::format;
 pub mod db;
 pub(crate) mod disk;
 pub mod export;
+pub mod fs_publish;
 pub mod import;
 pub mod job;
 pub mod plugin;

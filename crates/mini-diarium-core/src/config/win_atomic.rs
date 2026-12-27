@@ -157,7 +157,7 @@ fn build_private_security_descriptor() -> io::Result<LocalAllocGuard> {
 
 /// Creates a brand-new temporary file at `path` with a protected current-user-only DACL
 /// and exclusive share mode (`0`), failing with `AlreadyExists` if `path` exists.
-pub(super) fn create_private_temp_file(path: &Path) -> io::Result<File> {
+pub(crate) fn create_private_temp_file(path: &Path) -> io::Result<File> {
     let sd = build_private_security_descriptor()?;
     let wide_path = to_wide_null(path.as_os_str());
     let sa = SECURITY_ATTRIBUTES {
