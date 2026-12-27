@@ -298,7 +298,7 @@ export async function findConfigDrift({
     if (declarations.length !== 1) return false;
     const [decl] = declarations;
     if (
-      !(decl.parent.flags & ts.NodeFlags.Const) ||
+      decl.parent.getFirstToken(source)?.kind !== ts.SyntaxKind.ConstKeyword ||
       !decl.initializer ||
       !ts.isArrayLiteralExpression(decl.initializer)
     )

@@ -210,6 +210,8 @@ test('findConfigDrift rejects gaps and overrides in the Vitest project split', a
       'projects: [{test:{exclude:forkTests}},{test:{include:forkTests}}], projects: [',
     ],
     ["'vite.config.test.ts',", "'vite.config.test.ts', 'vite.config.test.ts',"],
+    ['const forkTests', 'let forkTests'],
+    ['const forkTests', 'var forkTests'],
     ['const forkTests', 'const forkTests = ["vite.config.test.ts"]; const forkTests'],
   ]) {
     const vitestConfig = configs.vitestConfig.replace(pattern, replacement);
