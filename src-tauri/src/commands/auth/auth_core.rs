@@ -353,7 +353,7 @@ fn acquire_local_creation_lock(app_data_dir: &std::path::Path) -> LocalCreationL
     let key = std::fs::canonicalize(app_data_dir).unwrap_or_else(|_| app_data_dir.to_path_buf());
     let mutex: &'static Mutex<()> = {
         let mut guard = map.lock().unwrap_or_else(|p| p.into_inner());
-        *guard
+        guard
             .entry(key)
             .or_insert_with(|| Box::leak(Box::new(Mutex::new(()))))
     };
@@ -2593,7 +2593,7 @@ mod tests {
             let _closing = state.jobs.close();
             let err_active = state
                 .install_opened_connection(
-                    create_database(&dir_a.join("tmp.db"), "pw".into()).unwrap(),
+                    create_database(dir_a.join("tmp.db"), "pw".into()).unwrap(),
                     &db_a,
                     gen_a,
                     trans_a,
