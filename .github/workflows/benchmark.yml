@@ -1,7 +1,10 @@
 name: Benchmarks
 
+# Compares each push to master with the latest release, on the same machine.
+# Guide: benchmarks/CLAUDE.md
+
 permissions:
-  contents: write
+  contents: read
 
 on:
   push:
@@ -15,6 +18,7 @@ on:
       - 'rust-toolchain.toml'
       - 'docs/user-plugins/**'   # compiled into mini-diarium-core with include_str!
       - 'benchmarks/**'
+      - 'scripts/benchmark-*.mjs'
       - '.github/workflows/benchmark.yml'
   workflow_dispatch:
 
@@ -23,101 +27,50 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  rust-bench:
-    name: Rust Benchmarks
+  compare:
+    name: Compare with the latest release
     # The job publishes to gh-pages, so a manual run on another branch must not start it.
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      # Pushes to gh-pages, and comments on the commit.
+      contents: write
+    env:
+      BENCHMARK_PAGES_REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
     steps:
-      - name: Record job start time
-        run: echo "JOB_STARTED_EPOCH=$(date -u +%s)" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24.23.0
+
+      # First, so that a failed measurement does not stop a change of the page.
+      - name: Publish the report page
+        run: node scripts/benchmark-publish.mjs page
+
+      # rustup adds the toolchain that the latest release pins.
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
           toolchain: "1.95"
 
-      - name: Cache Rust artifacts
-        uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
-        with:
-          workspaces: . -> target
-          cache-on-failure: true
-
-      # The apt cache key omits the Ubuntu release. Without it, a cache made before
-      # ubuntu-latest moves to a new release would restore libraries for the old one.
-      - name: Detect Ubuntu release
-        run: echo "UBUNTU_RELEASE=$(lsb_release -rs)" >> "$GITHUB_ENV"
-
-      - name: Cache and install Linux system dependencies
-        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
-        with:
-          packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-          version: 1.0-ubuntu-${{ env.UBUNTU_RELEASE }}
-          execute_install_scripts: true
-
-      - name: Run benchmarks (bencher output format)
-        working-directory: src-tauri
+      - name: Measure master and the latest release
         env:
-          # The Rust cache restores target/criterion with empty result folders. Criterion then
-          # prints an error into the result line, and the parser drops that result.
-          CRITERION_HOME: ${{ runner.temp }}/criterion
+          FENMARK_BENCH_DIR: /dev/shm
         run: |
-          set -o pipefail
-          cargo bench --benches -- --output-format bencher | tee ../bench-output.txt
+          node scripts/benchmark-pair.mjs --subject master=HEAD --against latest \
+            --out "$RUNNER_TEMP/result.json" --alerts "$RUNNER_TEMP/alerts.md"
 
-      - name: Check that no result is missing
+      - name: Publish the result
+        run: node scripts/benchmark-publish.mjs master "$RUNNER_TEMP/result.json"
+
+      # A slowdown gives a warning only. It never fails the job (PHILOSOPHY.md, principle 3).
+      - name: Report a slowdown
         env:
-          EXPECTED_RESULTS: 26
+          GH_TOKEN: ${{ github.token }}
         run: |
-          result='^test [^ ]+ \.\.\. bench: +[0-9,]+ ns/iter \(\+/- [0-9,]+\)$'
-          count=$(grep -cE "$result" bench-output.txt || true)
-          if [ "$count" -ne "$EXPECTED_RESULTS" ]; then
-            echo "::error::Found $count complete benchmark results, expected $EXPECTED_RESULTS. Other lines follow."
-            grep -vE "$result" bench-output.txt || true
-            exit 1
-          fi
-
-      - name: Record the runner CPU
-        run: |
-          {
-            echo "### Runner CPU"
-            echo '```'
-            grep -m1 'model name' /proc/cpuinfo
-            grep -m1 'flags' /proc/cpuinfo
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Compute and publish CI pipeline duration
-        if: always()
-        run: |
-          END_EPOCH=$(date -u +%s)
-          DURATION_SEC=$((END_EPOCH - JOB_STARTED_EPOCH))
-          DURATION_NS=$((DURATION_SEC * 1000000000))
-          printf "test ci_pipeline_duration ... bench: %s ns/iter (+/- 0)\n" "$DURATION_NS" >> bench-output.txt
-          echo "CI pipeline duration: ${DURATION_SEC}s (${DURATION_NS}ns)"
-
-      - name: Store benchmark results
-        uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1
-        with:
-          tool: cargo
-          output-file-path: bench-output.txt
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          auto-push: true
-          alert-threshold: '200%'
-          comment-on-alert: true
-          fail-on-alert: false
-          benchmark-data-dir-path: benchmarks
-
-      - name: Publish custom report page
-        run: |
-          git clone --depth 1 --branch gh-pages \
-            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" \
-            /tmp/gh-pages
-          cp benchmarks/index.html /tmp/gh-pages/benchmarks/index.html
-          cd /tmp/gh-pages
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git config user.name "github-actions[bot]"
-          git add benchmarks/index.html
-          git diff --staged --quiet || \
-            (git commit -m "chore: update benchmark report page" && git push)
+          [ -f "$RUNNER_TEMP/alerts.md" ] || exit 0
+          echo "::warning title=Benchmark alert::Some actions are clearly slower than in the latest release. See the comment on the commit."
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -F body=@"$RUNNER_TEMP/alerts.md" > /dev/null
