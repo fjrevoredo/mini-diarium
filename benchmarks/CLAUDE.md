@@ -24,6 +24,7 @@ Three design choices that the bench code does not explain:
 
 - **`[profile.bench]` uses thin LTO, the release profile uses full LTO.** Full LTO of five bench executables dominated the job time. Points from before 2026-12-14 used full LTO. A small step at that date is not a regression.
 - **The `db_*` benches use an in-memory DB on purpose** — it isolates query CPU cost from disk-flush variance.
+- **`db_update_entry` is not the complete auto-save path.** Auto-save calls `save_editor_entry`, which also reads picture references, counts words and links pictures.
 - **`db_search_entries/3650` (decade scale) is the architecture decision gate: 150 ms.** If the in-memory scan exceeds it, the no-plaintext-index design has to be revisited.
 
 ## Benchmark Dashboard (`index.html`)
@@ -59,13 +60,15 @@ Alert threshold: **200%** — posts a PR comment if a benchmark regresses to 2×
 
 After each run, the workflow also copies `benchmarks/index.html` to gh-pages so the custom report reflects the latest data.
 
+The workflow fails before it stores anything if fewer or more than 26 complete result lines are found. Change `EXPECTED_RESULTS` when you add or remove a benchmark. `CRITERION_HOME` points outside `target/`, because the Rust cache restores empty Criterion folders there, which damaged the result lines.
+
 `contents: write` permission is required on the workflow to push results to `gh-pages`.
 
 ### CI Pipeline Duration Metric
 
 A synthetic benchmark named `ci_pipeline_duration` is computed by the workflow itself (not by Cargo/bencher).
-It measures total wall-clock time from workflow start to the end of the benchmark job, covering lint, test, build, and e2e stages.
-The value is appended to `bench-output.txt` in bencher format (`<name> <value> nanoseconds`) so it integrates with the existing `github-action-benchmark` storage and appears in `data.js`.
+It measures the wall-clock time of the benchmark job only, from its first step to the end of the benchmarks. Lint, tests and E2E run in other workflows and are not included.
+The value is appended to `bench-output.txt` in bencher format (`test <name> ... bench: <value> ns/iter (+/- 0)`) so it integrates with the existing `github-action-benchmark` storage and appears in `data.js`.
 On the dashboard it is rendered in the "CI Pipeline" section with a target threshold of 600 s and critical at 1 200 s.
 
 The duration step uses `if: always()` so it runs even after earlier steps fail. However, the subsequent "Store benchmark results" step does **not** use `if: always()` — so a `ci_pipeline_duration` data point is only pushed when the full Rust bench job succeeds. Failed runs do not record a duration metric.
@@ -93,7 +96,7 @@ The duration step uses `if: always()` so it runs even after earlier steps fail. 
    Guarding against weakened parameters requires a dedicated unit test checking minimum
    param values — that is a separate concern from performance benchmarking.
 
-9. **`parseMarkdownToHtml` benchmarks do not appear on the dashboard** — they are frontend Vitest benchmarks not run in CI. Only the 18 Rust benchmarks are in `data.js` and rendered on the report page. Do not add them to `SECTIONS` or `THRESHOLDS` unless the CI workflow is also updated to run and store frontend results.
+9. **`parseMarkdownToHtml` benchmarks do not appear on the dashboard** — they are frontend Vitest benchmarks not run in CI. Only the 26 Rust benchmarks and `ci_pipeline_duration` are in `data.js` and rendered on the report page. Do not add them to `SECTIONS` or `THRESHOLDS` unless the CI workflow is also updated to run and store frontend results.
 
 10. **Threshold values are initial estimates** — they are calibrated from interpretation text and domain knowledge, not from actual CI data. Once real data flows, review and tighten/relax as needed.
 
