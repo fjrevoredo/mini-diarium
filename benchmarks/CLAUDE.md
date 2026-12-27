@@ -1,103 +1,75 @@
 # Benchmarks — CLAUDE.md
 
-Performance benchmarks for Mini Diarium. Two layers: Rust hot-path benchmarks (criterion, without HTML reports: `plotters` is not compiled) and frontend render benchmarks (Vitest bench).
+The benchmarks answer two questions: how did the performance of Fenmark change from release to release, and did a change on `master` make an action slower? The measured actions are the ones that a user waits for, plus the AES-256-GCM cipher.
 
-Rust benchmarks live in `src-tauri/benches/` (five criterion files: auth, backup, cipher, db, word count). Frontend benchmark: `src/lib/markdown.bench.ts`. Dashboard report page: `benchmarks/index.html` (served from gh-pages).
+| Part | Where |
+|---|---|
+| Benchmarks | `crates/fenmark-bench/` (criterion). Uses only the core crate, never the app crate |
+| Rules: metric list, groups, limits, anchor, adapters | `scripts/benchmark-lib.mjs` |
+| Measurement of two or three versions | `scripts/benchmark-pair.mjs` |
+| Writing to `gh-pages` | `scripts/benchmark-publish.mjs` |
+| Report page | `benchmarks/index.html`, live at <https://fjrevoredo.github.io/mini-diarium/benchmarks/> |
+| Workflows | `benchmark.yml` (push to `master`), `benchmark-release.yml` (one release) |
 
-## Verification Commands
-
-For the canonical post-task checklist (tests + formatting + CHANGELOG + TODO), see [Post-Task Completion Best Practices](../docs/best-practices/POST_TASK_BEST_PRACTICES.md).
-
-Benchmark-specific:
+## Commands
 
 | Command | What it does |
-|---------|-------------|
-| `cargo bench --manifest-path src-tauri/Cargo.toml` | Run all Rust benchmarks |
-| `cargo bench --manifest-path src-tauri/Cargo.toml --bench cipher_bench` | Run cipher benchmarks only |
-| `bun run bench` | Run frontend Vitest benchmarks |
+|---|---|
+| `cargo bench -p fenmark-bench` | Run all benchmarks once |
+| `cargo bench -p fenmark-bench -- --exact search/all_match` | Run one benchmark |
+| `node scripts/benchmark-pair.mjs --subject new=HEAD --against latest --out result.json` | Compare a commit with the latest release |
+| `bun run test:scripts` | Test the scripts |
+| `bun run bench` | Vitest benchmarks of the frontend. Local only, never stored |
 
-## Benchmarks Covered
+Do no other work on the machine while it measures.
 
-The bench files themselves are the inventory — read `cipher_bench.rs`, `db_bench.rs`, `auth_bench.rs`, `backup_bench.rs`, `word_count_bench.rs` (criterion) and `markdown.bench.ts` (Vitest) for the current scenario list. `ci_pipeline_duration` is workflow-generated, not a bench file.
+## How a comparison works
 
-Three design choices that the bench code does not explain:
+The hosted runners use different processors, so a time from one run cannot be compared with a time from another run. Every comparison is therefore made in one job:
 
-- **`[profile.bench]` uses thin LTO, the release profile uses full LTO.** Full LTO of five bench executables dominated the job time. Points from before 2026-12-14 used full LTO. A small step at that date is not a regression.
-- **The `db_*` benches use an in-memory DB on purpose** — it isolates query CPU cost from disk-flush variance.
-- **`db_update_entry` is not the complete auto-save path.** Auto-save calls `save_editor_entry`, which also reads picture references, counts words and links pictures.
-- **`db_search_entries/3650` (decade scale) is the architecture decision gate: 150 ms.** If the in-memory scan exceeds it, the no-plaintext-index design has to be revisited.
+1. Each version is built from its own source, with its own `Cargo.lock`, toolchain and full LTO. The current `crates/fenmark-bench` is copied into it.
+2. For each benchmark, the versions run in turns, three passes, with a different order in each pass.
+3. The result is the median of the three ratios. A ratio above 1 means that the measured version is slower.
+4. When the passes differ by more than 10%, the benchmark runs again. If they still differ, the result is marked as noisy.
+5. A missing result is an error, and nothing is published.
 
-## Benchmark Dashboard (`index.html`)
+A **release snapshot** compares the release with the release before it and with the anchor (`ANCHOR`, v0.11.0). The anchor makes all snapshots comparable: the page shows each release as a percentage of it. A **`master` run** compares the commit with the latest release.
 
-The custom report page is a single static HTML file served from the `gh-pages` branch. It has no build step — all dependencies (Chart.js, chartjs-plugin-annotation) are loaded from CDN.
+A slowdown above 25% on `master` gives a comment on the commit and a warning in the job. It never fails the job (`PHILOSOPHY.md`, principle 3), and it is not given for a noisy result or for the group `information`.
 
-### Visual features
+## Files on `gh-pages` (`benchmarks/`)
 
-- **Threshold lines**: Horizontal reference lines on each chart showing target (green), warning (amber, 1.5× target), and critical (red, 2× target) performance envelopes. Rendered via `chartjs-plugin-annotation`.
-- **SMA trendline**: Simple moving average overlay (orange dashed) to smooth CI runner noise and reveal long-term drift. Window auto-scales: 3 for 6–15 points, 5 for 16–30, 7 for >30.
-- **Regression highlighting**: Cards with the latest value above warning get an amber border + "⚠ Above target" badge; above critical gets a red border + "🔴 Critical" badge.
-- **Toggle controls**: "Show trendline" and "Show thresholds" checkboxes in the page header.
+| File | Content |
+|---|---|
+| `releases/vX.Y.Z.json` | Snapshot of one release. **Permanent: never overwrite or edit it** |
+| `releases/index.json` | List of the snapshots |
+| `master.json` | The newest 500 runs of `master` |
+| `sizes.json` | Installer sizes of all releases, made again from the GitHub API with each snapshot |
+| `data.js`, `legacy/` | Results of the old suite, until December 2026, frozen. Shown in the tab "Legacy" |
 
-### `THRESHOLDS` constant
+## Change the benchmarks
 
-All threshold values are stored in nanoseconds inside `index.html` as a `THRESHOLDS` object keyed by benchmark name. All benchmarks that appear in `data.js` have thresholds (Rust benchmarks + the synthetic `ci_pipeline_duration`). The `warning` level is not stored — it is derived as `target * 1.5` at render time.
+- **Never change what a name measures.** All releases are compared by name. Give a new meaning a new name.
+- **Add a benchmark:** add it to `crates/fenmark-bench/benches/suite/main.rs`, to `METRICS` in `scripts/benchmark-lib.mjs`, and to `METRICS` in `index.html` (title and text). The pair script stops when the first two do not agree. Older releases have no value until their snapshot is measured again.
+- **The core API changed:** put the difference in `benches/suite/adapter.rs` behind a new feature with the name of the oldest version that needs it (as `api-v0-10`), and add the version to `ADAPTERS`. Check it with a pair run against an old release.
+- **A new anchor** makes the old snapshots impossible to compare with the new ones. Do not change it without a plan to measure all releases again.
 
-When adding a new benchmark:
-1. Add it to the `SECTIONS` array (for grouping).
-2. Add a `META` entry (title, description, interpretation).
-3. Add a `THRESHOLDS` entry with `target` and `critical` values in nanoseconds.
+## Add a snapshot by hand
 
-### Auth threshold gap
+```bash
+gh workflow run benchmark-release.yml --ref master --field tag=vX.Y.Z
+```
 
-Auth benchmarks only have upper-bound thresholds. A value dropping *below* expected (faster Argon2id) is equally dangerous (weakened KDF parameters) but is not shown on the dashboard. This is mitigated by CI (which alerts on slowdowns) and a dedicated unit test checking minimum Argon2 parameters.
-
-## CI Integration
-
-Workflow: `.github/workflows/benchmark.yml`
-Trigger: a push to `master` that changes Rust code, `docs/user-plugins/`, `benchmarks/`, or the workflow itself (see `on.push.paths`), or a manual run on `master`
-Results: stored as JSON in `gh-pages` branch under `benchmarks/`
-Alert threshold: **200%** — posts a PR comment if a benchmark regresses to 2× but does **not** fail the CI job.
-
-After each run, the workflow also copies `benchmarks/index.html` to gh-pages so the custom report reflects the latest data.
-
-The workflow fails before it stores anything if fewer or more than 26 complete result lines are found. Change `EXPECTED_RESULTS` when you add or remove a benchmark. `CRITERION_HOME` points outside `target/`, because the Rust cache restores empty Criterion folders there, which damaged the result lines.
-
-`contents: write` permission is required on the workflow to push results to `gh-pages`.
-
-### CI Pipeline Duration Metric
-
-A synthetic benchmark named `ci_pipeline_duration` is computed by the workflow itself (not by Cargo/bencher).
-It measures the wall-clock time of the benchmark job only, from its first step to the end of the benchmarks. Lint, tests and E2E run in other workflows and are not included.
-The value is appended to `bench-output.txt` in bencher format (`test <name> ... bench: <value> ns/iter (+/- 0)`) so it integrates with the existing `github-action-benchmark` storage and appears in `data.js`.
-On the dashboard it is rendered in the "CI Pipeline" section with a target threshold of 600 s and critical at 1 200 s.
-
-The duration step uses `if: always()` so it runs even after earlier steps fail. However, the subsequent "Store benchmark results" step does **not** use `if: always()` — so a `ci_pipeline_duration` data point is only pushed when the full Rust bench job succeeds. Failed runs do not record a duration metric.
+It works for v0.7.0 and later, and stops when the snapshot exists. Run at most four at the same time. To replace a bad snapshot, ask the maintainer first, then delete the file on `gh-pages` and start the workflow again. `release.yml` also gives the workflow the sizes of the built frontend; a snapshot by hand has none.
 
 ## Gotchas
 
-1. **`harness = false` is required** — bench targets declare `criterion_main!` themselves; setting `harness = false` in `[[bench]]` prevents Cargo from injecting the default test harness. Without it, compilation fails with duplicate `main` symbols.
-
-2. **Cold-target compile time** — the first `cargo bench` run compiles criterion and all bench targets from scratch. Expect 2–5 minutes. Subsequent runs are incremental.
-
-3. **CI numbers ≠ developer numbers** — GitHub Actions shared runners have variable CPU performance. Absolute numbers are not meaningful; only the trend over time matters.
-
-4. **`jsdom` environment is required for `markdown.bench.ts`** — DOMPurify calls `window.document.createElement`. Vitest's default `jsdom` environment (set in `vitest.config.ts`) provides this. Do not add a `@vitest-environment` override — it would be redundant and could cause confusion.
-
-5. **Keep `NamedTempFile` alive in `iter_batched` setups** — `tempfile::NamedTempFile` deletes its file on `Drop`. In `iter_batched`, the setup closure must return both `(tmp, db)` so the file outlives the benchmark iteration. Dropping `tmp` before the iteration runs will cause SQLite to open a deleted file. **Exception:** the three mutating benches (`db_insert_entry`, `db_update_entry`, `db_delete_entry`) use an in-memory DB and carry no tempfile, so this rule no longer applies to them — it still governs the read/search benches that seed a file-backed DB.
-
-6. **All benchmark imports use `mini_diarium_lib::*`** — the app crate's Cargo.toml `[lib]` section declares `name = "mini_diarium_lib"`. Benchmark targets (which stay in `src-tauri/benches/`, built with the app crate) import from this crate name, not from the binary target. Since `db` moved to the `mini-diarium-core` crate and `crypto`/`auth` moved further to the `mini-diarium-crypto` crate (open-core M1 then M3a), `lib.rs` re-exports them (`pub use mini_diarium_core::{auth, crypto, db, …};`, and core in turn re-exports `crypto`/`auth` from the crypto crate), so `mini_diarium_lib::{crypto,auth,db}::…` bench imports resolve unchanged through the two-hop re-export. `db_bench` also reaches `mini_diarium_lib::commands::search` (an app-crate module). All three crates set `[lib] bench = false`.
-
-7. **Auth bench uses `sample_size(10)` intentionally** — Argon2id takes 100–300 ms per
-   sample; 10 samples (~30–60 s) is sufficient for trend tracking without blocking CI.
-   Do not increase `sample_size` on this group.
-
-8. **Auth bench alerts on slowdowns only** — criterion tracks regressions (things getting
-   slower). It does NOT alert if Argon2id gets faster/weaker (e.g. reduced iterations).
-   Guarding against weakened parameters requires a dedicated unit test checking minimum
-   param values — that is a separate concern from performance benchmarking.
-
-9. **`parseMarkdownToHtml` benchmarks do not appear on the dashboard** — they are frontend Vitest benchmarks not run in CI. Only the 26 Rust benchmarks and `ci_pipeline_duration` are in `data.js` and rendered on the report page. Do not add them to `SECTIONS` or `THRESHOLDS` unless the CI workflow is also updated to run and store frontend results.
-
-10. **Threshold values are initial estimates** — they are calibrated from interpretation text and domain knowledge, not from actual CI data. Once real data flows, review and tighten/relax as needed.
-
-11. **`chartjs-plugin-annotation` must match Chart.js v4** — the report page loads `chartjs-plugin-annotation@3` which is the major version compatible with Chart.js 4. Do not upgrade one without the other.
+1. **The dependency on the core crate is a dev-dependency.** A normal dependency with `test-support` would enable that feature for the app in `cargo build --workspace`.
+2. **No `[lints] workspace = true` in the crate.** v0.7.0 to v0.7.4 have no `[workspace.lints]`, so the copy would not build there.
+3. **Criterion calls the closure of `bench_function` many times.** Make shared journals outside of it, in a local `LazyCell`. A `static` never drops, so its temporary folder would stay on the disk.
+4. **Criterion needs `--bench` when the program starts directly.** Without it, each benchmark runs one time as a test and writes no result.
+5. **`search/all_match` is an architecture gate: 150 ms.** Above it, the design without a plaintext index must be reviewed.
+6. **A faster `journal/unlock_password` can be a security problem.** It can mean weaker Argon2id parameters. A unit test in the crypto crate checks the parameters, not this benchmark.
+7. **Equal pictures are stored only once.** The fixtures make each picture different and check the number of stored pictures.
+8. **`backup/images` needs about 350 MiB** free in `FENMARK_BENCH_DIR`: two journals with 40 MB of pictures, and the 200 MiB that a backup keeps free. CI uses `/dev/shm`.
+9. **Chart.js and `chartjs-plugin-annotation` belong together** (4 and 3). They load from a CDN with an integrity hash; change version and hash together.

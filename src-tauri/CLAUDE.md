@@ -5,13 +5,14 @@
 
 ## Workspace layout
 
-The backend is a Cargo **workspace** (root `Cargo.toml`) with three members, layered
+The backend is a Cargo **workspace** (root `Cargo.toml`). Three members make the app, layered
 bottom-up: `mini-diarium-crypto` (base) → `mini-diarium-core` (depends on crypto) →
 `mini-diarium` (app, depends on core):
 
 - **App crate — `src-tauri/`** (`mini-diarium`): the Tauri commands (`commands/*`), native menu, OS shell, WebView security, and window/screen-lock listeners. Depends on the core crate; `lib.rs` re-exports its modules (`pub use mini_diarium_core::{auth, backup, config, crypto, db, export, import, plugin, search};`) so `crate::db::…`-style paths in `commands/*` resolve. **As of open-core M2 (TODO-0077), `commands/*` reach core only through its curated façade** — the module roots (`db`, `auth`, `export`, `import`, `plugin`) re-export the curated API and seal their internals to `pub(crate)`. Do **not** reintroduce `crate::db::queries::…` / `crate::db::schema::…` / `db.conn()` / `db.key()` — **or a raw `rusqlite::Connection`** — in `commands/*`; use the façade names (e.g. `crate::db::insert_entry_with_images`, `crate::auth::add_password_slot`, `crate::db::peek_auth_slot_types`). The app crate **no longer depends on `rusqlite` at all** (bundled SQLite arrives transitively through the core crate), so a direct driver call is now a compile error rather than a convention violation. The raw entry-row primitives `db::insert_entry` / `db::update_entry` (no lock check, no image links) are exported only with core's `test-support` feature, which the app enables only as a dev-dependency; only a non-test build (`cargo build --workspace`, CI "Build Tauri app") enforces that gate — `cargo test` and `cargo clippy --all-targets` unify `test-support` into core, so a production call to a gated name still compiles there. Two greps must stay empty: `rg "rusqlite" src-tauri/src` and `rg "db::queries::|db::schema::|\.conn\(\)|\.key\(\)" src-tauri/src`. The surface is documented in [`crates/mini-diarium-core/API.md`](../crates/mini-diarium-core/API.md), which is explicitly **pre-1.0 and internal** — see its "Contract & compatibility" section for the error/serde/handle rules that come with it.
 - **Core crate — `crates/mini-diarium-core/`** (`mini-diarium-core`): the Tauri-free **SQLite** business layer — db, import/export, plugins, backup, config, search. **Zero `tauri::` references.** It **depends on `mini-diarium-crypto` and re-exports** its `crypto`/`auth` modules, so `mini_diarium_core::crypto::…` / `…::auth::…` (and the app-crate shim) still resolve. Consumable by a future separate product and eventually WASM (see [`docs/OPEN_CORE_STRATEGY.md`](../docs/OPEN_CORE_STRATEGY.md)). Its curated public surface is documented in [`API.md`](../crates/mini-diarium-core/API.md) (pre-1.0, internal until open-core M4 decides distribution); everything else is `pub(crate)`/private. Its version is intentionally decoupled from the app version.
 - **Crypto crate — `crates/mini-diarium-crypto/`** (`mini-diarium-crypto`): the reusable, **`rusqlite`-free** cryptographic base — AES-256-GCM cipher, Argon2id password hashing, and the X25519/HKDF master-key wrapping (`crypto/` + the pure `auth/` methods and their `SecretBytes`/`KeypairFiles` value types). Carved out in open-core **M3a (TODO-0082)** so the universal cryptographic code compiles without the desktop SQLite binding in its dependency graph, keeping the WASM door open. Acceptance invariant: `cargo tree -p mini-diarium-crypto` shows **no `rusqlite`**. Surface documented in [`crates/mini-diarium-crypto/API.md`](../crates/mini-diarium-crypto/API.md). The db-coupled pieces (`AuthMethodInfo`, `add_password_slot`/`add_keypair_slot`, the encrypted-row format) stay in the core crate.
+- **Benchmark crate — `crates/fenmark-bench/`**: not part of the app. It uses only the core crate, because `scripts/benchmark-pair.mjs` also builds it in old releases. Its dependency on core is a dev-dependency, so that `test-support` cannot reach the app build. See [`benchmarks/CLAUDE.md`](../benchmarks/CLAUDE.md).
 
 `Cargo.lock` and `target/` live at the repo root. Run all backend tests with `cargo test --workspace` (**not** `--manifest-path src-tauri/Cargo.toml`, which skips the core and crypto crates' tests).
 
@@ -130,8 +131,8 @@ For the canonical post-task checklist (tests + formatting + CHANGELOG + TODO), s
 Backend-specific:
 
 ```bash
-cargo bench --manifest-path src-tauri/Cargo.toml                        # All Rust benchmarks (criterion)
-cargo bench --manifest-path src-tauri/Cargo.toml --bench cipher_bench   # Specific benchmark
+cargo bench -p fenmark-bench                                  # All Rust benchmarks (criterion)
+cargo bench -p fenmark-bench -- --exact search/all_match      # One benchmark
 ```
 
 ## Security Rules

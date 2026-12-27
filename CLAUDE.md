@@ -14,7 +14,7 @@ For domain-specific conventions, gotchas, and checklists, see:
 - [Frontend (src/)](src/CLAUDE.md) — SolidJS, state, i18n, testing, TipTap, theme
 - [Backend (src-tauri/)](src-tauri/CLAUDE.md) — Tauri commands, Rust patterns, plugins, security, search implementation
 - [E2E (e2e/)](e2e/CLAUDE.md) — WebdriverIO, tauri-driver, viewport rules, E2E mode contracts
-- [Benchmarks (benchmarks/)](benchmarks/CLAUDE.md) — criterion, Vitest bench, CI tracking, gotchas
+- [Benchmarks (benchmarks/)](benchmarks/CLAUDE.md) — metrics, release snapshots, comparison of `master` with the latest release
 - [Website (website/)](website/CLAUDE.md) — blog post workflow, generator script, content strategy, file layout
 - [Best practices](docs/best-practices/README.md) — durable frontend, Rust, Tauri, CI, and agent-hook rules for code quality and regression diagnosis
 
@@ -24,9 +24,9 @@ Commands in this repo's docs and skills are written in plain form (`bun run chec
 
 ### Commands
 
-- **Workspace layout:** a Cargo workspace with three crates, bottom-up: `crates/mini-diarium-crypto/` (cryptographic base, no `rusqlite`), `crates/mini-diarium-core/` (Tauri-free SQLite business layer; depends on the crypto crate and re-exports its `crypto`/`auth`), and the app crate `src-tauri/` (`mini-diarium`: commands and OS shell). `Cargo.lock` and `target/` are at the repo root.
-- For Rust commands, run `cargo` bare from the repo root. `--manifest-path src-tauri/Cargo.toml` targets **only the app crate**; `--workspace` targets **all three crates** (required for "run all backend tests" — without it the core and crypto module tests silently stop running):
-  - `cargo test --workspace` — all backend tests (all three crates)
+- **Workspace layout:** a Cargo workspace. Three crates make the app, bottom-up: `crates/mini-diarium-crypto/` (cryptographic base, no `rusqlite`), `crates/mini-diarium-core/` (Tauri-free SQLite business layer; depends on the crypto crate and re-exports its `crypto`/`auth`), and the app crate `src-tauri/` (`mini-diarium`: commands and OS shell). `crates/fenmark-bench/` holds only benchmarks. `Cargo.lock` and `target/` are at the repo root.
+- For Rust commands, run `cargo` bare from the repo root. `--manifest-path src-tauri/Cargo.toml` targets **only the app crate**; `--workspace` targets **all crates** (required for "run all backend tests" — without it the core and crypto module tests silently stop running):
+  - `cargo test --workspace` — all backend tests (all crates)
   - `cargo test --manifest-path crates/mini-diarium-core/Cargo.toml` — core crate only
   - `cargo test --manifest-path crates/mini-diarium-crypto/Cargo.toml` — crypto crate only
   - `cargo test --manifest-path src-tauri/Cargo.toml` — app crate only

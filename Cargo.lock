@@ -1416,6 +1416,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fenmark-bench"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "criterion",
+ "mini-diarium-core",
+ "tempfile",
+]
+
+[[package]]
 name = "fiat-crypto"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2595,7 +2605,6 @@ dependencies = [
  "base64 0.23.1",
  "block2",
  "chrono",
- "criterion",
  "env_logger",
  "hex",
  "libloading",

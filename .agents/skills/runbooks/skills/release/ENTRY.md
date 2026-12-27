@@ -61,6 +61,8 @@ After approval, recheck that remote master is still the approved SHA, that the t
 
 Wait for the tag's release workflow. Inspect the actual release state, assets, channel dispatches, and cleanup PR even if the workflow fails. If unpublished, stop and report the failed job; do not delete the tag or draft. If published and a downstream dispatch is missing, first verify no run exists for that tag, then dispatch only the missing workflow with `--ref master --field tag=vX.Y.Z`.
 
+Check that the release workflow started `benchmark-release.yml` for this tag. If it did not, start it by hand ([how](../../../../../benchmarks/CLAUDE.md#add-a-snapshot-by-hand)). The run takes about 15 minutes; do not wait for it here. In P6, check that it published `vX.Y.Z` on the [report page](https://fjrevoredo.github.io/mini-diarium/benchmarks/), and report every action that is more than 10% slower than in the previous release and is not marked as noisy. A slow result or a failed snapshot does not stop the release.
+
 Run `bun run release:verify -- --version X.Y.Z` and stop on failure. Then deploy the website yourself; do not ask the maintainer to do it. Never deploy before the release is public, because the page links to its files.
 
 Run this in Git Bash. The 1Password item `fenmark-coolify-deploy` holds a deploy-only Coolify token for the website project. Never print its values.

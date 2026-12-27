@@ -1,0 +1,31 @@
+[package]
+name = "fenmark-bench"
+# Never published and never part of the app. The version has no meaning.
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Benchmarks of Fenmark. They use only the core crate, so they also build in old releases."
+
+# No `[lints] workspace = true`: `scripts/benchmark-pair.mjs` copies this crate into old releases,
+# and v0.7.0 to v0.7.4 have no `[workspace.lints]`.
+
+[lib]
+bench = false
+
+[features]
+# Select the API of an old release. Without a feature, the crate uses the current API.
+# See benches/suite/adapter.rs.
+api-v0-7 = []
+api-v0-10 = []
+
+# All dependencies are development dependencies. A normal dependency on the core crate with
+# `test-support` would enable that feature for the app in `cargo build --workspace`.
+[dev-dependencies]
+mini-diarium-core = { path = "../mini-diarium-core", features = ["test-support"] }
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support", "rayon"] }
+base64 = "0.23"
+tempfile = "3"
+
+[[bench]]
+name = "suite"
+harness = false

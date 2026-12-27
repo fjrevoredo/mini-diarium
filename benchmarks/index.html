@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mini Diarium — Performance Benchmarks</title>
+  <title>Fenmark performance benchmarks</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"
     integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ"
     crossorigin="anonymous"></script>
@@ -12,953 +12,646 @@
     crossorigin="anonymous"></script>
   <style>
     :root {
-      --bg: #f8f9fa;
+      color-scheme: light dark;
+      --page: #f5f5f4;
       --surface: #ffffff;
-      --border: #dee2e6;
-      --text: #212529;
-      --muted: #6c757d;
-      --accent: #4f6bed;
-      --accent-light: #eef0fd;
-      --heading: #1a1d23;
-      --code-bg: #f1f3f5;
-      --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.05);
-      --threshold-target: rgba(40, 167, 69, 0.7);
-      --threshold-target-bg: rgba(40, 167, 69, 0.15);
-      --threshold-warning: rgba(210, 160, 30, 0.7);
-      --threshold-warning-bg: rgba(210, 160, 30, 0.15);
-      --threshold-critical: rgba(210, 50, 50, 0.7);
-      --threshold-critical-bg: rgba(210, 50, 50, 0.10);
-      --trendline: #2e9e9e;
-      --regression-warn-border: rgba(210, 160, 30, 0.7);
-      --regression-warn-bg: rgba(210, 160, 30, 0.04);
-      --regression-critical-border: rgba(210, 50, 50, 0.8);
-      --regression-critical-bg: rgba(210, 50, 50, 0.06);
+      --border: #dededc;
+      --grid: #ebebea;
+      --text: #191919;
+      --muted: #666666;
+      --series: #257de0;
+      --critical: #dc3c3d;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0d1117;
-        --surface: #161b22;
-        --border: #30363d;
-        --text: #c9d1d9;
-        --muted: #8b949e;
-        --accent: #7da2f7;
-        --accent-light: #1c2a4a;
-        --heading: #e6edf3;
-        --code-bg: #1c2128;
-        --shadow: 0 1px 3px rgba(0,0,0,.3);
-        --threshold-target: rgba(63, 185, 80, 0.7);
-        --threshold-target-bg: rgba(63, 185, 80, 0.15);
-        --threshold-warning: rgba(220, 175, 50, 0.7);
-        --threshold-warning-bg: rgba(220, 175, 50, 0.15);
-        --threshold-critical: rgba(230, 70, 70, 0.7);
-        --threshold-critical-bg: rgba(230, 70, 70, 0.12);
-        --trendline: #5ec4c4;
-        --regression-warn-border: rgba(220, 175, 50, 0.7);
-        --regression-warn-bg: rgba(220, 175, 50, 0.06);
-        --regression-critical-border: rgba(230, 70, 70, 0.8);
-        --regression-critical-bg: rgba(230, 70, 70, 0.08);
+        --page: #101010;
+        --surface: #191919;
+        --border: #383838;
+        --grid: #2a2a2a;
+        --text: #efefef;
+        --muted: #9c9c9c;
+        --series: #338ced;
       }
     }
-    *, *::before, *::after { box-sizing: border-box; }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 15px;
-      line-height: 1.6;
-      background: var(--bg);
+      background: var(--page);
       color: var(--text);
+      font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-
-    /* Layout */
-    .page-header {
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 1.5rem 2rem;
-    }
-    .page-header h1 { margin: 0 0 .25rem; font-size: 1.5rem; color: var(--heading); }
-    .page-header .meta { font-size: .85rem; color: var(--muted); margin-top: .5rem; }
-    .page-header .meta span + span::before { content: " · "; }
-
-    /* Toggle controls */
-    .controls {
-      display: flex;
-      gap: 1.25rem;
-      margin-top: .6rem;
-      font-size: .82rem;
+    header, main { max-width: 1180px; margin: 0 auto; padding: 0 1.25rem; }
+    header { padding-top: 1.75rem; }
+    h1 { margin: 0 0 .25rem; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 .25rem; font-size: 1.15rem; }
+    h3 { margin: 0; font-size: .95rem; }
+    p { margin: .25rem 0 .75rem; max-width: 75ch; }
+    a { color: inherit; }
+    .muted, .card p { color: var(--muted); }
+    .card p { margin: 0 0 .5rem; font-size: .85rem; }
+    [role="tablist"] { display: flex; gap: .25rem; margin-top: 1rem; border-bottom: 1px solid var(--border); }
+    [role="tab"] {
+      padding: .5rem .9rem;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: none;
       color: var(--muted);
-    }
-    .controls label {
-      display: flex;
-      align-items: center;
-      gap: .35rem;
-      cursor: pointer;
-      user-select: none;
-    }
-    .controls input[type="checkbox"] {
-      accent-color: var(--accent);
-      width: 15px;
-      height: 15px;
+      font: inherit;
       cursor: pointer;
     }
-
-    main { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem; }
-
-    .section { margin-bottom: 3rem; }
-    .section-header { margin-bottom: 1.25rem; }
-    .section-header h2 {
-      font-size: 1.2rem;
-      color: var(--heading);
-      margin: 0 0 .4rem;
-      display: flex;
-      align-items: center;
-      gap: .5rem;
-    }
-    .section-header h2 .badge {
-      font-size: .7rem;
-      font-weight: 600;
-      background: var(--accent-light);
-      color: var(--accent);
-      padding: .15rem .45rem;
-      border-radius: 20px;
-      text-transform: uppercase;
-      letter-spacing: .04em;
-    }
-    .section-header p { margin: 0; font-size: .9rem; color: var(--muted); }
-
-    /* Legend */
-    .section-legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: .9rem;
-      align-items: center;
-      margin-bottom: 1rem;
-      font-size: .75rem;
-      color: var(--muted);
-    }
-    .section-legend .legend-item {
-      display: flex;
-      align-items: center;
-      gap: .3rem;
-    }
-    .section-legend .legend-line {
-      display: inline-block;
-      width: 22px;
-      height: 0;
-      border-top-width: 2px;
-      border-top-style: solid;
-    }
-    .legend-line.measured { border-top-color: var(--accent); border-top-style: solid; }
-    .legend-line.trendline { border-top-color: var(--trendline); border-top-style: dashed; }
-    .legend-line.threshold-target { border-top-color: var(--threshold-target); border-top-style: dashed; }
-    .legend-line.threshold-warning { border-top-color: var(--threshold-warning); border-top-style: dashed; }
-    .legend-line.threshold-critical { border-top-color: var(--threshold-critical); border-top-style: dashed; }
-
-    /* Benchmark grid */
-    .bench-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
-      gap: 1.25rem;
-    }
-    .bench-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 1.25rem;
-      box-shadow: var(--shadow);
-      transition: border-color .2s, background-color .2s;
-    }
-    .bench-card.regression-warning {
-      border-color: var(--regression-warn-border);
-      background: var(--regression-warn-bg);
-    }
-    .bench-card.regression-critical {
-      border-color: var(--regression-critical-border);
-      background: var(--regression-critical-bg);
-    }
-    .bench-card h3 {
-      margin: 0 0 .1rem;
-      font-size: 1rem;
-      color: var(--heading);
-      display: flex;
-      align-items: center;
-      gap: .5rem;
-    }
-    .bench-card .regression-badge {
-      font-size: .7rem;
-      font-weight: 600;
-      padding: .1rem .4rem;
-      border-radius: 12px;
-      white-space: nowrap;
-    }
-    .regression-badge.warn {
-      background: var(--threshold-warning-bg);
-      color: var(--threshold-warning);
-      border: 1px solid var(--threshold-warning);
-    }
-    .regression-badge.critical {
-      background: var(--threshold-critical-bg);
-      color: var(--threshold-critical);
-      border: 1px solid var(--threshold-critical);
-    }
-    .bench-card .bench-key {
-      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-      font-size: .75rem;
-      color: var(--muted);
-      margin-bottom: .75rem;
-    }
-    .bench-card .description { font-size: .875rem; color: var(--text); margin-bottom: .75rem; }
-    .bench-card .interpretation {
-      font-size: .8rem;
-      color: var(--muted);
-      background: var(--code-bg);
-      border-left: 3px solid var(--accent);
-      padding: .5rem .75rem;
-      border-radius: 0 6px 6px 0;
-      margin-bottom: .85rem;
-    }
-    .latest-value {
-      display: flex;
-      align-items: baseline;
-      gap: .4rem;
-      margin-bottom: .85rem;
-    }
-    .latest-value .value {
-      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-      font-size: 1.3rem;
-      font-weight: 700;
-      color: var(--heading);
-    }
-    .latest-value .unit { font-size: .8rem; color: var(--muted); }
-    .latest-value .value.warn { color: var(--threshold-warning); }
-    .latest-value .value.critical { color: var(--threshold-critical); }
-    .chart-wrap { position: relative; height: 160px; }
-
-    .no-data {
-      text-align: center;
-      padding: 3rem;
-      color: var(--muted);
-      font-size: .9rem;
-      border: 2px dashed var(--border);
-      border-radius: 10px;
-    }
-
-    footer {
-      text-align: center;
-      padding: 2rem;
-      font-size: .8rem;
-      color: var(--muted);
-      border-top: 1px solid var(--border);
-    }
+    [role="tab"][aria-selected="true"] { border-color: var(--series); color: var(--text); font-weight: 600; }
+    main { padding-top: 1.25rem; padding-bottom: 4rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 1rem; }
+    .card { min-width: 0; padding: 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+    .plot { position: relative; height: 190px; }
+    .plot.large { height: 380px; }
+    .error { padding: .75rem 1rem; border: 1px solid var(--critical); border-radius: 8px; background: var(--surface); }
+    .controls { margin: .75rem 0 1rem; }
+    select { padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; max-width: 100%; }
+    .scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    th, td { padding: .4rem .7rem; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    th:first-child, td:first-child { position: sticky; left: 0; background: var(--surface); text-align: left; }
+    tr:last-child > * { border-bottom: 0; }
+    td.cpu { white-space: normal; min-width: 9rem; }
   </style>
 </head>
 <body>
-<header class="page-header">
-  <h1>Mini Diarium — Performance Benchmarks</h1>
-  <div class="controls">
-    <label>
-      <input type="checkbox" id="show-trendline" checked />
-      Show trendline
-    </label>
-    <label>
-      <input type="checkbox" id="show-thresholds" checked />
-      Show thresholds
-    </label>
-  </div>
-  <p class="meta">
-    <span id="last-updated">Loading…</span>
-    <span id="latest-commit"></span>
-    <span><a href="https://github.com/fjrevoredo/mini-diarium" target="_blank" rel="noopener">GitHub</a></span>
-  </p>
-</header>
+  <header>
+    <h1>Fenmark performance benchmarks</h1>
+    <p class="muted">
+      How long the actions of <a href="https://fenmark.app">Fenmark</a> (formerly Mini Diarium) take,
+      for each release and for each change. The test journal has 3,650 entries, which is ten years of
+      daily writing.
+      <a href="https://github.com/fjrevoredo/mini-diarium/tree/master/benchmarks">How it is measured</a>
+    </p>
+    <div role="tablist" aria-label="Views">
+      <button role="tab" id="tab-releases" aria-controls="view">Releases</button>
+      <button role="tab" id="tab-master" aria-controls="view">master</button>
+      <button role="tab" id="tab-legacy" aria-controls="view">Legacy</button>
+    </div>
+  </header>
+  <main id="view" role="tabpanel" tabindex="-1"></main>
 
-<main id="main">
-  <p class="no-data">Loading benchmark data…</p>
-</main>
+  <script>
+    'use strict';
 
-<footer>
-  Generated from <code>data.js</code> via <a href="https://github.com/benchmark-action/github-action-benchmark" target="_blank" rel="noopener">github-action-benchmark</a>.
-  Charts show the last 30 runs (newest on the right). Trendline is a simple moving average (SMA).
-</footer>
+    // ── Text ────────────────────────────────────────────────────────────────
+    // The order here is the order on the page. A name without a text is shown at the end.
+    const METRICS = {
+      'journal/unlock_password': ['Unlock with a password', 'Includes the slow key derivation that protects the password.'],
+      'journal/open_device_key': ['Open with a device key', 'Opens a journal that has no password.'],
+      'entry/load_day': ['Load one day', 'Reads and decrypts the entries of one date.'],
+      'entry/save_text': ['Save text', 'One automatic save of an entry with text.'],
+      'entry/save_image': ['Save a picture', 'Replaces the picture of an entry and makes its thumbnail.'],
+      'calendar/dates': ['Calendar dates', 'Finds all dates that have an entry.'],
+      'timeline/list': ['Timeline', 'Prepares the list of all entries.'],
+      'search/all_match': ['Search, many results', 'Every entry contains the text.'],
+      'search/no_match': ['Search, no result', 'No entry contains the text.'],
+      'export/json': ['Export to JSON', 'Available from v0.11.0.'],
+      'backup/text': ['Backup, text only', 'A journal without pictures.'],
+      'backup/images': ['Backup with pictures', 'A journal with about 40 MB of pictures.'],
+      'crypto/encrypt_10k': ['Encrypt 10 KB', 'AES-256-GCM.'],
+      'crypto/decrypt_10k': ['Decrypt 10 KB', 'AES-256-GCM.'],
+    };
+    const INSTALLERS = [
+      ['-windows.exe', 'Windows installer (exe)'],
+      ['-windows.msi', 'Windows installer (msi)'],
+      ['-macos.dmg', 'macOS (dmg)'],
+      ['-linux.AppImage', 'Linux (AppImage)'],
+      ['-linux.deb', 'Linux (deb)'],
+    ];
+    /** The interface feels slow above this time. */
+    const SEARCH_LIMIT_MS = 150;
+    /** ALERT_LIMIT in scripts/benchmark-lib.mjs. */
+    const ALERT_LIMIT = 1.25;
+    const MASTER_CHOICES = [50, 100, 500];
 
-<script>
-// data.js sets window.BENCHMARK_DATA — loaded by github-action-benchmark on gh-pages
-</script>
-<script src="./data.js"></script>
-<script>
-"use strict";
+    // Newest commit with results at or before each release tag. The old data is frozen, so this is too.
+    const LEGACY_RELEASES = {
+      '80bb8dfa': 'v0.4.14', '9ef479f3': 'v0.4.15', 'a2ade2da': 'v0.4.16', 'f2177252': 'v0.4.17',
+      '1829e39e': 'v0.4.18', '99d18b35': 'v0.4.19', '475a7386': 'v0.4.20', 'bd88fd4b': 'v0.4.21',
+      'ab1caac5': 'v0.4.22', 'b9618cf9': 'v0.5.0', '88422674': 'v0.5.1', '8c18f0d9': 'v0.5.2',
+      '4fa8eccb': 'v0.5.3', 'e77dbb72': 'v0.5.4', '84d1e45f': 'v0.6.0', 'a23aec3b': 'v0.6.1',
+      '0b878571': 'v0.6.2', '78dc22f2': 'v0.6.3', '61b17f12': 'v0.6.4', '1e453aa2': 'v0.6.5',
+      'f3dd0d74': 'v0.6.6', 'bfddf341': 'v0.7.0 to v0.7.2', '87afa293': 'v0.7.3', 'eed457f5': 'v0.7.4',
+      'e1e5790c': 'v0.7.5', 'e6d2d285': 'v0.7.6', 'a3a8cab5': 'v0.8.0', 'b07b1d9e': 'v0.8.1',
+      '77f934c1': 'v0.9.0', '1a9750b5': 'v0.10.0', '7c3b3b82': 'v0.10.1', '08c46bac': 'v0.11.0',
+    };
 
-// ─── Metadata ────────────────────────────────────────────────────────────────
-const SECTIONS = [
-  {
-    id: "auth",
-    title: "Auth Security",
-    badge: "Argon2id",
-    description:
-      "Password-based key derivation (Argon2id) used during journal creation and unlock. " +
-      "These benchmarks intentionally measure slow operations — the KDF is tuned to take ~200 ms " +
-      "to resist offline brute-force attacks. Getting faster is equally bad (it would mean " +
-      "weakened parameters).",
-    benchmarks: ["auth_argon2/wrap_master_key", "auth_argon2/unwrap_master_key"],
-  },
-  {
-    id: "crypto",
-    title: "Cryptography",
-    badge: "AES-256-GCM",
-    description:
-      "AES-256-GCM encrypt/decrypt measured at three realistic entry sizes: 1 KB (short entry), " +
-      "10 KB (medium entry with embedded content), and 100 KB (large entry with base64 images). " +
-      "Cipher operations should be well under 100 µs for all sizes — the database round-trip " +
-      "dominates total save latency, not encryption.",
-    benchmarks: [
-      "cipher_encrypt/1024",
-      "cipher_encrypt/10240",
-      "cipher_encrypt/102400",
-      "cipher_decrypt/1024",
-      "cipher_decrypt/10240",
-      "cipher_decrypt/102400",
-    ],
-  },
-  {
-    id: "db",
-    title: "Database",
-    badge: "SQLite",
-    description:
-      "SQLite operations on the encrypted diary database. " +
-      "<code>db_update_entry</code> is the most latency-critical — it runs every ~500 ms while the user types. " +
-      "Date enumeration and full-scan benchmarks are parameterised at 100, 500, 1000, and 3650 entries to expose " +
-      "scaling behaviour across journal sizes from small to decade-scale.",
-    benchmarks: [
-      "db_insert_entry",
-      "db_update_entry",
-      "db_delete_entry",
-      "db_get_entries_by_date",
-      "db_get_all_entry_dates/100",
-      "db_get_all_entry_dates/500",
-      "db_get_all_entries/100",
-      "db_get_all_entries/500",
-      "db_get_all_entries/1000",
-      "db_get_all_entries/3650",
-    ],
-  },
-  {
-    id: "search",
-    title: "Search",
-    badge: "in-memory scan",
-    description:
-      "Full-text search decrypts all entries in memory and scans them — no plaintext index is ever written to disk. " +
-      "Benchmarked at 500, 1000, and 3650 entries with every entry matching (worst case: all entries trigger " +
-      "snippet-building, sort, and truncation). " +
-      "Decision rule from the implementation plan: 3650-entry result under 150 ms means no backend architecture change is needed.",
-    benchmarks: [
-      "db_search_entries/500",
-      "db_search_entries/1000",
-      "db_search_entries/3650",
-    ],
-  },
-  {
-    id: "ci",
-    title: "CI Pipeline",
-    badge: "GitHub Actions",
-    description:
-      "Total wall-clock duration of the GitHub CI pipeline on master. " +
-      "Tracks all jobs (lint, test, build, e2e) end-to-end. " +
-      "Regressions here may indicate dependency bloat, build step changes, or runner contention.",
-    benchmarks: ["ci_pipeline_duration"],
-  },
-  {
-    id: "wordcount",
-    title: "Word Count",
-    badge: "text",
-    description:
-      "Word-count calculation runs after every auto-save. Two inputs are tested: plain prose " +
-      "(the fast path) and TipTap HTML (requires HTML stripping before counting). Both use a " +
-      "~500-word corpus representative of a typical diary entry.",
-    benchmarks: ["count_words_plain_500w", "count_words_html_500w"],
-  },
-];
+    // ── Helpers ─────────────────────────────────────────────────────────────
+    const view = document.getElementById('view');
 
-const META = {
-  "auth_argon2/wrap_master_key": {
-    title: "Password Setup",
-    description:
-      "Hashes the user's password with Argon2id and wraps the master key with AES-256-GCM. " +
-      "Runs once on journal creation and on every password change.",
-    interpretation:
-      "Target: ~100–300 ms. Slower means stronger protection; faster may mean parameters were weakened. " +
-      "CI runners vary — watch the trend, not the absolute value.",
-  },
-  "auth_argon2/unwrap_master_key": {
-    title: "Password Unlock",
-    description:
-      "Verifies the password via Argon2id and unwraps the master key. Runs once per unlock event.",
-    interpretation:
-      "Same cost as wrap — both paths execute the full Argon2id KDF. " +
-      "A sudden drop here should be investigated immediately.",
-  },
-  "cipher_encrypt/1024": {
-    title: "AES-256-GCM Encrypt — 1 KB",
-    description:
-      "Encrypts 1 KB of diary content. Typical for a short entry of a few sentences.",
-    interpretation: "Target: < 5 µs. Not on the typing hot-path; DB latency dominates.",
-  },
-  "cipher_encrypt/10240": {
-    title: "AES-256-GCM Encrypt — 10 KB",
-    description:
-      "Encrypts 10 KB — a medium entry with formatted text and possibly a small embedded image.",
-    interpretation: "Target: < 30 µs. Still negligible compared to DB round-trip.",
-  },
-  "cipher_encrypt/102400": {
-    title: "AES-256-GCM Encrypt — 100 KB",
-    description:
-      "Encrypts 100 KB — the largest realistic entry (multiple base64-encoded images).",
-    interpretation: "Target: < 100 µs. Regressions here suggest AES throughput issues.",
-  },
-  "cipher_decrypt/1024": {
-    title: "AES-256-GCM Decrypt — 1 KB",
-    description: "Decrypts 1 KB. Runs on every calendar date navigation for short entries.",
-    interpretation: "Decrypt cost ≈ encrypt cost by design. Expect the same range as the encrypt benchmark.",
-  },
-  "cipher_decrypt/10240": {
-    title: "AES-256-GCM Decrypt — 10 KB",
-    description: "Decrypts 10 KB. Shows symmetric AES-GCM throughput on mid-size entries.",
-    interpretation: "Should mirror the encrypt/10240 trend closely.",
-  },
-  "cipher_decrypt/102400": {
-    title: "AES-256-GCM Decrypt — 100 KB",
-    description: "Decrypts 100 KB — the largest realistic entry on load.",
-    interpretation: "Target: < 100 µs. Both encrypt and decrypt hit the same AES hardware path.",
-  },
-  "db_insert_entry": {
-    title: "Create Entry",
-    description:
-      "Inserts a blank entry into a fresh database. Runs once when the user opens a date " +
-      "with no existing entries.",
-    interpretation:
-      "Not on the typing hot-path. A regression here is unusual; check schema migrations.",
-  },
-  "db_update_entry": {
-    title: "Auto-Save Entry",
-    description:
-      "Updates an existing entry with realistic TipTap HTML (~200 words of formatted text). " +
-      "This is the most latency-critical database operation — called every ~500 ms while the user types.",
-    interpretation:
-      "Target: < 2 ms. Regressions here directly affect perceived typing smoothness.",
-  },
-  "db_delete_entry": {
-    title: "Delete Entry",
-    description:
-      "Hard-deletes an entry by primary key id. Triggered by the explicit \"delete entry\" user action.",
-    interpretation:
-      "O(1) by primary key index. Should be consistently fast (< 1 ms). Regressions are unexpected.",
-  },
-  "db_get_entries_by_date": {
-    title: "Load Day's Entries",
-    description:
-      "Fetches all entries for a given date. Runs on every date navigation — the primary read path.",
-    interpretation:
-      "Target: < 1 ms with a single-entry corpus. Scale testing is covered by the parameterised benchmarks.",
-  },
-  "db_get_all_entry_dates/100": {
-    title: "Enumerate Dates (100 entries)",
-    description:
-      "Fetches all distinct entry dates from a 100-entry journal. " +
-      "Called on every calendar render and day navigation.",
-    interpretation: "Target: < 2 ms. Should scale sub-linearly with index support.",
-  },
-  "db_get_all_entry_dates/500": {
-    title: "Enumerate Dates (500 entries)",
-    description:
-      "Same query on a 500-entry journal (~1.4 years of daily entries). Tests scaling behaviour.",
-    interpretation:
-      "Should be 3–5× the 100-entry cost. A super-linear jump signals a missing index.",
-  },
-  "db_get_all_entries/100": {
-    title: "Full Scan (100 entries)",
-    description:
-      "Fetches and decrypts all 100 entries. Used by JSON and Markdown export.",
-    interpretation:
-      "Export is user-initiated, not interactive. Absolute latency matters less here than in navigation benchmarks.",
-  },
-  "db_get_all_entries/500": {
-    title: "Full Scan (500 entries)",
-    description: "Same as above on a 500-entry corpus — larger export workload.",
-    interpretation:
-      "Should scale approximately linearly with entry count. Crypto overhead dominates DB I/O here.",
-  },
-  "db_get_all_entries/1000": {
-    title: "Full Scan (1000 entries)",
-    description: "Fetches and decrypts all 1000 entries — roughly 2.7 years of daily journalling.",
-    interpretation:
-      "Should be ~2× the 500-entry cost. A super-linear jump signals per-entry overhead, not DB scaling.",
-  },
-  "db_get_all_entries/3650": {
-    title: "Full Scan (3650 entries)",
-    description: "Fetches and decrypts 3650 entries — a decade of daily entries. Upper bound for realistic journal size.",
-    interpretation:
-      "Crypto overhead scales linearly with entry count. This is the export worst-case; interactive paths never read all entries.",
-  },
-  "db_search_entries/500": {
-    title: "Search (500 entries)",
-    description:
-      "In-memory full-text search across 500 entries. All entries use realistic HTML so every entry matches — worst-case path.",
-    interpretation:
-      "Includes get_all_entries decryption cost plus scan, snippet building, sort, and truncation. " +
-      "Should be within 50% of the db_get_all_entries/500 cost.",
-  },
-  "db_search_entries/1000": {
-    title: "Search (1000 entries)",
-    description: "Same worst-case search over a 1000-entry corpus.",
-    interpretation:
-      "Should scale approximately linearly with db_search_entries/500. " +
-      "A super-linear jump signals O(n²) behaviour in snippet building or sorting.",
-  },
-  "db_search_entries/3650": {
-    title: "Search (3650 entries)",
-    description:
-      "Worst-case search across a decade of daily entries. " +
-      "Decision threshold: if this exceeds 150 ms, a backend architecture change (snapshot + Mutex release) is needed.",
-    interpretation:
-      "Measured at ~108 ms on first CI run — comfortably under the 150 ms architecture gate. " +
-      "Scales linearly: 500→1000 entries doubles cost as expected. " +
-      "Target is set at 150 ms (the gate); critical at 250 ms allows for CI runner variability without false alerts.",
-  },
-  "count_words_plain_500w": {
-    title: "Word Count — Plain Text",
-    description:
-      "Counts words in ~500 words of plain prose. The fast path — no HTML parsing needed.",
-    interpretation: "Should be sub-microsecond. Regressions here are a regex or allocation issue.",
-  },
-  "count_words_html_500w": {
-    title: "Word Count — TipTap HTML",
-    description:
-      "Counts words after stripping TipTap HTML markup from a ~500-word entry. " +
-      "This is the real production path — the editor always stores HTML.",
-    interpretation:
-      "Slightly slower than plain due to HTML stripping. " +
-      "If the gap widens significantly, check for regex backtracking.",
-  },
-  "ci_pipeline_duration": {
-    title: "CI Pipeline Duration",
-    description:
-      "Total wall-clock time of the full GitHub Actions pipeline on master (lint → test → build → e2e). " +
-      "Measured from the workflow run start timestamp to the end of the benchmark job.",
-    interpretation:
-      "Track the trend over time. Spikes may come from dependency installs, runner contention, " +
-      "or added build steps. Absolute values depend on GitHub-hosted runner performance.",
-  },
-};
-
-// ─── Thresholds (all values in nanoseconds) ──────────────────────────────────
-// Covers the 23 Rust benchmarks plus the synthetic ci_pipeline_duration metric.
-// Frontend Vitest benchmarks (parseMarkdownToHtml) are NOT run in CI and do not
-// appear in data.js.
-// Search thresholds calibrated from first CI run (500→14 ms, 1000→29 ms, 3650→108 ms).
-// Large-corpus db_get_all_entries thresholds are still initial estimates — calibrate once CI data arrives.
-const THRESHOLDS = {
-  "auth_argon2/wrap_master_key":    { target: 300_000_000, critical: 600_000_000 },
-  "auth_argon2/unwrap_master_key":  { target: 300_000_000, critical: 600_000_000 },
-  "cipher_encrypt/1024":            { target: 5_000,       critical: 10_000 },
-  "cipher_encrypt/10240":           { target: 30_000,      critical: 60_000 },
-  "cipher_encrypt/102400":          { target: 100_000,     critical: 200_000 },
-  "cipher_decrypt/1024":            { target: 5_000,       critical: 10_000 },
-  "cipher_decrypt/10240":           { target: 30_000,      critical: 60_000 },
-  "cipher_decrypt/102400":          { target: 100_000,     critical: 200_000 },
-  "db_insert_entry":                { target: 2_000_000,   critical: 4_000_000 },
-  "db_update_entry":                { target: 2_000_000,   critical: 4_000_000 },
-  "db_delete_entry":                { target: 1_000_000,   critical: 2_000_000 },
-  "db_get_entries_by_date":         { target: 1_000_000,   critical: 2_000_000 },
-  "db_get_all_entry_dates/100":     { target: 2_000_000,   critical: 4_000_000 },
-  "db_get_all_entry_dates/500":     { target: 10_000_000,  critical: 20_000_000 },
-  "db_get_all_entries/100":         { target: 10_000_000,  critical: 20_000_000 },
-  "db_get_all_entries/500":         { target: 50_000_000,  critical: 100_000_000 },
-  "db_get_all_entries/1000":        { target: 100_000_000, critical: 200_000_000 },
-  "db_get_all_entries/3650":        { target: 365_000_000, critical: 730_000_000 },
-  "db_search_entries/500":          { target: 25_000_000,  critical: 50_000_000 },
-  "db_search_entries/1000":         { target: 50_000_000,  critical: 100_000_000 },
-  "db_search_entries/3650":         { target: 150_000_000, critical: 250_000_000 },
-  "count_words_plain_500w":         { target: 1_000,       critical: 2_000 },
-  "count_words_html_500w":          { target: 5_000,       critical: 10_000 },
-  // CI pipeline duration is measured in seconds but stored as nanoseconds for dashboard compatibility.
-  "ci_pipeline_duration":          { target: 600_000_000_000, critical: 1_200_000_000_000 },
-};
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-function formatValue(ns) {
-  if (ns >= 1_000_000_000) return [(ns / 1_000_000_000).toFixed(2), "s"];
-  if (ns >= 1_000_000)     return [(ns / 1_000_000).toFixed(2), "ms"];
-  if (ns >= 1_000)         return [(ns / 1_000).toFixed(2), "µs"];
-  return [ns.toFixed(1), "ns"];
-}
-
-function getUnitDivisor(ns) {
-  if (ns >= 1_000_000_000) return 1_000_000_000;
-  if (ns >= 1_000_000)     return 1_000_000;
-  if (ns >= 1_000)         return 1_000;
-  return 1;
-}
-
-function getWarningNs(threshold) {
-  return Math.round(threshold.target * 1.5);
-}
-
-function getRegressionStatus(latestValueNs, threshold) {
-  if (!threshold) return "normal";
-  if (latestValueNs >= threshold.critical) return "critical";
-  if (latestValueNs >= getWarningNs(threshold)) return "warning";
-  return "normal";
-}
-
-function getChartColors() {
-  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  return {
-    line: dark ? "#7da2f7" : "#4f6bed",
-    fill: dark ? "rgba(125,162,247,.12)" : "rgba(79,107,237,.08)",
-    grid: dark ? "#30363d" : "#dee2e6",
-    tick: dark ? "#8b949e" : "#6c757d",
-    trendline: dark ? "#5ec4c4" : "#2e9e9e",
-    thresholdTarget: dark ? "rgba(63,185,80,0.7)" : "rgba(40,167,69,0.7)",
-    thresholdTargetBg: dark ? "rgba(63,185,80,0.15)" : "rgba(40,167,69,0.15)",
-    thresholdWarning: dark ? "rgba(220,175,50,0.7)" : "rgba(210,160,30,0.7)",
-    thresholdWarningBg: dark ? "rgba(220,175,50,0.15)" : "rgba(210,160,30,0.15)",
-    thresholdCritical: dark ? "rgba(230,70,70,0.7)" : "rgba(210,50,50,0.7)",
-    thresholdCriticalBg: dark ? "rgba(230,70,70,0.15)" : "rgba(210,50,50,0.15)",
-  };
-}
-
-// ─── SMA Trendline ───────────────────────────────────────────────────────────
-function computeSMA(values, windowSize) {
-  const result = [];
-  for (let i = 0; i < values.length; i++) {
-    const start = Math.max(0, i - Math.floor(windowSize / 2));
-    const end = Math.min(values.length, i + Math.ceil(windowSize / 2));
-    const slice = values.slice(start, end);
-    result.push(slice.reduce((a, b) => a + b, 0) / slice.length);
-  }
-  return result;
-}
-
-function getSMAWindow(dataPointCount) {
-  if (dataPointCount <= 5) return 0;       // no trendline
-  if (dataPointCount <= 15) return 3;
-  if (dataPointCount <= 30) return 5;
-  return 7;
-}
-
-// ─── Chart registry ──────────────────────────────────────────────────────────
-// Stores all Chart instances so toggle controls can iterate them.
-const allCharts = [];
-
-// ─── Build UI ────────────────────────────────────────────────────────────────
-function buildPage(data) {
-  // Expect the action to store data under the workflow name "Benchmark"
-  const runs = (data.entries && data.entries["Benchmark"]) || [];
-
-  // Build lookup: benchmarkName → array of {commit, value(ns)}
-  const history = {};
-  for (const run of runs) {
-    const sha = run.commit && run.commit.id ? run.commit.id.slice(0, 7) : "?";
-    const url = run.commit && run.commit.url ? run.commit.url : null;
-    for (const b of run.benches) {
-      if (!history[b.name]) history[b.name] = [];
-      history[b.name].push({ sha, url, value: b.value });
+    /** Creates an element. Children are nodes or text; data never becomes HTML. */
+    function el(tag, props = {}, ...children) {
+      const node = Object.assign(document.createElement(tag), props);
+      node.append(...children.filter((child) => child != null));
+      return node;
     }
-  }
-
-  // Last-updated from most recent run
-  if (runs.length > 0) {
-    const last = runs[runs.length - 1];
-    const date = last.date ? new Date(last.date).toUTCString() : "unknown";
-    document.getElementById("last-updated").textContent = "Last updated: " + date;
-    if (last.commit && last.commit.id) {
-      const sha = last.commit.id.slice(0, 7);
-      const url = last.commit.url || "#";
-      document.getElementById("latest-commit").innerHTML =
-        `Commit: <a href="${url}" target="_blank" rel="noopener">${sha}</a>`;
+    const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const formatDay = (value) => new Date(value).toISOString().slice(0, 10);
+    const formatMb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
+    const formatKb = (bytes) => `${Math.round(bytes / 1e3).toLocaleString('en')} KB`;
+    function formatTime(ns) {
+      if (ns === 0) return '0';
+      const [size, unit] = [[1e9, 's'], [1e6, 'ms'], [1e3, 'µs']].find(([limit]) => ns >= limit) ?? [1, 'ns'];
+      const value = ns / size;
+      return `${value >= 100 ? Math.round(value) : value.toPrecision(3)} ${unit}`;
     }
-  } else {
-    document.getElementById("last-updated").textContent = "No benchmark data yet";
-  }
+    const metricOrder = (names) => {
+      const known = Object.keys(METRICS);
+      const position = (name) => (known.includes(name) ? known.indexOf(name) : known.length);
+      return [...new Set(names)].sort((a, b) => position(a) - position(b));
+    };
+    const metricText = (name) => METRICS[name] ?? [name, ''];
 
-  const main = document.getElementById("main");
-  main.innerHTML = "";
-  allCharts.length = 0;
-
-  const colors = getChartColors();
-
-  for (const section of SECTIONS) {
-    const sec = document.createElement("section");
-    sec.className = "section";
-
-    const hdr = document.createElement("div");
-    hdr.className = "section-header";
-    hdr.innerHTML = `
-      <h2>${section.title} <span class="badge">${section.badge}</span></h2>
-      <p>${section.description}</p>`;
-    sec.appendChild(hdr);
-
-    // Section legend
-    const legend = document.createElement("div");
-    legend.className = "section-legend";
-    legend.innerHTML = [
-      `<span class="legend-item"><span class="legend-line measured"></span> Measured</span>`,
-      `<span class="legend-item"><span class="legend-line trendline"></span> Trend (SMA)</span>`,
-      `<span class="legend-item"><span class="legend-line threshold-target"></span> Target</span>`,
-      `<span class="legend-item"><span class="legend-line threshold-warning"></span> Warning</span>`,
-      `<span class="legend-item"><span class="legend-line threshold-critical"></span> Critical</span>`,
-    ].join("");
-    sec.appendChild(legend);
-
-    const grid = document.createElement("div");
-    grid.className = "bench-grid";
-
-    for (const key of section.benchmarks) {
-      const m = META[key] || { title: key, description: "", interpretation: "" };
-      const threshold = THRESHOLDS[key] || null;
-      const pts = (history[key] || []).slice(-30); // last 30 runs
-
-      const card = document.createElement("div");
-      card.className = "bench-card";
-
-      // Regression status
-      let status = "normal";
-      if (pts.length > 0 && threshold) {
-        status = getRegressionStatus(pts[pts.length - 1].value, threshold);
+    async function loadJson(path) {
+      const response = await fetch(path, { cache: 'no-cache' });
+      if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+      try {
+        return await response.json();
+      } catch {
+        throw new Error(`${path} is damaged`);
       }
-      if (status === "warning") card.classList.add("regression-warning");
-      if (status === "critical") card.classList.add("regression-critical");
+    }
+    const errorBox = (text, error) =>
+      el('p', { className: 'error', role: 'alert' }, `${text} (${error.message})`);
 
-      // Regression badge HTML
-      let badgeHTML = "";
-      if (status === "warning") {
-        badgeHTML = `<span class="regression-badge warn">⚠ Above target</span>`;
-      } else if (status === "critical") {
-        badgeHTML = `<span class="regression-badge critical">🔴 Critical</span>`;
-      }
+    // ── Charts ──────────────────────────────────────────────────────────────
+    let charts = [];
 
-      let latestHTML = "";
-      if (pts.length > 0) {
-        const latestNs = pts[pts.length - 1].value;
-        const [val, unit] = formatValue(latestNs);
-        const valueClass = status !== "normal" ? ` ${status}` : "";
-        latestHTML = `<div class="latest-value"><span class="value${valueClass}">${val}</span><span class="unit">${unit} (latest)</span></div>`;
-      }
+    const crosshair = {
+      id: 'crosshair',
+      beforeDatasetsDraw(chart) {
+        const [active] = chart.getActiveElements();
+        if (!active) return;
+        const { ctx, chartArea } = chart;
+        ctx.save();
+        ctx.strokeStyle = css('--muted');
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(active.element.x, chartArea.top);
+        ctx.lineTo(active.element.x, chartArea.bottom);
+        ctx.stroke();
+        ctx.restore();
+      },
+    };
 
-      card.innerHTML = `
-        <h3>${m.title}${badgeHTML}</h3>
-        <div class="bench-key">${key}</div>
-        <div class="description">${m.description}</div>
-        <div class="interpretation">${m.interpretation}</div>
-        ${latestHTML}
-        <div class="chart-wrap"><canvas id="chart-${CSS.escape(key)}"></canvas></div>`;
-      grid.appendChild(card);
+    /** A dashed line for a limit or a reference, with an optional name. */
+    const limitLine = (value, text) => ({
+      type: 'line',
+      yMin: value,
+      yMax: value,
+      borderColor: css('--muted'),
+      borderWidth: 1.5,
+      borderDash: [6, 4],
+      label: {
+        display: Boolean(text),
+        content: text,
+        position: 'start',
+        yAdjust: -9,
+        padding: 0,
+        backgroundColor: 'transparent',
+        color: css('--muted'),
+        font: { size: 11, weight: 'normal' },
+      },
+    });
 
-      // Draw chart after DOM insertion (needs canvas in DOM)
-      requestAnimationFrame(() => {
-        const canvas = card.querySelector("canvas");
-        if (!canvas || pts.length === 0) return;
+    const marker = (index, text) => ({
+      type: 'line',
+      xMin: index,
+      xMax: index,
+      borderColor: css('--border'),
+      borderWidth: 1,
+      label: {
+        display: Boolean(text),
+        content: text,
+        position: 'end',
+        padding: 2,
+        backgroundColor: css('--surface'),
+        color: css('--muted'),
+        font: { size: 10, weight: 'normal' },
+      },
+    });
 
-        const labels = pts.map(p => p.sha);
-        const latestNs = pts[pts.length - 1].value;
-        const divisor = getUnitDivisor(latestNs);
-        const [, unit] = formatValue(latestNs);
-
-        // Chart data in display units
-        const values = pts.map(p => p.value / divisor);
-
-        // SMA trendline
-        const smaWindow = getSMAWindow(pts.length);
-        const smaValues = smaWindow > 0 ? computeSMA(values, smaWindow) : [];
-
-        // Build datasets
-        const datasets = [];
-
-        // Trendline dataset (drawn first = behind, lower order)
-        if (smaWindow > 0) {
-          datasets.push({
-            label: "Trend (SMA)",
-            data: smaValues,
-            borderColor: colors.trendline,
-            borderWidth: 2,
-            borderDash: [4, 3],
-            pointRadius: 0,
-            pointHoverRadius: 0,
-            fill: false,
-            tension: 0.4,
-            order: 1,
-          });
-        }
-
-        // Measured data dataset (drawn on top, higher order)
-        datasets.push({
-          label: "Measured",
-          data: values,
-          borderColor: colors.line,
-          backgroundColor: colors.fill,
-          borderWidth: 2,
-          pointRadius: pts.length > 10 ? 2 : 4,
-          pointHoverRadius: 5,
-          fill: true,
-          tension: 0.3,
-          order: 2,
-        });
-
-        // Threshold annotations
-        const annotations = {};
-        if (threshold) {
-          const targetDisplay = threshold.target / divisor;
-          const warningDisplay = getWarningNs(threshold) / divisor;
-          const criticalDisplay = threshold.critical / divisor;
-
-          annotations.targetLine = {
-            type: "line",
-            yMin: targetDisplay,
-            yMax: targetDisplay,
-            borderColor: colors.thresholdTarget,
-            borderWidth: 1.5,
-            borderDash: [6, 4],
-            label: {
-              display: true,
-              content: "Target",
-              position: "start",
-              font: { size: 10 },
-              color: colors.thresholdTarget,
-              backgroundColor: colors.thresholdTargetBg,
-              padding: { top: 1, bottom: 1, left: 4, right: 4 },
-            },
-          };
-          annotations.warningLine = {
-            type: "line",
-            yMin: warningDisplay,
-            yMax: warningDisplay,
-            borderColor: colors.thresholdWarning,
-            borderWidth: 1.5,
-            borderDash: [6, 4],
-            label: {
-              display: true,
-              content: "Warning",
-              position: "start",
-              font: { size: 10 },
-              color: colors.thresholdWarning,
-              backgroundColor: colors.thresholdWarningBg,
-              padding: { top: 1, bottom: 1, left: 4, right: 4 },
-            },
-          };
-          annotations.criticalLine = {
-            type: "line",
-            yMin: criticalDisplay,
-            yMax: criticalDisplay,
-            borderColor: colors.thresholdCritical,
-            borderWidth: 1.5,
-            borderDash: [6, 4],
-            label: {
-              display: true,
-              content: "Critical",
-              position: "start",
-              font: { size: 10 },
-              color: colors.thresholdCritical,
-              backgroundColor: colors.thresholdCriticalBg,
-              padding: { top: 1, bottom: 1, left: 4, right: 4 },
-            },
-          };
-        }
-
-        const chart = new Chart(canvas, {
-          type: "line",
-          data: { labels, datasets },
+    /**
+     * points: [{ label, value, uncertain?, details? }]
+     * options: format, title, description, large, min, max, lines
+     */
+    function lineCard(points, options) {
+      const canvas = el('canvas');
+      canvas.setAttribute('role', 'img');
+      const last = points.findLast((point) => point.value != null);
+      const summary = last ? `newest value ${options.format(last.value)}, ${last.label}` : 'no data';
+      canvas.setAttribute('aria-label', `${options.title}: ${summary}`);
+      const card = el(
+        'section',
+        { className: 'card' },
+        el('h3', {}, options.title),
+        el('p', {}, options.description ?? ''),
+        el('div', { className: options.large ? 'plot large' : 'plot' }, canvas),
+      );
+      const [series, surface, muted] = ['--series', '--surface', '--muted'].map(css);
+      const many = points.length > 100;
+      const ring = points.length <= 20;
+      let plainRadius = ring ? 4 : 2.5;
+      if (many) plainRadius = 0;
+      charts.push(
+        new Chart(canvas, {
+          type: 'line',
+          plugins: [crosshair],
+          data: {
+            labels: points.map((point) => point.label),
+            datasets: [
+              {
+                data: points.map((point) => point.value),
+                borderColor: series,
+                borderWidth: 2,
+                borderJoinStyle: 'round',
+                spanGaps: true,
+                pointStyle: points.map((point) => (point.uncertain ? 'triangle' : 'circle')),
+                pointRadius: points.map((point) => (point.uncertain ? 6 : plainRadius)),
+                pointHoverRadius: 6,
+                pointBackgroundColor: points.map((point) => (point.uncertain ? surface : series)),
+                pointBorderColor: points.map((point) => (point.uncertain || !ring ? series : surface)),
+                pointBorderWidth: ring ? 2 : 1,
+              },
+            ],
+          },
           options: {
-            responsive: true,
+            animation: false,
             maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+              x: { grid: { display: false }, border: { color: css('--border') }, ticks: { color: muted, maxRotation: 0, autoSkipPadding: 14, callback: (index) => points[index].label.split(' ')[0] } },
+              y: {
+                suggestedMin: options.min,
+                suggestedMax: options.max,
+                grid: { color: css('--grid') },
+                border: { display: false },
+                ticks: { color: muted, maxTicksLimit: 6, callback: (value) => options.format(value) },
+              },
+            },
             plugins: {
               legend: { display: false },
+              annotation: { annotations: options.lines ?? {} },
               tooltip: {
+                displayColors: false,
                 callbacks: {
-                  title: ctx => {
-                    const idx = ctx[0].dataIndex;
-                    return pts[idx] && pts[idx].url
-                      ? pts[idx].sha
-                      : labels[ctx[0].dataIndex];
-                  },
-                  label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)} ${unit}`,
+                  label: (item) => options.format(item.raw),
+                  afterLabel: (item) => points[item.dataIndex].details ?? [],
                 },
-              },
-              annotation: {
-                annotations,
-              },
-            },
-            scales: {
-              x: {
-                ticks: { color: colors.tick, font: { size: 10 }, maxRotation: 45 },
-                grid: { color: colors.grid },
-              },
-              y: {
-                ticks: {
-                  color: colors.tick,
-                  font: { size: 10 },
-                  callback: v => `${v} ${unit}`,
-                },
-                grid: { color: colors.grid },
-                beginAtZero: false,
               },
             },
           },
-        });
+        }),
+      );
+      return card;
+    }
 
-        allCharts.push(chart);
+    function table(headings, rows) {
+      const header = el('tr', {}, ...headings.map((text) => el('th', { scope: 'col' }, text)));
+      const body = rows.map(([first, ...cells]) =>
+        el(
+          'tr',
+          {},
+          el('th', { scope: 'row' }, first),
+          ...cells.map((cell) => (cell instanceof Node ? cell : el('td', {}, cell ?? '–'))),
+        ),
+      );
+      return el('div', { className: 'scroll', tabIndex: 0 }, el('table', {}, el('thead', {}, header), el('tbody', {}, ...body)));
+    }
+
+    // ── Releases ────────────────────────────────────────────────────────────
+    /** The time of a release as a percentage of the anchor, measured on the same machine. */
+    function indexValue(snapshot, name) {
+      const metric = snapshot.metrics[name];
+      if (!metric) return null;
+      if (snapshot.version === snapshot.anchor) return 100;
+      const ratio = metric.ratios[snapshot.anchor]?.median;
+      return ratio == null ? null : ratio * 100;
+    }
+
+    function releaseCard(name, snapshots) {
+      const points = snapshots
+        .filter((snapshot) => snapshot.metrics[name])
+        .map((snapshot) => {
+          const metric = snapshot.metrics[name];
+          return {
+            label: snapshot.version,
+            value: indexValue(snapshot, name),
+            uncertain: metric.noisy,
+            details: [
+              `${formatTime(metric.values[snapshot.version].median)} on ${snapshot.runner.cpu}`,
+              ...(metric.noisy ? ['Noisy: the passes did not agree'] : []),
+            ],
+          };
+        });
+      const [title, description] = metricText(name);
+      const information = snapshots.some((snapshot) => snapshot.metrics[name]?.group === 'information');
+      return lineCard(points, {
+        title,
+        description: `${description}${information ? ' For information only: this value varies much.' : ''}`,
+        format: (value) => value.toFixed(value < 10 ? 1 : 0),
+        min: 80,
+        max: 120,
+        lines: { anchor: limitLine(100) },
       });
     }
 
-    sec.appendChild(grid);
-    main.appendChild(sec);
-  }
-}
-
-// ─── Toggle controls ─────────────────────────────────────────────────────────
-function setupToggles() {
-  const trendlineCheckbox = document.getElementById("show-trendline");
-  const thresholdsCheckbox = document.getElementById("show-thresholds");
-
-  trendlineCheckbox.addEventListener("change", () => {
-    const visible = trendlineCheckbox.checked;
-    for (const chart of allCharts) {
-      for (const ds of chart.data.datasets) {
-        if (ds.label === "Trend (SMA)") {
-          ds.hidden = !visible;
+    async function showReleases(add) {
+      add(el('h2', {}, 'Time of each action'));
+      add(
+        el('p', { className: 'muted' },
+          'Lower is faster. Each release was measured on the same machine as the reference release, in turns, ' +
+          'and the chart shows the time relative to that reference. A hollow triangle is a noisy value.'),
+      );
+      let snapshots = [];
+      try {
+        const { versions } = await loadJson('releases/index.json');
+        const results = await Promise.allSettled(versions.map((version) => loadJson(`releases/${version}.json`)));
+        snapshots = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
+        for (const { reason } of results.filter((result) => result.status === 'rejected')) {
+          add(errorBox('One release is missing from the charts.', reason));
         }
+      } catch (error) {
+        add(errorBox('The release snapshots are not available.', error));
       }
-      chart.update();
+      if (snapshots.length) {
+        add(el('p', { className: 'muted' }, `The dashed line is the reference, ${snapshots[0].anchor} = 100.`));
+        const names = metricOrder(snapshots.flatMap((snapshot) => Object.keys(snapshot.metrics)));
+        add(el('div', { className: 'grid' }, ...names.map((name) => releaseCard(name, snapshots))));
+        const newestFirst = [...snapshots].reverse();
+        add(el('h2', {}, 'Measured times'));
+        add(
+          el('p', { className: 'muted' },
+            'Do not compare the times of two columns: the releases were measured on different machines. ' +
+            'Use the charts for that. △ = noisy.'),
+        );
+        add(
+          table(
+            ['Action', ...newestFirst.map((snapshot) => snapshot.version)],
+            [
+              ...names.map((name) => [
+                metricText(name)[0],
+                ...newestFirst.map((snapshot) => {
+                  const metric = snapshot.metrics[name];
+                  return metric && `${formatTime(metric.values[snapshot.version].median)}${metric.noisy ? ' △' : ''}`;
+                }),
+              ]),
+              ['Measured on', ...newestFirst.map((snapshot) => el('td', { className: 'cpu' }, snapshot.runner.cpu))],
+              ['Date', ...newestFirst.map((snapshot) => formatDay(snapshot.measuredAt))],
+            ],
+          ),
+        );
+      }
+      add(el('h2', {}, 'Sizes'));
+      await showSizes(add, snapshots);
     }
-  });
 
-  thresholdsCheckbox.addEventListener("change", () => {
-    const visible = thresholdsCheckbox.checked;
-    for (const chart of allCharts) {
-      const annotations = chart.options.plugins.annotation.annotations;
-      if (annotations) {
-        for (const key of Object.keys(annotations)) {
-          annotations[key].display = visible;
+    async function showSizes(add, snapshots) {
+      const cards = [];
+      const frontend = snapshots.filter((snapshot) => snapshot.frontend);
+      for (const [key, title] of [['js', 'Interface code (JavaScript)'], ['css', 'Interface styles (CSS)']]) {
+        const points = frontend
+          .filter((snapshot) => snapshot.frontend[key] != null)
+          .map((snapshot) => ({ label: snapshot.version, value: snapshot.frontend[key] }));
+        if (points.length) cards.push(lineCard(points, { title, description: 'Not compressed.', format: formatKb, min: 0 }));
+      }
+      try {
+        const { releases } = await loadJson('sizes.json');
+        for (const [suffix, title] of INSTALLERS) {
+          const points = Object.entries(releases).flatMap(([version, assets]) => {
+            const file = Object.keys(assets).find((name) => name.endsWith(suffix));
+            return file ? [{ label: version, value: assets[file] }] : [];
+          });
+          if (points.length) cards.push(lineCard(points, { title, description: 'Size of the download.', format: formatMb, min: 0 }));
         }
+        add(el('div', { className: 'grid' }, ...cards));
+        const versions = Object.keys(releases).reverse();
+        const rows = versions.map((version) => [
+          version,
+          ...INSTALLERS.map(([suffix]) => {
+            const file = Object.keys(releases[version]).find((name) => name.endsWith(suffix));
+            return file && formatMb(releases[version][file]);
+          }),
+        ]);
+        add(el('details', { style: 'margin-top: 1rem' }, el('summary', {}, 'All sizes as a table'),
+          table(['Release', ...INSTALLERS.map(([, title]) => title)], rows)));
+      } catch (error) {
+        if (cards.length) add(el('div', { className: 'grid' }, ...cards));
+        add(errorBox('The installer sizes are not available.', error));
       }
-      chart.update();
     }
-  });
-}
 
-// ─── Entry point ─────────────────────────────────────────────────────────────
-if (typeof window.BENCHMARK_DATA !== "undefined") {
-  buildPage(window.BENCHMARK_DATA);
-} else {
-  // data.js not yet available (local preview without gh-pages data)
-  document.getElementById("main").innerHTML = `
-    <div class="no-data">
-      <strong>No data loaded.</strong><br>
-      To preview locally, place <code>data.js</code> from the gh-pages branch next to this file, then open it in a browser.
-    </div>`;
-  document.getElementById("last-updated").textContent = "No data";
-}
+    // ── master ──────────────────────────────────────────────────────────────
+    async function showMaster(add) {
+      let runs;
+      try {
+        ({ runs } = await loadJson('master.json'));
+      } catch (error) {
+        add(errorBox('The results of the master branch are not available.', error));
+        return;
+      }
+      if (!runs.length) {
+        add(el('p', {}, 'There are no results yet.'));
+        return;
+      }
+      add(el('h2', {}, 'Changes since the latest release'));
+      add(
+        el('p', { className: 'muted' },
+          'Each push to master is compared with the latest release on the same machine. 1.00× is the same speed, ' +
+          'a higher value is slower. A hollow triangle is a noisy value. A vertical line is a new release.'),
+      );
+      const choice = el('select', { id: 'range' }, ...MASTER_CHOICES.map((count) => el('option', { value: count }, `Newest ${count}`)));
+      add(el('div', { className: 'controls' }, el('label', { htmlFor: 'range' }, 'Runs '), choice));
+      const content = el('div');
+      add(content);
+      const draw = () => {
+        clearCharts();
+        content.replaceChildren();
+        drawMaster(content, runs.slice(-Number(choice.value)));
+      };
+      choice.addEventListener('change', draw);
+      draw();
+    }
 
-setupToggles();
-</script>
+    function drawMaster(content, runs) {
+      const markers = {};
+      runs.forEach((run, index) => {
+        if (index > 0 && run.release !== runs[index - 1].release) markers[`release${index}`] = marker(index, run.release);
+      });
+      const points = (name, value) =>
+        runs
+          .map((run) => ({ run, metric: run.metrics[name] }))
+          .map(({ run, metric }) => ({
+            label: `${formatDay(run.date)} ${run.commit.slice(0, 8)}`,
+            value: metric ? value(metric) : null,
+            uncertain: metric?.noisy,
+            details: metric && [
+              `${formatTime(metric.median)}, compared with ${run.release}`,
+              `CPU: ${run.cpu}`,
+              ...(metric.noisy ? ['Noisy: the passes did not agree'] : []),
+              ...(metric.alert ? ['Alert: clearly slower'] : []),
+            ],
+          }));
+      const names = metricOrder(runs.flatMap((run) => Object.keys(run.metrics)));
+      const cards = names.map((name) =>
+        lineCard(points(name, (metric) => metric.ratio), {
+          title: metricText(name)[0],
+          description: metricText(name)[1],
+          format: (value) => `${value.toFixed(2)}×`,
+          min: 0.9,
+          max: 1.3,
+          lines: { limit: limitLine(ALERT_LIMIT, `alert ${ALERT_LIMIT}×`), ...markers },
+        }),
+      );
+      content.append(el('div', { className: 'grid' }, ...cards));
+
+      content.append(
+        el('h2', {}, 'Search limit'),
+        el('p', { className: 'muted' },
+          `A search that finds every entry must stay below ${SEARCH_LIMIT_MS} ms. This is a measured time, so it also changes with the machine.`),
+        lineCard(points('search/all_match', (metric) => metric.median / 1e6), {
+          title: 'Search, many results: measured time',
+          format: (value) => `${Math.round(value)} ms`,
+          min: 0,
+          max: SEARCH_LIMIT_MS * 1.1,
+          lines: { limit: limitLine(SEARCH_LIMIT_MS, `limit ${SEARCH_LIMIT_MS} ms`), ...markers },
+        }),
+      );
+
+      const newest = runs.at(-1);
+      content.append(
+        el('h2', {}, `Newest run: ${newest.commit.slice(0, 8)}`),
+        el('p', { className: 'muted' }, `${formatDay(newest.date)}, ${newest.cpu}. Compared with ${newest.release}.`),
+        table(
+          ['Action', 'Time', 'Ratio', 'Note'],
+          Object.entries(newest.metrics).map(([name, metric]) => [
+            metricText(name)[0],
+            formatTime(metric.median),
+            metric.ratio == null ? null : `${metric.ratio.toFixed(3)}×`,
+            [metric.alert && '⚠ slower', metric.noisy && '△ noisy'].filter(Boolean).join(', '),
+          ]),
+        ),
+      );
+    }
+
+    // ── Legacy ──────────────────────────────────────────────────────────────
+    /** data.js is a large script that sets window.BENCHMARK_DATA. */
+    let legacyData;
+    const loadLegacy = () =>
+      (legacyData ??= new Promise((resolve, reject) => {
+        const failed = (text) => {
+          legacyData = undefined;
+          reject(new Error(text));
+        };
+        const script = el('script', { src: 'data.js' });
+        script.onload = () => {
+          const entries = window.BENCHMARK_DATA?.entries?.Benchmark;
+          if (entries) resolve(entries);
+          else failed('data.js is damaged');
+        };
+        script.onerror = () => failed('data.js did not load');
+        document.head.append(script);
+      }));
+
+    async function showLegacy(add) {
+      add(el('h2', {}, 'Results before the change of method'));
+      add(
+        el('p', { className: 'muted' },
+          'These results are frozen. Each run used a different machine, so a value can move by 30% or more ' +
+          'without a change in the code. Look only at large and permanent steps. ci_pipeline_duration is the time of ' +
+          'the benchmark job, not of the complete checks. v0.7.1 and v0.7.2 are approximate.'),
+      );
+      let entries;
+      try {
+        entries = await loadLegacy();
+      } catch (error) {
+        add(errorBox('The old results are not available.', error));
+        return;
+      }
+      const names = [...new Set(entries.flatMap((entry) => entry.benches.map((bench) => bench.name)))].sort();
+      const choice = el('select', { id: 'legacy' }, ...names.map((name) => el('option', { value: name }, name)));
+      if (names.includes('db_search_entries/3650')) choice.value = 'db_search_entries/3650';
+      const content = el('div');
+      add(el('div', { className: 'controls' }, el('label', { htmlFor: 'legacy' }, 'Benchmark '), choice));
+      add(content);
+      const draw = () => {
+        clearCharts();
+        const points = [];
+        const markers = {};
+        for (const { commit, date, benches } of entries) {
+          const bench = benches.find(({ name }) => name === choice.value);
+          if (!bench) continue;
+          const short = commit.id.slice(0, 8);
+          const release = LEGACY_RELEASES[short];
+          // A label on each patch release would cover the others.
+          if (release) markers[short] = marker(points.length, /^v\d+\.\d+\.0/.exec(release)?.[0]);
+          const suffix = release ? ` (${release})` : '';
+          points.push({
+            label: formatDay(commit.timestamp ?? date),
+            value: bench.value,
+            details: [`${short}${suffix}`, `Variation ${bench.range}`],
+          });
+        }
+        content.replaceChildren(
+          lineCard(points, { title: choice.value, description: `${points.length} runs`, large: true, format: formatTime, min: 0, lines: markers }),
+        );
+      };
+      choice.addEventListener('change', draw);
+      draw();
+    }
+
+    // ── Tabs ────────────────────────────────────────────────────────────────
+    const VIEWS = { releases: showReleases, master: showMaster, legacy: showLegacy };
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    const nameOf = (tab) => tab.id.slice('tab-'.length);
+    let shown = 0;
+
+    function clearCharts() {
+      for (const chart of charts) chart.destroy();
+      charts = [];
+    }
+
+    async function show() {
+      const name = Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : 'releases';
+      for (const tab of tabs) {
+        const selected = nameOf(tab) === name;
+        tab.setAttribute('aria-selected', selected);
+        tab.tabIndex = selected ? 0 : -1;
+        if (selected) view.setAttribute('aria-labelledby', tab.id);
+      }
+      clearCharts();
+      view.replaceChildren();
+      if (!window.Chart) {
+        view.append(errorBox('The charts cannot be shown.', new Error('Chart.js did not load')));
+        return;
+      }
+      // A slow download of an earlier tab must not write into the current one.
+      const id = ++shown;
+      const container = el('div');
+      view.append(container);
+      try {
+        await VIEWS[name]((node) => { if (id === shown) container.append(node); });
+      } catch (error) {
+        if (id === shown) container.append(errorBox('This view has a problem.', error));
+      }
+    }
+
+    for (const tab of tabs) {
+      tab.addEventListener('click', () => { location.hash = nameOf(tab); });
+      tab.addEventListener('keydown', (event) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (!step) return;
+        const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
+        next.focus();
+        next.click();
+      });
+    }
+    window.addEventListener('hashchange', show);
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', show);
+    show();
+  </script>
 </body>
 </html>

@@ -20,7 +20,7 @@ name = "mini_diarium_lib"
 # rlib only: the app ships for desktop, where the bin links the lib statically. staticlib and
 # cdylib are needed only by the Tauri mobile targets.
 crate-type = ["rlib"]
-bench = false  # criterion benches live in benches/; lib has no #[bench] items and libtest rejects --output-format bencher
+bench = false  # the benchmarks are in crates/fenmark-bench; `cargo bench` has nothing to run here
 
 [[bin]]
 name = "mini-diarium"
@@ -79,28 +79,6 @@ experimental = []
 # the app crate's own tests. This feature is off in normal lib/bin builds.
 mini-diarium-core = { path = "../crates/mini-diarium-core", features = ["test-support"] }
 tempfile = "3"
-# Without the default features, Criterion does not compile its plotting crates.
-criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support", "rayon"] }
-
-[[bench]]
-name = "auth_bench"
-harness = false
-
-[[bench]]
-name = "backup_bench"
-harness = false
-
-[[bench]]
-name = "cipher_bench"
-harness = false
-
-[[bench]]
-name = "db_bench"
-harness = false
-
-[[bench]]
-name = "word_count_bench"
-harness = false
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.101", features = [

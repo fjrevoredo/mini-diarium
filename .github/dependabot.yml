@@ -24,11 +24,10 @@ updates:
           - version-update:semver-major
 
   - package-ecosystem: cargo
-    # Repo-root virtual Cargo workspace: the Cargo.lock and all three member
-    # manifests (src-tauri/Cargo.toml, crates/mini-diarium-core/Cargo.toml,
-    # crates/mini-diarium-crypto/Cargo.toml) live under /, so point Dependabot
-    # at the workspace root to cover all three crates. Pointing at /src-tauri
-    # would miss the core/crypto crates' deps.
+    # Repo-root virtual Cargo workspace: the Cargo.lock and all member
+    # manifests (src-tauri/Cargo.toml and crates/*/Cargo.toml) live under /, so
+    # point Dependabot at the workspace root to cover all crates. Pointing at
+    # /src-tauri would miss the deps of the other crates.
     directory: /
     schedule:
       interval: weekly

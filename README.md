@@ -208,9 +208,9 @@ See [docs/user-plugins/USER_PLUGIN_GUIDE.md](docs/user-plugins/USER_PLUGIN_GUIDE
 
 ## Performance Benchmarks
 
-Criterion benchmarks for the crypto and database hot paths are tracked on every push to `master` and published at **[fjrevoredo.github.io/mini-diarium/benchmarks/](https://fjrevoredo.github.io/mini-diarium/benchmarks/)**.
+Each release has a permanent performance snapshot, and each push to `master` is compared with the latest release. The results are published at **[fjrevoredo.github.io/mini-diarium/benchmarks/](https://fjrevoredo.github.io/mini-diarium/benchmarks/)**.
 
-The page covers four areas: Argon2id key derivation (intentionally slow — ~200 ms to resist brute-force), AES-256-GCM encrypt/decrypt at three entry sizes, SQLite operations (insert, update, delete, date enumeration, full scan), and word-count calculation. Each card shows the latest timing and a Chart.js trend chart over the last 30 CI runs.
+The benchmarks measure what a user waits for: unlock (intentionally slow, to resist password guessing), load and save an entry, calendar, timeline, search, export and backup, on a journal with ten years of daily entries. The page also shows the speed of the AES-256-GCM cipher and the size of each installer.
 
 ## Contributing
 

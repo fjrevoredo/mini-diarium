@@ -131,7 +131,7 @@ test('findOrphanTests accepts a file for each runner', () => {
 
 test('findOrphanTests ignores files that are not tests', () => {
   const files = [
-    'src/lib/markdown.bench.ts',
+    'src/lib/wordcount.bench.ts',
     'scripts/sync-skills.js',
     'README.md',
     'src/test/setup.ts',
