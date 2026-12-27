@@ -85,6 +85,7 @@ Found in the code during [TODO-0212](TODO_EXTRA_ARCHIVE.md#todo-0212-01-tag-mana
 - `Sidebar.tsx`: `p-4` (16 px), so about 5 px of the next-month button and of the last calendar column. Only when the window is too low for the calendar.
 - `EntryTags.tsx` (tag menu), `SearchOverlay.tsx` (results) and `DailyHeadingsMenu.tsx`: rows with the full width, so the right end of a row does not react.
 - `ImagePickerOverlay.tsx`: `p-3` (12 px), so about 8 px of the pictures in the last column.
+- `EntryNavBar.tsx`: `overflow-x-auto` below 1024 px, when a day has more number buttons than fit. The horizontal scrollbar is at the bottom of the row, and the buttons are only about 24 px high, so it can cover most of each button. Test this area first.
 
 The rule and the two solutions are in [Frontend best practices](../best-practices/FRONTEND_BEST_PRACTICES.md#keep-controls-clear-of-the-overlay-scrollbar).
 
