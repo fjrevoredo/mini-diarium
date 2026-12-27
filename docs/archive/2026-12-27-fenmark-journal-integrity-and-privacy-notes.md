@@ -1,0 +1,14 @@
+# Notes — 2026-12-27-fenmark-journal-integrity-and-privacy-plan.md
+
+Append-only evidence and run ledger for [2026-12-27-fenmark-journal-integrity-and-privacy-plan.md](2026-12-27-fenmark-journal-integrity-and-privacy-plan.md), written by `plan-status.py note`. The plan keeps at most 3 result lines per task.
+
+- 2026-12-27 05:04 UTC — Task 1: Commit 5e3d7630: 160/160 Vitest (real TipTap) + Windows desktop sandbox two-boot restart verified.
+- 2026-12-27 05:14 UTC — Task 2: Commit bdf9cd64: serialized config_lock, fail-closed reads, Windows OS error 32 fault injection, concurrent rename/prefs/switch race, external-store preservation, cargo clippy + workspace tests green.
+- 2026-12-27 05:19 UTC — Task 3: Commit f0e0a19b: shared fs_publish no-replace primitive, PendingLocalCreation markers, child-process exit-81 recovery across all 3 phases, competing-file preservation, legacy key-only + 0-byte preservation, 38/38 auth_core tests + clippy green.
+- 2026-12-27 05:23 UTC — Task 4: Commit e0169c77: ConfirmedJournalTarget + FileIdentity + lock_and_revalidate_target, PreferencesDataTab identity capture, 07-preferences.md updated, 36 frontend + 16 Rust barrier/job tests + clippy green.
+- 2026-12-27 05:29 UTC — Task 5: Commit f7f30f48: private staging + SHA-256 verify + no-replace publish + PendingJournalMove durable phase + PreferencesDataTab pre-dialog identity capture; 36 frontend + 9 relocate + 31 auth_directory/jobs tests + clippy green.
+- 2026-12-27 05:33 UTC — Task 6: Commit a4374c0d: TokenJob cross-command PDF binding, immediate print-layer teardown on lock, private staging + serialized commit, FileIdentity hard-link check in destination.rs; 39 frontend + 50 Rust tests + clippy green.
+- 2026-12-27 05:36 UTC — Task 7: Commit 3ac68b38: documentGeneration + editorSession guards across DiaryEditor image paste/drop/toolbar, EditorPanel Markdown import, EntryTags & TagManager, plus backend session validation in commands/tags.rs; 98 frontend + 4 Rust tests + clippy green.
+- 2026-12-27 05:37 UTC — Task 8: Commit ca42a306: SearchGeneration::close RAII admission guard before first db lock in auto_lock_after_flush_core & lock_diary_inner_for_session, transition recheck under db guard in search.rs; 24/24 search+auth tests + clippy green.
+- 2026-12-27 05:38 UTC — Task 9: Commit 71e94ace: updated ARCHITECTURE.md, save-entry.mmd/svg, website/docs (export & preferences), CHANGELOG.md; diagrams:check + git diff --check clean; no probe code or temp files.
+- 2026-12-27 05:54 UTC — Task 10: Windows 11 x64 HEAD 71e94ace: 12 static/lint/build/diagram/clippy gates passed; Vitest 1842/1842; cargo test --workspace 1492/1492; diff coverage 85.2% (2361/2770 >= 80%); live Windows desktop two-journal restart test passed; E2E clean 13/13 + E2E stateful 2x 13/13 passed on isolated root. Unresolved: macOS/Linux live desktop and Unix hard-link/inode runtime paths not run on Windows.
