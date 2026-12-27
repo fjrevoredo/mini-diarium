@@ -6,10 +6,12 @@ import {
   onSettled,
   createSignal,
   Show,
+  untrack,
 } from 'solid-js';
 import { createAsyncValue } from '../../lib/createAsyncValue';
 import { clearActiveEditor, setActiveEditor } from '../../lib/daily-headings';
-import { Editor } from '@tiptap/core';
+import { Editor, Extension, createDocument } from '@tiptap/core';
+import { EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import Highlight from '@tiptap/extension-highlight';
@@ -47,6 +49,12 @@ function cssString(value: string): string {
 
 interface DiaryEditorProps {
   content: string;
+  /**
+   * Monotonic logical-document generation owned by EditorPanel. Bumped on every
+   * entry load, switch, clear, reload, or restore — independent of HTML equality
+   * and database ID assignment (draft promotion keeps the same generation).
+   */
+  documentGeneration?: number;
   onUpdate?: (content: string) => void;
   /** Called after a programmatic setContent so EditorPanel can update editorIsEmpty. */
   onSetContent?: (isEmpty: boolean) => void;
@@ -127,12 +135,48 @@ async function resizeAndEmbedPath(path: string, editor: Editor): Promise<void> {
   await resizeAndEmbedDataUrl(`data:${mime};base64,${btoa(binary)}`, mime, editor);
 }
 
+/**
+ * Blocks document-mutating transactions (including ProseMirror history undo/redo
+ * shortcuts) while the editor is read-only. Programmatic `setContent` calls with
+ * `emitUpdate: false` carry `preventUpdate` metadata and remain allowed.
+ */
+const ReadOnlyGuard = Extension.create({
+  name: 'readOnlyGuard',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('read-only-guard'),
+        filterTransaction: (tr) =>
+          this.editor.isEditable || !tr.docChanged || Boolean(tr.getMeta('preventUpdate')),
+      }),
+    ];
+  },
+});
+
+/**
+ * Replaces the ProseMirror EditorState with a fresh document, selection, and
+ * plugin states (clearing Undo/Redo history) without emitting an `update` event.
+ */
+function resetEditorDocument(editorInstance: Editor, content: string): void {
+  const doc = createDocument(content, editorInstance.schema, editorInstance.options.parseOptions, {
+    errorOnInvalidContent: editorInstance.options.enableContentCheck,
+  });
+  const nextState = EditorState.create({
+    doc,
+    plugins: editorInstance.state.plugins,
+  });
+  editorInstance.view.updateState(nextState);
+  // Emit a non-document transaction so toolbar active states refresh for the new document.
+  editorInstance.view.dispatch(editorInstance.state.tr.setMeta('preventUpdate', true));
+}
+
 export default function DiaryEditor(props: DiaryEditorProps) {
   const t = useI18n();
   const owner = getOwner();
   // eslint-disable-next-line no-unassigned-vars -- SolidJS assigns via ref={editorElement}; ESLint can't see the JSX assignment
   let editorElement!: HTMLDivElement;
   const [editor, setEditor] = createSignal<Editor | null>(null);
+  let appliedGeneration: number | undefined;
   const [isDragOver, setIsDragOver] = createSignal(false);
   const [dropHint, setDropHint] = createSignal(false);
   const [linkTooltip, setLinkTooltip] = createSignal<{ href: string; x: number; y: number } | null>(
@@ -248,6 +292,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
         AlignableImage.configure({ allowBase64: true, inline: false }),
         TextAlign.configure({ types: ['heading', 'paragraph', 'image'] }),
         BidiExtension,
+        ReadOnlyGuard,
         TimestampMark,
         LinkWithDialog,
         AttachmentRef.configure({
@@ -362,16 +407,30 @@ export default function DiaryEditor(props: DiaryEditorProps) {
       },
     });
 
+    appliedGeneration = untrack(() => props.documentGeneration);
     setEditor(editorInstance);
     setActiveEditor(editorInstance);
+    props.onSetContent?.(editorInstance.isEmpty);
     props.onEditorReady?.(editorInstance);
   });
 
-  // Update editor content when prop changes
+  // Update editor content when logical document or prop changes
   createEffect(
-    () => ({ editorInstance: editor(), content: props.content }),
-    ({ editorInstance, content }) => {
-      if (editorInstance && content !== editorInstance.getHTML()) {
+    () => ({
+      editorInstance: editor(),
+      content: props.content,
+      generation: props.documentGeneration,
+    }),
+    ({ editorInstance, content, generation }) => {
+      if (!editorInstance || editorInstance.isDestroyed) return;
+      if (generation !== undefined) {
+        if (generation === appliedGeneration) return;
+        appliedGeneration = generation;
+        resetEditorDocument(editorInstance, content);
+        props.onSetContent?.(editorInstance.isEmpty);
+        return;
+      }
+      if (content !== editorInstance.getHTML()) {
         // Pass emitUpdate:false to suppress onUpdate for programmatic content loads.
         // Without this, loading an entry fires handleContentUpdate which resets the
         // debounce timer with the newly-loaded content, discarding any pending save for

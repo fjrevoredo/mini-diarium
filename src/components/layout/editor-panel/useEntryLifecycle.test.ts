@@ -95,6 +95,7 @@ function makeLifecycle(initial: { title?: string; content?: string; pendingEntry
     emptyCheck: fakeEmptyCheck,
     entryMetadata,
     setEntryMetadata,
+    bumpDocumentGeneration: vi.fn(),
   };
 
   const lifecycle = useEntryLifecycle(opts);

@@ -13,6 +13,7 @@ describe('editor hydration', () => {
       const [, setWordCount] = createSignal(0);
       const [, setEntryMetadata] = createSignal<EntryMetadata | null>(null);
       const [hydrated, setHydratedEntryId] = createSignal<number | null>(null);
+      const [generation, setGeneration] = createSignal(0);
       const targets = {
         setCurrentIndex,
         setPendingEntryId,
@@ -21,8 +22,13 @@ describe('editor hydration', () => {
         setWordCount,
         setEntryMetadata,
         setHydratedEntryId,
+        bumpDocumentGeneration: () => setGeneration((g) => g + 1),
       };
-      return { targets, snapshot: () => [index(), id(), title(), content(), hydrated()], dispose };
+      return {
+        targets,
+        snapshot: () => [index(), id(), title(), content(), hydrated(), generation()],
+        dispose,
+      };
     });
     const entry: DiaryEntry = {
       id: 12,
@@ -36,10 +42,10 @@ describe('editor hydration', () => {
     };
 
     commitEntryToEditor(state.targets, entry, entry.text, 1);
-    expect(state.snapshot()).toEqual([1, 12, 'Title', '<p>Body</p>', 12]);
+    expect(state.snapshot()).toEqual([1, 12, 'Title', '<p>Body</p>', 12, 1]);
 
     clearEntryFromEditor(state.targets);
-    expect(state.snapshot()).toEqual([0, null, '', '', null]);
+    expect(state.snapshot()).toEqual([0, null, '', '', null, 2]);
     state.dispose();
   });
 });

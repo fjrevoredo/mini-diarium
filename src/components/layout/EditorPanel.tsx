@@ -47,6 +47,8 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
 
   const [importError, setImportError] = createSignal<string | null>(null);
   const [entryMetadata, setEntryMetadata] = createSignal<EntryMetadata | null>(null);
+  const [documentGeneration, setDocumentGeneration] = createSignal(0);
+  const bumpDocumentGeneration = () => setDocumentGeneration((g) => g + 1);
 
   const emptyCheck = useEditorEmptyCheck({ editorInstance, content });
 
@@ -70,6 +72,7 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
     emptyCheck,
     entryMetadata,
     setEntryMetadata,
+    bumpDocumentGeneration,
   });
 
   // Only read-side state + the lifecycle hook: the entry-switch setters are reached
@@ -357,6 +360,7 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
             </Show>
             <DiaryEditor
               content={content()}
+              documentGeneration={documentGeneration()}
               locked={currentLocked()}
               entryMetadata={entryMetadata()}
               onEntryMetadataChange={(meta) => {

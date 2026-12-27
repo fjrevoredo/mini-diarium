@@ -47,6 +47,7 @@ export interface UseEntryLifecycleOptions {
   emptyCheck: EditorEmptyCheckHook;
   entryMetadata: Accessor<EntryMetadata | null>;
   setEntryMetadata: Setter<EntryMetadata | null>;
+  bumpDocumentGeneration: () => void;
 }
 
 export interface EntryLifecycleHook {
@@ -181,6 +182,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     setWordCount: opts.setWordCount,
     setEntryMetadata: opts.setEntryMetadata,
     setHydratedEntryId: persistence.setHydratedEntryId,
+    bumpDocumentGeneration: opts.bumpDocumentGeneration,
   };
 
   const captureDraft = () =>

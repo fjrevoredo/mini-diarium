@@ -20,6 +20,11 @@ export interface EntryCommitTargets {
   setEntryMetadata: Setter<EntryMetadata | null>;
   /** Records the entry whose body has actually reached the editor. */
   setHydratedEntryId: (id: number | null) => void;
+  /**
+   * Advances the editor's logical document generation so DiaryEditor resets
+   * ProseMirror history and selection even when HTML is unchanged.
+   */
+  bumpDocumentGeneration: () => void;
 }
 
 /**
@@ -65,6 +70,7 @@ export function commitEntryToEditor(
     targets.setWordCount(countWordsInHtml(html));
     targets.setEntryMetadata(entry.metadata ?? null);
     targets.setHydratedEntryId(entry.id);
+    targets.bumpDocumentGeneration();
   });
 }
 
@@ -78,5 +84,6 @@ export function clearEntryFromEditor(targets: EntryCommitTargets): void {
     targets.setWordCount(0);
     targets.setEntryMetadata(null);
     targets.setHydratedEntryId(null);
+    targets.bumpDocumentGeneration();
   });
 }
