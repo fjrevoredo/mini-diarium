@@ -1,0 +1,381 @@
+{
+ "schema": 1,
+ "suite": 1,
+ "measuredAt": "2026-12-27T23:27:42.946Z",
+ "runUrl": "https://github.com/fjrevoredo/mini-diarium/actions/runs/52187718504",
+ "runner": {
+  "os": "Ubuntu 26.04.1 LTS",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology tsc_reliable nonstop_tsc cpuid extd_apicid aperfmperf tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy svm cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves user_shstk avx512_bf16 clzero xsaveerptr rdpru arat npt nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold v_vmsave_vmload avx512vbmi umip avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid fsrm"
+ },
+ "versions": {
+  "v0.11.0": {
+   "commit": "da4f002ba921349230fa7f35150c42bd8e06516e",
+   "date": "2026-12-26T18:48:40+01:00",
+   "rust": "rustc 1.95.0 (59807616e 2026-04-14)"
+  },
+  "v0.10.1": {
+   "commit": "7c3b3b82bf9d2ecc5f3aa03cbc2e0c24adfad6a4",
+   "date": "2026-12-17T20:42:31+01:00",
+   "rust": "rustc 1.95.0 (59807616e 2026-04-14)"
+  }
+ },
+ "metrics": {
+  "journal/unlock_password": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 114652000,
+     "low": 113662000,
+     "high": 115721000
+    },
+    "v0.10.1": {
+     "median": 114967000,
+     "low": 114410000,
+     "high": 115245000
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 1.0048,
+     "passes": [
+      1.0048,
+      0.99726,
+      1.0052
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "journal/open_device_key": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 392732,
+     "low": 392146,
+     "high": 393634
+    },
+    "v0.10.1": {
+     "median": 392512,
+     "low": 391932,
+     "high": 393528
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 0.9972,
+     "passes": [
+      0.9972,
+      1.0068,
+      0.98664
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "entry/load_day": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 6570.62,
+     "low": 6567.17,
+     "high": 6574.22
+    },
+    "v0.10.1": {
+     "median": 6565.85,
+     "low": 6562.79,
+     "high": 6571.71
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 1.0007,
+     "passes": [
+      1.0291,
+      0.98635,
+      1.0007
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "entry/save_text": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 30050,
+     "low": 30036.4,
+     "high": 30074.3
+    },
+    "v0.10.1": {
+     "median": 29737,
+     "low": 29671.2,
+     "high": 29932.3
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 1.0087,
+     "passes": [
+      1.0081,
+      1.017,
+      1.0087
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "entry/save_image": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 3879020,
+     "low": 3871460,
+     "high": 3892750
+    },
+    "v0.10.1": {
+     "median": 3836540,
+     "low": 3826770,
+     "high": 3861510
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 1.0102,
+     "passes": [
+      1.0061,
+      1.0102,
+      1.0151
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "calendar/dates": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 612281,
+     "low": 608907,
+     "high": 612643
+    },
+    "v0.10.1": {
+     "median": 612326,
+     "low": 610015,
+     "high": 613704
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 0.99993,
+     "passes": [
+      1.0454,
+      0.99993,
+      0.9731
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "timeline/list": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 4355510,
+     "low": 4299700,
+     "high": 4551230
+    },
+    "v0.10.1": {
+     "median": 4145790,
+     "low": 4052010,
+     "high": 4227610
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 1.0702,
+     "passes": [
+      1.0018,
+      1.0702,
+      1.1481
+     ]
+    }
+   },
+   "noisy": true
+  },
+  "search/all_match": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 82222500,
+     "low": 82203200,
+     "high": 82290800
+    },
+    "v0.10.1": {
+     "median": 87186900,
+     "low": 86968300,
+     "high": 87462400
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 0.94237,
+     "passes": [
+      0.94237,
+      0.94602,
+      0.93825
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "search/no_match": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 88977200,
+     "low": 88937900,
+     "high": 89076100
+    },
+    "v0.10.1": {
+     "median": 88510100,
+     "low": 88485300,
+     "high": 88577700
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 1.0053,
+     "passes": [
+      1.0236,
+      0.99382,
+      1.0053
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "export/json": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 209890000,
+     "low": 209335000,
+     "high": 210184000
+    }
+   },
+   "ratios": {},
+   "noisy": false
+  },
+  "backup/text": {
+   "group": "alert",
+   "bytes": 7688192,
+   "values": {
+    "v0.11.0": {
+     "median": 21596800,
+     "low": 21387600,
+     "high": 21682000
+    },
+    "v0.10.1": {
+     "median": 19954900,
+     "low": 19798400,
+     "high": 20267900
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 1.0817,
+     "passes": [
+      1.0811,
+      1.0817,
+      1.1115
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "backup/images": {
+   "group": "alert",
+   "bytes": 67862528,
+   "values": {
+    "v0.11.0": {
+     "median": 116824000,
+     "low": 116465000,
+     "high": 117109000
+    },
+    "v0.10.1": {
+     "median": 152478000,
+     "low": 151686000,
+     "high": 153016000
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 0.76727,
+     "passes": [
+      0.76727,
+      0.75874,
+      0.77819
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "crypto/encrypt_10k": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 5680.94,
+     "low": 5676.4,
+     "high": 5685.44
+    },
+    "v0.10.1": {
+     "median": 5676.96,
+     "low": 5674.24,
+     "high": 5678.64
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 1.0024,
+     "passes": [
+      0.99968,
+      1.0024,
+      1.0039
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "crypto/decrypt_10k": {
+   "group": "alert",
+   "values": {
+    "v0.11.0": {
+     "median": 4943.69,
+     "low": 4940.66,
+     "high": 4947.85
+    },
+    "v0.10.1": {
+     "median": 4922.58,
+     "low": 4921.45,
+     "high": 4933.82
+    }
+   },
+   "ratios": {
+    "v0.10.1": {
+     "median": 1.0035,
+     "passes": [
+      1.0013,
+      1.0035,
+      1.0043
+     ]
+    }
+   },
+   "noisy": false
+  }
+ },
+ "version": "v0.11.0",
+ "anchor": "v0.11.0",
+ "previous": "v0.10.1",
+ "frontend": null
+}

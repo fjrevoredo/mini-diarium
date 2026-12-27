@@ -1,0 +1,515 @@
+{
+ "schema": 1,
+ "releases": {
+  "v0.1.2": {
+   "Mini-Diarium-0.1.2-linux.AppImage": 78817784,
+   "Mini-Diarium-0.1.2-linux.deb": 6301814,
+   "Mini-Diarium-0.1.2-macos.dmg": 5080604,
+   "Mini-Diarium-0.1.2-windows.exe": 3390901,
+   "Mini-Diarium-0.1.2-windows.msi": 4935680,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.2.0": {
+   "Mini-Diarium-0.2.0-linux.AppImage": 83012088,
+   "Mini-Diarium-0.2.0-linux.deb": 10503938,
+   "Mini-Diarium-0.2.0-macos.dmg": 9136760,
+   "Mini-Diarium-0.2.0-windows.exe": 7613079,
+   "Mini-Diarium-0.2.0-windows.msi": 9039872,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.2.1": {
+   "Mini-Diarium-0.2.1-linux.AppImage": 83024376,
+   "Mini-Diarium-0.2.1-linux.deb": 10522748,
+   "Mini-Diarium-0.2.1-macos.dmg": 18602459,
+   "Mini-Diarium-0.2.1-windows.exe": 7631955,
+   "Mini-Diarium-0.2.1-windows.msi": 9052160,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.3.0": {
+   "Mini-Diarium-0.3.0-linux.AppImage": 83065336,
+   "Mini-Diarium-0.3.0-linux.deb": 10571236,
+   "Mini-Diarium-0.3.0-macos.dmg": 18692751,
+   "Mini-Diarium-0.3.0-windows.exe": 7645584,
+   "Mini-Diarium-0.3.0-windows.msi": 9072640,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.4.0": {
+   "Mini-Diarium-0.4.0-linux.AppImage": 84216312,
+   "Mini-Diarium-0.4.0-linux.deb": 11897644,
+   "Mini-Diarium-0.4.0-macos.dmg": 21119729,
+   "Mini-Diarium-0.4.0-windows.exe": 8458577,
+   "Mini-Diarium-0.4.0-windows.msi": 10293248,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.4.1": {
+   "Mini-Diarium-0.4.1-linux.AppImage": 84281848,
+   "Mini-Diarium-0.4.1-linux.deb": 11954520,
+   "Mini-Diarium-0.4.1-macos.dmg": 21241175,
+   "Mini-Diarium-0.4.1-windows.exe": 8506254,
+   "Mini-Diarium-0.4.1-windows.msi": 10362880,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.4.2": {
+   "Mini-Diarium-0.4.2-linux.AppImage": 83466744,
+   "Mini-Diarium-0.4.2-linux.deb": 10984718,
+   "Mini-Diarium-0.4.2-macos.dmg": 19897532,
+   "Mini-Diarium-0.4.2-windows.exe": 8519339,
+   "Mini-Diarium-0.4.2-windows.msi": 10309632,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.4.3": {
+   "Mini-Diarium-0.4.3-linux.AppImage": 83462648,
+   "Mini-Diarium-0.4.3-linux.deb": 10980170,
+   "Mini-Diarium-0.4.3-macos.dmg": 19927928,
+   "Mini-Diarium-0.4.3-windows.exe": 8536944,
+   "Mini-Diarium-0.4.3-windows.msi": 10309632,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.4.4": {
+   "Mini-Diarium-0.4.4-linux.AppImage": 83483128,
+   "Mini-Diarium-0.4.4-linux.deb": 10997672,
+   "Mini-Diarium-0.4.4-macos.dmg": 19938100,
+   "Mini-Diarium-0.4.4-windows.exe": 8530259,
+   "Mini-Diarium-0.4.4-windows.msi": 10317824,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.4.5": {
+   "Mini-Diarium-0.4.5-linux.AppImage": 83499512,
+   "Mini-Diarium-0.4.5-linux.deb": 11030882,
+   "Mini-Diarium-0.4.5-macos.dmg": 20008277,
+   "Mini-Diarium-0.4.5-windows.exe": 8540070,
+   "Mini-Diarium-0.4.5-windows.msi": 10321920,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.4.6": {
+   "Mini-Diarium-0.4.6-linux.AppImage": 83503608,
+   "Mini-Diarium-0.4.6-linux.deb": 11018546,
+   "Mini-Diarium-0.4.6-macos.dmg": 20008991,
+   "Mini-Diarium-0.4.6-windows.exe": 8537903,
+   "Mini-Diarium-0.4.6-windows.msi": 10317824,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.4.7": {
+   "Mini-Diarium-0.4.7-linux.AppImage": 83499512,
+   "Mini-Diarium-0.4.7-linux.deb": 11020074,
+   "Mini-Diarium-0.4.7-macos.dmg": 20011520,
+   "Mini-Diarium-0.4.7-windows.exe": 8545041,
+   "Mini-Diarium-0.4.7-windows.msi": 10326016,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.4.8": {
+   "Mini-Diarium-0.4.8-linux.AppImage": 83511800,
+   "Mini-Diarium-0.4.8-linux.deb": 11021664,
+   "Mini-Diarium-0.4.8-macos.dmg": 20005350,
+   "Mini-Diarium-0.4.8-windows.exe": 8546814,
+   "Mini-Diarium-0.4.8-windows.msi": 10334208,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.4.10": {
+   "Mini-Diarium-0.4.10-linux.AppImage": 83511800,
+   "Mini-Diarium-0.4.10-linux.deb": 11024762,
+   "Mini-Diarium-0.4.10-macos.dmg": 20004464,
+   "Mini-Diarium-0.4.10-windows.exe": 8543180,
+   "Mini-Diarium-0.4.10-windows.msi": 10334208,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.11": {
+   "Mini-Diarium-0.4.11-linux.AppImage": 83515896,
+   "Mini-Diarium-0.4.11-linux.deb": 11034584,
+   "Mini-Diarium-0.4.11-macos.dmg": 20015850,
+   "Mini-Diarium-0.4.11-windows.exe": 8543180,
+   "Mini-Diarium-0.4.11-windows.msi": 10334208,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.12": {
+   "Mini-Diarium-0.4.12-linux.AppImage": 83519992,
+   "Mini-Diarium-0.4.12-linux.deb": 11031508,
+   "Mini-Diarium-0.4.12-macos.dmg": 20008223,
+   "Mini-Diarium-0.4.12-windows.exe": 8548616,
+   "Mini-Diarium-0.4.12-windows.msi": 10330112,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.13": {
+   "Mini-Diarium-0.4.13-linux.AppImage": 83532280,
+   "Mini-Diarium-0.4.13-linux.deb": 11041514,
+   "Mini-Diarium-0.4.13-macos.dmg": 20029155,
+   "Mini-Diarium-0.4.13-windows.exe": 8548202,
+   "Mini-Diarium-0.4.13-windows.msi": 10334208,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.14": {
+   "Mini-Diarium-0.4.14-linux.AppImage": 83556856,
+   "Mini-Diarium-0.4.14-linux.deb": 11073328,
+   "Mini-Diarium-0.4.14-macos.dmg": 20097291,
+   "Mini-Diarium-0.4.14-windows.exe": 8583850,
+   "Mini-Diarium-0.4.14-windows.msi": 10379264,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.15": {
+   "Mini-Diarium-0.4.15-linux.AppImage": 85498360,
+   "Mini-Diarium-0.4.15-linux.deb": 13022898,
+   "Mini-Diarium-0.4.15-macos.dmg": 24017441,
+   "Mini-Diarium-0.4.15-windows.exe": 10555468,
+   "Mini-Diarium-0.4.15-windows.msi": 12328960,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.16": {
+   "Mini-Diarium-0.4.16-linux.AppImage": 85498360,
+   "Mini-Diarium-0.4.16-linux.deb": 13013120,
+   "Mini-Diarium-0.4.16-macos.dmg": 23924071,
+   "Mini-Diarium-0.4.16-windows.exe": 10518330,
+   "Mini-Diarium-0.4.16-windows.msi": 12271616,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.17": {
+   "Mini-Diarium-0.4.17-linux.AppImage": 85490168,
+   "Mini-Diarium-0.4.17-linux.deb": 13018410,
+   "Mini-Diarium-0.4.17-macos.dmg": 23940828,
+   "Mini-Diarium-0.4.17-windows.exe": 10528367,
+   "Mini-Diarium-0.4.17-windows.msi": 12267520,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.18": {
+   "Mini-Diarium-0.4.18-linux.AppImage": 85498360,
+   "Mini-Diarium-0.4.18-linux.deb": 13020088,
+   "Mini-Diarium-0.4.18-macos.dmg": 23936618,
+   "Mini-Diarium-0.4.18-windows.exe": 10528279,
+   "Mini-Diarium-0.4.18-windows.msi": 12279808,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.19": {
+   "Mini-Diarium-0.4.19-linux.AppImage": 85510648,
+   "Mini-Diarium-0.4.19-linux.deb": 13017812,
+   "Mini-Diarium-0.4.19-macos.dmg": 23939398,
+   "Mini-Diarium-0.4.19-windows.exe": 10541922,
+   "Mini-Diarium-0.4.19-windows.msi": 12292096,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.20": {
+   "Mini-Diarium-0.4.20-linux.AppImage": 87394808,
+   "Mini-Diarium-0.4.20-linux.deb": 15119852,
+   "Mini-Diarium-0.4.20-macos.dmg": 26089129,
+   "Mini-Diarium-0.4.20-windows.exe": 11727679,
+   "Mini-Diarium-0.4.20-windows.msi": 14299136,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.21": {
+   "Mini-Diarium-0.4.21-linux.AppImage": 89090552,
+   "Mini-Diarium-0.4.21-linux.deb": 15134478,
+   "Mini-Diarium-0.4.21-macos.dmg": 26142295,
+   "Mini-Diarium-0.4.21-windows.exe": 11749179,
+   "Mini-Diarium-0.4.21-windows.msi": 14348288,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.4.22": {
+   "Mini-Diarium-0.4.22-linux.AppImage": 89487864,
+   "Mini-Diarium-0.4.22-linux.deb": 15597042,
+   "Mini-Diarium-0.4.22-macos.dmg": 26555059,
+   "Mini-Diarium-0.4.22-windows.exe": 12081931,
+   "Mini-Diarium-0.4.22-windows.msi": 14819328,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.5.0": {
+   "Mini-Diarium-0.5.0-linux.AppImage": 89549304,
+   "Mini-Diarium-0.5.0-linux.deb": 15650872,
+   "Mini-Diarium-0.5.0-macos.dmg": 26709463,
+   "Mini-Diarium-0.5.0-windows.exe": 12119383,
+   "Mini-Diarium-0.5.0-windows.msi": 14868480,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.5.1": {
+   "Mini-Diarium-0.5.1-linux.AppImage": 89565688,
+   "Mini-Diarium-0.5.1-linux.deb": 15668566,
+   "Mini-Diarium-0.5.1-macos.dmg": 26689667,
+   "Mini-Diarium-0.5.1-windows.exe": 12126296,
+   "Mini-Diarium-0.5.1-windows.msi": 14880768,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.5.2": {
+   "Mini-Diarium-0.5.2-linux.AppImage": 89606648,
+   "Mini-Diarium-0.5.2-linux.deb": 15691494,
+   "Mini-Diarium-0.5.2-macos.dmg": 26756225,
+   "Mini-Diarium-0.5.2-windows.exe": 12137734,
+   "Mini-Diarium-0.5.2-windows.msi": 14897152,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.5.3": {
+   "Mini-Diarium-0.5.3-linux.AppImage": 90008056,
+   "Mini-Diarium-0.5.3-linux.deb": 16148804,
+   "Mini-Diarium-0.5.3-macos.dmg": 27545025,
+   "Mini-Diarium-0.5.3-windows.exe": 12475619,
+   "Mini-Diarium-0.5.3-windows.msi": 15319040,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.5.4": {
+   "Mini-Diarium-0.5.4-linux.AppImage": 90253816,
+   "Mini-Diarium-0.5.4-linux.deb": 16406714,
+   "Mini-Diarium-0.5.4-macos.dmg": 28018065,
+   "Mini-Diarium-0.5.4-windows.exe": 12726934,
+   "Mini-Diarium-0.5.4-windows.msi": 15589376,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.6.0": {
+   "Mini-Diarium-0.6.0-linux.AppImage": 90360312,
+   "Mini-Diarium-0.6.0-linux.deb": 16521446,
+   "Mini-Diarium-0.6.0-macos.dmg": 28226245,
+   "Mini-Diarium-0.6.0-windows.exe": 12800932,
+   "Mini-Diarium-0.6.0-windows.msi": 15675392,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.6.1": {
+   "Mini-Diarium-0.6.1-linux.AppImage": 93358584,
+   "Mini-Diarium-0.6.1-linux.deb": 16503378,
+   "Mini-Diarium-0.6.1-macos.dmg": 28129610,
+   "Mini-Diarium-0.6.1-windows.exe": 12807152,
+   "Mini-Diarium-0.6.1-windows.msi": 15687680,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.6.2": {
+   "Mini-Diarium-0.6.2-linux.AppImage": 93411832,
+   "Mini-Diarium-0.6.2-linux.deb": 16538750,
+   "Mini-Diarium-0.6.2-macos.dmg": 28176269,
+   "Mini-Diarium-0.6.2-windows.exe": 12831847,
+   "Mini-Diarium-0.6.2-windows.msi": 15708160,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.6.3": {
+   "Mini-Diarium-0.6.3-linux.AppImage": 93452792,
+   "Mini-Diarium-0.6.3-linux.deb": 16604738,
+   "Mini-Diarium-0.6.3-macos.dmg": 28317212,
+   "Mini-Diarium-0.6.3-windows.exe": 12895968,
+   "Mini-Diarium-0.6.3-windows.msi": 15810560,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.6.4": {
+   "Mini-Diarium-0.6.4-linux.AppImage": 93510136,
+   "Mini-Diarium-0.6.4-linux.deb": 16656996,
+   "Mini-Diarium-0.6.4-macos.dmg": 28382677,
+   "Mini-Diarium-0.6.4-windows.exe": 12911979,
+   "Mini-Diarium-0.6.4-windows.msi": 15839232,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.6.5": {
+   "Mini-Diarium-0.6.5-linux.AppImage": 93514232,
+   "Mini-Diarium-0.6.5-linux.deb": 16664856,
+   "Mini-Diarium-0.6.5-macos.dmg": 28393473,
+   "Mini-Diarium-0.6.5-windows.exe": 12910332,
+   "Mini-Diarium-0.6.5-windows.msi": 15839232,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.6.6": {
+   "Mini-Diarium-0.6.6-linux.AppImage": 93592056,
+   "Mini-Diarium-0.6.6-linux.deb": 16737870,
+   "Mini-Diarium-0.6.6-macos.dmg": 28494959,
+   "Mini-Diarium-0.6.6-windows.exe": 12969789,
+   "Mini-Diarium-0.6.6-windows.msi": 15917056,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.7.0": {
+   "Mini-Diarium-0.7.0-linux.AppImage": 93682168,
+   "Mini-Diarium-0.7.0-linux.deb": 16849770,
+   "Mini-Diarium-0.7.0-macos.dmg": 28766599,
+   "Mini-Diarium-0.7.0-windows.exe": 13061927,
+   "Mini-Diarium-0.7.0-windows.msi": 16031744,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.7.1": {
+   "Mini-Diarium-0.7.1-linux.AppImage": 93673976,
+   "Mini-Diarium-0.7.1-linux.deb": 16846710,
+   "Mini-Diarium-0.7.1-macos.dmg": 28766845,
+   "Mini-Diarium-0.7.1-windows.exe": 13058852,
+   "Mini-Diarium-0.7.1-windows.msi": 16019456,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.7.2": {
+   "Mini-Diarium-0.7.2-linux.AppImage": 93665784,
+   "Mini-Diarium-0.7.2-linux.deb": 16854134,
+   "Mini-Diarium-0.7.2-macos.dmg": 28759162,
+   "Mini-Diarium-0.7.2-windows.exe": 13073640,
+   "Mini-Diarium-0.7.2-windows.msi": 16035840,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.7.3": {
+   "Mini-Diarium-0.7.3-linux.AppImage": 93694456,
+   "Mini-Diarium-0.7.3-linux.deb": 16845592,
+   "Mini-Diarium-0.7.3-macos.dmg": 28776657,
+   "Mini-Diarium-0.7.3-windows.exe": 13068512,
+   "Mini-Diarium-0.7.3-windows.msi": 16031744,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.7.4": {
+   "Mini-Diarium-0.7.4-linux.AppImage": 94636536,
+   "Mini-Diarium-0.7.4-linux.deb": 16986588,
+   "Mini-Diarium-0.7.4-macos.dmg": 29094060,
+   "Mini-Diarium-0.7.4-windows.exe": 13182152,
+   "Mini-Diarium-0.7.4-windows.msi": 16195584,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.7.5": {
+   "Mini-Diarium-0.7.5-linux.AppImage": 94693880,
+   "Mini-Diarium-0.7.5-linux.deb": 17048996,
+   "Mini-Diarium-0.7.5-macos.dmg": 29187577,
+   "Mini-Diarium-0.7.5-windows.exe": 13231008,
+   "Mini-Diarium-0.7.5-windows.msi": 16273408,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.7.6": {
+   "Mini-Diarium-0.7.6-linux.AppImage": 94738936,
+   "Mini-Diarium-0.7.6-linux.deb": 17099902,
+   "Mini-Diarium-0.7.6-macos.dmg": 29273519,
+   "Mini-Diarium-0.7.6-windows.exe": 13267536,
+   "Mini-Diarium-0.7.6-windows.msi": 16293888,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.8.0": {
+   "Mini-Diarium-0.8.0-linux.AppImage": 90339832,
+   "Mini-Diarium-0.8.0-linux.deb": 12701076,
+   "Mini-Diarium-0.8.0-macos.dmg": 20382148,
+   "Mini-Diarium-0.8.0-windows.exe": 8799736,
+   "Mini-Diarium-0.8.0-windows.msi": 11874304,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.8.1": {
+   "Mini-Diarium-0.8.1-linux.AppImage": 90421752,
+   "Mini-Diarium-0.8.1-linux.deb": 12803980,
+   "Mini-Diarium-0.8.1-macos.dmg": 20582805,
+   "Mini-Diarium-0.8.1-windows.exe": 8854080,
+   "Mini-Diarium-0.8.1-windows.msi": 11952128,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.9.0": {
+   "Mini-Diarium-0.9.0-linux.AppImage": 90532344,
+   "Mini-Diarium-0.9.0-linux.deb": 12915080,
+   "Mini-Diarium-0.9.0-macos.dmg": 20788546,
+   "Mini-Diarium-0.9.0-windows.exe": 8924976,
+   "Mini-Diarium-0.9.0-windows.msi": 12062720,
+   "checksums-linux.txt": 195,
+   "checksums-macos.txt": 95,
+   "checksums-windows.txt": 194
+  },
+  "v0.10.0": {
+   "Mini-Diarium-0.10.0-linux.AppImage": 16529912,
+   "Mini-Diarium-0.10.0-linux.deb": 11631940,
+   "Mini-Diarium-0.10.0-macos.dmg": 18021141,
+   "Mini-Diarium-0.10.0-windows.exe": 7468712,
+   "Mini-Diarium-0.10.0-windows.msi": 10752000,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.10.1": {
+   "Mini-Diarium-0.10.1-linux.AppImage": 89111032,
+   "Mini-Diarium-0.10.1-linux.deb": 11628456,
+   "Mini-Diarium-0.10.1-macos.dmg": 18017497,
+   "Mini-Diarium-0.10.1-windows.exe": 7465880,
+   "Mini-Diarium-0.10.1-windows.msi": 10752000,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  },
+  "v0.11.0": {
+   "Mini-Diarium-0.11.0-linux.AppImage": 90454520,
+   "Mini-Diarium-0.11.0-linux.deb": 13162220,
+   "Mini-Diarium-0.11.0-macos.dmg": 20460510,
+   "Mini-Diarium-0.11.0-windows.exe": 8361792,
+   "Mini-Diarium-0.11.0-windows.msi": 12091392,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
+  }
+ }
+}
