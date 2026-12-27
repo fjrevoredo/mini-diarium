@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798343912908,
+  "lastUpdate": 1798344391194,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42578,6 +42578,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 511000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "d65334b59f0d08225c0a796dfbd47b8fe0072bd5",
+          "message": "fix(backup): show a failed backup when the folder cannot be written (TODO-0205)\n\nThe last failure was recorded only in the manifest inside the backups folder.\nWhen that folder was read-only, full or could not be created, the record was\nlost and the Backups panel still said that backups work or will start.\n\nKeep the time and the trigger of the last failure in app data as well, with one\nrecord for each backups folder. The panel, the unlock screen and the debug dump\nshow it until the next successful backup.",
+          "timestamp": "2026-12-27T04:50:02+01:00",
+          "tree_id": "7b0c672998ac90739a51a0dac085744b66fd938e",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/d65334b59f0d08225c0a796dfbd47b8fe0072bd5"
+        },
+        "date": 1798344389816,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 453000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
