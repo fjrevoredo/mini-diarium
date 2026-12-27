@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798133227341,
+  "lastUpdate": 1798343912908,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42548,6 +42548,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 557000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39350477+fjrevoredo@users.noreply.github.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0521d8c19156737c0e75ed5bae767b6776031d13",
+          "message": "fix(security): wipe master-key copies earlier and on every path (#449)\n\n## Summary\n\nFenmark kept more copies of the master key in memory than it needed, and\na few error paths skipped the wipe. This PR closes those gaps and\ncorrects the statements in `SECURITY.md` that promised more than an app\ncan guarantee.\n\n## Changes\n\n- **Cipher state:** the `zeroize` feature of `aes-gcm` is on, so the AES\nkey schedule and the GHASH key are wiped after each operation.\n`Cargo.lock` gains four dependency edges and no new package.\n- **Raw key bytes:** they now live only inside two small helpers in\n`db/schema/master_key.rs`, which wipe them before they return. Journal\ncreation, the v2 to v3 migration, and key rotation use the `Key` after\nthat. An early return can no longer skip the wipe.\n- **Unlock:** the unwrapped bytes are gone before migrations run. The\nold v1/v2 key bytes, which were never wiped, are covered too.\n- **Session key:** it is boxed in `DatabaseConnection`, so moving the\nhandle does not copy the key bytes.\n- **`SECURITY.md`:** names swap, hibernation, and crash dumps as limits,\nrecommends full-disk encryption that also covers swap, and describes\nmemory wiping as best effort.\n\nThe public crypto API and the journal format do not change.\n\n## Known limits\n\n- The compiler can still leave temporary key copies on the stack.\n- Restore still keeps its own wiping copy of the key, because a rollback\nneeds it.\n- Some short-lived copies of key-file and device-key bytes are not\nwiped. `SECURITY.md` says so.\n\n## Testing\n\nNew tests cover a failed journal creation, a failed `COMMIT` in the v2\nto v3 migration followed by a successful retry, and a stable address for\nthe session key. Compile-time checks fail if a key type or the AES-GCM\ncipher loses its wipe on drop. No test reads freed memory to observe a\nwipe.\n\n- [x] `bun run lint` passes\n- [x] `bun run format:check` passes\n- [x] `bun run type-check` passes\n- [x] `bun run test:run` passes (1834 tests, run with coverage)\n- [x] `cargo test --workspace` passes (1464 tests)\n- [x] `cargo clippy --workspace --all-targets -- -D warnings` passes\n- [x] `bun run test:e2e:local` passes on Windows (13 spec files)\n- [x] Patch coverage 100% (123 of 123 lines)\n- [ ] Manual testing done\n\n`cipher_bench` on Windows x64, old and new builds run in turns, median\nof three short runs:\n\n| Benchmark | Before | After |\n|---|---|---|\n| Encrypt 1 KB | 534 ns | 516 ns |\n| Encrypt 10 KB | 5.12 µs | 5.04 µs |\n| Encrypt 100 KB | 59.3 µs | 57.0 µs |\n| Decrypt 1 KB | 744 ns | 710 ns |\n| Decrypt 10 KB | 5.44 µs | 5.15 µs |\n| Decrypt 100 KB | 54.4 µs | 52.4 µs |\n\nThe differences are within the noise of this computer, so read this as\nno slowdown.\n\n## Related Issues\n\nNone closed by this PR.",
+          "timestamp": "2026-12-27T04:49:43+01:00",
+          "tree_id": "ebb7fdc2fb9f3abe4918fd898366711a0c621cf8",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/0521d8c19156737c0e75ed5bae767b6776031d13"
+        },
+        "date": 1798343910899,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 511000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
