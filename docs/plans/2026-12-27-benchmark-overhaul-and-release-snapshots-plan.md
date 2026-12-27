@@ -75,7 +75,7 @@ Each file has `schema: 1`. Times are in nanoseconds, sizes in bytes.
 | `master.json` | `runs[]`, newest last: `commit`, `date`, `runUrl`, `cpu`, `release`, `metrics { <name>: { median, ratio, noisy, alert } }`. Only the newest 500 runs stay | `master` workflow |
 | `sizes.json` | `releases { <version>: { <asset name>: bytes } }`. Always made again for **all** releases from the GitHub API | Release workflow |
 
-A key in `ratios` is the older version. A ratio is measured version / older version, so a value above 1 means slower.
+A key in `ratios` is the other version (the previous release or the anchor). A ratio is measured version / other version, so a value above 1 means that the measured version is slower.
 
 ### Hard constraints
 
@@ -175,7 +175,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 2.1: Crate with the read and crypto metrics
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: none
 - Objective: `crates/fenmark-bench` measures `crypto/encrypt_10k`, `crypto/decrypt_10k`, `entry/load_day`, `calendar/dates`, `timeline/list`, `search/all_match` and `search/no_match`.
 - Steps:
@@ -190,7 +190,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 2.2: Metrics that write
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.1
 - Objective: The suite also measures `journal/unlock_password`, `journal/open_device_key`, `entry/save_text`, `entry/save_image`, `export/json`, `backup/text` and `backup/images`.
 - Steps:
@@ -207,7 +207,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 2.3: Support for old releases
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.2
 - Objective: The same crate compiles in every release from v0.7.0.
 - Steps:
@@ -226,7 +226,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 3.1: Pair script
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 2.3
 - Objective: One command measures two or three versions and writes one JSON file.
 - Steps:
@@ -245,7 +245,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 3.2: A/A test on the hosted runners
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 3.1
 - Objective: Know which metrics can show a change of 10%.
 - Steps:
@@ -266,7 +266,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 4.1: Publish script
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 3.1
 - Objective: Results reach `gh-pages` without loss when two jobs write together.
 - Steps:
@@ -282,7 +282,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 4.2: Release workflow
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 3.2, 4.1
 - Objective: Each release gets a snapshot automatically.
 - Steps:
@@ -298,7 +298,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 4.3: `master` workflow
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 1.3, 3.2, 4.1
 - Objective: Each push to `master` is compared with the latest release.
 - Steps:
@@ -312,7 +312,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 4.4: Report page
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 3.2, 4.1, 4.2, 4.3
 - Objective: The page shows the long-term development first.
 - Steps:
@@ -327,7 +327,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 4.5: Remove the old benchmarks and update the documentation
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 4.2, 4.3, 4.4
 - Objective: Only the new system stays in the repository.
 - Steps:
@@ -411,6 +411,27 @@ failure forces the plan to adapt, when an unplanned problem is found, or when a 
 deliberately deferred. No entry is needed when execution matches the plan.
 
 No entries yet. The first ID is DEC-001.
+
+### DEC-001 — One commit for the crate
+
+- Date: 2026-12-27
+- Task: 2.1
+- Decision: Tasks 2.1, 2.2 and 2.3 have one commit instead of three.
+- Rationale: The parts were written and checked together; the adapter file touches all of them.
+
+### DEC-002 — Fixtures outside the Criterion closure
+
+- Date: 2026-12-27
+- Task: 3.1
+- Decision: The journals of export/json and journal/* moved out of the closure, and result checks moved into the measured function.
+- Rationale: The first pair run took 17 minutes, because Criterion made these journals again for each sample.
+
+### DEC-003 — Tasks 4.2 to 4.5 before the A/A test
+
+- Date: 2026-12-27
+- Task: 4.2
+- Decision: The workflows, the page and the removal of the old suite are committed before Tasks 1.3 and 3.2 are finished. The branch is rebased after Task 1.3, and Task 3.2 can change the metric groups.
+- Rationale: Tasks 1.3 and 3.2 wait for a push approval. Nothing of the later tasks depends on their result except the groups.
 
 ## Final Verification
 
