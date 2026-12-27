@@ -78,6 +78,12 @@ pub fn cancel_search(state: State<DiaryState>) {
 
 pub use mini_diarium_core::search::{SearchResponse, SearchResult};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SearchAdmission {
+    generation: u64,
+    transition: u64,
+}
+
 /// Full-text search across decrypted entries.
 ///
 /// # Security
@@ -89,23 +95,41 @@ pub async fn search_entries(
     session: EditorSession,
     app: AppHandle,
 ) -> Result<SearchResponse, String> {
+    // Capture admission tokens synchronously before queueing the blocking worker so a
+    // cancellation or job transition arriving while queued still aborts the scan.
+    let admission = admit_search(&app.state::<DiaryState>());
     super::run_blocking(app, move |app| {
-        search_entries_blocking(&app.state::<DiaryState>(), session, &query)
+        run_admitted_search(&app.state::<DiaryState>(), admission, session, &query)
     })
     .await
 }
 
-fn search_entries_blocking(
-    state: &DiaryState,
-    session: EditorSession,
-    query: &str,
-) -> Result<SearchResponse, String> {
+fn admit_search(state: &DiaryState) -> Result<SearchAdmission, String> {
     let generation = state.searches.admit()?;
     let transition = state
         .jobs
         .transitions()
         .ok_or_else(|| "Search cancelled".to_string())?;
-    run_search_with_transition(state, session, generation, transition, query)
+    Ok(SearchAdmission {
+        generation,
+        transition,
+    })
+}
+
+fn run_admitted_search(
+    state: &DiaryState,
+    admission: Result<SearchAdmission, String>,
+    session: EditorSession,
+    query: &str,
+) -> Result<SearchResponse, String> {
+    let admission = admission?;
+    run_search_with_transition(
+        state,
+        session,
+        admission.generation,
+        admission.transition,
+        query,
+    )
 }
 
 pub(crate) fn run_search_with_transition(
@@ -188,5 +212,46 @@ mod tests {
             "Search cancelled"
         );
         assert_ne!(before, state.searches.current());
+    }
+
+    #[test]
+    fn cancellation_between_admission_and_worker_execution_aborts_search() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = DiaryState::new(Default::default(), Default::default(), Default::default());
+        let db =
+            crate::db::create_database_auto(tmp.path().join("diary.db"), &rand::random()).unwrap();
+        let session = EditorSession::try_from(db.session_id().to_string()).unwrap();
+        *state.db.lock().unwrap() = Some(db);
+
+        // Admit before cancellation (mirrors search_entries capturing tokens before run_blocking).
+        let admission = admit_search(&state);
+        assert!(admission.is_ok());
+
+        // Cancel while the worker is still queued.
+        state.searches.cancel();
+
+        // Worker execution must abort with "Search cancelled" rather than scanning.
+        assert_eq!(
+            run_admitted_search(&state, admission, session, "query").unwrap_err(),
+            "Search cancelled"
+        );
+
+        // A freshly admitted search after cancellation succeeds.
+        let fresh = admit_search(&state);
+        assert_eq!(
+            run_admitted_search(&state, fresh, session, "query")
+                .unwrap()
+                .total_matches,
+            0
+        );
+
+        // Admission captured while closed stays rejected even if the closer drops before worker runs.
+        let closed_guard = state.searches.close();
+        let rejected = admit_search(&state);
+        drop(closed_guard);
+        assert_eq!(
+            run_admitted_search(&state, rejected, session, "query").unwrap_err(),
+            "Search cancelled"
+        );
     }
 }
