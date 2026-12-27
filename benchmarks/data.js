@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798347442497,
+  "lastUpdate": 1798379972685,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42638,6 +42638,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 550000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "e79ef4cf8d95f94cf8c4a029659a81b43eeb5a30",
+          "message": "docs(todo): add follow-up items TODO-0209 through TODO-0211 from sign-off review",
+          "timestamp": "2026-12-27T14:58:19+01:00",
+          "tree_id": "34d31cc151f3b259adeea094d3a815a481c6d75c",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/e79ef4cf8d95f94cf8c4a029659a81b43eeb5a30"
+        },
+        "date": 1798379970473,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 52000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
