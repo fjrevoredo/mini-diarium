@@ -2375,8 +2375,12 @@ mod tests {
             Some(db_a.to_str().unwrap()),
             || {},
             || {
+                let replacement = db_a.with_extension("replacement.db");
+                std::fs::write(&replacement, b"replacement-journal-file").unwrap();
+                // Create the replacement before removing `db_a` so Linux ext4/tmpfs cannot
+                // immediately recycle `db_a`'s freed inode for the replacement file.
                 std::fs::remove_file(&db_a).unwrap();
-                std::fs::write(&db_a, b"replacement-journal-file").unwrap();
+                std::fs::rename(&replacement, &db_a).unwrap();
             },
         );
         assert!(out_replace.did_lock);
