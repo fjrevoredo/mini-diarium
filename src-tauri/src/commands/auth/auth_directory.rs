@@ -137,9 +137,31 @@ fn change_diary_directory_inner(
         finish_move(staged_db_path, current_db_path, &new_db_path, move_backups)?;
     }
 
-    // Persist choice and update in-memory state
+    // Persist choice and update in-memory state under the config serialization boundary.
     if let Some(i) = moving {
-        crate::config::save_journals(app_data_dir, &journals, &journals[i].id)?;
+        let moved_id = journals[i].id.clone();
+        let new_path_str = new_dir_path.to_string_lossy().into_owned();
+        let backups_folder = journals[i].backups_folder.clone();
+        crate::config::mutate_journals(app_data_dir, false, |latest, active_id| {
+            let mut matches = latest
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, j)| (j.id == moved_id).then_some(idx));
+            let idx = match (matches.next(), matches.next()) {
+                (Some(idx), None) => idx,
+                (None, _) => return Err("Journal not found".to_string()),
+                (Some(_), Some(_)) => {
+                    return Err("Ambiguous journal ID in configuration".to_string())
+                }
+            };
+            let mut entry = latest.remove(idx);
+            entry.path = new_path_str;
+            entry.backups_folder = backups_folder;
+            crate::config::assign_backup_folder(&mut entry, latest, false)?;
+            latest.insert(idx, entry);
+            *active_id = Some(moved_id);
+            Ok((true, ()))
+        })?;
     } else {
         crate::config::save_diary_dir(app_data_dir, &new_dir_path)?;
     }

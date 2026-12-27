@@ -1,13 +1,152 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[cfg(windows)]
 pub(crate) mod win_atomic;
 
 const CONFIG_FILE: &str = "config.json";
 const MAX_TEMP_ATTEMPTS: usize = 16;
+const ERR_CONFIG_READ: &str = "Could not read the journal configuration";
+
+/// Per-`app_data_dir` serialization lock for `config.json` read-validate-modify-replace
+/// transactions.
+///
+/// # Lock Ordering
+/// Across crates, the global lock order is:
+/// `jobs` -> `backup_ops` -> `db` -> `paths`
+/// and `config_lock` is a leaf lock inside `mini-diarium-core`: a core configuration
+/// transaction never acquires or calls back into any `DiaryState` lock (`jobs`,
+/// `backup_ops`, `db`, `paths`, `inspection`, `recovery`).
+fn config_lock(app_data_dir: &Path) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+    let map = LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = app_data_dir
+        .canonicalize()
+        .unwrap_or_else(|_| app_data_dir.to_path_buf());
+    let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
+    guard
+        .entry(key)
+        .or_insert_with(|| Arc::new(Mutex::new(())))
+        .clone()
+}
+
+/// How [`update_config`] handles a missing `config.json`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MissingConfig {
+    /// First-run creation is permitted. If `config.json` already exists on disk,
+    /// any read or parse error still fails closed.
+    CreateDefault,
+    /// `config.json` must already exist, be readable, and parse cleanly.
+    RequireExisting,
+}
+
+fn find_unique_journal_index(journals: &[JournalConfig], id: &str) -> Result<usize, String> {
+    let mut matches = journals
+        .iter()
+        .enumerate()
+        .filter_map(|(i, j)| (j.id == id).then_some(i));
+    match (matches.next(), matches.next()) {
+        (Some(idx), None) => Ok(idx),
+        (None, _) => Err("Journal not found".to_string()),
+        (Some(_), Some(_)) => Err("Ambiguous journal ID in configuration".to_string()),
+    }
+}
+
+fn find_unique_journal_mut<'a>(
+    journals: &'a mut [JournalConfig],
+    id: &str,
+) -> Result<&'a mut JournalConfig, String> {
+    let idx = find_unique_journal_index(journals, id)?;
+    Ok(&mut journals[idx])
+}
+
+/// Migrates a legacy single-`diary_dir` config into the `journals` list in-place.
+/// Returns `true` if a migration occurred.
+fn migrate_legacy_diary_dir(config: &mut AppConfig) -> bool {
+    if config.journals.is_some() {
+        return false;
+    }
+    let Some(dir) = config.diary_dir.clone() else {
+        return false;
+    };
+    let path = PathBuf::from(&dir);
+    if !path.is_absolute() {
+        return false;
+    }
+    let id = generate_journal_id();
+    let journal = JournalConfig {
+        backups_folder: None,
+        user_backups_dir: None,
+        user_backups_enabled: None,
+        id: id.clone(),
+        name: "My Journal".to_string(),
+        path: dir,
+        auto_key: None,
+        db_filename: None,
+        require_all_auth: None,
+    };
+    config.journals = Some(vec![journal]);
+    config.active_journal_id = Some(id);
+    true
+}
+
+fn read_strict_config_unlocked(app_data_dir: &Path) -> Result<StrictConfig, String> {
+    // Bytes, not `String`: invalid UTF-8 then fails inside `from_slice` while the buffer is
+    // already owned by the zeroizing wrapper.
+    let raw = zeroize::Zeroizing::new(
+        std::fs::read(app_data_dir.join(CONFIG_FILE)).map_err(|_| ERR_CONFIG_READ)?,
+    );
+    let config: AppConfig = serde_json::from_slice(&raw).map_err(|_| ERR_CONFIG_READ)?;
+    Ok(StrictConfig(config))
+}
+
+fn read_config_for_update_unlocked(
+    app_data_dir: &Path,
+    missing: MissingConfig,
+) -> Result<StrictConfig, String> {
+    let path = app_data_dir.join(CONFIG_FILE);
+    match std::fs::read(&path) {
+        Ok(bytes) => {
+            let raw = zeroize::Zeroizing::new(bytes);
+            let config: AppConfig =
+                serde_json::from_slice(&raw).map_err(|_| ERR_CONFIG_READ.to_string())?;
+            Ok(StrictConfig(config))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => match missing {
+            MissingConfig::CreateDefault => Ok(StrictConfig(AppConfig::default())),
+            MissingConfig::RequireExisting => Err(ERR_CONFIG_READ.to_string()),
+        },
+        Err(_) => Err(ERR_CONFIG_READ.to_string()),
+    }
+}
+
+/// Runs a serialized read-validate-modify-replace transaction on `{app_data_dir}/config.json`.
+///
+/// The closure returns `Ok((dirty, value))`. When `dirty` is `true`, the updated configuration
+/// is persisted atomically before releasing the lock. An unreadable or malformed existing file
+/// always fails closed without overwriting disk.
+fn update_config<T, F>(app_data_dir: &Path, missing: MissingConfig, mutate: F) -> Result<T, String>
+where
+    F: FnOnce(&mut AppConfig) -> Result<(bool, T), String>,
+{
+    let lock = config_lock(app_data_dir);
+    let _guard = lock
+        .lock()
+        .map_err(|_| "Configuration lock failed".to_string())?;
+    // Check destination type/symlink/read-only before reading so symlinks are never followed
+    // and non-regular/read-only destinations surface their specific errors.
+    inspect_destination(&app_data_dir.join(CONFIG_FILE))?;
+    let mut cfg = read_config_for_update_unlocked(app_data_dir, missing)?;
+    let (dirty, value) = mutate(&mut cfg.0)?;
+    if dirty {
+        save_config(app_data_dir, &cfg.0)?;
+    }
+    Ok(value)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JournalConfig {
@@ -73,9 +212,10 @@ pub fn generate_journal_id() -> String {
 }
 
 fn load_config(app_data_dir: &Path) -> AppConfig {
-    std::fs::read_to_string(app_data_dir.join(CONFIG_FILE))
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
+    let lock = config_lock(app_data_dir);
+    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    read_strict_config_unlocked(app_data_dir)
+        .map(|mut s| std::mem::take(&mut s.0))
         .unwrap_or_default()
 }
 
@@ -263,53 +403,36 @@ pub fn load_diary_dir(app_data_dir: &Path) -> Option<PathBuf> {
 /// Persists the chosen diary directory to `{app_data_dir}/config.json`.
 /// Merges with any existing config keys so future fields are preserved.
 pub fn save_diary_dir(app_data_dir: &Path, diary_dir: &Path) -> Result<(), String> {
-    let mut config = load_config(app_data_dir);
-    config.diary_dir = Some(
-        diary_dir
-            .to_str()
-            .ok_or("Path is not valid UTF-8")?
-            .to_string(),
-    );
-    save_config(app_data_dir, &config)
+    let dir_str = diary_dir
+        .to_str()
+        .ok_or("Path is not valid UTF-8")?
+        .to_string();
+    update_config(app_data_dir, MissingConfig::CreateDefault, |config| {
+        config.diary_dir = Some(dir_str);
+        Ok((true, ()))
+    })
 }
 
 /// Loads the list of configured journals.
 ///
 /// - If `journals` is present in config, returns it as-is.
 /// - If `journals` is absent but `diary_dir` exists (legacy), auto-migrates by creating
-///   a single journal named "My Journal" and persists the migration.
-/// - If neither exists (fresh install), returns an empty vec.
+///   a single journal named "My Journal" and persists the migration atomically.
+/// - If neither exists (fresh install) or the file is unreadable, returns an empty vec
+///   without overwriting `config.json`.
 pub fn load_journals(app_data_dir: &Path) -> Vec<JournalConfig> {
-    let mut config = load_config(app_data_dir);
-
-    if let Some(journals) = config.journals {
+    let lock = config_lock(app_data_dir);
+    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    let Ok(mut cfg) = read_strict_config_unlocked(app_data_dir) else {
+        return Vec::new();
+    };
+    if let Some(journals) = cfg.0.journals.clone() {
         return journals;
     }
-
-    // Legacy migration: diary_dir set but no journals array
-    if let Some(ref dir) = config.diary_dir {
-        let path = PathBuf::from(dir);
-        if path.is_absolute() {
-            let id = generate_journal_id();
-            let journal = JournalConfig {
-                backups_folder: None,
-                user_backups_dir: None,
-                user_backups_enabled: None,
-                id: id.clone(),
-                name: "My Journal".to_string(),
-                path: dir.clone(),
-                auto_key: None,
-                db_filename: None,
-                require_all_auth: None,
-            };
-            let journals = vec![journal];
-            config.journals = Some(journals.clone());
-            config.active_journal_id = Some(id);
-            let _ = save_config(app_data_dir, &config);
-            return journals;
-        }
+    if migrate_legacy_diary_dir(&mut cfg.0) {
+        let _ = save_config(app_data_dir, &cfg.0);
+        return cfg.0.journals.clone().unwrap_or_default();
     }
-
     Vec::new()
 }
 
@@ -320,16 +443,77 @@ pub fn save_journals(
     journals: &[JournalConfig],
     active_id: &str,
 ) -> Result<(), String> {
-    let mut config = load_config(app_data_dir);
-    config.journals = Some(journals.to_vec());
-    config.active_journal_id = Some(active_id.to_string());
+    update_config(app_data_dir, MissingConfig::CreateDefault, |config| {
+        config.journals = Some(journals.to_vec());
+        config.active_journal_id = Some(active_id.to_string());
 
-    // Keep diary_dir in sync with active journal for backward compat
-    if let Some(active) = journals.iter().find(|j| j.id == active_id) {
-        config.diary_dir = Some(active.path.clone());
-    }
+        // Keep diary_dir in sync with active journal for backward compat
+        if let Some(active) = journals.iter().find(|j| j.id == active_id) {
+            config.diary_dir = Some(active.path.clone());
+        }
+        Ok((true, ()))
+    })
+}
 
-    save_config(app_data_dir, &config)
+/// Runs a serialized mutation over the journal list and active journal ID.
+///
+/// When `allow_create` is `true`, a missing `config.json` starts empty (and legacy
+/// `diary_dir` configs are migrated in-place). When `false`, `config.json` must already
+/// exist and parse cleanly. In both cases, an existing unreadable or malformed file fails
+/// closed without writing.
+pub fn mutate_journals<T, F>(
+    app_data_dir: &Path,
+    allow_create: bool,
+    mutate: F,
+) -> Result<T, String>
+where
+    F: FnOnce(&mut Vec<JournalConfig>, &mut Option<String>) -> Result<(bool, T), String>,
+{
+    let missing = if allow_create {
+        MissingConfig::CreateDefault
+    } else {
+        MissingConfig::RequireExisting
+    };
+    update_config(app_data_dir, missing, |config| {
+        let migrated = migrate_legacy_diary_dir(config);
+        let journals = config.journals.get_or_insert_with(Vec::new);
+        let (changed, value) = mutate(journals, &mut config.active_journal_id)?;
+        if changed || migrated {
+            if let Some(active_id) = config.active_journal_id.as_deref() {
+                if let Some(active) = journals.iter().find(|j| j.id == active_id) {
+                    config.diary_dir = Some(active.path.clone());
+                }
+            }
+            Ok((true, value))
+        } else {
+            Ok((false, value))
+        }
+    })
+}
+
+/// Atomically renames a registered journal under the configuration serialization boundary.
+pub fn rename_journal(app_data_dir: &Path, id: &str, name: String) -> Result<(), String> {
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        let journals = config.journals.as_mut().ok_or("Journal not found")?;
+        let journal = find_unique_journal_mut(journals, id)?;
+        journal.name = name;
+        Ok((true, ()))
+    })
+}
+
+/// Validates and selects `id` as the active journal in one serialized read-validate-write.
+///
+/// Rejects missing or ambiguous IDs and invalid filenames before persisting, and returns
+/// the persisted [`JournalConfig`] so callers can publish in-memory paths without a second read.
+pub fn select_active_journal(app_data_dir: &Path, id: &str) -> Result<JournalConfig, String> {
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        let journals = config.journals.as_mut().ok_or("Journal not found")?;
+        let journal = find_unique_journal_mut(journals, id)?.clone();
+        registered_paths(&journal)?;
+        config.active_journal_id = Some(id.to_string());
+        config.diary_dir = Some(journal.path.clone());
+        Ok((true, journal))
+    })
 }
 
 /// The folder a brand-new journal should be created in when the user has not picked one.
@@ -597,16 +781,12 @@ pub fn user_backups_enabled(dir: &Path, id: Option<&str>) -> bool {
 }
 
 pub fn set_user_backups_enabled(dir: &Path, id: &str, enabled: bool) -> Result<(), String> {
-    let mut cfg = read_strict_config(dir)?;
-    let j = cfg
-        .0
-        .journals
-        .iter_mut()
-        .flatten()
-        .find(|j| j.id == id)
-        .ok_or("Journal not found")?;
-    j.user_backups_enabled = Some(enabled);
-    save_config(dir, &cfg.0)
+    update_config(dir, MissingConfig::RequireExisting, |cfg| {
+        let journals = cfg.journals.as_mut().ok_or("Journal not found")?;
+        let j = find_unique_journal_mut(journals, id)?;
+        j.user_backups_enabled = Some(enabled);
+        Ok((true, ()))
+    })
 }
 
 /// Saves the folder for the user backups of journal `id`, or clears it with `None`.
@@ -616,25 +796,23 @@ pub fn set_user_backups_enabled(dir: &Path, id: &str, enabled: bool) -> Result<(
 /// folder can have taken it in the meantime. The other journals are compared by their
 /// registered default location.
 pub fn set_user_backups_dir(dir: &Path, id: &str, folder: Option<&Path>) -> Result<(), String> {
-    let mut cfg = read_strict_config(dir)?;
-    let journals = cfg.0.journals.get_or_insert_with(Vec::new);
-    let index = journals
-        .iter()
-        .position(|j| j.id == id)
-        .ok_or("Journal not found")?;
-    match folder {
-        Some(folder) => {
-            let text = folder.to_str().ok_or("Path is not valid UTF-8")?;
-            crate::backup::ExternalStore::new(dir, id, folder)?;
-            journals[index].user_backups_dir = Some(text.to_string());
+    update_config(dir, MissingConfig::RequireExisting, |cfg| {
+        let journals = cfg.journals.as_mut().ok_or("Journal not found")?;
+        let index = find_unique_journal_index(journals, id)?;
+        match folder {
+            Some(folder) => {
+                let text = folder.to_str().ok_or("Path is not valid UTF-8")?;
+                crate::backup::ExternalStore::new(dir, id, folder)?;
+                journals[index].user_backups_dir = Some(text.to_string());
+            }
+            None => {
+                let mut journal = journals.remove(index);
+                use_default_store(&mut journal, journals)?;
+                journals.insert(index, journal);
+            }
         }
-        None => {
-            let mut journal = journals.remove(index);
-            use_default_store(&mut journal, journals)?;
-            journals.insert(index, journal);
-        }
-    }
-    save_config(dir, &cfg.0)
+        Ok((true, ()))
+    })
 }
 
 fn use_default_store(journal: &mut JournalConfig, others: &[JournalConfig]) -> Result<(), String> {
@@ -684,37 +862,42 @@ pub fn is_portal_path(path: &str) -> bool {
 }
 
 pub fn strict_journals(dir: &Path) -> Result<Vec<JournalConfig>, String> {
-    if !dir
-        .join(CONFIG_FILE)
-        .try_exists()
-        .map_err(|_| "Could not read the journal configuration")?
-    {
-        return Ok(vec![]);
+    let lock = config_lock(dir);
+    let _guard = lock
+        .lock()
+        .map_err(|_| "Configuration lock failed".to_string())?;
+    let path = dir.join(CONFIG_FILE);
+    match std::fs::read(&path) {
+        Ok(bytes) => {
+            let raw = zeroize::Zeroizing::new(bytes);
+            let cfg: AppConfig =
+                serde_json::from_slice(&raw).map_err(|_| ERR_CONFIG_READ.to_string())?;
+            let strict = StrictConfig(cfg);
+            Ok(strict.journals().to_vec())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(_) => Err(ERR_CONFIG_READ.to_string()),
     }
-    Ok(read_strict_config(dir)?.journals().to_vec())
 }
 
 pub fn repair_backup_folders(dir: &Path) -> Result<(), String> {
-    let mut journals = strict_journals(dir)?;
-    let mut changed = false;
-    for i in 0..journals.len() {
-        let (before, tail) = journals.split_at_mut(i);
-        let j = &mut tail[0];
-        if registered_paths(j).is_err() {
-            continue;
+    update_config(dir, MissingConfig::CreateDefault, |cfg| {
+        let Some(journals) = cfg.journals.as_mut() else {
+            return Ok((false, ()));
+        };
+        let mut changed = false;
+        for i in 0..journals.len() {
+            let (before, tail) = journals.split_at_mut(i);
+            let j = &mut tail[0];
+            if registered_paths(j).is_err() {
+                continue;
+            }
+            let old = j.backups_folder.clone();
+            assign_backup_folder(j, before, false)?;
+            changed |= old != j.backups_folder;
         }
-        let old = j.backups_folder.clone();
-        assign_backup_folder(j, before, false)?;
-        changed |= old != j.backups_folder;
-    }
-    if changed {
-        save_journals(
-            dir,
-            &journals,
-            &load_active_journal_id(dir).unwrap_or_default(),
-        )?;
-    }
-    Ok(())
+        Ok((changed, ()))
+    })
 }
 
 pub fn load_active_journal_id(app_data_dir: &Path) -> Option<String> {
@@ -747,13 +930,11 @@ impl Drop for StrictConfig {
 /// Reads and parses `config.json`, failing closed. The raw JSON buffer is zeroized on every
 /// exit path.
 fn read_strict_config(app_data_dir: &Path) -> Result<StrictConfig, String> {
-    const ERR: &str = "Could not read the journal configuration";
-    // Bytes, not `String`: invalid UTF-8 then fails inside `from_slice` while the buffer is
-    // already owned by the zeroizing wrapper.
-    let raw =
-        zeroize::Zeroizing::new(std::fs::read(app_data_dir.join(CONFIG_FILE)).map_err(|_| ERR)?);
-    let config: AppConfig = serde_json::from_slice(&raw).map_err(|_| ERR)?;
-    Ok(StrictConfig(config))
+    let lock = config_lock(app_data_dir);
+    let _guard = lock
+        .lock()
+        .map_err(|_| "Configuration lock failed".to_string())?;
+    read_strict_config_unlocked(app_data_dir)
 }
 
 /// Reads the legacy `config.json` `require_all_auth` flag of the journal whose database is
@@ -811,49 +992,64 @@ pub fn load_auto_key_for_db_path(
 }
 
 /// Persists just the active journal ID (convenience for switch_journal).
+///
+/// Fails closed if `config.json` is missing, unreadable, malformed, or if `id` does not
+/// match a unique registered journal.
 pub fn save_active_journal_id(app_data_dir: &Path, id: &str) -> Result<(), String> {
-    let mut config = load_config(app_data_dir);
-    config.active_journal_id = Some(id.to_string());
-
-    // Keep diary_dir in sync
-    if let Some(journals) = &config.journals {
-        if let Some(active) = journals.iter().find(|j| j.id == id) {
-            config.diary_dir = Some(active.path.clone());
-        }
-    }
-
-    save_config(app_data_dir, &config)
+    select_active_journal(app_data_dir, id).map(|_| ())
 }
 
 /// Saves the auto_key hex for a specific journal. Pass `None` to clear it.
+///
+/// Fails closed if `config.json` is missing, unreadable, malformed, or if `journal_id`
+/// does not match a unique registered journal.
 pub fn save_journal_auto_key(
     app_data_dir: &Path,
     journal_id: &str,
     auto_key_hex: Option<&str>,
 ) -> Result<(), String> {
-    let mut config = load_config(app_data_dir);
-    if let Some(journals) = config.journals.as_mut() {
-        if let Some(j) = journals.iter_mut().find(|j| j.id == journal_id) {
-            j.auto_key = auto_key_hex.map(|s| s.to_string());
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        let journals = config.journals.as_mut().ok_or("Journal not found")?;
+        let j = find_unique_journal_mut(journals, journal_id)?;
+        j.auto_key = auto_key_hex.map(|s| s.to_string());
+        Ok((true, ()))
+    })
+}
+
+/// Clears `auto_key` for `journal_id` only when its registered database path matches `db_path`.
+pub fn clear_journal_auto_key_for_path(
+    app_data_dir: &Path,
+    journal_id: &str,
+    db_path: &Path,
+) -> Result<(), String> {
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        let journals = config.journals.as_mut().ok_or("Journal not found")?;
+        let j = find_unique_journal_mut(journals, journal_id)?;
+        let (registered_db, _) = registered_paths(j)?;
+        if registered_db != db_path {
+            return Err("Journal path mismatch in configuration".to_string());
         }
-    }
-    save_config(app_data_dir, &config)
+        j.auto_key = None;
+        Ok((true, ()))
+    })
 }
 
 /// Sets or clears the `require_all_auth` flag for a specific journal.
 /// Pass `enabled = true` to require all auth methods; `false` clears the flag.
+///
+/// Fails closed if `config.json` is missing, unreadable, malformed, or if `journal_id`
+/// does not match a unique registered journal.
 pub fn set_journal_require_all_auth(
     app_data_dir: &Path,
     journal_id: &str,
     enabled: bool,
 ) -> Result<(), String> {
-    let mut config = load_config(app_data_dir);
-    if let Some(journals) = config.journals.as_mut() {
-        if let Some(j) = journals.iter_mut().find(|j| j.id == journal_id) {
-            j.require_all_auth = if enabled { Some(true) } else { None };
-        }
-    }
-    save_config(app_data_dir, &config)
+    update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
+        let journals = config.journals.as_mut().ok_or("Journal not found")?;
+        let j = find_unique_journal_mut(journals, journal_id)?;
+        j.require_all_auth = if enabled { Some(true) } else { None };
+        Ok((true, ()))
+    })
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────

@@ -80,27 +80,26 @@ fn parse_private_key_hex(contents: &[u8]) -> Result<Zeroizing<[u8; 32]>, String>
 /// then clear the config.json flag.
 fn migrate_require_all_auth_to_db(db: &crate::db::DatabaseConnection, state: &super::DiaryState) {
     if crate::db::get_db_setting(db, "require_all_auth").is_none() {
-        let active_id = crate::config::load_active_journal_id(&state.app_data_dir);
-        let had_config_flag = active_id
-            .as_ref()
-            .map(|id| {
-                crate::config::load_journals(&state.app_data_dir)
-                    .iter()
-                    .any(|j| j.id == *id && j.require_all_auth.unwrap_or(false))
-            })
-            .unwrap_or(false);
+        let Ok(paths) = state.paths() else {
+            return;
+        };
+        let had_config_flag = crate::config::load_legacy_require_all_auth_for_db_path(
+            &state.app_data_dir,
+            &paths.db_path,
+        )
+        .unwrap_or(false);
 
         if had_config_flag {
             if let Err(e) = crate::db::set_db_setting(db, "require_all_auth", "true") {
                 warn!("Failed to migrate require_all_auth to db_settings: {}", e);
             } else {
                 info!("Migrated require_all_auth from config.json to db_settings");
-                if let Some(id) = active_id {
-                    let _ = crate::config::set_journal_require_all_auth(
-                        &state.app_data_dir,
-                        &id,
-                        false,
-                    );
+                if let Some(id) = paths.journal_id.as_deref() {
+                    if let Err(e) =
+                        crate::config::set_journal_require_all_auth(&state.app_data_dir, id, false)
+                    {
+                        warn!("Failed to clear legacy require_all_auth in config: {}", e);
+                    }
                 }
             }
         }

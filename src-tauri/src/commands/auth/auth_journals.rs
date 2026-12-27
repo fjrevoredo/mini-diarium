@@ -69,8 +69,7 @@ pub fn list_journals(state: State<DiaryState>) -> Result<Vec<JournalInfo>, Strin
 }
 
 fn selectable_paths(app: &Path, journal: &JournalConfig) -> Result<super::JournalPaths, String> {
-    let (db, user) = config::registered_paths(journal)?;
-    super::JournalPaths::build(app, db, user, Some(journal.id.clone()))
+    super::JournalPaths::from_journal(app, journal)
 }
 
 /// The active journal's id, or `None` unless its filename and journal key are valid
@@ -220,45 +219,45 @@ pub(crate) fn register_journal(
     auto_key: Option<String>,
     app_data_dir: &std::path::Path,
 ) -> Result<JournalInfo, String> {
-    let dir = Path::new(&path);
-    validate_registration(app_data_dir, dir, db_filename.as_deref())?;
+    validate_registration(app_data_dir, Path::new(&path), db_filename.as_deref())?;
 
-    let mut journals = config::strict_journals(app_data_dir)?;
+    let journal = config::mutate_journals(app_data_dir, true, |journals, active_id| {
+        let dir = Path::new(&path);
+        let new_db = effective_db_filename(db_filename.as_deref());
+        // Two entries pointing at one database is a broken flow, not a second journal: unlocking
+        // the newcomer asks for the *first* journal's password under the second journal's name.
+        // The message must not start with "Failed to …" — mapTauriError buckets that as a
+        // filesystem-permissions failure.
+        if journals.iter().any(|j| {
+            same_directory(Path::new(&j.path), dir)
+                && same_db_filename(effective_db_filename(j.db_filename.as_deref()), new_db)
+        }) {
+            return Err("Journal is already in your list".to_string());
+        }
 
-    // Two entries pointing at one database is a broken flow, not a second journal: unlocking
-    // the newcomer asks for the *first* journal's password under the second journal's name.
-    // The message must not start with "Failed to …" — mapTauriError buckets that as a
-    // filesystem-permissions failure.
-    let new_db = effective_db_filename(db_filename.as_deref());
-    if journals.iter().any(|j| {
-        same_directory(Path::new(&j.path), dir)
-            && same_db_filename(effective_db_filename(j.db_filename.as_deref()), new_db)
-    }) {
-        return Err("Journal is already in your list".to_string());
-    }
+        let id = config::generate_journal_id();
+        let mut journal = JournalConfig {
+            backups_folder: None,
+            user_backups_dir: None,
+            user_backups_enabled: None,
+            id: id.clone(),
+            name,
+            path,
+            auto_key,
+            // Only the exact default is stored as `None`: on a case-sensitive filesystem
+            // `Diary.db` is a different file, so folding it into the default would rewrite it.
+            db_filename: db_filename.filter(|s| s != "diary.db"),
+            require_all_auth: None,
+        };
+        config::assign_backup_folder(&mut journal, journals, true)?;
+        journals.push(journal.clone());
 
-    let id = config::generate_journal_id();
-    let mut journal = JournalConfig {
-        backups_folder: None,
-        user_backups_dir: None,
-        user_backups_enabled: None,
-        id: id.clone(),
-        name,
-        path,
-        auto_key,
-        // Only the exact default is stored as `None`: on a case-sensitive filesystem
-        // `Diary.db` is a different file, so folding it into the default would rewrite it.
-        db_filename: db_filename.filter(|s| s != "diary.db"),
-        require_all_auth: None,
-    };
-    config::assign_backup_folder(&mut journal, &journals, true)?;
-    journals.push(journal.clone());
-
-    // Use existing active_id if set and non-empty; otherwise promote the new journal.
-    let active_id = config::load_active_journal_id(app_data_dir)
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| id.clone());
-    config::save_journals(app_data_dir, &journals, &active_id)?;
+        // Use existing active_id if set and non-empty; otherwise promote the new journal.
+        if active_id.as_deref().is_none_or(str::is_empty) {
+            *active_id = Some(id);
+        }
+        Ok((true, journal))
+    })?;
 
     info!("Journal added");
     Ok(JournalInfo::from(&journal))
@@ -349,35 +348,43 @@ pub fn get_default_journal_dir(
 }
 
 fn remove_journal_inner(id: String, state: &DiaryState) -> Result<(), String> {
-    let mut journals = config::strict_journals(&state.app_data_dir)?;
-
-    let idx = journals
-        .iter()
-        .position(|j| j.id == id)
-        .ok_or("Journal not found")?;
-
-    journals.remove(idx);
     let app = &state.app_data_dir;
-    let active_id = config::load_active_journal_id(app);
-    if !is_selected(state, &id, active_id.as_deref())? {
-        return config::save_journals(app, &journals, active_id.as_deref().unwrap_or_default());
-    }
+    let current_journal_id = state.paths()?.journal_id;
+    let next = config::mutate_journals(app, false, |journals, active_id| {
+        let mut matches = journals
+            .iter()
+            .enumerate()
+            .filter_map(|(i, j)| (j.id == id).then_some(i));
+        let idx = match (matches.next(), matches.next()) {
+            (Some(i), None) => i,
+            (None, _) => return Err("Journal not found".to_string()),
+            (Some(_), Some(_)) => return Err("Ambiguous journal ID in configuration".to_string()),
+        };
 
-    // An invalid replacement must return the user to the picker, even if
-    // other journals remain registered.
-    let next = match journals.first().and_then(|j| selectable_paths(app, j).ok()) {
-        Some(paths) => paths,
-        None => {
-            let (db, user) = DiaryState::placeholder_paths(app);
-            super::JournalPaths::build(app, db, user, None)?
+        journals.remove(idx);
+        let was_selected = current_journal_id.as_deref() == Some(id.as_str())
+            || active_id.as_deref() == Some(id.as_str());
+        if !was_selected {
+            return Ok((true, None));
         }
-    };
-    config::save_journals(
-        app,
-        &journals,
-        next.journal_id.as_deref().unwrap_or_default(),
-    )?;
-    state.publish(next)
+
+        // An invalid replacement must return the user to the picker, even if
+        // other journals remain registered.
+        let replacement = match journals.first().and_then(|j| selectable_paths(app, j).ok()) {
+            Some(paths) => paths,
+            None => {
+                let (db, user) = DiaryState::placeholder_paths(app);
+                super::JournalPaths::build(app, db, user, None)?
+            }
+        };
+        *active_id = Some(replacement.journal_id.clone().unwrap_or_default());
+        Ok((true, Some(replacement)))
+    })?;
+
+    if let Some(paths) = next {
+        state.publish(paths)?;
+    }
+    Ok(())
 }
 
 const ERR_WAITING_NOT_CONFIRMED: &str = "Backups that wait on this device were not confirmed";
@@ -529,16 +536,7 @@ fn rename_journal_inner(
     name: String,
     app_data_dir: &std::path::Path,
 ) -> Result<(), String> {
-    let mut journals = config::load_journals(app_data_dir);
-    let journal = journals
-        .iter_mut()
-        .find(|j| j.id == id)
-        .ok_or("Journal not found")?;
-    journal.name = name;
-
-    let active_id = config::load_active_journal_id(app_data_dir).unwrap_or_default();
-    config::save_journals(app_data_dir, &journals, &active_id)?;
-
+    config::rename_journal(app_data_dir, &id, name)?;
     info!("Journal renamed");
     Ok(())
 }
@@ -554,14 +552,9 @@ pub(crate) fn switch_journal_inner(id: String, state: &DiaryState) -> Result<(),
         .backup_ops
         .lock()
         .map_err(|_| "Journal state lock failed")?;
-    let journals = config::load_journals(&state.app_data_dir);
-    let journal = journals
-        .iter()
-        .find(|j| j.id == id)
-        .ok_or("Journal not found")?;
-    let next = selectable_paths(&state.app_data_dir, journal)?;
-    // Persist active journal id
-    config::save_active_journal_id(&state.app_data_dir, &id)?;
+    // Single serialized read-validate-write; publish in-memory paths only after persistence.
+    let journal = config::select_active_journal(&state.app_data_dir, &id)?;
+    let next = selectable_paths(&state.app_data_dir, &journal)?;
     state.publish(next)?;
     info!("Switched to journal");
     Ok(())
@@ -1572,5 +1565,158 @@ mod tests {
         let (selected, db, backups) = startup_journal_paths(&env.app_dir, Some(dir.clone()));
         assert_eq!(selected, dir);
         assert_eq!((db, backups), config::journal_db_paths(&dir, None).unwrap());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn switch_denied_read_preserves_config_selection_and_local_key_access() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let env = make_test_env("switch_denied_read");
+        let dir_a = make_journal_dir(&env, "local_a");
+        let dir_b = make_journal_dir(&env, "pass_b");
+
+        let key_bytes = [0x42u8; 32];
+        let key_hex = hex::encode(key_bytes);
+        let j_a = register_journal(
+            "Local A".into(),
+            dir_a.to_str().unwrap().into(),
+            None,
+            Some(key_hex),
+            &env.app_dir,
+        )
+        .unwrap();
+        let j_b = add_journal_inner(
+            "Pass B".into(),
+            dir_b.to_str().unwrap().into(),
+            None,
+            &env.app_dir,
+        )
+        .unwrap();
+
+        // Create real encrypted databases + a verified backup of A.
+        let db_a = dir_a.join("diary.db");
+        let db_b = dir_b.join("diary.db");
+        let backups_a = dir_a.join("backups").join("diary");
+        let safety_a = env.app_dir.join("safety").join(&j_a.id);
+        let safety_b = env.app_dir.join("safety").join(&j_b.id);
+        {
+            let conn_a = crate::db::create_database_auto(&db_a, &key_bytes).unwrap();
+            let entry = crate::db::DiaryEntry {
+                id: 0,
+                date: "2026-12-27".into(),
+                title: "A".into(),
+                text: "<p>alpha-key</p>".into(),
+                word_count: 1,
+                date_created: "2026-12-27T00:00:00Z".into(),
+                date_updated: "2026-12-27T00:00:00Z".into(),
+                metadata: None,
+                locked: false,
+            };
+            crate::db::insert_entry(&conn_a, &entry).unwrap();
+            let ctx = crate::backup::BackupContext::fixture(&db_a, &backups_a, None);
+            crate::backup::create_snapshot(&conn_a, &ctx, crate::backup::SnapshotTrigger::Manual)
+                .unwrap();
+        }
+        {
+            let conn_b = crate::db::create_database(&db_b, "secret-b".into()).unwrap();
+            let entry = crate::db::DiaryEntry {
+                id: 0,
+                date: "2026-12-27".into(),
+                title: "B".into(),
+                text: "<p>bravo-pass</p>".into(),
+                word_count: 1,
+                date_created: "2026-12-27T00:00:00Z".into(),
+                date_updated: "2026-12-27T00:00:00Z".into(),
+                metadata: None,
+                locked: false,
+            };
+            crate::db::insert_entry(&conn_b, &entry).unwrap();
+        }
+
+        switch_journal_inner(j_a.id.clone(), &env.state).unwrap();
+        let cfg_path = env.app_dir.join("config.json");
+        let before_bytes = std::fs::read(&cfg_path).unwrap();
+        let before_paths = env.state.paths().unwrap();
+
+        // Inject a Windows sharing violation (OS error 32) on config.json during switch.
+        let lock_handle = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&cfg_path)
+            .unwrap();
+        let err = switch_journal_inner(j_b.id.clone(), &env.state).unwrap_err();
+        assert!(err.contains("Could not read"), "unexpected err: {err}");
+        // Verify the fault actually prevented reading config.json.
+        assert_eq!(
+            std::fs::read(&cfg_path).unwrap_err().raw_os_error(),
+            Some(32)
+        );
+        drop(lock_handle);
+
+        // Config bytes and in-memory selection must be completely unchanged.
+        assert_eq!(std::fs::read(&cfg_path).unwrap(), before_bytes);
+        assert_eq!(env.state.paths().unwrap(), before_paths);
+
+        // Both journals and A's backup must still open and decrypt.
+        let loaded_key = config::load_auto_key_for_db_path(&env.app_dir, &db_a)
+            .unwrap()
+            .expect("local key must survive");
+        let reopened_a = crate::db::open_database_auto(&db_a, &loaded_key, &safety_a).unwrap();
+        assert_eq!(
+            crate::db::get_entries_by_date(&reopened_a, "2026-12-27").unwrap()[0].text,
+            "<p>alpha-key</p>"
+        );
+        let reopened_b = crate::db::open_database(&db_b, "secret-b".into(), &safety_b).unwrap();
+        assert_eq!(
+            crate::db::get_entries_by_date(&reopened_b, "2026-12-27").unwrap()[0].text,
+            "<p>bravo-pass</p>"
+        );
+        let snapshots = crate::backup::list_snapshots(&backups_a).unwrap();
+        assert_eq!(snapshots.len(), 1);
+        let snap_conn = crate::db::open_database_auto(
+            backups_a.join(&snapshots[0].file_name),
+            &loaded_key,
+            &safety_a,
+        )
+        .unwrap();
+        assert_eq!(
+            crate::db::get_entries_by_date(&snap_conn, "2026-12-27").unwrap()[0].text,
+            "<p>alpha-key</p>"
+        );
+    }
+
+    #[test]
+    fn external_store_lookup_failure_preserves_prior_selection() {
+        let env = make_test_env("ext_lookup_fail");
+        let dir = make_journal_dir(&env, "journal");
+        let ext_dir = make_journal_dir(&env, "external_backups");
+        let j = add_journal_inner(
+            "Ext".into(),
+            dir.to_str().unwrap().into(),
+            None,
+            &env.app_dir,
+        )
+        .unwrap();
+        config::set_user_backups_dir(&env.app_dir, &j.id, Some(&ext_dir)).unwrap();
+        switch_journal_inner(j.id.clone(), &env.state).unwrap();
+
+        let prior = env.state.paths().unwrap();
+        assert!(prior.external.is_some(), "external store must be active");
+
+        // Corrupt config.json so JournalPaths::build fails its external-store lookup.
+        std::fs::write(env.app_dir.join("config.json"), b"{ broken").unwrap();
+        let err = env
+            .state
+            .select_paths(
+                prior.db_path.clone(),
+                prior.user_backups.clone(),
+                Some(j.id.clone()),
+            )
+            .unwrap_err();
+        assert!(err.contains("Could not read"), "unexpected err: {err}");
+
+        // Prior external backup selection must survive untouched.
+        assert_eq!(env.state.paths().unwrap(), prior);
     }
 }

@@ -182,8 +182,13 @@ pub(crate) fn remove_auth_method_inner<'a>(
 
     // Clean up auto_key in config when an auto slot is removed
     if slot_type == "auto" {
-        if let Some(active_id) = crate::config::load_active_journal_id(&state.app_data_dir) {
-            let _ = crate::config::save_journal_auto_key(&state.app_data_dir, &active_id, None);
+        let paths = state.paths()?;
+        if let Some(journal_id) = paths.journal_id.as_deref() {
+            crate::config::clear_journal_auto_key_for_path(
+                &state.app_data_dir,
+                journal_id,
+                &paths.db_path,
+            )?;
         }
     }
 

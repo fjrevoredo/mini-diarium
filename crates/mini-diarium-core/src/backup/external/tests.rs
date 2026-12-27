@@ -881,6 +881,7 @@ fn damaged_config_removes_no_orphans() {
     assert!(clean_unregistered(&f.app).is_err());
     assert!(f.store.outbox().exists());
 
+    fs::remove_file(&config).unwrap();
     save_journals(&f.app, &[f.journal()], ID).unwrap();
     clean_unregistered(&f.app).unwrap();
     assert!(f.store.outbox().exists());

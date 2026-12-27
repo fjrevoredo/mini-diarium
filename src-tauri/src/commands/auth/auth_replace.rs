@@ -393,6 +393,8 @@ mod tests {
         let err = commit_key_file_replacement(request, &s.state).unwrap_err();
         assert!(err.contains(policy), "got {err:?}");
 
+        // Remove the intentionally corrupted file before re-seeding a valid config fixture.
+        std::fs::remove_file(s.state.app_data_dir.join("config.json")).unwrap();
         write_config(&s.state, &s.db_path, None);
         let request = prepare();
         write_config(&s.state, &s.db_path, Some(true));

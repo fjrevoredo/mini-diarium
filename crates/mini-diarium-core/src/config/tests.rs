@@ -1201,22 +1201,36 @@ fn test_save_config_replace_failure_preserves_existing_keys_and_cleans_temp_file
         let sid = win_atomic::current_user_sid_string().unwrap();
         let original_dacl = win_atomic::read_dacl_sddl(&config_path).unwrap();
         // Grant read-only access (FR) and deny write (FW) via DACL (without FILE_ATTRIBUTE_READONLY,
-        // so this exercises ReplaceFileW's own ACL enforcement rather than inspect_destination).
+        // so this exercises both strict-read fail-closed behavior and ReplaceFileW's ACL enforcement).
         // The file owner retains implicit WRITE_DAC to restore the original DACL afterwards.
         let restricted = format!("D:P(D;;FW;;;{sid})(A;;FR;;;{sid})");
         win_atomic::set_dacl_sddl(&config_path, &restricted).unwrap();
 
-        let err = save_journals(
+        let save_err = save_journals(
             dir,
             &[local_only_journal(dir, "j1", "AclFail", &"bb".repeat(32))],
             "j1",
+        )
+        .unwrap_err();
+        let replace_err = write_config_atomic_with(
+            dir,
+            b"{\"journals\":[{\"id\":\"j1\",\"name\":\"AclFail\"}]}",
+            write_and_sync_file,
+            replace_config_file,
         )
         .unwrap_err();
 
         // Restore original DACL before assertions so cleanup always succeeds.
         win_atomic::set_dacl_sddl(&config_path, &original_dacl).unwrap();
 
-        assert!(err.contains("Failed to replace config"), "got: {err}");
+        assert!(
+            save_err.contains("Could not read") || save_err.contains("Failed to replace config"),
+            "got: {save_err}"
+        );
+        assert!(
+            replace_err.contains("Failed to replace config"),
+            "got: {replace_err}"
+        );
         assert!(fs::read(&config_path).unwrap() == original);
         assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
     }
@@ -1326,4 +1340,120 @@ fn test_windows_replace_file_recovers_from_partial_failure_1176_and_1177() {
     assert!(!backup2.exists(), "backup must be restored back to dest");
     fs::remove_file(&temp2).unwrap();
     assert_eq!(dir_entry_names(dir), vec![CONFIG_FILE]);
+}
+
+#[test]
+fn test_malformed_and_missing_config_never_overwritten_by_defaults() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let cfg_path = dir.join(CONFIG_FILE);
+
+    // RequireExisting writers fail when config.json does not exist and create nothing.
+    assert!(save_active_journal_id(dir, "j1").is_err());
+    assert!(save_journal_auto_key(dir, "j1", Some(&"aa".repeat(32))).is_err());
+    assert!(set_journal_require_all_auth(dir, "j1", true).is_err());
+    assert!(rename_journal(dir, "j1", "New".into()).is_err());
+    assert!(set_user_backups_enabled(dir, "j1", false).is_err());
+    assert!(!cfg_path.exists());
+
+    // Malformed config.json is never overwritten by any writer (including CreateDefault writers).
+    let broken = b"{ \"journals\": [ broken";
+    fs::write(&cfg_path, broken).unwrap();
+    assert!(save_active_journal_id(dir, "j1").is_err());
+    assert!(save_journal_auto_key(dir, "j1", Some(&"aa".repeat(32))).is_err());
+    assert!(set_journal_require_all_auth(dir, "j1", false).is_err());
+    assert!(rename_journal(dir, "j1", "New".into()).is_err());
+    assert!(set_user_backups_enabled(dir, "j1", false).is_err());
+    assert!(save_journals(
+        dir,
+        &[local_only_journal(dir, "j1", "A", &"aa".repeat(32))],
+        "j1"
+    )
+    .is_err());
+    assert!(save_diary_dir(dir, dir).is_err());
+    assert_eq!(fs::read(&cfg_path).unwrap(), broken);
+}
+
+#[test]
+fn test_missing_ambiguous_ids_and_mismatched_path_rejected_without_mutation() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let key = "ab".repeat(32);
+    let j1 = local_only_journal(dir, "j1", "One", &key);
+    save_journals(dir, std::slice::from_ref(&j1), "j1").unwrap();
+    let before = fs::read(dir.join(CONFIG_FILE)).unwrap();
+
+    // Missing ID rejected everywhere.
+    assert!(save_active_journal_id(dir, "missing").is_err());
+    assert!(save_journal_auto_key(dir, "missing", None).is_err());
+    assert!(set_journal_require_all_auth(dir, "missing", true).is_err());
+    assert!(rename_journal(dir, "missing", "Nope".into()).is_err());
+    assert!(clear_journal_auto_key_for_path(dir, "missing", &dir.join("diary.db")).is_err());
+    // Mismatched path rejected, preserving key.
+    assert!(clear_journal_auto_key_for_path(dir, "j1", &dir.join("other.db")).is_err());
+    assert_eq!(fs::read(dir.join(CONFIG_FILE)).unwrap(), before);
+
+    // Duplicate/ambiguous IDs rejected everywhere.
+    save_journals(dir, &[j1.clone(), j1], "j1").unwrap();
+    let dup_before = fs::read(dir.join(CONFIG_FILE)).unwrap();
+    assert!(save_active_journal_id(dir, "j1").is_err());
+    assert!(save_journal_auto_key(dir, "j1", None).is_err());
+    assert!(rename_journal(dir, "j1", "Dup".into()).is_err());
+    assert!(set_user_backups_enabled(dir, "j1", false).is_err());
+    assert_eq!(fs::read(dir.join(CONFIG_FILE)).unwrap(), dup_before);
+}
+
+#[test]
+fn test_concurrent_rename_and_backup_prefs_preserve_all_fields() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
+    let key = "cd".repeat(32);
+    let j1 = local_only_journal(&dir, "j1", "Initial", &key);
+    let j2 = local_only_journal(&dir, "j2", "Second", &"ef".repeat(32));
+    save_journals(&dir, &[j1, j2], "j1").unwrap();
+
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let d1 = dir.clone();
+    let tx1 = done_tx.clone();
+    let t1 = std::thread::spawn(move || {
+        for i in 0..20 {
+            rename_journal(&d1, "j1", format!("Renamed-{i}")).unwrap();
+        }
+        tx1.send("rename").unwrap();
+    });
+    let d2 = dir.clone();
+    let tx2 = done_tx.clone();
+    let t2 = std::thread::spawn(move || {
+        for i in 0..20 {
+            set_user_backups_enabled(&d2, "j1", i % 2 == 0).unwrap();
+        }
+        tx2.send("prefs").unwrap();
+    });
+    let d3 = dir.clone();
+    let t3 = std::thread::spawn(move || {
+        for _ in 0..20 {
+            select_active_journal(&d3, "j2").unwrap();
+            select_active_journal(&d3, "j1").unwrap();
+        }
+        done_tx.send("switch").unwrap();
+    });
+
+    // Bounded timeout detects lock inversion / deadlock.
+    for _ in 0..3 {
+        done_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("concurrent config updates deadlocked");
+    }
+    t1.join().unwrap();
+    t2.join().unwrap();
+    t3.join().unwrap();
+
+    let final_journals = strict_journals(&dir).unwrap();
+    assert_eq!(final_journals.len(), 2);
+    let f1 = final_journals.iter().find(|j| j.id == "j1").unwrap();
+    let f2 = final_journals.iter().find(|j| j.id == "j2").unwrap();
+    assert_eq!(f1.name, "Renamed-19");
+    assert_eq!(f1.user_backups_enabled, Some(false));
+    assert_eq!(f1.auto_key.as_deref(), Some(key.as_str()));
+    assert_eq!(f2.auto_key.as_deref(), Some("ef".repeat(32).as_str()));
 }

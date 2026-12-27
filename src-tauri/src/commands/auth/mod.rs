@@ -33,6 +33,24 @@ pub(crate) struct JournalPaths {
 }
 
 impl JournalPaths {
+    pub(crate) fn from_journal(
+        app: &Path,
+        journal: &crate::config::JournalConfig,
+    ) -> Result<Self, String> {
+        let (db_path, user_backups) = crate::config::registered_paths(journal)?;
+        let journal_key = crate::backup::journal_key(Some(&journal.id))?;
+        let safety_backups = app.join("safety").join(&journal_key);
+        let external = crate::config::external_store(app, journal);
+        Ok(Self {
+            journal_id: Some(journal.id.clone()),
+            journal_key,
+            db_path,
+            user_backups,
+            external,
+            safety_backups,
+        })
+    }
+
     fn build(
         app: &Path,
         db_path: PathBuf,
@@ -45,11 +63,18 @@ impl JournalPaths {
             crate::backup::journal_key(journal_id.as_deref())?
         };
         let safety_backups = app.join("safety").join(&journal_key);
-        let external = journal_id.as_deref().and_then(|id| {
-            let journals = crate::config::strict_journals(app).unwrap_or_default();
-            let journal = journals.iter().find(|j| j.id == id)?;
-            crate::config::external_store(app, journal)
-        });
+        let external = match journal_id.as_deref() {
+            Some(id) => {
+                // Propagate config read errors rather than falling back to None, which would
+                // silently drop the user's selected external backup store.
+                let journals = crate::config::strict_journals(app)?;
+                journals
+                    .iter()
+                    .find(|j| j.id == id)
+                    .and_then(|journal| crate::config::external_store(app, journal))
+            }
+            None => None,
+        };
         Ok(Self {
             journal_id,
             journal_key,
@@ -88,7 +113,13 @@ impl JournalPaths {
     }
 }
 
-/// Shared state for the database connection
+/// Shared state for the database connection.
+///
+/// # Cross-Crate Lock Ordering
+/// Global lock acquisition order across `src-tauri` and `mini-diarium-core`:
+/// `jobs` -> `backup_ops` -> `db` -> `paths`
+/// Core's per-directory `config.json` lock (`config::config_lock`) is a leaf lock and never
+/// calls back into any `DiaryState` lock.
 pub struct DiaryState {
     pub(crate) searches: super::search::SearchGeneration,
     pub(crate) jobs: super::jobs::Jobs,
