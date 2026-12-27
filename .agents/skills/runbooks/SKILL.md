@@ -34,6 +34,7 @@ This library is manual-first. Do not guess a runbook when the user's request doe
 | `diagram-maintainer` | Updating and validating Mermaid or D2 documentation diagrams | `skills/diagram-maintainer/ENTRY.md` |
 | `grilling` | Interviewing a user relentlessly toward shared understanding via design-tree rounds, then optionally recording an ADR | `skills/grilling/ENTRY.md` |
 | `implementation-review` | Reviewing a completed implementation against its plan and validations | `skills/implementation-review/ENTRY.md` |
+| `installed-app-tests` | Agent-driven tests of the real installers on macOS, Linux, and Windows | `skills/installed-app-tests/ENTRY.md` |
 | `integrate-stale-pr` | Manually integrating an external PR that can no longer merge cleanly | `skills/integrate-stale-pr/ENTRY.md` |
 | `pre-release` | Running the pre-release checklist before tagging | `skills/pre-release/ENTRY.md` |
 | `release` | Running an explicitly requested release through channel verification | `skills/release/ENTRY.md` |

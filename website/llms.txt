@@ -32,7 +32,7 @@
 ## Canonical Pages
 
 - [Compare](https://fenmark.app/compare/): Feature comparison of Fenmark vs. Day One, Notion, Obsidian, Standard Notes, and other journal apps.
-- [Privacy Policy](https://fenmark.app/privacy/): Fenmark's privacy policy: no telemetry, no cloud storage, no analytics.
+- [Privacy Policy](https://fenmark.app/privacy/): Fenmark's privacy policy: the app has no telemetry, no cloud storage and no analytics.
 - [Encrypted Journal App Guide](https://fenmark.app/encrypted-journal/): A direct overview of what an encrypted journal app should do, how Fenmark handles offline storage, and why local-first ownership matters.
 - [Newsletter](https://fenmark.app/newsletter/): Fenmark's email newsletter: occasional new releases, milestones, and launch news for the encrypted offline journal app. No spam, unsubscribe anytime.
 - [Donate](https://fenmark.app/donate/): Ways to support Fenmark: Ko-fi, Monero, Bitcoin, and Bitcoin over Lightning.

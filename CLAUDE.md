@@ -77,7 +77,7 @@ Static marketing site — plain HTML/CSS/JS. Deploy via Coolify using `website/d
 **Blog posts:** Write `posts-src/YYYY-MM-DD-slug.md`, then run `bun run website:build-static`. Never hand-craft HTML in `blog/`. See [website/CLAUDE.md](website/CLAUDE.md) for the full workflow.
 **Docs pages:** Edit `docs-src/NN-slug.md`, then run `bun run website:build-static`. Never hand-craft HTML in `docs/` — all files there are generated output.
 **Docs are the authoritative user reference:** `website/docs-src/` is the primary source of truth for how every user-facing feature works — for both users and agents auditing feature behavior. After adding, changing, or removing any user-facing feature, update the relevant `docs-src/` file in the same task. Stale docs are a bug.
-**SEO/GEO + growth:** strategy, keyword map, status, action plan, and growth/distribution material live in `docs/seo/` (start at [docs/seo/README.md](docs/seo/README.md)).
+**Marketing:** the SEO/GEO strategy, keyword map, both SEO skills, the newsletter archive and the demo video source live in the maintainer's private repository, normally checked out at `../fenmark-marketing` (start at its `README.md`). Do not add marketing plans or performance data here.
 
 ## Command Registry
 

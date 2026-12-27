@@ -14,7 +14,7 @@ TODO entry format:
 - After creating a new TODO, update the `Latest TODO ID` marker to reflect the new highest ID
 - Use the `todo-manager` skill (`.agents/skills/todo-manager/`) for creation, tracking, archival, and validation
 
-**Latest TODO ID: TODO-0203** — next new TODO should be TODO-0204
+**Latest TODO ID: TODO-0207** — next new TODO should be TODO-0208
 
 ---
 
@@ -22,6 +22,7 @@ TODO entry format:
 
 - [ ] **TODO-0109: Sign the Windows installers with the production certificate** — The released installers carry the SignPath **test** certificate, which Windows does not trust (checked on the v0.10.1 `.exe`). Blocked: SignPath must issue the production certificate. The maintainer asked; SignPath said that they check the approval, and then did not answer again. Next step: a reminder. Acceptance: a release build has a trusted signature, and `docs/releasing/RELEASING.md` records the change. [Detail](TODO_EXTRA.md#todo-0109-01-sign-the-windows-installers-with-the-production-certificate)
 - [ ] **TODO-0198: Make journals outside the Flatpak sandbox open reliably (#370)** — On Flathub, a journal in the home folder or on a USB drive must open again after a restart. On hold (maintainer): the work stays on the branch `handover/issue-370-flatpak-repro` until it is clear if Flathub approves the permissions. [Detail](TODO_EXTRA.md#todo-0198-01-make-journals-outside-the-flatpak-sandbox-open-reliably-370)
+- [ ] **TODO-0205: Show a backup failure when the folder cannot be written** — If Fenmark cannot create or write the backup folder, the Backups panel still says that backups work or will start. For 0.11.1. Acceptance: the panel shows the last failure on every system, also after a restart, for a missing, read-only and full folder. [Detail](TODO_EXTRA.md#todo-0205-01-show-a-backup-failure-when-the-folder-cannot-be-written)
 - [ ] **TODO-0176: Keep backups and configuration consistent when a journal move fails** — `relocate_backups` removes the old backup folder before the last steps of the move, so a later failure separates the backups from the journal. Acceptance: a failed move leaves the backups where the app looks for them, and an unreachable source is reported. [Detail](TODO_EXTRA.md#todo-0176-01-keep-backups-and-configuration-consistent-when-a-journal-move-fails)
 - [ ] **TODO-0155: Finish the rename to Fenmark (Stage 1)** — The app, the website and all store names show Fenmark. Left from the [plan](../plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md): the rollout notice (4.6), the CHANGELOG lines per store (7.3), cleanup (7.4) and the final verification (7.5). [Detail](TODO_EXTRA.md#todo-0155-01-finish-the-rename-to-fenmark-stage-1)
 - [ ] **TODO-0008: Cursor is too tall after Shift+Enter (#118)** — After a soft line break, the text cursor is too tall from the second line on. Enter alone works. Reported on macOS (v0.4.20) and on Pop!_OS (v0.6.6). Possible cause: a `line-height` or font mismatch at the `<br>` in `src/styles/editor.css`. [Detail](TODO_EXTRA.md#todo-0008-01-cursor-is-too-tall-after-shiftenter-118)
@@ -36,6 +37,8 @@ No open items.
 
 ## Medium Priority
 
+- [ ] **TODO-0206: Markdown export with pictures on Flatpak** — With default permissions, a Markdown export with pictures or attachments fails, because the document portal refuses the `assets` folder. For 0.11.1. Acceptance: it works without extra permissions, asks before it replaces files, and the note in `05-export.md` is removed. [Detail](TODO_EXTRA.md#todo-0206-01-markdown-export-with-pictures-on-flatpak)
+- [ ] **TODO-0207: Add "Save a copy…" for a backup** — Save a selected backup to any place through the normal save dialog, which works on Flatpak with default permissions. For 0.11.1. Acceptance: the copy opens with "Recover a journal from a backup file", the backup list does not change, and the app warns when only the key of this device can open the copy.
 - [ ] **TODO-0195: Export large journals to PDF** — PDF export time grows with the square of the journal size, and the last steps block the window. Measure in the real app first. Acceptance: constant work for each page, the PDF is written in parts, progress and Cancel work, and the layout does not change. [Detail](TODO_EXTRA.md#todo-0195-01-export-large-journals-to-pdf)
 - [ ] **TODO-0191: Publish the toolittle Tagebuch importer in the plugin repository** — Blocked: the person who requested the importer must first agree to a public plugin. Yes: publish it in [fenmark-plugins](https://github.com/fjrevoredo/fenmark-plugins). No: delete the public branch `feat/toolittle-tagebuch-import`. [Detail](TODO_EXTRA.md#todo-0191-01-publish-the-toolittle-tagebuch-importer-in-the-plugin-repository)
 - [ ] **TODO-0156: Remove the temporary Fenmark rename bridges (rebrand plan Milestone 6)** — Remove the temporary rename parts: the NSIS hook, the `Documents/Mini Diarium` fallback, the `about.formerlyName` note and the "formerly" wording in the package metadata. Ready to start: the waiting time of 4 to 8 weeks ends on 2026-12-28. The detail lists what must stay. [Detail](TODO_EXTRA.md#todo-0156-01-remove-the-temporary-fenmark-rename-bridges-rebrand-plan-milestone-6)
@@ -57,6 +60,7 @@ No open items.
 
 ## Low Priority / Future
 
+- [ ] **TODO-0204: Keep the minimized tour button clear of the word count** — After a new user minimizes the first-run tour, the round Help button (`OnboardingOverlay.tsx`, `fixed bottom-4 right-4`) covers the end of the word count in the editor footer. Seen on Linux at the default window size; new in 0.11.0. Acceptance: the button covers no footer text or control, in narrow and wide windows.
 - [ ] **TODO-0017: Document keypair hex in JS heap** — Add a comment to `KeypairFiles` (`crates/mini-diarium-crypto/src/auth/mod.rs`): the private key is in the JS heap for a short time before the file is written, and this is an accepted tradeoff.
 - [ ] **TODO-0178: Verify a snapshot before it gets its final name** — `write_atomic` (`crates/mini-diarium-core/src/backup/store.rs`) renames a snapshot before it verifies it, so a crash between the steps can leave an unchecked file with a final name. Acceptance: the check runs on the temporary file.
 - [ ] **TODO-0149: Fix the flaky Security auto-lock test in `PreferencesOverlay.integration.test.tsx`** — `persists Security auto-lock changes immediately and closes via close button only` failed once on 2026-10-11. It passed 8 of 8 runs on 2026-12-24. Run the file 20 times, also under load. Close this item if all runs pass, or fix the cause. [Detail](TODO_EXTRA.md#todo-0149-01-fix-the-flaky-security-auto-lock-test-in-preferencesoverlayintegrationtesttsx)

@@ -125,8 +125,8 @@ const STATIC_PAGES = [
   {
     title: 'Privacy Policy',
     url: `${SITE_URL}/privacy/`,
-    summary: "Fenmark's privacy policy: no telemetry, no cloud storage, no analytics.",
-    updated: '2026-11-01',
+    summary: "Fenmark's privacy policy: the app has no telemetry, no cloud storage and no analytics.",
+    updated: '2026-12-26',
   },
   {
     title: 'Encrypted Journal App Guide',

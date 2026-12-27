@@ -37,3 +37,7 @@ website/plugins-src/**    text eol=lf
 src/**/*.ts   text eol=lf
 src/**/*.tsx  text eol=lf
 src/**/*.css  text eol=lf
+
+# Test tools that run on macOS and Linux. A CRLF checkout breaks the shebang lines.
+.agents/skills/runbooks/skills/installed-app-tests/scripts/macos/** text eol=lf
+.agents/skills/runbooks/skills/installed-app-tests/scripts/linux/** text eol=lf

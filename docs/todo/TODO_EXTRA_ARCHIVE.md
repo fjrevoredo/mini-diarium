@@ -127,7 +127,7 @@ Without a Cachix cache, this job will be slow (10–20 min) on first run. Consid
 
 Parent: [`TODO-0011: Website SEO/GEO follow-up backlog`](TODO_ARCHIVE.md)
 
-**Reference**: [`docs/archive/seo-geo-implementation-plan.md`](../archive/seo-geo-implementation-plan.md) — Task 4.4
+**Reference**: `docs/archive/seo-geo-implementation-plan.md` (removed; see the Git history) — Task 4.4
 
 Unique per-post OG images would require a design step and an image generation pipeline not present in the current static site. Out of scope for the current static website architecture.
 
