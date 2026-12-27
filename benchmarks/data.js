@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798385242025,
+  "lastUpdate": 1798409891340,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -61316,6 +61316,192 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 568000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "39350477+fjrevoredo@users.noreply.github.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ab4019569dba06e5bf5a0ecff83e29c7c37aae7d",
+          "message": "fix(ci): keep all benchmark results (#456)\n\n## Summary\n\nSince August, most benchmark runs stored only their own duration, while\nthe job stayed green. The restored cache contained empty\n`target/criterion` folders. Criterion printed an error into the result\nline, and the parser dropped that line.\n\n## Changes\n\n- Criterion writes to a new, empty folder for each run.\n- A failed `cargo bench` now fails the job (`pipefail`).\n- A new step fails the job unless all 26 result lines are complete.\n- The job summary shows the processor of the runner.\n- `benchmarks/CLAUDE.md`: corrected the text about\n`ci_pipeline_duration` and the auto-save benchmark.\n\nThe results that could still be read from the CI logs are already\nrestored on `gh-pages`.\n\n## Testing\n\nOnly a workflow and documentation change, so the app test suites are\nleft to CI.\n\n- [x] `actionlint` passes\n- [x] The new check fails on the logs of two broken runs and passes on\nthe log of a complete run\n- [ ] After the merge: two runs on `master` in sequence publish 27\nresults each. The second run uses a restored cache, so it proves the\nrepair",
+          "timestamp": "2026-12-27T23:09:41+01:00",
+          "tree_id": "95d9d046f64ea04caff5a180ad38926631af70f5",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/ab4019569dba06e5bf5a0ecff83e29c7c37aae7d"
+        },
+        "date": 1798409889664,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "auth_argon2/wrap_master_key",
+            "value": 102709118,
+            "range": "± 1906119",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "auth_argon2/unwrap_master_key",
+            "value": 100036164,
+            "range": "± 4493846",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "backup_snapshot/create_snapshot/small_176128B",
+            "value": 3942419,
+            "range": "± 192685",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "backup_snapshot/create_snapshot/large_8376320B",
+            "value": 39977272,
+            "range": "± 210436",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "backup_snapshot/create_snapshot/image_heavy_40263680B",
+            "value": 247686627,
+            "range": "± 3130818",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_encrypt/1024",
+            "value": 853,
+            "range": "± 29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_encrypt/10240",
+            "value": 4600,
+            "range": "± 286",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_encrypt/102400",
+            "value": 38790,
+            "range": "± 820",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_decrypt/1024",
+            "value": 548,
+            "range": "± 32",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_decrypt/10240",
+            "value": 3696,
+            "range": "± 79",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cipher_decrypt/102400",
+            "value": 40354,
+            "range": "± 3074",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_insert_entry",
+            "value": 21221,
+            "range": "± 1682",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_update_entry",
+            "value": 9496,
+            "range": "± 83",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_delete_entry",
+            "value": 42900,
+            "range": "± 2807",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_entries_by_date",
+            "value": 7578,
+            "range": "± 530",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entry_dates/100",
+            "value": 22191,
+            "range": "± 756",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entry_dates/500",
+            "value": 89604,
+            "range": "± 2997",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entries/100",
+            "value": 104593,
+            "range": "± 4584",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entries/500",
+            "value": 538112,
+            "range": "± 33008",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entries/1000",
+            "value": 987452,
+            "range": "± 34295",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_get_all_entries/3650",
+            "value": 3652394,
+            "range": "± 187950",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_search_entries/500",
+            "value": 9984517,
+            "range": "± 670983",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_search_entries/1000",
+            "value": 20179207,
+            "range": "± 665747",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_search_entries/3650",
+            "value": 72229757,
+            "range": "± 2430101",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "count_words_plain_500w",
+            "value": 6105,
+            "range": "± 226",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "count_words_html_500w",
+            "value": 6706,
+            "range": "± 131",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ci_pipeline_duration",
+            "value": 495000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
