@@ -40,7 +40,7 @@ export default function PanelOverlay(props: PanelOverlayProps) {
               {props.title}
             </Dialog.Title>
 
-            <div class="overflow-y-auto max-h-[65vh] pr-2">{props.children}</div>
+            <div class="-mr-8 pr-8 overflow-y-auto max-h-[65vh]">{props.children}</div>
 
             <Dialog.CloseButton class="absolute top-5 right-5 rounded-md p-1 text-tertiary hover:bg-hover hover:text-secondary focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500 transition-colors">
               <span class="sr-only">{t('common.close')}</span>

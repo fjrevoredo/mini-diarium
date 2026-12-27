@@ -278,7 +278,7 @@ export default function JournalPicker() {
             </h2>
             <ul
               aria-label={t('auth.picker.yourJournalsAria')}
-              class="space-y-2 mb-6 max-h-96 overflow-y-auto"
+              class="-mr-8 pr-8 space-y-2 mb-6 max-h-96 overflow-y-auto"
             >
               <For each={journals()}>
                 {(journal) => (

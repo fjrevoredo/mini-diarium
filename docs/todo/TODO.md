@@ -14,7 +14,7 @@ TODO entry format:
 - After creating a new TODO, update the `Latest TODO ID` marker to reflect the new highest ID
 - Use the `todo-manager` skill (`.agents/skills/todo-manager/`) for creation, tracking, archival, and validation
 
-**Latest TODO ID: TODO-0212** — next new TODO should be TODO-0213
+**Latest TODO ID: TODO-0213** — next new TODO should be TODO-0214
 
 ---
 
@@ -24,7 +24,6 @@ TODO entry format:
 - [ ] **TODO-0198: Make journals outside the Flatpak sandbox open reliably (#370)** — On Flathub, a journal in the home folder or on a USB drive must open again after a restart. On hold (maintainer): the work stays on the branch `handover/issue-370-flatpak-repro` until it is clear if Flathub approves the permissions. [Detail](TODO_EXTRA.md#todo-0198-01-make-journals-outside-the-flatpak-sandbox-open-reliably-370)
 - [ ] **TODO-0176: Keep backups and configuration consistent when a journal move fails** — `relocate_backups` removes the old backup folder before the last steps of the move, so a later failure separates the backups from the journal. Acceptance: a failed move leaves the backups where the app looks for them, and an unreachable source is reported. [Detail](TODO_EXTRA.md#todo-0176-01-keep-backups-and-configuration-consistent-when-a-journal-move-fails)
 - [ ] **TODO-0155: Finish the rename to Fenmark (Stage 1)** — The app, the website and all store names show Fenmark. Left from the [plan](../plans/2026-09-20-mini-diarium-display-name-rebrand-plan.md): the rollout notice (4.6), the CHANGELOG lines per store (7.3), cleanup (7.4) and the final verification (7.5). [Detail](TODO_EXTRA.md#todo-0155-01-finish-the-rename-to-fenmark-stage-1)
-- [ ] **TODO-0212: Tag Manager delete button cannot be clicked on Linux (#453)** — When the tag list scrolls, the overlay scrollbar of WebKitGTK covers the × button and takes the click, so the mouse cannot delete a tag ([issue #453](https://github.com/fjrevoredo/mini-diarium/issues/453)). Acceptance: × and Rename work with the mouse in short and scrolling lists, with overlay and classic scrollbars. [Detail](TODO_EXTRA.md#todo-0212-01-tag-manager-delete-button-cannot-be-clicked-on-linux-453)
 - [ ] **TODO-0008: Cursor is too tall after Shift+Enter (#118)** — After a soft line break, the text cursor is too tall from the second line on. Enter alone works. Reported on macOS (v0.4.20) and on Pop!_OS (v0.6.6). Possible cause: a `line-height` or font mismatch at the `<br>` in `src/styles/editor.css`. [Detail](TODO_EXTRA.md#todo-0008-01-cursor-is-too-tall-after-shiftenter-118)
 
 ---
@@ -60,6 +59,7 @@ No open items.
 
 ## Low Priority / Future
 
+- [ ] **TODO-0213: Keep the last pixels of rows and the calendar clear of the Linux scrollbar** — Follow-up of TODO-0212. In the sidebar, tag menu, search results, daily headings menu and image picker, the overlay scrollbar of WebKitGTK can cover a part of a control when the area scrolls. Each control still has a free part. Acceptance: a click anywhere on these controls works with the overlay scrollbar. [Detail](TODO_EXTRA.md#todo-0213-01-keep-the-last-pixels-of-rows-and-the-calendar-clear-of-the-linux-scrollbar)
 - [ ] **TODO-0209: Propagate move and creation reconciliation errors in `journal_file_state_inner`** — `journal_file_state_inner` (`src-tauri/src/commands/auth/auth_core.rs`) logs reconciliation failures and continues, which can report misleading journal availability. Acceptance: reconciliation errors propagate to callers instead of being swallowed, with tests covering failed move and creation recovery.
 - [ ] **TODO-0210: Record destination volume identity for disconnected Linux mount points** — On Linux, an unmounted removable drive can leave a readable empty mount-point directory that `reconcile_pending_journal_move` cannot tell apart from a genuinely missing database. Acceptance: `PendingJournalMove` records destination volume/device identity and refuses rollback when the destination mount point does not match the recorded device.
 - [ ] **TODO-0211: Add config-reload failure injection and Unix runtime recovery tests** — Recovery reload failures in `journal_file_state_inner` and Unix `hard_link`/`dev`+`ino` paths for no-replace publication, move rollback, and hard-link destination protection need direct automated coverage. Acceptance: a config-reload failure injection test fails closed without stale paths, and Linux/macOS CI exercises the Unix runtime recovery paths.

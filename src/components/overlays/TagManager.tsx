@@ -102,7 +102,9 @@ export default function TagManager(props: TagManagerProps) {
             when={allTags().length > 0}
             fallback={<p class="text-sm text-tertiary py-4 text-center">{t('tags.noTags')}</p>}
           >
-            <ul class="divide-y divide-primary max-h-80 overflow-y-auto">
+            {/* The overlay scrollbar of WebKitGTK takes the clicks in the last 21 px. The negative
+                margin moves it into the padding of the dialog, away from the buttons. */}
+            <ul class="-mr-6 pr-8 divide-y divide-primary max-h-80 overflow-y-auto">
               <For each={allTags()}>
                 {(tag) => (
                   <li class="flex items-center gap-2 py-2">
@@ -110,21 +112,24 @@ export default function TagManager(props: TagManagerProps) {
                       when={editingId() === tag.id}
                       fallback={
                         <>
-                          <span class="flex-1 text-sm text-primary">{tag.name}</span>
+                          <span class="min-w-0 flex-1 break-words text-sm text-primary">
+                            {tag.name}
+                          </span>
                           <button
                             onClick={() => handleRenameStart(tag)}
-                            class="text-xs text-secondary hover:text-primary"
+                            class="shrink-0 rounded px-1.5 py-1 text-xs text-secondary hover:bg-hover hover:text-primary"
                             type="button"
                           >
                             {t('tags.rename')}
                           </button>
                           <button
                             onClick={() => void handleDelete(tag.id)}
-                            class="text-xs text-error hover:opacity-75"
+                            class="shrink-0 rounded p-1.5 text-error hover:bg-hover"
                             type="button"
                             title={t('tags.deleteTag')}
+                            aria-label={t('tags.deleteTagAria', { name: tag.name })}
                           >
-                            ×
+                            <X size={16} aria-hidden="true" />
                           </button>
                         </>
                       }
@@ -134,19 +139,19 @@ export default function TagManager(props: TagManagerProps) {
                         value={editName()}
                         onInput={(e) => setEditName(e.currentTarget.value)}
                         onKeyDown={(e) => handleRenameKeyDown(e, tag.id)}
-                        class="flex-1 rounded border border-primary bg-primary px-2 py-0.5 text-sm text-primary focus:outline-none focus:border-secondary"
+                        class="min-w-0 flex-1 rounded border border-primary bg-primary px-2 py-0.5 text-sm text-primary focus:outline-none focus:border-secondary"
                         autofocus
                       />
                       <button
                         onClick={() => void handleRenameConfirm(tag.id)}
-                        class="text-xs text-primary hover:text-secondary"
+                        class="shrink-0 rounded px-1.5 py-1 text-xs text-primary hover:bg-hover hover:text-secondary"
                         type="button"
                       >
                         {t('common.save')}
                       </button>
                       <button
                         onClick={() => setEditingId(null)}
-                        class="text-xs text-tertiary hover:text-primary"
+                        class="shrink-0 rounded px-1.5 py-1 text-xs text-tertiary hover:bg-hover hover:text-primary"
                         type="button"
                       >
                         {t('common.cancel')}
