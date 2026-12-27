@@ -23,10 +23,10 @@ describe('tags command wrappers (IPC contract)', () => {
     mockInvoke.mockResolvedValue(undefined);
   });
 
-  it('createTag → create_tag { name } and passes the tag through', async () => {
+  it('createTag → create_tag { session, name } and passes the tag through', async () => {
     mockInvoke.mockResolvedValue(TAG);
-    await expect(createTag('work')).resolves.toEqual(TAG);
-    expect(mockInvoke).toHaveBeenCalledWith('create_tag', { name: 'work' });
+    await expect(createTag('7', 'work')).resolves.toEqual(TAG);
+    expect(mockInvoke).toHaveBeenCalledWith('create_tag', { session: '7', name: 'work' });
   });
 
   it('getAllTags → get_all_tags and passes the array through', async () => {
@@ -35,24 +35,36 @@ describe('tags command wrappers (IPC contract)', () => {
     expect(mockInvoke).toHaveBeenCalledWith('get_all_tags');
   });
 
-  it('renameTag → rename_tag { id, name }', async () => {
-    await renameTag(1, 'personal');
-    expect(mockInvoke).toHaveBeenCalledWith('rename_tag', { id: 1, name: 'personal' });
+  it('renameTag → rename_tag { session, id, name }', async () => {
+    await renameTag('7', 1, 'personal');
+    expect(mockInvoke).toHaveBeenCalledWith('rename_tag', {
+      session: '7',
+      id: 1,
+      name: 'personal',
+    });
   });
 
-  it('deleteTag → delete_tag { id }', async () => {
-    await deleteTag(1);
-    expect(mockInvoke).toHaveBeenCalledWith('delete_tag', { id: 1 });
+  it('deleteTag → delete_tag { session, id }', async () => {
+    await deleteTag('7', 1);
+    expect(mockInvoke).toHaveBeenCalledWith('delete_tag', { session: '7', id: 1 });
   });
 
-  it('addTagToEntry → add_tag_to_entry { entryId, tagId } (camelCase)', async () => {
-    await addTagToEntry(5, 9);
-    expect(mockInvoke).toHaveBeenCalledWith('add_tag_to_entry', { entryId: 5, tagId: 9 });
+  it('addTagToEntry → add_tag_to_entry { session, entryId, tagId } (camelCase)', async () => {
+    await addTagToEntry('7', 5, 9);
+    expect(mockInvoke).toHaveBeenCalledWith('add_tag_to_entry', {
+      session: '7',
+      entryId: 5,
+      tagId: 9,
+    });
   });
 
-  it('removeTagFromEntry → remove_tag_from_entry { entryId, tagId } (camelCase)', async () => {
-    await removeTagFromEntry(5, 9);
-    expect(mockInvoke).toHaveBeenCalledWith('remove_tag_from_entry', { entryId: 5, tagId: 9 });
+  it('removeTagFromEntry → remove_tag_from_entry { session, entryId, tagId } (camelCase)', async () => {
+    await removeTagFromEntry('7', 5, 9);
+    expect(mockInvoke).toHaveBeenCalledWith('remove_tag_from_entry', {
+      session: '7',
+      entryId: 5,
+      tagId: 9,
+    });
   });
 
   it('getTagsForEntry → get_tags_for_entry { entryId } and passes tags through', async () => {

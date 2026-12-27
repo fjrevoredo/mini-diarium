@@ -39,6 +39,10 @@ vi.mock('../../state/ui', () => ({
   setIsSidebarCollapsed: vi.fn(),
 }));
 
+vi.mock('../../state/editorSession', () => ({
+  editorSession: () => '7',
+}));
+
 import EntryTags from './EntryTags';
 import { isEscapeClaimed } from '../../lib/escape-claim';
 
@@ -123,7 +127,7 @@ describe('EntryTags', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Home' }));
 
-    expect(mocks.addTagToEntry).toHaveBeenCalledWith(1, 2);
+    expect(mocks.addTagToEntry).toHaveBeenCalledWith('7', 1, 2);
     await waitFor(() => expect(screen.getByText('Home')).toBeInTheDocument());
   });
 
@@ -145,8 +149,8 @@ describe('EntryTags', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Create "Ideas"' }));
 
-    await waitFor(() => expect(mocks.createTag).toHaveBeenCalledWith('Ideas'));
-    expect(mocks.addTagToEntry).toHaveBeenCalledWith(1, 5);
+    await waitFor(() => expect(mocks.createTag).toHaveBeenCalledWith('7', 'Ideas'));
+    expect(mocks.addTagToEntry).toHaveBeenCalledWith('7', 1, 5);
     await waitFor(() => expect(screen.getByText('Ideas')).toBeInTheDocument());
   });
 
@@ -165,7 +169,7 @@ describe('EntryTags', () => {
     fireEvent.input(input, { target: { value: 'Xyz' } });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    await waitFor(() => expect(mocks.createTag).toHaveBeenCalledWith('Xyz'));
+    await waitFor(() => expect(mocks.createTag).toHaveBeenCalledWith('7', 'Xyz'));
   });
 
   it('removes a tag from the entry', async () => {
@@ -179,7 +183,7 @@ describe('EntryTags', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove tag Work' }));
 
-    expect(mocks.removeTagFromEntry).toHaveBeenCalledWith(1, 1);
+    expect(mocks.removeTagFromEntry).toHaveBeenCalledWith('7', 1, 1);
     await waitFor(() => expect(screen.queryByText('Work')).not.toBeInTheDocument());
   });
 

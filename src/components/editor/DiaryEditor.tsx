@@ -41,6 +41,7 @@ import { extractImageSourcesFromHtml, htmlHasImages } from '../../lib/image-drag
 import { useI18n } from '../../i18n';
 import ImagePickerOverlay from '../overlays/ImagePickerOverlay';
 import { isImagePickerOpen, setIsImagePickerOpen } from '../../state/ui';
+import { editorSession } from '../../state/editorSession';
 
 /** Escapes a string for safe use as a CSS quoted value (e.g. inside font-family: "..."). */
 function cssString(value: string): string {
@@ -73,7 +74,9 @@ async function resizeAndEmbedDataUrl(
   dataUrl: string,
   mimeHint: string,
   editor: Editor,
+  isStillCurrent: () => boolean,
 ): Promise<void> {
+  if (!isStillCurrent()) return;
   const MAX = 1200; // max dimension in px — caps large photos before base64 embedding
   const resized = await new Promise<string>((resolve, reject) => {
     const img = new window.Image();
@@ -99,24 +102,36 @@ async function resizeAndEmbedDataUrl(
     img.onerror = reject;
     img.src = dataUrl;
   });
+  if (!isStillCurrent()) return;
   editor.chain().focus().setImage({ src: resized }).run();
 }
 
 // For browser File objects: clipboard paste and toolbar file picker.
-async function resizeAndEmbedImage(file: File, editor: Editor): Promise<void> {
+async function resizeAndEmbedImage(
+  file: File,
+  editor: Editor,
+  isStillCurrent: () => boolean,
+): Promise<void> {
+  if (!isStillCurrent()) return;
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => resolve(e.target!.result as string);
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
-  await resizeAndEmbedDataUrl(dataUrl, file.type, editor);
+  if (!isStillCurrent()) return;
+  await resizeAndEmbedDataUrl(dataUrl, file.type, editor, isStillCurrent);
 }
 
 // For file paths from the Tauri drag-drop event.
 // Tauri intercepts OS-level drops on all platforms and emits tauri://drag-drop
 // instead of populating event.dataTransfer.files in the browser's drop event.
-async function resizeAndEmbedPath(path: string, editor: Editor): Promise<void> {
+async function resizeAndEmbedPath(
+  path: string,
+  editor: Editor,
+  isStillCurrent: () => boolean,
+): Promise<void> {
+  if (!isStillCurrent()) return;
   const ext = path.split('.').pop()?.toLowerCase() ?? '';
   const mime =
     ext === 'jpg' || ext === 'jpeg'
@@ -129,10 +144,11 @@ async function resizeAndEmbedPath(path: string, editor: Editor): Promise<void> {
             ? 'image/bmp'
             : 'image/png';
   const bytes = await readFileBytes(path);
+  if (!isStillCurrent()) return;
   const uint8 = new Uint8Array(bytes);
   let binary = '';
   uint8.forEach((b) => (binary += String.fromCharCode(b)));
-  await resizeAndEmbedDataUrl(`data:${mime};base64,${btoa(binary)}`, mime, editor);
+  await resizeAndEmbedDataUrl(`data:${mime};base64,${btoa(binary)}`, mime, editor, isStillCurrent);
 }
 
 /**
@@ -177,6 +193,22 @@ export default function DiaryEditor(props: DiaryEditorProps) {
   let editorElement!: HTMLDivElement;
   const [editor, setEditor] = createSignal<Editor | null>(null);
   let appliedGeneration: number | undefined;
+
+  /**
+   * Captures the active document generation, editor session, and editor instance before an
+   * asynchronous image read/decode so late completions cannot mutate a different or locked entry.
+   */
+  const captureImageTarget = (targetEditor: Editor) => {
+    const gen = untrack(() => props.documentGeneration);
+    const sess = untrack(() => editorSession());
+    return () =>
+      !targetEditor.isDestroyed &&
+      targetEditor === untrack(() => editor()) &&
+      targetEditor.isEditable &&
+      !untrack(() => props.locked) &&
+      untrack(() => props.documentGeneration) === gen &&
+      untrack(() => editorSession()) === sess;
+  };
   const [isDragOver, setIsDragOver] = createSignal(false);
   const [dropHint, setDropHint] = createSignal(false);
   const [linkTooltip, setLinkTooltip] = createSignal<{ href: string; x: number; y: number } | null>(
@@ -343,10 +375,11 @@ export default function DiaryEditor(props: DiaryEditorProps) {
           const files = Array.from(dt.files ?? []).filter((f) => f.type.startsWith('image/'));
           if (files.length) {
             dragEvent.preventDefault();
+            const isStillCurrent = captureImageTarget(editorInstance);
             files.forEach((f) =>
-              resizeAndEmbedImage(f, editorInstance).catch((err) =>
-                console.error('[mini-diarium] image embed failed:', err),
-              ),
+              resizeAndEmbedImage(f, editorInstance, isStillCurrent).catch((err) => {
+                if (isStillCurrent()) console.error('[mini-diarium] image embed failed:', err);
+              }),
             );
             return true;
           }
@@ -365,16 +398,17 @@ export default function DiaryEditor(props: DiaryEditorProps) {
               showDropHint();
               return true;
             }
+            const isStillCurrent = captureImageTarget(editorInstance);
             dataUrls.forEach((url) => {
               const mime = url.split(';')[0].slice(5); // 'data:image/png;...' → 'image/png'
-              resizeAndEmbedDataUrl(url, mime, editorInstance).catch((err) =>
-                console.error('[mini-diarium] image embed failed:', err),
-              );
+              resizeAndEmbedDataUrl(url, mime, editorInstance, isStillCurrent).catch((err) => {
+                if (isStillCurrent()) console.error('[mini-diarium] image embed failed:', err);
+              });
             });
             filePaths.forEach((path) =>
-              resizeAndEmbedPath(path, editorInstance).catch((err) =>
-                console.error('[mini-diarium] image embed failed:', err),
-              ),
+              resizeAndEmbedPath(path, editorInstance, isStillCurrent).catch((err) => {
+                if (isStillCurrent()) console.error('[mini-diarium] image embed failed:', err);
+              }),
             );
             return true;
           }
@@ -388,12 +422,13 @@ export default function DiaryEditor(props: DiaryEditorProps) {
           const imageItems = items.filter((i) => i.type.startsWith('image/'));
           if (!imageItems.length) return false;
           event.preventDefault();
+          const isStillCurrent = captureImageTarget(editorInstance);
           imageItems.forEach((i) => {
             const file = i.getAsFile();
             if (file)
-              resizeAndEmbedImage(file, editorInstance).catch((err) =>
-                console.error('[mini-diarium] image embed failed:', err),
-              );
+              resizeAndEmbedImage(file, editorInstance, isStillCurrent).catch((err) => {
+                if (isStillCurrent()) console.error('[mini-diarium] image embed failed:', err);
+              });
           });
           return true;
         },
@@ -524,10 +559,12 @@ export default function DiaryEditor(props: DiaryEditorProps) {
         locked={props.locked}
         onInsertImage={(file) => {
           const e = editor();
-          if (e)
-            resizeAndEmbedImage(file, e).catch((err) =>
-              console.error('[mini-diarium] image embed failed:', err),
-            );
+          if (e) {
+            const isStillCurrent = captureImageTarget(e);
+            resizeAndEmbedImage(file, e, isStillCurrent).catch((err) => {
+              if (isStillCurrent()) console.error('[mini-diarium] image embed failed:', err);
+            });
+          }
         }}
         onInsertExistingImage={() => setIsImagePickerOpen(true)}
         onImportMarkdown={props.onImportMarkdown}

@@ -19,9 +19,12 @@ import {
 import { setIsTagManagerOpen, setIsSidebarCollapsed } from '../../state/ui';
 import { mapTauriError } from '../../lib/errors';
 import { claimEscape } from '../../lib/escape-claim';
+import { editorSession } from '../../state/editorSession';
 
 interface EntryTagsProps {
   entryId: number;
+  /** Logical document generation owned by EditorPanel — guards delayed tag replies. */
+  documentGeneration?: number;
   /** When true the entry is locked: adding/removing tags is disabled (TODO-0071). */
   locked?: boolean;
 }
@@ -44,11 +47,12 @@ export default function EntryTags(props: EntryTagsProps) {
   let inputRef: HTMLInputElement | undefined;
   let dropdownRef: HTMLDivElement | undefined;
 
-  // Load tags for this entry whenever entryId changes
+  // Load tags for this entry whenever entryId or logical document generation changes
   createEffect(
-    () => props.entryId,
-    (id) => {
-      void loadEntryTags(id);
+    () => ({ id: props.entryId, gen: props.documentGeneration }),
+    ({ id, gen }) => {
+      setError(null);
+      void loadEntryTags(id, gen);
     },
   );
 
@@ -61,11 +65,25 @@ export default function EntryTags(props: EntryTagsProps) {
     },
   );
 
-  const loadEntryTags = async (id: number) => {
+  const captureTagTarget = (entryId: number, gen = props.documentGeneration) => {
+    const session = editorSession();
+    return {
+      session,
+      isStillCurrent: () =>
+        editorSession() === session &&
+        props.entryId === entryId &&
+        props.documentGeneration === gen,
+    };
+  };
+
+  const loadEntryTags = async (id: number, gen = props.documentGeneration) => {
+    const { isStillCurrent } = captureTagTarget(id, gen);
     try {
       const tags = await getTagsForEntry(id);
+      if (!isStillCurrent()) return;
       setEntryTagIds(tags.map((t) => t.id));
     } catch (err) {
+      if (!isStillCurrent()) return;
       setError(mapTauriError(err, t));
     }
   };
@@ -80,39 +98,59 @@ export default function EntryTags(props: EntryTagsProps) {
   };
 
   const handleRemoveTag = async (tagId: number) => {
+    if (props.locked) return;
+    const entryId = props.entryId;
+    const { session, isStillCurrent } = captureTagTarget(entryId);
+    if (!session) return;
     try {
-      await removeTagFromEntry(props.entryId, tagId);
+      await removeTagFromEntry(session, entryId, tagId);
+      if (!isStillCurrent()) return;
       setEntryTagIds((prev) => prev.filter((id) => id !== tagId));
       void refreshTagFilter();
     } catch (err) {
+      if (!isStillCurrent()) return;
       setError(mapTauriError(err, t));
     }
   };
 
   const handleAddExistingTag = async (tag: Tag) => {
+    if (props.locked) return;
+    const entryId = props.entryId;
+    const { session, isStillCurrent } = captureTagTarget(entryId);
+    if (!session) return;
     try {
-      await addTagToEntry(props.entryId, tag.id);
+      await addTagToEntry(session, entryId, tag.id);
+      if (!isStillCurrent()) return;
       setEntryTagIds((prev) => (prev.includes(tag.id) ? prev : [...prev, tag.id]));
       setIsDropdownOpen(false);
       setNewTagName('');
       void refreshTagFilter();
     } catch (err) {
+      if (!isStillCurrent()) return;
       setError(mapTauriError(err, t));
     }
   };
 
   const handleCreateTag = async () => {
+    if (props.locked) return;
     const name = newTagName().trim();
     if (!name) return;
+    const entryId = props.entryId;
+    const { session, isStillCurrent } = captureTagTarget(entryId);
+    if (!session) return;
     try {
-      const tag = await createTag(name);
-      await addTagToEntry(props.entryId, tag.id);
+      const tag = await createTag(session, name);
+      if (!isStillCurrent() || props.locked) return;
+      await addTagToEntry(session, entryId, tag.id);
+      if (!isStillCurrent()) return;
       await loadAllTags();
+      if (!isStillCurrent()) return;
       setEntryTagIds((prev) => (prev.includes(tag.id) ? prev : [...prev, tag.id]));
       setIsDropdownOpen(false);
       setNewTagName('');
       void refreshTagFilter();
     } catch (err) {
+      if (!isStillCurrent()) return;
       setError(mapTauriError(err, t));
     }
   };

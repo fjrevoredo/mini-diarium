@@ -1,5 +1,5 @@
 import { saveNotice, serialized } from './editor-panel/saveQueue';
-import { captureEditorSession, editorDraining } from '../../state/editorSession';
+import { captureEditorSession, editorDraining, editorSession } from '../../state/editorSession';
 import { createSignal, createEffect, onSettled, Show, untrack } from 'solid-js';
 import { Editor } from '@tiptap/core';
 import { createLogger } from '../../lib/logger';
@@ -240,8 +240,15 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
   const handleImportMarkdown = async () => {
     setImportError(null);
 
-    const editor = editorInstance();
-    if (!editor || editor.isDestroyed) {
+    const targetGeneration = documentGeneration();
+    const isStillCurrent = () =>
+      !lifecycle.isDisposed() &&
+      editorSession() === session &&
+      documentGeneration() === targetGeneration &&
+      !currentLocked();
+
+    const initialEditor = editorInstance();
+    if (!initialEditor || initialEditor.isDestroyed || !isStillCurrent()) {
       setImportError(t('editor.importMarkdownNoEditor'));
       return;
     }
@@ -253,19 +260,23 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
         filters: [{ name: 'Markdown', extensions: ['md'] }],
       })) as string | null;
     } catch (err) {
-      log.error('Failed to open file dialog:', err);
+      if (isStillCurrent()) log.error('Failed to open file dialog:', err);
       return;
     }
-    if (!filePath) return; // user cancelled
+    if (!filePath || !isStillCurrent()) return; // user cancelled or navigated/locked
 
     let markdown: string;
     try {
       markdown = await readTextFile(filePath);
     } catch (err) {
+      if (!isStillCurrent()) return;
       log.error('Failed to read markdown file:', err);
       setImportError(mapTauriError(err, t));
       return;
     }
+
+    const editor = editorInstance();
+    if (!isStillCurrent() || !editor || editor.isDestroyed || editor.isEditable === false) return;
 
     const html = sanitizeEntryHtml(parseMarkdownToHtml(markdown));
 
@@ -408,7 +419,11 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
       <div class="px-6">
         <div class="writing-footer mx-auto w-full max-w-3xl border-t border-primary flex flex-wrap items-center gap-x-5 gap-y-2 py-2">
           <Show when={pendingEntryId() !== null}>
-            <EntryTags entryId={pendingEntryId()!} locked={currentLocked()} />
+            <EntryTags
+              entryId={pendingEntryId()!}
+              documentGeneration={documentGeneration()}
+              locked={currentLocked()}
+            />
             <EntryAttachments
               entryId={pendingEntryId()!}
               locked={currentLocked()}

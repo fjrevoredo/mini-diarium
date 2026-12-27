@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n';
 import { type Tag, renameTag, deleteTag } from '../../lib/tauri';
 import { allTags, loadAllTags, activeTagFilter, clearTagFilter } from '../../state/tags';
 import { mapTauriError } from '../../lib/errors';
+import { editorSession } from '../../state/editorSession';
 import { X } from '@lucide/solid';
 
 interface TagManagerProps {
@@ -35,12 +36,16 @@ export default function TagManager(props: TagManagerProps) {
 
   const handleRenameConfirm = async (id: number) => {
     const name = editName().trim();
-    if (!name) return;
+    const session = editorSession();
+    if (!name || !session) return;
     try {
-      await renameTag(id, name);
+      await renameTag(session, id, name);
+      if (editorSession() !== session) return;
       await loadAllTags();
+      if (editorSession() !== session) return;
       setEditingId(null);
     } catch (err) {
+      if (editorSession() !== session) return;
       setError(mapTauriError(err, t));
     }
   };
@@ -55,11 +60,15 @@ export default function TagManager(props: TagManagerProps) {
   };
 
   const handleDelete = async (id: number) => {
+    const session = editorSession();
+    if (!session) return;
     try {
-      await deleteTag(id);
+      await deleteTag(session, id);
+      if (editorSession() !== session) return;
       if (activeTagFilter()?.id === id) clearTagFilter();
       await loadAllTags();
     } catch (err) {
+      if (editorSession() !== session) return;
       setError(mapTauriError(err, t));
     }
   };
