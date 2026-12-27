@@ -167,7 +167,10 @@ pub(crate) fn reconcile_pending_journal_move(
         }
     }
     if pending.move_backups {
-        crate::backup::retire_old_backups(&PathBuf::from(&pending.old_backups_dir));
+        crate::backup::retire_old_backups(
+            &PathBuf::from(&pending.old_backups_dir),
+            &PathBuf::from(&pending.new_backups_dir),
+        );
     }
     crate::config::finish_journal_move(app_data_dir, journal_id, &pending.move_id)?;
     Ok(())
@@ -310,7 +313,7 @@ fn change_diary_directory_inner_with_hook(
         }
     }
     if backups_copied {
-        crate::backup::retire_old_backups(&paths.user_backups);
+        crate::backup::retire_old_backups(&paths.user_backups, &new_backups_dir);
     }
     if retirement_complete {
         if let Some(ref moved_id) = committed_journal_id {

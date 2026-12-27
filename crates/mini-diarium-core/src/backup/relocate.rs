@@ -10,65 +10,40 @@ use std::path::Path;
 use log::{info, warn};
 
 use super::manifest::{self, Manifest};
-use super::store::{fsync_dir, fsync_file, FsSnapshotStore};
+use super::store::{is_snapshot_file_name, FsSnapshotStore};
 
-/// Prefix+suffix for a relocation's staged, in-flight copy. Cannot pass
-/// [`super::store::is_snapshot_file_name`] (wrong prefix, wrong suffix), so an interrupted
-/// relocation is never mistaken for a real snapshot, and this scheme is distinct from
-/// [`FsSnapshotStore`]'s own unrelated `snapshot-*.tmp` write-in-progress convention.
-const RELOCATE_TEMP_PREFIX: &str = "relocating-";
-const RELOCATE_TEMP_SUFFIX: &str = ".tmp";
-
-fn relocate_temp_name(file_name: &str) -> String {
-    format!("{RELOCATE_TEMP_PREFIX}{file_name}{RELOCATE_TEMP_SUFFIX}")
+/// Strictly enumerates every backup snapshot file in `dir`, propagating directory-listing,
+/// entry, and metadata failures instead of degrading to an empty or partial list.
+fn strict_list_snapshot_files(dir: &Path) -> Result<Vec<(String, u64)>, String> {
+    let entries = fs::read_dir(dir)
+        .map_err(|e| format!("Failed to list backups directory {}: {e}", dir.display()))?;
+    let mut snapshots = Vec::new();
+    for entry_res in entries {
+        let entry =
+            entry_res.map_err(|e| format!("Failed to read entry in backups directory: {e}"))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !is_snapshot_file_name(&name) {
+            continue;
+        }
+        let meta = fs::symlink_metadata(entry.path())
+            .map_err(|e| format!("Failed to inspect backup {name}: {e}"))?;
+        if !meta.is_file() {
+            return Err(format!(
+                "Backup entry {name} is not a regular file — move aborted for safety"
+            ));
+        }
+        snapshots.push((name, meta.len()));
+    }
+    snapshots.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(snapshots)
 }
 
-/// Moves an existing backups directory tree to `new_dir`, merging into whatever the
-/// destination already contains and preserving every snapshot's manifest record — trigger,
-/// verified flag, change counter, app version — rather than letting it be silently re-adopted
-/// as [`SnapshotTrigger::Adopted`](super::policy::SnapshotTrigger::Adopted) with an unknown
-/// change counter, which is what a plain directory move followed by a fresh
-/// [`manifest::load_reconciled`] at the destination would do.
-///
-/// Resumable rather than merely atomic: snapshots are immutable once written, so "copy
-/// everything in, delete the source last" is naturally safe to retry after a crash or a
-/// partial failure — a second call sees an already-relocated (and by then deleted) source and
-/// no-ops. The one irreversible step, deleting `old_dir`, runs last and only after every file
-/// has been copied, staged, verified, and atomically renamed into place, and the merged
-/// manifest has been saved.
-///
-/// **Per-file retry guarantee.** Each snapshot is copied through a hidden staged name
-/// (`relocating-{file_name}.tmp`, see [`relocate_one_file`]) before being atomically renamed
-/// to its final `backup-*.db` name — never copied directly to the final name. A crash or
-/// failure mid-copy therefore leaves only a staged temp file that no listing or collision check
-/// can ever mistake for a real snapshot; a crash after the rename leaves a complete final file
-/// that a retry's same-name collision check recognizes as byte-identical and resumes past
-/// without re-copying. A stale staged temp file from a previous attempt is always discarded
-/// before a new attempt for that same file begins — it is never treated as a partial result to
-/// resume from, since a partial copy cannot be trusted to be one.
-///
-/// `old_dir` and `new_dir` are both the *nested* backups directory a journal actually uses
-/// (`{journal dir}/backups/{db stem}`, the same level `manifest.json` and every `backup-*.db`
-/// live at directly) — callers pass the same value `BackupContext::backups_dir` would use, not
-/// the flat `{journal dir}/backups` parent.
-///
-/// `remove_dir_all(old_dir)` at the end removes anything left in the directory, snapshot or
-/// not. That is deliberate: this directory is created and populated exclusively by the backup
-/// engine, so nothing else has a reason to be there.
-///
-/// A same-named file already at the destination is **not** assumed to be an already-relocated
-/// copy just because the name matches — file names are timestamp-derived, so a collision is an
-/// edge case, but a naive "skip if it exists" would silently discard a genuinely different
-/// snapshot the moment the source directory is removed. Every collision is compared by content
-/// (length first, then a chunked streaming byte comparison) before a decision is made: identical
-/// content is skipped as redundant, differing content aborts the whole relocation with both
-/// copies left intact.
 /// Copies and verifies every snapshot and merges the manifest from `old_dir` into `new_dir`,
 /// without deleting `old_dir`. Call [`retire_old_backups`] only after the journal registration
 /// durably points to the new location.
 ///
-/// Uses a fallible metadata check on `old_dir` so an inaccessible directory fails closed rather
-/// than looking absent.
+/// Uses strict fallible directory enumeration and exclusive private staging + no-replace
+/// publication for every individual backup file.
 pub fn copy_backups_for_move(old_dir: &Path, new_dir: &Path) -> Result<bool, String> {
     match fs::symlink_metadata(old_dir) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
@@ -79,34 +54,50 @@ pub fn copy_backups_for_move(old_dir: &Path, new_dir: &Path) -> Result<bool, Str
         Ok(_) => {}
     }
 
+    // Strict fallible inventory before creating or mutating anything at the destination.
+    let source_files = strict_list_snapshot_files(old_dir)?;
+
     fs::create_dir_all(new_dir)
         .map_err(|e| format!("Failed to create the new backups directory: {e}"))?;
 
     let old_store = FsSnapshotStore::new(old_dir);
     let new_store = FsSnapshotStore::new(new_dir);
 
-    // Reconcile both sides against their manifests *before* anything is copied, so each
-    // snapshot's real trigger/verified/change-counter is recovered up front.
+    // Reconcile metadata records for manifest preservation, but drive the copy loop from
+    // `source_files` so a directory-listing error can never silently produce an empty copy.
     let old_manifest = manifest::load_reconciled(old_dir, &old_store);
     let new_manifest = manifest::load_reconciled(new_dir, &new_store);
 
-    for snapshot in &old_manifest.snapshots {
-        let source = old_dir.join(&snapshot.file_name);
-        let dest = new_dir.join(&snapshot.file_name);
-        if dest.exists() {
-            let identical = files_have_identical_content(&source, &dest, snapshot.byte_size)
-                .map_err(|e| format!("Failed to compare backup {}: {e}", snapshot.file_name))?;
-            if identical {
-                continue;
+    for (file_name, expected_len) in &source_files {
+        let source = old_dir.join(file_name);
+        let dest = new_dir.join(file_name);
+        match fs::symlink_metadata(&dest) {
+            Ok(meta) if meta.is_file() => {
+                let identical = files_have_identical_content(&source, &dest, *expected_len)
+                    .map_err(|e| format!("Failed to compare backup {file_name}: {e}"))?;
+                if identical {
+                    continue;
+                }
+                return Err(format!(
+                    "A different file already exists at the destination for backup {file_name} \
+                     — the move was aborted to avoid discarding either snapshot"
+                ));
             }
-            return Err(format!(
-                "A different file already exists at the destination for backup {} — the move \
-                 was aborted to avoid discarding either snapshot",
-                snapshot.file_name
-            ));
+            Ok(_) => {
+                return Err(format!(
+                    "A non-regular entry already exists at the destination for backup {file_name} \
+                     — the move was aborted"
+                ));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(format!(
+                    "Failed to inspect destination backup {file_name}: {e}"
+                ));
+            }
         }
 
-        relocate_one_file(&source, new_dir, &snapshot.file_name, snapshot.byte_size)?;
+        relocate_one_file(&source, new_dir, file_name, *expected_len)?;
     }
 
     let merged = merge_manifests(new_manifest, old_manifest);
@@ -115,44 +106,92 @@ pub fn copy_backups_for_move(old_dir: &Path, new_dir: &Path) -> Result<bool, Str
     info!(
         "Backups copied to {}: {} snapshot(s)",
         new_dir.display(),
-        merged.snapshots.len()
+        source_files.len()
     );
 
     Ok(true)
 }
 
-/// Removes `old_dir` best-effort after a move has durably committed its new location.
-pub fn retire_old_backups(old_dir: &Path) {
-    if let Err(e) = fs::remove_dir_all(old_dir) {
+/// Safely retires snapshots in `old_dir` only after verifying each individual snapshot exists
+/// with byte-identical content in `new_dir`. Never recursively deletes unverified, late-arriving,
+/// or unrelated files.
+pub fn retire_old_backups(old_dir: &Path, new_dir: &Path) {
+    match fs::symlink_metadata(old_dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+        Err(e) => {
+            warn!("Could not inspect old backups directory for retirement: {e}");
+            return;
+        }
+        Ok(meta) if !meta.is_dir() => return,
+        Ok(_) => {}
+    }
+
+    let source_files = match strict_list_snapshot_files(old_dir) {
+        Ok(list) => list,
+        Err(e) => {
+            warn!("Refusing to retire old backups after strict listing failure: {e}");
+            return;
+        }
+    };
+
+    let mut all_retired = true;
+    for (file_name, expected_len) in &source_files {
+        let old_file = old_dir.join(file_name);
+        let new_file = new_dir.join(file_name);
+        let verified = fs::symlink_metadata(&new_file).is_ok_and(|m| m.is_file())
+            && files_have_identical_content(&old_file, &new_file, *expected_len).unwrap_or(false);
+        if verified {
+            if let Err(e) = fs::remove_file(&old_file) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    all_retired = false;
+                    warn!("Could not remove verified old backup {file_name}: {e}");
+                }
+            }
+        } else {
+            all_retired = false;
+            warn!(
+                "Preserving old backup {file_name}: destination copy could not be verified \
+                 byte-for-byte"
+            );
+        }
+    }
+
+    if !all_retired {
+        return;
+    }
+
+    // Remove only known backup metadata and temp artifacts, never arbitrary files.
+    if let Ok(entries) = fs::read_dir(old_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_known_artifact = name == "manifest.json"
+                || name == "manifest.json.tmp"
+                || (name.starts_with("relocating-") && name.ends_with(".tmp"))
+                || (name.starts_with("snapshot-") && name.ends_with(".tmp"));
+            if is_known_artifact {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    // Non-recursive remove_dir: succeeds only if old_dir is now completely empty, so any
+    // unrelated or late-arriving file or subdirectory is preserved intact.
+    if let Err(e) = fs::remove_dir(old_dir) {
         if e.kind() != std::io::ErrorKind::NotFound {
-            warn!("Backups were relocated, but the old directory could not be removed: {e}");
+            warn!("Old backups directory retained (not empty or busy): {e}");
         }
     }
 }
 
 pub fn relocate_backups(old_dir: &Path, new_dir: &Path) -> Result<(), String> {
     if copy_backups_for_move(old_dir, new_dir)? {
-        retire_old_backups(old_dir);
+        retire_old_backups(old_dir, new_dir);
     }
     Ok(())
 }
 
-/// Copies `source` into `dest_dir` under `file_name`, crash-safely.
-///
-/// Mirrors [`super::store::finalize_restore`]'s stage → fsync → rename → fsync-dir shape,
-/// aimed at a fresh copy instead of a restore: copy to a staged temp name in `dest_dir`,
-/// verify the staged copy is byte-identical to `source`, fsync it, atomically rename it to
-/// `file_name`, then fsync `dest_dir` where the platform supports it.
-///
-/// **Retry guarantee.** A crash or I/O failure at any point before the rename leaves only the
-/// hidden `relocating-{file_name}.tmp` staged file — never a partial `backup-*.db` a retry
-/// could mistake for a real (and differently-contented) snapshot. A crash after the rename
-/// leaves a complete final file, which the caller's own same-name collision check recognizes
-/// as byte-identical to the source and resumes past without re-copying. Either way, retrying
-/// this function (or the whole [`relocate_backups`] call) with the same arguments converges.
-/// A stale temp file left by a previous attempt for this exact file is removed unconditionally
-/// before staging begins — its name can never pass `is_snapshot_file_name`, so it is never a
-/// final snapshot, only ever a previous attempt's leftovers.
+/// Copies `source` into `dest_dir` under `file_name` using an exclusive, private, randomly
+/// named staging file and no-replace publication (`publish_file_no_replace`).
 fn relocate_one_file(
     source: &Path,
     dest_dir: &Path,
@@ -160,13 +199,19 @@ fn relocate_one_file(
     expected_len: u64,
 ) -> Result<(), String> {
     let dest = dest_dir.join(file_name);
-    let staged = dest_dir.join(relocate_temp_name(file_name));
-
-    let _ = fs::remove_file(&staged);
+    let (staged, mut staged_file) =
+        crate::fs_publish::create_private_staging_file(&dest, "relocate-bak")?;
 
     let result = (|| -> Result<(), String> {
-        let copied_bytes = fs::copy(source, &staged)
+        let mut src_file = fs::File::open(source)
+            .map_err(|e| format!("Failed to open backup {file_name}: {e}"))?;
+        let copied_bytes = std::io::copy(&mut src_file, &mut staged_file)
             .map_err(|e| format!("Failed to copy backup {file_name}: {e}"))?;
+        staged_file
+            .sync_all()
+            .map_err(|e| format!("Failed to sync staged backup {file_name}: {e}"))?;
+        drop(staged_file);
+
         if copied_bytes != expected_len {
             return Err(format!(
                 "Copy of backup {file_name} was incomplete ({copied_bytes} of {expected_len} \
@@ -182,15 +227,34 @@ fn relocate_one_file(
             ));
         }
 
-        fsync_file(&staged)?;
-        fs::rename(&staged, &dest)
-            .map_err(|e| format!("Failed to finalize relocated backup {file_name}: {e}"))?;
-        fsync_dir(dest_dir);
-        Ok(())
+        match crate::fs_publish::publish_file_no_replace(&staged, &dest) {
+            Ok(()) => {
+                // Clean up any legacy predictable temp file from older versions.
+                let _ = fs::remove_file(dest_dir.join(format!("relocating-{file_name}.tmp")));
+                Ok(())
+            }
+            Err(crate::fs_publish::PublishError::AlreadyExists) => {
+                // Concurrent arrival at dest: preserve it if different, accept only if identical.
+                let same = files_have_identical_content(source, &dest, expected_len)
+                    .map_err(|e| format!("Failed to compare colliding backup {file_name}: {e}"))?;
+                let _ = fs::remove_file(&staged);
+                if same {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "A different file already exists at the destination for backup \
+                         {file_name} — the move was aborted to avoid discarding either snapshot"
+                    ))
+                }
+            }
+            Err(e) => Err(format!(
+                "Failed to finalize relocated backup {file_name}: {e}"
+            )),
+        }
     })();
 
     if result.is_err() {
-        // Never touch `source` or a final `dest`; only the staged temp is ours to discard.
+        // Never touch `source` or a final `dest`; only our exclusive staged temp is ours to discard.
         let _ = fs::remove_file(&staged);
     }
 
@@ -528,10 +592,10 @@ mod tests {
             .join("diary");
         fs::create_dir_all(&new_dir).unwrap();
 
-        // Fault injection: occupy the staged temp name with a directory, so the copy into it
-        // fails outright, cross-platform, before any final `backup-*.db` is ever written.
-        let staged_path = new_dir.join(format!("relocating-{file_name}.tmp"));
-        fs::create_dir_all(&staged_path).unwrap();
+        // Fault injection: occupy the destination filename with a directory so relocation
+        // fails cross-platform without clobbering anything or leaving a final snapshot.
+        let blocker_path = new_dir.join(&file_name);
+        fs::create_dir_all(&blocker_path).unwrap();
 
         let result = relocate_backups(&seeded.backups_dir, &new_dir);
         assert!(
@@ -539,18 +603,16 @@ mod tests {
             "a failed staged copy must fail the relocation"
         );
         assert!(
-            !new_dir.join(&file_name).exists(),
-            "no final snapshot must exist after a failed staged copy — a partial copy must \
-             never reach the final name"
+            blocker_path.is_dir(),
+            "existing non-regular destination entry must remain untouched"
         );
         assert!(
             seeded.backups_dir.join(&file_name).exists(),
             "the source must survive a failed staged copy"
         );
 
-        // Clear the fault (the transient condition a real crash would not have left behind)
-        // and retry — a fresh attempt must now succeed cleanly.
-        fs::remove_dir_all(&staged_path).unwrap();
+        // Clear the fault and retry — a fresh attempt must now succeed cleanly.
+        fs::remove_dir_all(&blocker_path).unwrap();
         relocate_backups(&seeded.backups_dir, &new_dir).unwrap();
 
         assert_eq!(
@@ -714,5 +776,49 @@ mod tests {
             !new_dir.join(&file_name).exists(),
             "a copy that never completed must not be left behind at the destination"
         );
+    }
+
+    #[test]
+    fn test_retire_old_backups_preserves_unverified_late_arriving_and_unrelated_files() {
+        let seeded = seed("retire-safe");
+        let existing_name = list_snapshots(&seeded.backups_dir).unwrap()[0]
+            .file_name
+            .clone();
+        let new_dir = seeded._dir.path().join("dest-backups");
+
+        assert!(copy_backups_for_move(&seeded.backups_dir, &new_dir).unwrap());
+
+        // Simulate a late-arriving snapshot in old_dir that was never copied to new_dir,
+        // plus an unrelated user file in old_dir.
+        let late_snap = "backup-2099-01-01T00-00-00Z-manual.db";
+        fs::write(seeded.backups_dir.join(late_snap), b"late-snapshot-bytes").unwrap();
+        fs::write(seeded.backups_dir.join("keep-me.txt"), b"unrelated").unwrap();
+
+        retire_old_backups(&seeded.backups_dir, &new_dir);
+
+        // Verified snapshot was retired; unverified late snapshot and unrelated file survive.
+        assert!(!seeded.backups_dir.join(&existing_name).exists());
+        assert!(new_dir.join(&existing_name).exists());
+        assert_eq!(
+            fs::read(seeded.backups_dir.join(late_snap)).unwrap(),
+            b"late-snapshot-bytes",
+            "late-arriving unverified snapshot must NOT be deleted"
+        );
+        assert_eq!(
+            fs::read(seeded.backups_dir.join("keep-me.txt")).unwrap(),
+            b"unrelated",
+            "unrelated file in old backup dir must NOT be deleted"
+        );
+    }
+
+    #[test]
+    fn test_strict_list_snapshot_files_rejects_non_regular_snapshot_entry() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let old_dir = dir.path().join("old");
+        let new_dir = dir.path().join("new");
+        fs::create_dir_all(old_dir.join("backup-2026-01-01T00-00-00Z-manual.db")).unwrap();
+
+        let err = copy_backups_for_move(&old_dir, &new_dir).unwrap_err();
+        assert!(err.contains("not a regular file"));
     }
 }
