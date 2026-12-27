@@ -9,19 +9,65 @@
 //! are unchanged.
 
 use super::{auth::DiaryState, entries::EditorSession};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use tauri::{AppHandle, Manager, State};
 
 #[derive(Default)]
-pub(crate) struct SearchGeneration(AtomicU64);
+struct SearchSlots {
+    generation: u64,
+    closers: usize,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct SearchGeneration(Arc<Mutex<SearchSlots>>);
 
 impl SearchGeneration {
-    pub(crate) fn cancel(&self) {
-        self.0.fetch_add(1, Ordering::SeqCst);
+    fn slots(&self) -> std::sync::MutexGuard<'_, SearchSlots> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(crate) fn cancel(&self) {
+        self.slots().generation += 1;
+    }
+
+    /// Closes search admission and cancels any active scan until the returned guard drops.
+    ///
+    /// Scoped RAII ensures early returns (`AlreadyLocked`, errors) and panics always reopen
+    /// search admission once the transition ends.
+    #[must_use = "search admission reopens when the guard drops"]
+    pub(crate) fn close(&self) -> SearchAdmissionClosed {
+        let mut slots = self.slots();
+        slots.closers += 1;
+        slots.generation += 1;
+        SearchAdmissionClosed(self.clone())
+    }
+
+    /// Admits a new search if admission is open, returning its generation token.
+    pub(crate) fn admit(&self) -> Result<u64, String> {
+        let slots = self.slots();
+        if slots.closers > 0 {
+            return Err("Search cancelled".into());
+        }
+        Ok(slots.generation)
+    }
+
+    pub(crate) fn is_cancelled(&self, generation: u64) -> bool {
+        let slots = self.slots();
+        slots.closers > 0 || slots.generation != generation
+    }
+
+    #[cfg(test)]
     pub(crate) fn current(&self) -> u64 {
-        self.0.load(Ordering::SeqCst)
+        self.slots().generation
+    }
+}
+
+pub(crate) struct SearchAdmissionClosed(SearchGeneration);
+
+impl Drop for SearchAdmissionClosed {
+    fn drop(&mut self) {
+        let mut slots = self.0.slots();
+        slots.closers = slots.closers.saturating_sub(1);
     }
 }
 
@@ -43,27 +89,52 @@ pub async fn search_entries(
     session: EditorSession,
     app: AppHandle,
 ) -> Result<SearchResponse, String> {
-    let generation = app.state::<DiaryState>().searches.current();
+    let state = app.state::<DiaryState>();
+    let generation = state.searches.admit()?;
+    let transition = state
+        .jobs
+        .transitions()
+        .ok_or_else(|| "Search cancelled".to_string())?;
     super::run_blocking(app, move |app| {
         let state = app.state::<DiaryState>();
-        run_search(&state, session, generation, &query)
+        run_search_with_transition(&state, session, generation, transition, &query)
     })
     .await
 }
 
+pub(crate) fn run_search_with_transition(
+    state: &DiaryState,
+    session: EditorSession,
+    generation: u64,
+    transition: u64,
+    query: &str,
+) -> Result<SearchResponse, String> {
+    let cancelled =
+        || state.searches.is_cancelled(generation) || state.jobs.transitions() != Some(transition);
+    if cancelled() {
+        return Err("Search cancelled".into());
+    }
+    session.access(state, |db| {
+        // Recheck admission and transition generation under the database guard before scanning.
+        if cancelled() {
+            return Err("Search cancelled".into());
+        }
+        mini_diarium_core::search::search_entries_cancellable(db, query, cancelled)
+    })
+}
+
+#[cfg(test)]
 fn run_search(
     state: &DiaryState,
     session: EditorSession,
     generation: u64,
     query: &str,
 ) -> Result<SearchResponse, String> {
-    let cancelled = || state.searches.current() != generation;
-    if cancelled() {
-        return Err("Search cancelled".into());
-    }
-    session.access(state, |db| {
-        mini_diarium_core::search::search_entries_cancellable(db, query, cancelled)
-    })
+    let transition = state
+        .jobs
+        .transitions()
+        .ok_or_else(|| "Search cancelled".to_string())?;
+    run_search_with_transition(state, session, generation, transition, query)
 }
 
 #[cfg(test)]

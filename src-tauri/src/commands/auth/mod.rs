@@ -420,10 +420,10 @@ fn lock_diary_inner_for_session(
     connection_taken: Option<&AtomicBool>,
 ) -> Result<bool, String> {
     // A lock for one session must not cancel a job of a newer session. Its caller,
-    // `auto_lock_after_flush_core`, holds this guard already.
+    // `auto_lock_after_flush_core`, holds these guards already.
     let _no_jobs = expected_session.is_none().then(|| state.jobs.close());
+    let _no_searches = expected_session.is_none().then(|| state.searches.close());
     if expected_session.is_none() {
-        state.searches.cancel();
         // First, and unconditionally: a snapshot opened for inspection holds a decrypted database
         // and a master key of its own, and locking the journal while that stays open would leave
         // the app's content readable behind a locked screen. This runs before the early return
@@ -658,8 +658,11 @@ where
     L: FnOnce(&DiaryState, u64, &AtomicBool) -> Result<bool, String>,
     N: FnOnce(OsLockOutcome),
 {
-    // Before the first `db` access, because a job can hold it. An OS lock ends every job.
+    // Close both job and search admission BEFORE the first `db` acquisition so an active
+    // search scan is cancelled immediately and cannot consume the OS flush window waiting
+    // behind its own database guard. Both guards stay held through flush and session removal.
     let _no_jobs = state.jobs.close();
+    let _no_searches = state.searches.close();
     let target_session = state
         .db
         .lock()
@@ -674,7 +677,6 @@ where
         return Ok(OsLockOutcome::AlreadyLocked);
     };
 
-    state.searches.cancel();
     let connection_taken = AtomicBool::new(false);
     let guard = FailClosedLockGuard::new(state, target_session, &connection_taken, on_terminal);
     let flush_confirmed = request_flush(target_session, deadline);
@@ -1619,6 +1621,183 @@ mod tests {
         assert_eq!(
             seen,
             vec![(1, "session lock", d1), (2, "system suspend", d2)]
+        );
+    }
+
+    #[test]
+    fn test_os_lock_cancels_active_scan_before_db_wait_and_preserves_pending_edit() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db_path = tmp.path().join("diary.db");
+        let safety_dir = tmp.path().join("safety");
+        let state = DiaryState::new(
+            db_path.clone(),
+            tmp.path().join("backups"),
+            tmp.path().to_path_buf(),
+        );
+        let db = crate::db::create_database(&db_path, "pw-lock".into()).unwrap();
+        let expected_sid = db.session_id();
+        let entry_id = crate::db::insert_entry(
+            &db,
+            &crate::db::DiaryEntry {
+                id: 0,
+                date: "2026-12-27".into(),
+                title: "Initial".into(),
+                text: "<p>before-flush</p>".into(),
+                word_count: 1,
+                date_created: "2026-12-27T00:00:00Z".into(),
+                date_updated: "2026-12-27T00:00:00Z".into(),
+                metadata: None,
+                locked: false,
+            },
+        )
+        .unwrap();
+        *state.db.lock().unwrap() = Some(db);
+
+        let scan_gen = state.searches.admit().unwrap();
+        let (holding_tx, holding_rx) = mpsc::channel();
+        let (cancelled_tx, cancelled_rx) = mpsc::channel();
+
+        let outcome = std::thread::scope(|scope| {
+            // Thread 1: simulates an active search scan holding the database guard until
+            // cancellation arrives (with a bounded 5s watchdog).
+            scope.spawn(|| {
+                let _db_guard = state.db.lock().unwrap();
+                holding_tx.send(()).unwrap();
+                let watchdog = Instant::now() + Duration::from_secs(5);
+                while !state.searches.is_cancelled(scan_gen) {
+                    assert!(
+                        Instant::now() < watchdog,
+                        "OS lock must cancel active search BEFORE waiting on db guard"
+                    );
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                cancelled_tx.send(()).unwrap();
+            });
+
+            holding_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let out = auto_lock_after_flush_core(
+                &state,
+                deadline,
+                |session, _| {
+                    assert_eq!(session, expected_sid);
+                    // New search dispatched during flush must be rejected promptly.
+                    assert_eq!(
+                        state.searches.admit().unwrap_err(),
+                        "Search cancelled",
+                        "search admission must stay closed during flush"
+                    );
+                    // Required flush save is exempt and succeeds.
+                    let ed_sess =
+                        crate::commands::entries::EditorSession::try_from(session.to_string())
+                            .unwrap();
+                    ed_sess
+                        .access(&state, |db| {
+                            crate::db::update_entry(
+                                db,
+                                &crate::db::DiaryEntry {
+                                    id: entry_id,
+                                    date: "2026-12-27".into(),
+                                    title: "Flushed".into(),
+                                    text: "<p>saved-during-os-lock</p>".into(),
+                                    word_count: 1,
+                                    date_created: "2026-12-27T00:00:00Z".into(),
+                                    date_updated: "2026-12-27T00:00:00Z".into(),
+                                    metadata: None,
+                                    locked: false,
+                                },
+                            )
+                        })
+                        .unwrap();
+                    true
+                },
+                |state, session, taken| {
+                    lock_diary_inner_for_session(
+                        state,
+                        Some(session),
+                        LockCompletion::AwaitFileRelease,
+                        Some(taken),
+                    )
+                },
+                |_| {},
+            )
+            .unwrap();
+
+            cancelled_rx
+                .recv_timeout(Duration::from_secs(5))
+                .expect("scan must observe cancellation");
+            out
+        });
+
+        assert_eq!(
+            outcome,
+            OsLockOutcome::Locked {
+                session: expected_sid,
+                flush_confirmed: true
+            }
+        );
+
+        // Reopen journal: pending edit persisted and search works again after unlock.
+        let reopened = crate::db::open_database(&db_path, "pw-lock".into(), &safety_dir).unwrap();
+        let next_sid = reopened.session_id().to_string();
+        *state.db.lock().unwrap() = Some(reopened);
+
+        let next_gen = state
+            .searches
+            .admit()
+            .expect("search admission must reopen");
+        let next_tr = state.jobs.transitions().unwrap();
+        let ed_sess = crate::commands::entries::EditorSession::try_from(next_sid).unwrap();
+        let resp = crate::commands::search::run_search_with_transition(
+            &state,
+            ed_sess,
+            next_gen,
+            next_tr,
+            "saved-during-os-lock",
+        )
+        .unwrap();
+        assert_eq!(resp.total_matches, 1);
+    }
+
+    #[test]
+    fn test_os_lock_reopens_search_admission_on_already_locked_and_error_exits() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db_path = tmp.path().join("diary.db");
+        let state = DiaryState::new(
+            db_path.clone(),
+            tmp.path().join("backups"),
+            tmp.path().to_path_buf(),
+        );
+
+        // 1. AlreadyLocked exit reopens search admission.
+        let out = auto_lock_after_flush_core(
+            &state,
+            Instant::now() + Duration::from_secs(1),
+            |_, _| panic!("flush must not run when already locked"),
+            |_, _, _| panic!("lock must not run when already locked"),
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(out, OsLockOutcome::AlreadyLocked);
+        assert!(state.searches.admit().is_ok());
+
+        // 2. Error exit from lock_session reopens search admission (and fail-closed guard locks).
+        let db = crate::db::create_database(&db_path, "pw".into()).unwrap();
+        *state.db.lock().unwrap() = Some(db);
+        let err = auto_lock_after_flush_core(
+            &state,
+            Instant::now() + Duration::from_secs(1),
+            |_, _| false,
+            |_, _, _| Err("simulated lock failure".into()),
+            |_| {},
+        )
+        .unwrap_err();
+        assert_eq!(err, "simulated lock failure");
+        assert!(state.searches.admit().is_ok());
+        assert!(
+            state.db.lock().unwrap().is_none(),
+            "fail-closed guard must lock"
         );
     }
 }
