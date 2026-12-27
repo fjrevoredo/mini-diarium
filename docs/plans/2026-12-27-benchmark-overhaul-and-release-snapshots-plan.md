@@ -163,7 +163,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 1.3: Merge and confirm
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 1.1, 1.2
 - Objective: The repair works on `master`.
 - Steps:
