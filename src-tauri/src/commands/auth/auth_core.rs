@@ -769,22 +769,22 @@ impl JournalFileState {
 }
 
 pub(crate) fn journal_file_state_inner(state: &DiaryState) -> Result<JournalFileState, String> {
-    let mut paths = state.paths()?;
+    let (mut paths, selection_gen, _) = state.paths_with_gen()?;
     if let Some(id) = paths.journal_id.clone() {
         match super::auth_directory::reconcile_pending_journal_move(&state.app_data_dir, &id) {
             Ok(true) => {
-                // Registration was rolled back to the original location; republish so in-memory
-                // paths match config.json immediately.
-                if let Ok(journals) = crate::config::strict_journals(&state.app_data_dir) {
-                    if let Some(j) = journals.into_iter().find(|j| j.id == id) {
-                        if let Ok(reloaded) =
-                            super::JournalPaths::from_journal(&state.app_data_dir, &j)
-                        {
-                            let _ = state.publish(reloaded.clone());
-                            paths = reloaded;
-                        }
-                    }
+                // Registration was rolled back to the original location; reload and publish
+                // strictly, propagating errors and refusing to overwrite a concurrent switch.
+                let journals = crate::config::strict_journals(&state.app_data_dir)?;
+                let j = journals
+                    .into_iter()
+                    .find(|j| j.id == id)
+                    .ok_or_else(|| "Journal selection changed".to_string())?;
+                let reloaded = super::JournalPaths::from_journal(&state.app_data_dir, &j)?;
+                if !state.publish_if_generation(selection_gen, reloaded.clone())? {
+                    return Err("Journal selection changed".to_string());
                 }
+                paths = reloaded;
             }
             Ok(false) => {}
             Err(e) => {
@@ -2843,5 +2843,29 @@ mod tests {
             .expect("marker must be preserved on lock failure");
         assert_eq!(pending.attempt_id, "att-lf");
         assert_eq!(key.map(hex::encode).as_deref(), Some(orig_key.as_str()));
+    }
+
+    #[test]
+    fn test_publish_if_generation_refuses_stale_recovery_after_concurrent_switch() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let app_dir = dir.path().join("app");
+        let dir_a = dir.path().join("a");
+        let dir_b = dir.path().join("b");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&dir_a).unwrap();
+        std::fs::create_dir_all(&dir_b).unwrap();
+        let db_a = dir_a.join("diary.db");
+        let db_b = dir_b.join("diary.db");
+        let state = super::DiaryState::new(db_a.clone(), dir_a.join("backups"), app_dir.clone());
+        let (paths_a, gen_a, _) = state.paths_with_gen().unwrap();
+
+        // Concurrent switch advances selection_gen to B.
+        state
+            .select_paths(db_b.clone(), dir_b.join("backups"), None)
+            .unwrap();
+
+        // Stale recovery attempt using gen_a MUST NOT overwrite B's paths!
+        assert!(!state.publish_if_generation(gen_a, paths_a).unwrap());
+        assert_eq!(state.paths().unwrap().db_path, db_b);
     }
 }

@@ -154,7 +154,18 @@ pub(crate) fn reconcile_pending_journal_move(
 
     match std::fs::symlink_metadata(&new_db) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            // Destination is genuinely absent after config commit. If the original journal
+            // Require positive destination-parent reachability before treating `NotFound`
+            // as genuine absence — an unplugged drive or renamed parent must NOT roll back
+            // to an older original copy.
+            let Some(new_parent) = new_db.parent() else {
+                return Ok(false);
+            };
+            if !std::fs::metadata(new_parent).is_ok_and(|m| m.is_dir())
+                || std::fs::read_dir(new_parent).is_err()
+            {
+                return Ok(false);
+            }
+            // Destination is genuinely absent in a reachable folder. If the original journal
             // still matches the recorded SHA-256, restore registration back to it.
             if let Some(expected_sha) = &pending.source_sha256 {
                 if old_db.is_file()
@@ -1477,7 +1488,28 @@ mod tests {
         // User edits destination (so destination bytes advance beyond source_sha256).
         std::fs::write(&dst_db, b"moved-v2-newer-user-edits").unwrap();
 
-        // On restart, reconciliation MUST NOT roll back to src_dir or discard v2 edits!
+        // 1. Disconnect destination folder (simulating unplugged removable volume):
+        //    reconciliation MUST NOT roll back to src_dir!
+        let offline_dst = dir.path().join("dst-offline");
+        std::fs::rename(&dst_dir, &offline_dst).unwrap();
+        let rolled_back_offline = reconcile_pending_journal_move(&app_dir, "j-edited").unwrap();
+        assert!(
+            !rolled_back_offline,
+            "disconnected destination must never roll back to outdated original"
+        );
+        assert_eq!(
+            crate::config::strict_journals(&app_dir).unwrap()[0].path,
+            dst_dir.to_string_lossy()
+        );
+        assert!(
+            crate::config::pending_journal_move(&app_dir, "j-edited")
+                .unwrap()
+                .is_some(),
+            "pending move marker must be preserved while destination is offline"
+        );
+
+        // 2. Reconnect destination folder -> reconciliation preserves edited v2 destination!
+        std::fs::rename(&offline_dst, &dst_dir).unwrap();
         let rolled_back = reconcile_pending_journal_move(&app_dir, "j-edited").unwrap();
         assert!(!rolled_back, "edited destination must never be rolled back");
         let after = crate::config::strict_journals(&app_dir).unwrap();

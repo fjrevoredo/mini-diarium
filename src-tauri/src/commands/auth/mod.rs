@@ -217,6 +217,26 @@ impl DiaryState {
         self.selection_gen.fetch_add(1, Ordering::AcqRel);
         Ok(())
     }
+    /// Publishes `paths` only if `selection_gen` still equals `expected_gen` and no selection
+    /// transition is active, preventing recovery from overwriting a concurrent journal switch.
+    pub(crate) fn publish_if_generation(
+        &self,
+        expected_gen: u64,
+        paths: JournalPaths,
+    ) -> Result<bool, String> {
+        let mut guard = self
+            .paths
+            .lock()
+            .map_err(|_| "Journal state lock failed".to_string())?;
+        if self.selection_in_progress.load(Ordering::Acquire) > 0
+            || self.selection_gen.load(Ordering::Acquire) != expected_gen
+        {
+            return Ok(false);
+        }
+        *guard = paths;
+        self.selection_gen.fetch_add(1, Ordering::AcqRel);
+        Ok(true)
+    }
     pub(crate) fn opened_file_id_for_session(
         &self,
         session_id: u64,
