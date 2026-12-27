@@ -73,8 +73,12 @@ export async function rotateMasterKey(
   return await invoke<RotationReport>('rotate_master_key', { password, keyPath });
 }
 
-export async function resetJournal(): Promise<void> {
-  await invoke('reset_diary');
+export async function resetJournal(
+  session: string,
+  journalId: string | null,
+  dbPath: string | null,
+): Promise<void> {
+  await invoke('reset_diary', { session, journalId, dbPath });
 }
 
 export async function unlockJournalWithKeypair(keyPath: string): Promise<void> {

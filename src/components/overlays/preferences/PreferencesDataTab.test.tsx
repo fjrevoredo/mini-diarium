@@ -12,6 +12,8 @@ const {
   mockListBackups,
   mockChangeJournalDirectory,
   mockResetJournal,
+  mockEditorSession,
+  mockActiveJournalId,
 } = vi.hoisted(() => ({
   mockGetJournalPath: vi.fn(() => Promise.resolve('/journals/mine')),
   mockGetBackupOverview: vi.fn(() =>
@@ -20,6 +22,16 @@ const {
   mockListBackups: vi.fn(() => Promise.resolve([] as SnapshotMeta[])),
   mockChangeJournalDirectory: vi.fn(() => Promise.resolve()),
   mockResetJournal: vi.fn(() => Promise.resolve()),
+  mockEditorSession: vi.fn((): string | null => '77'),
+  mockActiveJournalId: vi.fn((): string | null => 'j1'),
+}));
+
+vi.mock('../../../state/editorSession', () => ({
+  editorSession: mockEditorSession,
+}));
+
+vi.mock('../../../state/journals', () => ({
+  activeJournalId: mockActiveJournalId,
 }));
 
 vi.mock('../../../lib/tauri', async () => {
@@ -194,8 +206,25 @@ describe('PreferencesDataTab', () => {
     fireEvent.click(screen.getByText('Reset Journal'));
 
     await vi.waitFor(() => {
-      expect(mockResetJournal).toHaveBeenCalled();
+      expect(mockResetJournal).toHaveBeenCalledWith('77', 'j1', '/journals/mine');
     });
+  });
+
+  it('aborts reset when the session changes during confirmation', async () => {
+    vi.mocked(dialogConfirm).mockImplementationOnce(async () => {
+      mockEditorSession.mockReturnValue('88');
+      return true;
+    });
+    vi.mocked(dialogConfirm).mockResolvedValueOnce(true);
+
+    renderTab();
+    await vi.waitFor(() => expect(mockGetJournalPath).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByText('Reset Journal'));
+
+    await vi.waitFor(() => expect(dialogConfirm).toHaveBeenCalledTimes(2));
+    expect(mockResetJournal).not.toHaveBeenCalled();
+    mockEditorSession.mockReturnValue('77');
   });
 
   it('does not reset the journal when the first confirmation is declined', async () => {

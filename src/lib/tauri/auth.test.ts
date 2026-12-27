@@ -110,9 +110,13 @@ describe('auth command wrappers (IPC contract)', () => {
     expect(mockInvoke).toHaveBeenCalledWith('can_replace_password_with_key_file');
   });
 
-  it('resetJournal → reset_diary with no args', async () => {
-    await resetJournal();
-    expect(mockInvoke).toHaveBeenCalledWith('reset_diary');
+  it('resetJournal → reset_diary with confirmed target identity', async () => {
+    await resetJournal('42', 'j1', '/journals/diary.db');
+    expect(mockInvoke).toHaveBeenCalledWith('reset_diary', {
+      session: '42',
+      journalId: 'j1',
+      dbPath: '/journals/diary.db',
+    });
   });
 
   it('unlockJournalWithKeypair → unlock_diary_with_keypair { keyPath } (camelCase)', async () => {

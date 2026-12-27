@@ -151,10 +151,115 @@ pub fn publish_file_no_replace(staged: &Path, dest: &Path) -> Result<(), Publish
     }
 }
 
+/// Platform-specific stable identity of an existing filesystem entry (survives renames and
+/// identifies hard links / aliases pointing to the same underlying file).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FileIdentity {
+    #[cfg(windows)]
+    volume_serial: u32,
+    #[cfg(windows)]
+    file_index: u64,
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+}
+
+/// Returns the stable OS file identity of `path` (following symlinks to the target file).
+pub fn file_identity(path: &Path) -> io::Result<FileIdentity> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::Storage::FileSystem::{
+            CreateFileW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+            OPEN_EXISTING,
+        };
+
+        let wide: Vec<u16> = path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        // SAFETY: `wide` is NUL-terminated UTF-16. Opening with access `0` (metadata-only)
+        // and all share flags succeeds even when another handle has the file open, without
+        // requesting read/write data access.
+        let handle = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                0,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS,
+                std::ptr::null_mut(),
+            )
+        };
+        if handle == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: `handle` is valid and `info` is properly initialized for output.
+        let ok = unsafe { GetFileInformationByHandle(handle, &mut info) };
+        let err = if ok == 0 {
+            Some(io::Error::last_os_error())
+        } else {
+            None
+        };
+        // SAFETY: `handle` is owned solely by this function and closed once.
+        unsafe {
+            CloseHandle(handle);
+        }
+        if let Some(e) = err {
+            return Err(e);
+        }
+        let file_index = ((info.nFileIndexHigh as u64) << 32) | (info.nFileIndexLow as u64);
+        Ok(FileIdentity {
+            volume_serial: info.dwVolumeSerialNumber,
+            file_index,
+        })
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let meta = std::fs::metadata(path)?;
+        Ok(FileIdentity {
+            dev: meta.dev(),
+            ino: meta.ino(),
+        })
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = path;
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "File identity unavailable on this platform",
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn file_identity_matches_hard_links_and_distinguishes_replacements() {
+        let tmp = tempfile::tempdir().unwrap();
+        let a = tmp.path().join("a.db");
+        let b = tmp.path().join("b.db");
+        let link = tmp.path().join("a_hardlink.pdf");
+        std::fs::write(&a, b"alpha").unwrap();
+        std::fs::write(&b, b"bravo").unwrap();
+        std::fs::hard_link(&a, &link).unwrap();
+
+        let id_a = file_identity(&a).unwrap();
+        let id_b = file_identity(&b).unwrap();
+        let id_link = file_identity(&link).unwrap();
+        assert_eq!(id_a, id_link, "hard link must share file identity");
+        assert_ne!(id_a, id_b, "distinct files must have distinct identities");
+    }
 
     #[test]
     fn publish_file_no_replace_moves_staged_and_preserves_existing_destination() {

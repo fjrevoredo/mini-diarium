@@ -5,6 +5,8 @@ import * as tauri from '../../../lib/tauri';
 import { mapTauriError } from '../../../lib/errors';
 import { useI18n } from '../../../i18n';
 import { cancelJobForTransition } from '../../../state/jobs';
+import { editorSession } from '../../../state/editorSession';
+import { activeJournalId } from '../../../state/journals';
 import type { TabProps } from './shared';
 
 const log = createLogger('Preferences');
@@ -29,6 +31,12 @@ export default function PreferencesDataTab(props: TabProps) {
   });
 
   const handleResetJournal = async () => {
+    // Capture the confirmed journal identity before opening confirmation dialogs.
+    const confirmedSession = editorSession();
+    if (!confirmedSession) return;
+    const confirmedJournalId = activeJournalId();
+    const confirmedDbPath = journalPath() || (await tauri.getJournalPath().catch(() => null));
+
     const confirmed = await dialogConfirm(t('prefs.data.resetConfirmMessage'), {
       title: t('prefs.data.resetConfirmTitle'),
       kind: 'warning',
@@ -41,9 +49,13 @@ export default function PreferencesDataTab(props: TabProps) {
     });
     if (!doubleConfirmed) return;
 
+    if (editorSession() !== confirmedSession || activeJournalId() !== confirmedJournalId) {
+      return;
+    }
+
     try {
       cancelJobForTransition();
-      await tauri.resetJournal();
+      await tauri.resetJournal(confirmedSession, confirmedJournalId, confirmedDbPath);
       // The journal will be locked and reset, which will trigger the auth state to change
       window.location.reload();
     } catch (err) {

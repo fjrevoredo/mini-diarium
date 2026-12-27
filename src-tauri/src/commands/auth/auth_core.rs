@@ -699,20 +699,30 @@ fn change_password_in(
     crate::db::update_auth_slot_wrapped_key(db, slot_id, &new_wrapped_key)
 }
 
-/// Resets the diary (deletes the database file)
+/// Outcome of a bound reset attempt. `did_lock` is reported separately so the command always
+/// emits the terminal lock notification when the session was closed, even if deletion fails.
+pub(crate) struct ResetOutcome {
+    pub did_lock: bool,
+    pub result: Result<(), String>,
+}
+
+/// Resets the diary (deletes the database file) for the confirmed unlocked journal identity.
 /// WARNING: This permanently deletes all data!
 #[tauri::command]
-pub async fn reset_diary(app: AppHandle) -> Result<(), String> {
+pub async fn reset_diary(
+    session: String,
+    journal_id: Option<String>,
+    db_path: Option<String>,
+    app: AppHandle,
+) -> Result<(), String> {
     super::super::run_blocking(app, move |app| {
         let state = app.state::<DiaryState>();
-        if reset_diary_inner(&state)? {
+        let outcome =
+            reset_diary_for_target(&state, &session, journal_id.as_deref(), db_path.as_deref());
+        if outcome.did_lock {
             super::emit_diary_locked(app, "manual");
         }
-
-        delete_journal_file(&state.paths()?.db_path)?;
-
-        info!("Journal reset");
-        Ok(())
+        outcome.result
     })
     .await
 }
@@ -724,20 +734,108 @@ fn delete_journal_file(db_path: &std::path::Path) -> Result<(), String> {
     std::fs::remove_file(db_path).map_err(|e| format!("Failed to delete journal: {}", e))
 }
 
-/// Returns whether a journal was open.
+pub(crate) fn reset_diary_for_target(
+    state: &DiaryState,
+    session: &str,
+    expected_journal_id: Option<&str>,
+    expected_db_path: Option<&str>,
+) -> ResetOutcome {
+    reset_diary_for_target_with_hooks(
+        state,
+        session,
+        expected_journal_id,
+        expected_db_path,
+        || {},
+        || {},
+    )
+}
+
+pub(crate) fn reset_diary_for_target_with_hooks(
+    state: &DiaryState,
+    session: &str,
+    expected_journal_id: Option<&str>,
+    expected_db_path: Option<&str>,
+    before_snapshot: impl FnOnce(),
+    after_close: impl FnOnce(),
+) -> ResetOutcome {
+    let expected_session = match super::parse_confirmed_session(session) {
+        Ok(id) => id,
+        Err(e) => {
+            return ResetOutcome {
+                did_lock: false,
+                result: Err(e),
+            }
+        }
+    };
+    // Reject mismatched registration/path before closing jobs so a stale request for another
+    // journal never cancels the active journal's job.
+    if let Ok(paths) = state.paths() {
+        if expected_journal_id.is_some_and(|id| paths.journal_id.as_deref() != Some(id))
+            || expected_db_path.is_some_and(|p| paths.db_path != std::path::Path::new(p))
+        {
+            return ResetOutcome {
+                did_lock: false,
+                result: Err("Journal selection changed".to_string()),
+            };
+        }
+    }
+
+    // Close job admission BEFORE acquiring `db` or `backup_ops` (lock order: jobs -> backup_ops -> db),
+    // and keep admission closed all the way through deletion.
+    let _no_jobs = state.jobs.close();
+    let target = match super::validate_confirmed_unlocked_target(
+        state,
+        expected_session,
+        expected_journal_id,
+        expected_db_path,
+    ) {
+        Ok(t) => t,
+        Err(e) => {
+            return ResetOutcome {
+                did_lock: false,
+                result: Err(e),
+            }
+        }
+    };
+
+    let (did_lock, _ops) = match super::lock_and_revalidate_target(
+        state,
+        &target,
+        "reset_diary",
+        before_snapshot,
+        after_close,
+    ) {
+        Ok(locked) => locked,
+        Err((did_lock, e)) => {
+            return ResetOutcome {
+                did_lock,
+                result: Err(e),
+            };
+        }
+    };
+
+    let result = delete_journal_file(&target.paths.db_path).map(|()| {
+        info!("Journal reset");
+    });
+    ResetOutcome { did_lock, result }
+}
+
+/// Internal helper used by `jobs.rs` cancellation tests: closes jobs first, then resets
+/// the currently open session.
+#[cfg(test)]
 pub(crate) fn reset_diary_inner(state: &DiaryState) -> Result<bool, String> {
     let _no_jobs = state.jobs.close();
-    // Snapshot *before* the lock: locking takes the connection away, and `VACUUM INTO`
-    // needs it. This is the last recoverable copy of a journal the user is about to delete.
-    crate::commands::backup_triggers::snapshot_before_destructive(state, "reset_diary");
-
-    // Wait for the connection to actually close: `remove_file` in the caller fails on Windows
-    // while any handle to `diary.db` is still open.
-    let did_lock = super::lock_diary_inner_with(state, super::LockCompletion::AwaitFileRelease)?;
-    if did_lock {
-        info!("Journal locked");
-    }
-    Ok(did_lock)
+    let session = {
+        let db = state
+            .db
+            .lock()
+            .map_err(|_| "Journal state lock failed".to_string())?;
+        db.as_ref()
+            .map(|c| c.session_id().to_string())
+            .ok_or_else(|| "Journal must be unlocked".to_string())?
+    };
+    let outcome = reset_diary_for_target(state, &session, None, None);
+    outcome.result.map(|()| outcome.did_lock)
 }
 
 /// Creates a new local-only journal (no user password).
@@ -1935,5 +2033,169 @@ mod tests {
         assert!(db_path2.exists());
         assert_eq!(std::fs::metadata(&db_path2).unwrap().len(), 0);
         let _ = db_path1;
+    }
+
+    #[test]
+    fn test_reset_bound_to_confirmed_target_rejects_stale_and_replaced_targets() {
+        // Seed two journals A and B.
+        let tmp = tempfile::tempdir().unwrap();
+        let app_dir = tmp.path().join("app");
+        let dir_a = tmp.path().join("a");
+        let dir_b = tmp.path().join("b");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&dir_a).unwrap();
+        std::fs::create_dir_all(&dir_b).unwrap();
+
+        let db_a = dir_a.join("diary.db");
+        let db_b = dir_b.join("diary.db");
+        let backups_a = dir_a.join("backups").join("diary");
+        let backups_b = dir_b.join("backups").join("diary");
+        let j_a = crate::config::JournalConfig {
+            id: "ja".into(),
+            name: "A".into(),
+            path: dir_a.to_str().unwrap().into(),
+            auto_key: Some("aa".repeat(32)),
+            user_backups_enabled: None,
+            backups_folder: None,
+            user_backups_dir: None,
+            db_filename: None,
+            require_all_auth: None,
+        };
+        let j_b = crate::config::JournalConfig {
+            id: "jb".into(),
+            name: "B".into(),
+            path: dir_b.to_str().unwrap().into(),
+            auto_key: None,
+            user_backups_enabled: None,
+            backups_folder: None,
+            user_backups_dir: None,
+            db_filename: None,
+            require_all_auth: None,
+        };
+        crate::config::save_journals(&app_dir, &[j_a, j_b], "ja").unwrap();
+        drop(create_database(&db_a, "pw-a".into()).unwrap());
+        drop(create_database(&db_b, "pw-b".into()).unwrap());
+
+        let state = super::DiaryState::new(db_a.clone(), backups_a.clone(), app_dir.clone());
+        state
+            .select_paths(db_a.clone(), backups_a.clone(), Some("ja".into()))
+            .unwrap();
+
+        // 1. Already locked -> rejected, nothing deleted.
+        let locked_out = super::reset_diary_for_target(&state, "1", Some("ja"), None);
+        assert!(!locked_out.did_lock);
+        assert!(locked_out.result.unwrap_err().contains("unlocked"));
+        assert!(db_a.exists() && db_b.exists());
+
+        // Unlock A.
+        let unlock_a = || {
+            let conn = open_database(&db_a, "pw-a".into(), &state.paths().unwrap().safety_backups)
+                .unwrap();
+            let sid = conn.session_id().to_string();
+            *state.db.lock().unwrap() = Some(conn);
+            sid
+        };
+
+        // 2. Barrier before snapshot: switch A -> B -> neither file disappears.
+        let sid_a = unlock_a();
+        let out_switch_before = super::reset_diary_for_target_with_hooks(
+            &state,
+            &sid_a,
+            Some("ja"),
+            Some(db_a.to_str().unwrap()),
+            || {
+                *state.db.lock().unwrap() = None;
+                state
+                    .select_paths(db_b.clone(), backups_b.clone(), Some("jb".into()))
+                    .unwrap();
+            },
+            || {},
+        );
+        assert!(!out_switch_before.did_lock);
+        assert!(out_switch_before.result.is_err());
+        assert!(db_a.exists() && db_b.exists());
+
+        // 3. Barrier after close: switch A -> B -> B must NOT be deleted.
+        state
+            .select_paths(db_a.clone(), backups_a.clone(), Some("ja".into()))
+            .unwrap();
+        let sid_a2 = unlock_a();
+        let out_switch_after = super::reset_diary_for_target_with_hooks(
+            &state,
+            &sid_a2,
+            Some("ja"),
+            Some(db_a.to_str().unwrap()),
+            || {},
+            || {
+                state
+                    .select_paths(db_b.clone(), backups_b.clone(), Some("jb".into()))
+                    .unwrap();
+            },
+        );
+        assert!(out_switch_after.did_lock);
+        assert!(out_switch_after.result.is_err());
+        assert!(db_a.exists() && db_b.exists());
+
+        // 4. Barrier after close: reopen A (new session) -> A must NOT be deleted.
+        state
+            .select_paths(db_a.clone(), backups_a.clone(), Some("ja".into()))
+            .unwrap();
+        let sid_a3 = unlock_a();
+        let out_reopen = super::reset_diary_for_target_with_hooks(
+            &state,
+            &sid_a3,
+            Some("ja"),
+            Some(db_a.to_str().unwrap()),
+            || {},
+            || {
+                let conn =
+                    open_database(&db_a, "pw-a".into(), &state.paths().unwrap().safety_backups)
+                        .unwrap();
+                *state.db.lock().unwrap() = Some(conn);
+            },
+        );
+        assert!(out_reopen.did_lock);
+        assert!(out_reopen.result.is_err());
+        assert!(db_a.exists());
+        *state.db.lock().unwrap() = None;
+
+        // 5. Barrier after close: replace A's file at the same path -> replacement must NOT be deleted.
+        let sid_a4 = unlock_a();
+        let out_replace = super::reset_diary_for_target_with_hooks(
+            &state,
+            &sid_a4,
+            Some("ja"),
+            Some(db_a.to_str().unwrap()),
+            || {},
+            || {
+                std::fs::remove_file(&db_a).unwrap();
+                std::fs::write(&db_a, b"replacement-journal-file").unwrap();
+            },
+        );
+        assert!(out_replace.did_lock);
+        assert!(out_replace.result.is_err());
+        assert_eq!(std::fs::read(&db_a).unwrap(), b"replacement-journal-file");
+
+        // 6. Ordinary reset deletes only A, preserves B and A's retained local key.
+        std::fs::remove_file(&db_a).unwrap();
+        drop(create_database(&db_a, "pw-a".into()).unwrap());
+        let sid_a5 = unlock_a();
+        let out_ok = super::reset_diary_for_target(
+            &state,
+            &sid_a5,
+            Some("ja"),
+            Some(db_a.to_str().unwrap()),
+        );
+        assert!(out_ok.did_lock);
+        assert!(out_ok.result.is_ok());
+        assert!(!db_a.exists(), "confirmed journal A should be deleted");
+        assert!(db_b.exists(), "unrelated journal B must survive");
+        assert_eq!(
+            crate::config::strict_journals(&app_dir).unwrap()[0]
+                .auto_key
+                .as_deref(),
+            Some("aa".repeat(32).as_str()),
+            "retained local key must remain in config"
+        );
     }
 }

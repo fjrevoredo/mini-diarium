@@ -269,6 +269,147 @@ fn lock_diary_inner_with(state: &DiaryState, completion: LockCompletion) -> Resu
     lock_diary_inner_for_session(state, None, completion, None)
 }
 
+/// Captures the confirmed unlocked journal registration, session ID, and on-disk file
+/// identity before a destructive or relocating transition (`reset_diary`, `change_diary_directory`).
+#[derive(Clone, Debug)]
+pub(crate) struct ConfirmedJournalTarget {
+    pub paths: JournalPaths,
+    pub session_id: u64,
+    pub file_id: Option<crate::fs_publish::FileIdentity>,
+}
+
+/// Parses a canonical non-zero decimal editor session string.
+pub(crate) fn parse_confirmed_session(session: &str) -> Result<u64, String> {
+    if session.is_empty()
+        || session.starts_with('0')
+        || !session.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Err("Journal selection changed".to_string());
+    }
+    session
+        .parse::<u64>()
+        .ok()
+        .filter(|&id| id > 0)
+        .ok_or_else(|| "Journal selection changed".to_string())
+}
+
+/// Validates that the currently selected, unlocked journal matches the confirmed identity
+/// captured by the UI before any confirmation or file dialog opened.
+pub(crate) fn validate_confirmed_unlocked_target(
+    state: &DiaryState,
+    expected_session: u64,
+    expected_journal_id: Option<&str>,
+    expected_db_path: Option<&str>,
+) -> Result<ConfirmedJournalTarget, String> {
+    let paths = state.paths()?;
+    if let Some(id) = expected_journal_id {
+        if paths.journal_id.as_deref() != Some(id) {
+            return Err("Journal selection changed".to_string());
+        }
+    }
+    if let Some(db_path) = expected_db_path {
+        if paths.db_path != Path::new(db_path) {
+            return Err("Journal selection changed".to_string());
+        }
+    }
+    let open_id = {
+        let db = state
+            .db
+            .lock()
+            .map_err(|_| "Journal state lock failed".to_string())?;
+        db.as_ref()
+            .map(DatabaseConnection::session_id)
+            .ok_or_else(|| "Journal must be unlocked".to_string())?
+    };
+    if open_id != expected_session {
+        return Err("Journal selection changed".to_string());
+    }
+    let file_id = crate::fs_publish::file_identity(&paths.db_path).ok();
+    Ok(ConfirmedJournalTarget {
+        paths,
+        session_id: expected_session,
+        file_id,
+    })
+}
+
+/// Snapshots (best-effort), closes the confirmed session awaiting file release, and
+/// reacquires `backup_ops` while revalidating registration, locked state, and on-disk
+/// file identity.
+///
+/// Releases `backup_ops` before awaiting lock-time file release so the detached lock-time
+/// snapshot thread can acquire `backup_ops` without deadlocking. Shared by Reset and Move.
+pub(crate) fn lock_and_revalidate_target<'a>(
+    state: &'a DiaryState,
+    target: &ConfirmedJournalTarget,
+    trigger_label: &'static str,
+    before_snapshot: impl FnOnce(),
+    after_close: impl FnOnce(),
+) -> Result<(bool, MutexGuard<'a, ()>), (bool, String)> {
+    // 1. Pre-check under backup_ops, then drop before snapshot_before_destructive (no recursive lock).
+    {
+        let _ops = state
+            .backup_ops
+            .lock()
+            .map_err(|_| (false, "Journal state lock failed".to_string()))?;
+        if state.paths().map_err(|e| (false, e))? != target.paths {
+            return Err((false, "Journal selection changed".to_string()));
+        }
+        let open_id = state
+            .db
+            .lock()
+            .map_err(|_| (false, "Journal state lock failed".to_string()))?
+            .as_ref()
+            .map(DatabaseConnection::session_id);
+        if open_id != Some(target.session_id) {
+            return Err((false, "Journal selection changed".to_string()));
+        }
+    }
+
+    before_snapshot();
+
+    // 2. Best-effort pre-destructive safety snapshot (preserves documented snapshot-failure policy).
+    crate::commands::backup_triggers::snapshot_before_destructive(state, trigger_label);
+
+    // 3. Close ONLY the confirmed session, awaiting file release WITHOUT holding `backup_ops`.
+    let did_lock = lock_diary_inner_for_session(
+        state,
+        Some(target.session_id),
+        LockCompletion::AwaitFileRelease,
+        None,
+    )
+    .map_err(|e| (false, e))?;
+
+    after_close();
+
+    // 4. Reacquire `backup_ops` and revalidate registration, locked state, and file identity.
+    let ops = state
+        .backup_ops
+        .lock()
+        .map_err(|_| (did_lock, "Journal state lock failed".to_string()))?;
+    if !did_lock {
+        return Err((false, "Journal selection changed".to_string()));
+    }
+    if state.paths().map_err(|e| (did_lock, e))? != target.paths {
+        return Err((did_lock, "Journal selection changed".to_string()));
+    }
+    {
+        let db = state
+            .db
+            .lock()
+            .map_err(|_| (did_lock, "Journal state lock failed".to_string()))?;
+        if db.is_some() {
+            return Err((did_lock, "Journal selection changed".to_string()));
+        }
+    }
+    if let Some(expected_file_id) = target.file_id {
+        match crate::fs_publish::file_identity(&target.paths.db_path) {
+            Ok(actual_id) if actual_id == expected_file_id => {}
+            _ => return Err((did_lock, "Journal selection changed".to_string())),
+        }
+    }
+    Ok((did_lock, ops))
+}
+
 /// Session-aware variant of [`lock_diary_inner_with`]. When `expected_session` is `Some(id)`,
 /// closes the journal and any open inspection only if the currently open connection matches
 /// `id`, so a delayed OS lock can never close a newer session.
