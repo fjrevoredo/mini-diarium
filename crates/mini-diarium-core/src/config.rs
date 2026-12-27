@@ -1187,11 +1187,13 @@ pub fn finish_local_creation(
 }
 
 /// Rolls back ONLY the owned `attempt_id`: removes its marker and clears `auto_key` if and
-/// only if `attempt_id` is still the active pending attempt for `journal_id`.
+/// only if `attempt_id` is still the active pending attempt for `journal_id` AND (when
+/// `expected_auto_key_hex` is provided) the stored `auto_key` still matches that attempt's key.
 pub fn abort_local_creation(
     app_data_dir: &Path,
     journal_id: &str,
     attempt_id: &str,
+    expected_auto_key_hex: Option<&str>,
 ) -> Result<(), String> {
     update_config(app_data_dir, MissingConfig::RequireExisting, |config| {
         let Some(pos) = config
@@ -1204,7 +1206,13 @@ pub fn abort_local_creation(
         config.pending_local_creations.remove(pos);
         if let Some(journals) = config.journals.as_mut() {
             if let Ok(j) = find_unique_journal_mut(journals, journal_id) {
-                j.auto_key = None;
+                let key_matches = match expected_auto_key_hex {
+                    Some(expected) => j.auto_key.as_deref() == Some(expected),
+                    None => true,
+                };
+                if key_matches {
+                    j.auto_key = None;
+                }
             }
         }
         Ok((true, ()))

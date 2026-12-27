@@ -328,7 +328,86 @@ fn ensure_file_present(db_path: &std::path::Path) -> Result<(), String> {
 /// - If `db_path` cannot be inspected (unreachable volume), leaves all state untouched.
 /// - Ambiguous legacy key-only entries (`auto_key.is_some()` without a pending marker) and
 ///   pre-existing empty files are never modified automatically.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AutoDbProbe {
+    Owned,
+    ProvenNotOwned,
+    Indeterminate,
+}
+
+/// Process-local serialization for local-only journal creation and pending-creation
+/// reconciliation per `app_data_dir`. Acquired outside `state.db` and `config_lock`.
+fn local_creation_mutex(app_data_dir: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<()>> {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    static LOCKS: OnceLock<Mutex<HashMap<std::path::PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+    let map = LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = std::fs::canonicalize(app_data_dir).unwrap_or_else(|_| app_data_dir.to_path_buf());
+    let mut guard = map.lock().unwrap_or_else(|p| p.into_inner());
+    guard
+        .entry(key)
+        .or_insert_with(|| Arc::new(Mutex::new(())))
+        .clone()
+}
+
+/// Positively distinguishes a database owned by `key`, a readable competing file proven not to
+/// belong to `key`, and an indeterminate/transient error (permission denied, SQLite lock, I/O
+/// failure) where preserving the key and marker is mandatory.
+fn classify_auto_db_ownership(
+    path: &std::path::Path,
+    key: &[u8; 32],
+    safety_dir: &crate::backup::SafetyBackupsDir,
+) -> AutoDbProbe {
+    use std::io::Read;
+    let mut file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(_) => return AutoDbProbe::Indeterminate,
+    };
+    let mut header = [0u8; 16];
+    match file.read(&mut header) {
+        Ok(0) => return AutoDbProbe::ProvenNotOwned,
+        Ok(n) if n < 16 || &header != b"SQLite format 3\0" => {
+            return AutoDbProbe::ProvenNotOwned;
+        }
+        Ok(_) => {}
+        Err(_) => return AutoDbProbe::Indeterminate,
+    }
+    drop(file);
+
+    match open_database_auto(path, key, safety_dir) {
+        Ok(_) => AutoDbProbe::Owned,
+        Err(err) => {
+            if err.contains("Failed to decrypt with local key")
+                || err.contains("No local-key auth slot found")
+                || err.contains("Local-key authentication requires a v3+ journal")
+            {
+                AutoDbProbe::ProvenNotOwned
+            } else {
+                AutoDbProbe::Indeterminate
+            }
+        }
+    }
+}
+
+/// Reconciles an interrupted local-only journal creation attempt for `(journal_id, db_path)`.
+///
+/// Only acts when `config.json` contains a [`crate::config::PendingLocalCreation`] matching
+/// both `journal_id` and `db_path`. Never discards `auto_key` or removes files when ownership
+/// or accessibility is indeterminate (transient I/O, permission, or SQLite lock errors).
+/// Legacy key-only configurations (no pending marker) and pre-existing empty files are never
+/// modified automatically.
 pub(crate) fn reconcile_pending_local_creation(
+    app_data_dir: &std::path::Path,
+    journal_id: &str,
+    db_path: &std::path::Path,
+    safety_backups: &std::path::Path,
+) -> Result<(), String> {
+    let lock = local_creation_mutex(app_data_dir);
+    let _guard = lock.lock().unwrap_or_else(|p| p.into_inner());
+    reconcile_pending_local_creation_locked(app_data_dir, journal_id, db_path, safety_backups)
+}
+
+fn reconcile_pending_local_creation_locked(
     app_data_dir: &std::path::Path,
     journal_id: &str,
     db_path: &std::path::Path,
@@ -348,65 +427,118 @@ pub(crate) fn reconcile_pending_local_creation(
     }
     let staged_path = db_path.with_file_name(&attempt.staged_filename);
     let safety_dir = crate::backup::SafetyBackupsDir::from_path(safety_backups.to_path_buf());
+    let key_hex = maybe_key.as_ref().map(|k| Zeroizing::new(hex::encode(k)));
 
     match std::fs::symlink_metadata(db_path) {
         Ok(meta) => {
             if !meta.is_file() {
                 // Non-regular entry occupies the destination; never delete it.
                 let _ = std::fs::remove_file(&staged_path);
-                crate::config::abort_local_creation(app_data_dir, journal_id, &attempt.attempt_id)?;
+                crate::config::abort_local_creation(
+                    app_data_dir,
+                    journal_id,
+                    &attempt.attempt_id,
+                    key_hex.as_deref().map(String::as_str),
+                )?;
                 return Ok(());
             }
-            let opens_with_key = maybe_key
-                .as_ref()
-                .is_some_and(|key| open_database_auto(db_path, key, &safety_dir).is_ok());
-            let _ = std::fs::remove_file(&staged_path);
-            if opens_with_key {
+            let Some(ref key) = maybe_key else {
+                // Marker exists without a key; preserve destination and retire only the marker.
+                let _ = std::fs::remove_file(&staged_path);
                 crate::config::finish_local_creation(
                     app_data_dir,
                     journal_id,
                     &attempt.attempt_id,
                 )?;
-            } else {
-                // Competing file at db_path — preserve it untouched and roll back only our attempt.
-                crate::config::abort_local_creation(app_data_dir, journal_id, &attempt.attempt_id)?;
+                return Ok(());
+            };
+            match classify_auto_db_ownership(db_path, key, &safety_dir) {
+                AutoDbProbe::Owned => {
+                    let _ = std::fs::remove_file(&staged_path);
+                    crate::config::finish_local_creation(
+                        app_data_dir,
+                        journal_id,
+                        &attempt.attempt_id,
+                    )?;
+                }
+                AutoDbProbe::ProvenNotOwned => {
+                    // Positively verified competing file at db_path — preserve it untouched and
+                    // roll back only our attempt bound to the expected key.
+                    let _ = std::fs::remove_file(&staged_path);
+                    crate::config::abort_local_creation(
+                        app_data_dir,
+                        journal_id,
+                        &attempt.attempt_id,
+                        key_hex.as_deref().map(String::as_str),
+                    )?;
+                }
+                AutoDbProbe::Indeterminate => {
+                    // Transient access/lock/IO error: preserve key, marker, and files intact.
+                }
             }
             Ok(())
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let staged_valid = staged_path.is_file()
-                && maybe_key
-                    .as_ref()
-                    .is_some_and(|key| open_database_auto(&staged_path, key, &safety_dir).is_ok());
-            if staged_valid {
-                match crate::fs_publish::publish_file_no_replace(&staged_path, db_path) {
-                    Ok(()) => {
-                        crate::config::finish_local_creation(
-                            app_data_dir,
-                            journal_id,
-                            &attempt.attempt_id,
-                        )?;
+            match std::fs::symlink_metadata(&staged_path) {
+                Ok(meta) if meta.is_file() => {
+                    let Some(ref key) = maybe_key else {
                         return Ok(());
+                    };
+                    match classify_auto_db_ownership(&staged_path, key, &safety_dir) {
+                        AutoDbProbe::Owned => {
+                            match crate::fs_publish::publish_file_no_replace(&staged_path, db_path)
+                            {
+                                Ok(()) => {
+                                    crate::config::finish_local_creation(
+                                        app_data_dir,
+                                        journal_id,
+                                        &attempt.attempt_id,
+                                    )?;
+                                }
+                                Err(crate::fs_publish::PublishError::AlreadyExists) => {
+                                    let _ = std::fs::remove_file(&staged_path);
+                                    crate::config::abort_local_creation(
+                                        app_data_dir,
+                                        journal_id,
+                                        &attempt.attempt_id,
+                                        key_hex.as_deref().map(String::as_str),
+                                    )?;
+                                }
+                                Err(_) => {
+                                    // Transient publication failure; leave state intact for retry.
+                                }
+                            }
+                        }
+                        AutoDbProbe::ProvenNotOwned => {
+                            let _ = std::fs::remove_file(&staged_path);
+                            crate::config::abort_local_creation(
+                                app_data_dir,
+                                journal_id,
+                                &attempt.attempt_id,
+                                key_hex.as_deref().map(String::as_str),
+                            )?;
+                        }
+                        AutoDbProbe::Indeterminate => {
+                            // Transient access/lock error on staged file: preserve everything.
+                        }
                     }
-                    Err(crate::fs_publish::PublishError::AlreadyExists) => {
-                        // Competing file arrived concurrently; preserve it and roll back our attempt.
-                        let _ = std::fs::remove_file(&staged_path);
-                        crate::config::abort_local_creation(
-                            app_data_dir,
-                            journal_id,
-                            &attempt.attempt_id,
-                        )?;
-                        return Ok(());
-                    }
-                    Err(_) => {
-                        // Transient publication failure; leave state intact for a future retry.
-                        return Ok(());
-                    }
+                    Ok(())
+                }
+                Err(se) if se.kind() == std::io::ErrorKind::NotFound => {
+                    // Both target and staged file are genuinely absent; safe to roll back attempt.
+                    crate::config::abort_local_creation(
+                        app_data_dir,
+                        journal_id,
+                        &attempt.attempt_id,
+                        key_hex.as_deref().map(String::as_str),
+                    )?;
+                    Ok(())
+                }
+                Ok(_) | Err(_) => {
+                    // Non-regular entry or transient metadata error on staged path: preserve state.
+                    Ok(())
                 }
             }
-            let _ = std::fs::remove_file(&staged_path);
-            crate::config::abort_local_creation(app_data_dir, journal_id, &attempt.attempt_id)?;
-            Ok(())
         }
         Err(_) => {
             // Unreachable folder/volume — keep key and marker intact until reachable.
@@ -877,7 +1009,10 @@ fn create_diary_auto_with_hook(
         .or_else(|| crate::config::load_active_journal_id(&state.app_data_dir))
         .ok_or("No active journal configured")?;
 
-    reconcile_pending_local_creation(
+    let lock = local_creation_mutex(&state.app_data_dir);
+    let creation_guard = lock.lock().unwrap_or_else(|p| p.into_inner());
+
+    reconcile_pending_local_creation_locked(
         &state.app_data_dir,
         &journal_id,
         &db_path,
@@ -941,8 +1076,19 @@ fn create_diary_auto_with_hook(
 
     // 3. Publish staged database to db_path without replacing any existing file.
     if let Err(pub_err) = crate::fs_publish::publish_file_no_replace(&staged_path, &db_path) {
-        let _ = std::fs::remove_file(&staged_path);
-        let _ = crate::config::abort_local_creation(&state.app_data_dir, &journal_id, &attempt_id);
+        let target_absent = matches!(
+            std::fs::symlink_metadata(&db_path),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound
+        );
+        if matches!(pub_err, crate::fs_publish::PublishError::AlreadyExists) || target_absent {
+            let _ = std::fs::remove_file(&staged_path);
+            let _ = crate::config::abort_local_creation(
+                &state.app_data_dir,
+                &journal_id,
+                &attempt_id,
+                Some(&auto_key_hex),
+            );
+        }
         return match pub_err {
             crate::fs_publish::PublishError::AlreadyExists => Err(ALREADY_EXISTS.to_string()),
             other => Err(format!("Failed to create the journal file: {other}")),
@@ -951,7 +1097,11 @@ fn create_diary_auto_with_hook(
     on_phase(LocalCreationPhase::DbPublished);
 
     // 4. Retire the pending creation marker (keeping auto_key), then open the live database.
-    let _ = crate::config::finish_local_creation(&state.app_data_dir, &journal_id, &attempt_id);
+    // Never ignore marker-retirement failures: leave db_path + auto_key + marker intact so
+    // restart reconciliation retries retirement without discarding the key.
+    crate::config::finish_local_creation(&state.app_data_dir, &journal_id, &attempt_id)
+        .map_err(|e| format!("Journal was created, but failed to finalize creation state: {e}"))?;
+    drop(creation_guard);
     let db_conn = open_database_auto(&db_path, &auto_key_bytes, &safety_dir)?;
 
     let mut db_state = state
@@ -988,7 +1138,11 @@ pub fn unlock_diary_auto(state: State<DiaryState>) -> Result<(), String> {
 fn unlock_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
     let paths = state.paths()?;
     let db_path = paths.db_path;
-    if let Some(id) = paths.journal_id.as_deref() {
+    let journal_id = paths
+        .journal_id
+        .clone()
+        .or_else(|| crate::config::load_active_journal_id(&state.app_data_dir));
+    if let Some(id) = journal_id.as_deref() {
         reconcile_pending_local_creation(&state.app_data_dir, id, &db_path, &paths.safety_backups)?;
     }
     let backups_dir = crate::backup::SafetyBackupsDir::from_path(paths.safety_backups);
@@ -2201,6 +2355,195 @@ mod tests {
                 .as_deref(),
             Some("aa".repeat(32).as_str()),
             "retained local key must remain in config"
+        );
+    }
+
+    #[test]
+    fn test_local_creation_recovery_preserves_key_on_transient_open_failure_then_recovers() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let app_dir = dir.path().join("app");
+        let data_dir = dir.path().join("data");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let db_path = data_dir.join("transient.db");
+        let j = crate::config::JournalConfig {
+            id: "j-transient".to_string(),
+            name: "Transient".to_string(),
+            path: data_dir.to_string_lossy().to_string(),
+            db_filename: Some("transient.db".to_string()),
+            require_all_auth: None,
+            auto_key: None,
+            user_backups_enabled: None,
+            user_backups_dir: None,
+            backups_folder: None,
+        };
+        crate::config::save_journals(&app_dir, &[j], "j-transient").unwrap();
+        let state =
+            super::DiaryState::new(db_path.clone(), data_dir.join("backups"), app_dir.clone());
+
+        // Create local journal, then simulate crash right after DbPublished (marker still present).
+        let mut captured_phase = false;
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = super::create_diary_auto_with_hook(&state, |phase| {
+                if phase == super::LocalCreationPhase::DbPublished {
+                    captured_phase = true;
+                    panic!("simulated crash after DbPublished");
+                }
+            });
+        }));
+        assert!(captured_phase);
+        assert!(db_path.exists());
+        let (pending_before, key_before) =
+            crate::config::pending_local_creation(&app_dir, "j-transient")
+                .unwrap()
+                .expect("pending marker must exist");
+        let orig_key = key_before.expect("auto_key must exist");
+
+        // Hold an exclusive Windows file lock (or Unix chmod 000) so open fails transiently.
+        #[cfg(windows)]
+        let lock_handle = {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(&db_path)
+                .unwrap()
+        };
+        #[cfg(unix)]
+        let lock_handle = {
+            use std::os::unix::fs::PermissionsExt;
+            let orig = std::fs::metadata(&db_path).unwrap().permissions();
+            std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o000)).unwrap();
+            orig
+        };
+
+        // Reconcile while inaccessible: MUST preserve auto_key, pending marker, and db_path.
+        super::reconcile_pending_local_creation(
+            &app_dir,
+            "j-transient",
+            &db_path,
+            &state.paths().unwrap().safety_backups,
+        )
+        .unwrap();
+        let (pending_still, key_still) =
+            crate::config::pending_local_creation(&app_dir, "j-transient")
+                .unwrap()
+                .expect("pending marker must survive transient access failure");
+        assert_eq!(pending_still.attempt_id, pending_before.attempt_id);
+        assert_eq!(key_still.expect("auto_key must survive"), orig_key);
+
+        // Restore access and verify the journal unlocks with its original credential & retires marker.
+        #[cfg(windows)]
+        drop(lock_handle);
+        #[cfg(unix)]
+        std::fs::set_permissions(&db_path, lock_handle).unwrap();
+
+        super::unlock_diary_auto_inner(&state).unwrap();
+        assert!(
+            crate::config::pending_local_creation(&app_dir, "j-transient")
+                .unwrap()
+                .is_none(),
+            "marker should be retired once accessible"
+        );
+        assert!(state.db.lock().unwrap().is_some());
+    }
+
+    #[test]
+    fn test_local_creation_marker_retirement_failure_propagates_and_recovers() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let app_dir = dir.path().join("app");
+        let data_dir = dir.path().join("data");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let db_path = data_dir.join("retire-fail.db");
+        let j = crate::config::JournalConfig {
+            id: "j-retire".to_string(),
+            name: "RetireFail".to_string(),
+            path: data_dir.to_string_lossy().to_string(),
+            db_filename: Some("retire-fail.db".to_string()),
+            require_all_auth: None,
+            auto_key: None,
+            user_backups_enabled: None,
+            user_backups_dir: None,
+            backups_folder: None,
+        };
+        crate::config::save_journals(&app_dir, &[j], "j-retire").unwrap();
+        let state =
+            super::DiaryState::new(db_path.clone(), data_dir.join("backups"), app_dir.clone());
+        let cfg_path = app_dir.join("config.json");
+
+        // Make config.json read-only right after DbPublished so finish_local_creation fails.
+        let res = super::create_diary_auto_with_hook(&state, |phase| {
+            if phase == super::LocalCreationPhase::DbPublished {
+                let mut perms = std::fs::metadata(&cfg_path).unwrap().permissions();
+                perms.set_readonly(true);
+                std::fs::set_permissions(&cfg_path, perms).unwrap();
+            }
+        });
+        // Restore writability immediately so TempDir cleanup and recovery succeed.
+        let mut perms = std::fs::metadata(&cfg_path).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        std::fs::set_permissions(&cfg_path, perms).unwrap();
+
+        assert!(
+            res.is_err(),
+            "marker-retirement failure must not be silently ignored"
+        );
+        assert!(db_path.exists());
+        assert!(crate::config::pending_local_creation(&app_dir, "j-retire")
+            .unwrap()
+            .is_some());
+        // Recovery on next unlock retires the marker and opens with the original key.
+        super::unlock_diary_auto_inner(&state).unwrap();
+        assert!(crate::config::pending_local_creation(&app_dir, "j-retire")
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn test_abort_local_creation_preserves_mismatched_key() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let app_dir = dir.path().join("app");
+        let data_dir = dir.path().join("data");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let db_path = data_dir.join("mismatch.db");
+        let j = crate::config::JournalConfig {
+            id: "j-mm".to_string(),
+            name: "Mismatch".to_string(),
+            path: data_dir.to_string_lossy().to_string(),
+            db_filename: Some("mismatch.db".to_string()),
+            require_all_auth: None,
+            auto_key: None,
+            user_backups_enabled: None,
+            user_backups_dir: None,
+            backups_folder: None,
+        };
+        crate::config::save_journals(&app_dir, &[j], "j-mm").unwrap();
+        let real_key = "11".repeat(32);
+        let other_key = "22".repeat(32);
+        crate::config::begin_local_creation(
+            &app_dir,
+            "j-mm",
+            &db_path,
+            &real_key,
+            crate::config::PendingLocalCreation {
+                journal_id: "j-mm".to_string(),
+                attempt_id: "att-1".to_string(),
+                staged_filename: ".tmp".to_string(),
+                target_db_path: db_path.to_string_lossy().to_string(),
+            },
+        )
+        .unwrap();
+
+        crate::config::abort_local_creation(&app_dir, "j-mm", "att-1", Some(&other_key)).unwrap();
+        let loaded = crate::config::strict_journals(&app_dir).unwrap();
+        assert_eq!(
+            loaded[0].auto_key.as_deref(),
+            Some(real_key.as_str()),
+            "mismatched abort must not clear a different auto_key"
         );
     }
 }
