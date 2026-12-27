@@ -235,11 +235,11 @@ Both `ImportOverlay.tsx` and `ExportOverlay.tsx` are wired to the plugin registr
 | Backend unit + integration | `cargo test --workspace` (app crate + `mini-diarium-core`) |
 | Frontend unit | `bun run test:run` |
 | E2E | `bun run test:e2e:local` |
-| Benchmarks | `cd src-tauri && cargo bench` / `bun run bench` |
+| Benchmarks | `cargo bench -p fenmark-bench` / `bun run bench` |
 
 **E2E stack**: WebdriverIO v9 + tauri-driver (official Tauri bridge) against the real compiled binary. Config: `wdio.conf.ts` (root). Specs: `e2e/specs/`. Test isolation: each run creates a fresh OS temp directory passed to the app via `MINI_DIARIUM_DATA_DIR`; `lib.rs` uses this as the diary path when set, with no effect on production builds. Run the full suite (build + run): `bun run test:e2e:local`. Run suite only (binary already built): `bun run test:e2e`.
 
-**Benchmark stack**: criterion 0.8 in `src-tauri/benches/` for Rust hot paths (AES-256-GCM cipher, encrypted SQLite queries, word count); Vitest bench in `src/lib/markdown.bench.ts` for frontend Markdown parsing. CI workflow (`.github/workflows/benchmark.yml`) runs on every push to `master`, stores results as JSON in `gh-pages`, and alerts on regressions exceeding 200% without blocking the build. See `benchmarks/CLAUDE.md` for the full guide.
+**Benchmark stack**: criterion 0.8 in `crates/fenmark-bench/` for the actions that a user waits for and for the AES-256-GCM cipher. CI compares each push to `master` with the latest release on the same runner, and alerts on a slowdown of more than 25% without blocking the build. Each release gets a permanent snapshot. Results are JSON files in `gh-pages`. See `benchmarks/CLAUDE.md` for the full guide.
 
 **Known gap**: Frontend coverage is shallow. Calendar, most overlays (GoToDateOverlay, PreferencesOverlay, StatsOverlay, ImportOverlay, ExportOverlay), DiaryEditor, and Sidebar have no tests. Auth screens and NotificationsOverlay now have partial coverage. Tracked in `docs/todo/TODO.md`.
 
