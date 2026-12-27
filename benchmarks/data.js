@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798383131063,
+  "lastUpdate": 1798384657608,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42728,6 +42728,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 541000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "c27f7ec2a17e7090d2566792c69c27cb00941933",
+          "message": "refactor(backend): extract focused helpers to satisfy Rust CRAP gate",
+          "timestamp": "2026-12-27T16:08:06+01:00",
+          "tree_id": "3a8420320ece279cd8a589eae0d94990efa39256",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/c27f7ec2a17e7090d2566792c69c27cb00941933"
+        },
+        "date": 1798384655814,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 551000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
