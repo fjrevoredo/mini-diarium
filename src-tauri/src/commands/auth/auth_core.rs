@@ -213,7 +213,8 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
 
     state.ensure_journal_selected(&db_path)?;
     ensure_file_present(&db_path)?;
-    let pre_open_file_id = crate::fs_publish::file_identity(&db_path).ok();
+    let pre_open_file_id = crate::fs_publish::file_identity(&db_path)
+        .map_err(|e| format!("Failed to verify journal file identity: {e}"))?;
 
     let (db_conn, label) = match mode {
         UnlockMode::Password(password) => {
@@ -293,7 +294,7 @@ pub(crate) fn perform_unlock(mode: UnlockMode, state: &DiaryState) -> Result<(),
         &db_path,
         selection_gen,
         transitions,
-        pre_open_file_id,
+        Some(pre_open_file_id),
     )?;
 
     info!("{}", label);
@@ -344,7 +345,9 @@ struct LocalCreationLockGuard {
     _in_process: std::sync::MutexGuard<'static, ()>,
 }
 
-fn acquire_local_creation_lock(app_data_dir: &std::path::Path) -> LocalCreationLockGuard {
+fn acquire_local_creation_lock(
+    app_data_dir: &std::path::Path,
+) -> Result<LocalCreationLockGuard, String> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
     static LOCKS: OnceLock<Mutex<HashMap<std::path::PathBuf, &'static Mutex<()>>>> =
@@ -367,16 +370,19 @@ fn acquire_local_creation_lock(app_data_dir: &std::path::Path) -> LocalCreationL
             use std::os::unix::fs::OpenOptionsExt;
             opts.mode(0o600);
         }
-        opts.open(&lock_path)
-            .ok()
-            .and_then(|f| f.lock().ok().map(|()| f))
+        let file = opts
+            .open(&lock_path)
+            .map_err(|e| format!("Failed to open local creation lock file: {e}"))?;
+        file.lock()
+            .map_err(|e| format!("Failed to acquire cross-process local creation lock: {e}"))?;
+        Some(file)
     } else {
         None
     };
-    LocalCreationLockGuard {
+    Ok(LocalCreationLockGuard {
         _os_lock: os_lock,
         _in_process: in_process,
-    }
+    })
 }
 
 /// Positively distinguishes a database owned by `key`, a readable competing file proven not to
@@ -431,7 +437,7 @@ pub(crate) fn reconcile_pending_local_creation(
     db_path: &std::path::Path,
     safety_backups: &std::path::Path,
 ) -> Result<(), String> {
-    let _guard = acquire_local_creation_lock(app_data_dir);
+    let _guard = acquire_local_creation_lock(app_data_dir)?;
     reconcile_pending_local_creation_locked(app_data_dir, journal_id, db_path, safety_backups)
 }
 
@@ -763,16 +769,31 @@ impl JournalFileState {
 }
 
 pub(crate) fn journal_file_state_inner(state: &DiaryState) -> Result<JournalFileState, String> {
-    let paths = state.paths()?;
-    if let Some(id) = paths.journal_id.as_deref() {
-        if let Err(e) =
-            super::auth_directory::reconcile_pending_journal_move(&state.app_data_dir, id)
-        {
-            warn!("Pending journal move reconciliation skipped: {e}");
+    let mut paths = state.paths()?;
+    if let Some(id) = paths.journal_id.clone() {
+        match super::auth_directory::reconcile_pending_journal_move(&state.app_data_dir, &id) {
+            Ok(true) => {
+                // Registration was rolled back to the original location; republish so in-memory
+                // paths match config.json immediately.
+                if let Ok(journals) = crate::config::strict_journals(&state.app_data_dir) {
+                    if let Some(j) = journals.into_iter().find(|j| j.id == id) {
+                        if let Ok(reloaded) =
+                            super::JournalPaths::from_journal(&state.app_data_dir, &j)
+                        {
+                            let _ = state.publish(reloaded.clone());
+                            paths = reloaded;
+                        }
+                    }
+                }
+            }
+            Ok(false) => {}
+            Err(e) => {
+                warn!("Pending journal move reconciliation skipped: {e}");
+            }
         }
         if let Err(e) = reconcile_pending_local_creation(
             &state.app_data_dir,
-            id,
+            &id,
             &paths.db_path,
             &paths.safety_backups,
         ) {
@@ -1041,7 +1062,7 @@ fn create_diary_auto_with_hook(
         .or_else(|| crate::config::load_active_journal_id(&state.app_data_dir))
         .ok_or("No active journal configured")?;
 
-    let creation_guard = acquire_local_creation_lock(&state.app_data_dir);
+    let creation_guard = acquire_local_creation_lock(&state.app_data_dir)?;
 
     reconcile_pending_local_creation_locked(
         &state.app_data_dir,
@@ -1180,14 +1201,15 @@ fn unlock_diary_auto_inner(state: &DiaryState) -> Result<(), String> {
         crate::config::load_auto_key_for_db_path(&state.app_data_dir, &db_path)?
             .ok_or("No local key found for this journal. Has it been set up as local-only?")?;
 
-    let pre_open_file_id = crate::fs_publish::file_identity(&db_path).ok();
+    let pre_open_file_id = crate::fs_publish::file_identity(&db_path)
+        .map_err(|e| format!("Failed to verify journal file identity: {e}"))?;
     let db_conn = open_database_auto(&db_path, &auto_key_bytes, &backups_dir)?;
     state.install_opened_connection(
         db_conn,
         &db_path,
         selection_gen,
         transitions,
-        pre_open_file_id,
+        Some(pre_open_file_id),
     )?;
 
     info!("Local-only journal unlocked");
@@ -2768,5 +2790,58 @@ mod tests {
             Some(trunc_key.as_str()),
             "truncated file must never cause auto_key to be discarded"
         );
+    }
+
+    #[test]
+    fn test_local_creation_lock_failure_fails_closed_without_mutation() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let app_dir = dir.path().join("app");
+        let data_dir = dir.path().join("data");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let db_path = data_dir.join("lockfail.db");
+        let j = crate::config::JournalConfig {
+            id: "j-lockfail".to_string(),
+            name: "LockFail".to_string(),
+            path: data_dir.to_string_lossy().to_string(),
+            db_filename: Some("lockfail.db".to_string()),
+            require_all_auth: None,
+            auto_key: None,
+            user_backups_enabled: None,
+            user_backups_dir: None,
+            backups_folder: None,
+        };
+        crate::config::save_journals(&app_dir, &[j], "j-lockfail").unwrap();
+        let orig_key = "88".repeat(32);
+        crate::config::begin_local_creation(
+            &app_dir,
+            "j-lockfail",
+            &db_path,
+            &orig_key,
+            crate::config::PendingLocalCreation {
+                journal_id: "j-lockfail".into(),
+                attempt_id: "att-lf".into(),
+                staged_filename: ".lf-staged.tmp".into(),
+                target_db_path: db_path.to_string_lossy().into_owned(),
+            },
+        )
+        .unwrap();
+
+        // Occupy `.local-creation.lock` with a directory so OS lock acquisition fails.
+        std::fs::create_dir_all(app_dir.join(".local-creation.lock")).unwrap();
+
+        let err = super::reconcile_pending_local_creation(
+            &app_dir,
+            "j-lockfail",
+            &db_path,
+            &data_dir.join("backups"),
+        )
+        .unwrap_err();
+        assert!(err.contains("local creation lock"));
+        let (pending, key) = crate::config::pending_local_creation(&app_dir, "j-lockfail")
+            .unwrap()
+            .expect("marker must be preserved on lock failure");
+        assert_eq!(pending.attempt_id, "att-lf");
+        assert_eq!(key.map(hex::encode).as_deref(), Some(orig_key.as_str()));
     }
 }

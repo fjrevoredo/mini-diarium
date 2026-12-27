@@ -136,47 +136,62 @@ fn stage_database(
 /// Only removes the original file when the new destination file exists with the proven
 /// matching SHA-256 AND the original file still matches that same SHA-256. Ambiguous
 /// duplicates (differing bytes) are retained rather than deleted.
+/// Reconciles an interrupted journal directory move on restart.
+///
+/// Returns `Ok(true)` if registration was rolled back to the original location (because
+/// the destination file was absent while the original was intact), `Ok(false)` otherwise.
+/// Never rolls back a committed move when the destination exists (even if the user has
+/// already edited the destination since the move committed).
 pub(crate) fn reconcile_pending_journal_move(
     app_data_dir: &std::path::Path,
     journal_id: &str,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let Some(pending) = crate::config::pending_journal_move(app_data_dir, journal_id)? else {
-        return Ok(());
+        return Ok(false);
     };
     let new_db = PathBuf::from(&pending.new_db_path);
     let old_db = PathBuf::from(&pending.old_db_path);
 
-    let dest_ok = match (&pending.source_sha256, std::fs::symlink_metadata(&new_db)) {
-        (Some(expected_sha), Ok(meta)) if meta.is_file() => {
-            crate::fs_publish::sha256_file_hex(&new_db).is_ok_and(|h| h == *expected_sha)
-        }
-        (None, _) => true,
-        _ => false,
-    };
-    if !dest_ok {
-        // Destination is missing or tampered after config commit. If the original journal
-        // file still matches the recorded SHA-256, restore registration back to it so the
-        // journal and its backup history remain discoverable and openable on restart.
-        if let Some(expected_sha) = &pending.source_sha256 {
-            if old_db.is_file()
-                && crate::fs_publish::sha256_file_hex(&old_db).is_ok_and(|h| h == *expected_sha)
-            {
-                if let Some(old_dir) = old_db.parent().and_then(|p| p.to_str()) {
-                    let _ = crate::config::rollback_journal_move(
-                        app_data_dir,
-                        journal_id,
-                        &pending.move_id,
-                        old_dir,
-                    );
+    match std::fs::symlink_metadata(&new_db) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // Destination is genuinely absent after config commit. If the original journal
+            // still matches the recorded SHA-256, restore registration back to it.
+            if let Some(expected_sha) = &pending.source_sha256 {
+                if old_db.is_file()
+                    && crate::fs_publish::sha256_file_hex(&old_db).is_ok_and(|h| h == *expected_sha)
+                {
+                    if let Some(old_dir) = old_db.parent().and_then(|p| p.to_str()) {
+                        crate::config::rollback_journal_move(
+                            app_data_dir,
+                            journal_id,
+                            &pending.move_id,
+                            old_dir,
+                        )?;
+                        return Ok(true);
+                    }
                 }
             }
+            return Ok(false);
         }
-        return Ok(());
+        Ok(meta) if meta.is_file() => {}
+        _ => return Ok(false),
     }
+
+    // Destination file exists: the committed move stands. If the user has already edited
+    // the destination (so its SHA-256 moved ahead of `source_sha256`), never roll back to
+    // `old_db`; only retire `old_db` if both copies still match `source_sha256`.
+    let dest_matches_source = match &pending.source_sha256 {
+        Some(expected_sha) => {
+            crate::fs_publish::sha256_file_hex(&new_db).is_ok_and(|h| h == *expected_sha)
+        }
+        None => true,
+    };
 
     if let Some(expected_sha) = &pending.source_sha256 {
         if old_db.is_file() {
-            if crate::fs_publish::sha256_file_hex(&old_db).is_ok_and(|h| h == *expected_sha) {
+            if dest_matches_source
+                && crate::fs_publish::sha256_file_hex(&old_db).is_ok_and(|h| h == *expected_sha)
+            {
                 let _ = std::fs::remove_file(&old_db);
             } else {
                 warn!("Retaining ambiguous duplicate at old journal location during move recovery");
@@ -190,7 +205,7 @@ pub(crate) fn reconcile_pending_journal_move(
         );
     }
     crate::config::finish_journal_move(app_data_dir, journal_id, &pending.move_id)?;
-    Ok(())
+    Ok(false)
 }
 
 fn change_diary_directory_inner(
@@ -356,12 +371,12 @@ fn change_diary_directory_inner_with_hook(
                     &committed_journal_id,
                     current_db_path.parent().and_then(|p| p.to_str()),
                 ) {
-                    let _ = crate::config::rollback_journal_move(
+                    crate::config::rollback_journal_move(
                         app_data_dir,
                         moved_id,
                         &move_id,
                         old_dir,
-                    );
+                    )?;
                 }
             }
             return Err(
@@ -467,7 +482,8 @@ pub(crate) fn move_for_target(
         return (false, Err(e));
     }
 
-    // Close job admission before acquiring `db` or `backup_ops`.
+    // Hold selection-transition guard + close job admission before locking or publishing paths.
+    let _sel_tx = state.begin_selection_transition();
     let _no_jobs = state.jobs.close();
 
     let (did_lock, _ops, mut paths) = if let Some(sess_str) = expected_session {
@@ -1410,5 +1426,68 @@ mod tests {
             src_dir.to_string_lossy(),
             "config registration must be restored to original directory"
         );
+    }
+
+    #[test]
+    fn move_reconcile_preserves_edited_destination_after_failed_source_deletion() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let app_dir = dir.path().join("app");
+        let src_dir = dir.path().join("src");
+        let dst_dir = dir.path().join("dst");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&dst_dir).unwrap();
+        let src_db = src_dir.join("diary.db");
+        let dst_db = dst_dir.join("diary.db");
+        std::fs::write(&src_db, b"moved-v1-bytes").unwrap();
+        std::fs::write(&dst_db, b"moved-v1-bytes").unwrap();
+        let sha_v1 = crate::fs_publish::sha256_file_hex(&src_db).unwrap();
+
+        let j = crate::config::JournalConfig {
+            id: "j-edited".into(),
+            name: "EditedDest".into(),
+            path: src_dir.to_string_lossy().into_owned(),
+            db_filename: Some("diary.db".into()),
+            require_all_auth: None,
+            auto_key: None,
+            user_backups_enabled: None,
+            user_backups_dir: None,
+            backups_folder: None,
+        };
+        crate::config::save_journals(&app_dir, &[j], "j-edited").unwrap();
+        // Move committed to dst_dir, but source deletion failed so PendingJournalMove remains.
+        crate::config::commit_journal_move(
+            &app_dir,
+            "j-edited",
+            dst_dir.to_str().unwrap(),
+            None,
+            crate::config::PendingJournalMove {
+                journal_id: "j-edited".into(),
+                move_id: "m-edit".into(),
+                old_db_path: src_db.to_string_lossy().into_owned(),
+                new_db_path: dst_db.to_string_lossy().into_owned(),
+                old_backups_dir: src_dir.join("backups").to_string_lossy().into_owned(),
+                new_backups_dir: dst_dir.join("backups").to_string_lossy().into_owned(),
+                move_backups: false,
+                source_sha256: Some(sha_v1),
+            },
+        )
+        .unwrap();
+
+        // User edits destination (so destination bytes advance beyond source_sha256).
+        std::fs::write(&dst_db, b"moved-v2-newer-user-edits").unwrap();
+
+        // On restart, reconciliation MUST NOT roll back to src_dir or discard v2 edits!
+        let rolled_back = reconcile_pending_journal_move(&app_dir, "j-edited").unwrap();
+        assert!(!rolled_back, "edited destination must never be rolled back");
+        let after = crate::config::strict_journals(&app_dir).unwrap();
+        assert_eq!(after[0].path, dst_dir.to_string_lossy());
+        assert_eq!(
+            std::fs::read(&dst_db).unwrap(),
+            b"moved-v2-newer-user-edits"
+        );
+        assert!(crate::config::pending_journal_move(&app_dir, "j-edited")
+            .unwrap()
+            .is_none());
     }
 }

@@ -217,11 +217,7 @@ fn relocate_one_file(
         }
 
         match crate::fs_publish::publish_file_no_replace(&staged, &dest) {
-            Ok(()) => {
-                // Clean up any legacy predictable temp file from older versions.
-                let _ = fs::remove_file(dest_dir.join(format!("relocating-{file_name}.tmp")));
-                Ok(())
-            }
+            Ok(()) => Ok(()),
             Err(crate::fs_publish::PublishError::AlreadyExists) => {
                 // Concurrent arrival at dest: preserve it if different, accept only if identical.
                 let same = files_have_identical_content(source, &dest, expected_len)
@@ -716,10 +712,8 @@ mod tests {
             source_content,
             "the stale temp file's garbage content must never reach the final name"
         );
-        assert!(
-            !new_dir.join(format!("relocating-{file_name}.tmp")).exists(),
-            "the stale temp file must not survive a successful relocation"
-        );
+        // Unowned files (even matching legacy temp names) are preserved untouched rather than deleted.
+        assert!(new_dir.join(format!("relocating-{file_name}.tmp")).exists());
         assert!(!seeded.backups_dir.exists());
     }
 

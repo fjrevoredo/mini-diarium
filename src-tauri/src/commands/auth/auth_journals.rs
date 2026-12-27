@@ -503,6 +503,7 @@ pub(crate) fn remove_registration(
         id,
         config::load_active_journal_id(&state.app_data_dir).as_deref(),
     )?;
+    let _sel_tx = selected.then(|| state.begin_selection_transition());
     let _no_jobs = selected.then(|| state.jobs.close());
     if selected {
         lock()?;
