@@ -1,0 +1,99 @@
+{
+ "schema": 1,
+ "runs": [
+  {
+   "commit": "8f7e3f5e7732d0e01565935a389dbdc519e185b3",
+   "date": "2026-12-28T00:24:04+01:00",
+   "measuredAt": "2026-12-27T23:29:46.726Z",
+   "runUrl": "https://github.com/fjrevoredo/mini-diarium/actions/runs/52187706498",
+   "cpu": "AMD EPYC 9V45 96-Core Processor",
+   "release": "v0.11.0",
+   "metrics": {
+    "journal/unlock_password": {
+     "median": 104895000,
+     "ratio": 1.0089,
+     "noisy": false,
+     "alert": false
+    },
+    "journal/open_device_key": {
+     "median": 296515,
+     "ratio": 1.0026,
+     "noisy": false,
+     "alert": false
+    },
+    "entry/load_day": {
+     "median": 4856.97,
+     "ratio": 1.0119,
+     "noisy": false,
+     "alert": false
+    },
+    "entry/save_text": {
+     "median": 20782.4,
+     "ratio": 0.99142,
+     "noisy": false,
+     "alert": false
+    },
+    "entry/save_image": {
+     "median": 3007510,
+     "ratio": 0.99251,
+     "noisy": false,
+     "alert": false
+    },
+    "calendar/dates": {
+     "median": 458356,
+     "ratio": 0.99238,
+     "noisy": false,
+     "alert": false
+    },
+    "timeline/list": {
+     "median": 3239370,
+     "ratio": 1.0335,
+     "noisy": false,
+     "alert": false
+    },
+    "search/all_match": {
+     "median": 60834600,
+     "ratio": 0.98389,
+     "noisy": false,
+     "alert": false
+    },
+    "search/no_match": {
+     "median": 72050600,
+     "ratio": 0.98194,
+     "noisy": false,
+     "alert": false
+    },
+    "export/json": {
+     "median": 167517000,
+     "ratio": 1.0148,
+     "noisy": false,
+     "alert": false
+    },
+    "backup/text": {
+     "median": 16719300,
+     "ratio": 1.0171,
+     "noisy": false,
+     "alert": false
+    },
+    "backup/images": {
+     "median": 90171600,
+     "ratio": 0.98636,
+     "noisy": false,
+     "alert": false
+    },
+    "crypto/encrypt_10k": {
+     "median": 4410.71,
+     "ratio": 1.0036,
+     "noisy": false,
+     "alert": false
+    },
+    "crypto/decrypt_10k": {
+     "median": 4006.28,
+     "ratio": 0.99794,
+     "noisy": false,
+     "alert": false
+    }
+   }
+  }
+ ]
+}
