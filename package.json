@@ -53,7 +53,7 @@
     "agent:dev:start": "node scripts/agent-dev/lifecycle.mjs start",
     "agent:dev:stop": "node scripts/agent-dev/lifecycle.mjs stop",
     "agent:dev:probe": "node scripts/agent-dev/lifecycle.mjs probe",
-    "bench": "vitest bench",
+    "bench": "vitest bench src --reporter=verbose",
     "sync-skills": "node scripts/sync-skills.js",
     "check:ui-errors": "node scripts/check-ui-error-sanitization.js",
     "check:build-paths": "node scripts/check-stale-build-paths.js",

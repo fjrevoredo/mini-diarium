@@ -2605,7 +2605,6 @@ dependencies = [
  "base64 0.23.1",
  "block2",
  "chrono",
- "criterion",
  "env_logger",
  "hex",
  "libloading",

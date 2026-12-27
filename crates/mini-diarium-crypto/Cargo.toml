@@ -14,8 +14,7 @@ repository = "https://github.com/fjrevoredo/mini-diarium"
 workspace = true
 
 [lib]
-# Defensive, per docs/OPEN_CORE_STRATEGY.md: benches live in the app crate, but
-# keep libtest from being invoked here with --output-format bencher.
+# The benchmarks are in crates/fenmark-bench; `cargo bench` has nothing to run here.
 bench = false
 
 [features]

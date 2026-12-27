@@ -424,7 +424,7 @@ Security-critical changes to the listed surfaces must keep these test suites gre
 | Frontend error mapping | `bun run test:run -- errors` | `mapTauriError` strips paths and OS codes; passes through user-friendly `"file is too large"` (see `errors.ts`). |
 | E2E unlock + lock + re-unlock | `bun run test:e2e:local` | Critical user flow: create journal, lock, unlock again. End-to-end against the real binary. |
 
-If a security change makes one of these assertions impossible to keep, that is a signal to **stop and discuss with the user** — not to delete the test. The benchmarks in `src-tauri/benches/cipher_bench.rs` are also a useful sanity check that performance hasn't degraded after a crypto-parameter change.
+If a security change makes one of these assertions impossible to keep, that is a signal to **stop and discuss with the user** — not to delete the test. The `crypto/*` and `journal/unlock_password` benchmarks (`benchmarks/CLAUDE.md`) are also a useful sanity check that performance hasn't degraded after a crypto-parameter change.
 
 ---
 
