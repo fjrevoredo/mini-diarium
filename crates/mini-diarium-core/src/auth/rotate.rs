@@ -25,7 +25,6 @@
 #[cfg(test)]
 use std::cell::{Cell, RefCell};
 
-use rand_core::{OsRng, RngCore};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
@@ -36,6 +35,7 @@ use crate::db::queries::db_settings::{
     MASTER_KEY_GENERATION_KEY,
 };
 use crate::db::queries::with_write_transaction;
+use crate::db::schema::master_key::generate_master_key;
 use crate::db::DatabaseConnection;
 
 /// Fresh credential material for a rotation. Every value zeroizes on drop.
@@ -265,11 +265,9 @@ pub fn rotate_master_key(
         return Err("The journal must be at the current schema version".to_string());
     }
 
-    let mut new_key_bytes = Zeroizing::new([0u8; 32]);
-    OsRng.fill_bytes(new_key_bytes.as_mut());
-    let new_key = cipher::Key::from_slice(new_key_bytes.as_ref()).ok_or("Invalid key size")?;
+    let new_key = generate_master_key()?;
 
-    let rewraps = rewrap_slots(db, &material, &new_key_bytes)?;
+    let rewraps = rewrap_slots(db, &material, new_key.as_bytes())?;
     drop(material);
     // The transaction's own check proves the stored generation equals the cached one before
     // anything is written, so the next generation derives from the cached value.
@@ -292,7 +290,7 @@ pub fn rotate_master_key(
         reencrypt_templates(conn, session.key(), &new_key, &mut rows)?;
 
         if get_db_setting_conn(conn, "require_all_auth_mac").is_some() {
-            write_require_all_auth_mac_conn(conn, &new_key_bytes)?;
+            write_require_all_auth_mac_conn(conn, new_key.as_bytes())?;
         }
         for (slot_id, old_wrap, new_wrap) in &rewraps {
             let changed = conn
@@ -310,7 +308,7 @@ pub fn rotate_master_key(
     })?;
 
     // Only after the commit: the stored key, wraps and generation now agree with these.
-    db.encryption_key = new_key;
+    db.replace_key(new_key);
     db.master_key_generation = generation;
     Ok(RotationReport {
         generation,

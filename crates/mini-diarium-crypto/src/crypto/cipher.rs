@@ -223,6 +223,14 @@ mod tests {
         Key::from_slice(&key_bytes).unwrap()
     }
 
+    /// Does not compile without the `zeroize` feature of `aes-gcm`.
+    #[test]
+    fn test_cipher_state_is_wiped_on_drop() {
+        fn assert_wiped_on_drop<T: ZeroizeOnDrop>() {}
+        assert_wiped_on_drop::<Aes256Gcm>();
+        assert_wiped_on_drop::<Key>();
+    }
+
     #[test]
     fn test_key_from_slice_valid() {
         let bytes = [1u8; KEY_SIZE];

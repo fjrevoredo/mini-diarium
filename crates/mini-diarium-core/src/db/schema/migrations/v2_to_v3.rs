@@ -1,11 +1,8 @@
 use crate::crypto::cipher;
+use crate::db::schema::master_key::generate_master_key;
 use crate::db::schema::DatabaseConnection;
 use log::{debug, error, info};
-use rand_core::OsRng;
-use rand_core::RngCore;
 use rusqlite;
-
-use zeroize::Zeroize;
 
 /// Migration v2 → v3: Introduce wrapped master key.
 ///
@@ -27,14 +24,13 @@ pub(crate) fn migrate_v2_to_v3(
         .map_err(|e| format!("Failed to create pre-migration backup: {}", e))?;
     info!("Migration v2→v3: backup created at {:?}", backup_name);
 
-    let mut master_key_bytes = [0u8; 32];
-    OsRng.fill_bytes(&mut master_key_bytes);
+    let master_key = generate_master_key()?;
 
     db.conn
         .execute_batch("BEGIN IMMEDIATE TRANSACTION")
         .map_err(|e| format!("Failed to begin migration transaction: {}", e))?;
 
-    let result = migrate_v2_to_v3_inner(&mut db, &master_key_bytes, password);
+    let result = migrate_v2_to_v3_inner(&db, &master_key, password);
 
     match result {
         Ok(()) => {
@@ -42,17 +38,13 @@ pub(crate) fn migrate_v2_to_v3(
                 .execute_batch("COMMIT")
                 .map_err(|e| format!("Failed to commit migration: {}", e))?;
 
-            db.encryption_key =
-                cipher::Key::from_slice(&master_key_bytes).ok_or("Invalid master key size")?;
-
-            master_key_bytes.zeroize();
+            db.replace_key(master_key);
             info!("Migration v2→v3: complete");
             Ok(db)
         }
         Err(e) => {
             error!("Migration v2→v3: failed - {}", e);
             let _ = db.conn.execute_batch("ROLLBACK");
-            master_key_bytes.zeroize();
             Err(format!(
                 "Migration v2→v3 failed (safety backup {:?}): {}\n\
                  \n\
@@ -64,8 +56,8 @@ pub(crate) fn migrate_v2_to_v3(
 }
 
 fn migrate_v2_to_v3_inner(
-    db: &mut DatabaseConnection,
-    master_key_bytes: &[u8],
+    db: &DatabaseConnection,
+    master_key: &cipher::Key,
     password: String,
 ) -> Result<(), String> {
     let conn = &db.conn;
@@ -95,7 +87,6 @@ fn migrate_v2_to_v3_inner(
         result
     };
 
-    let master_key = cipher::Key::from_slice(master_key_bytes).ok_or("Invalid master key size")?;
     let total = dates.len();
 
     for (i, date) in dates.iter().enumerate() {
@@ -107,14 +98,14 @@ fn migrate_v2_to_v3_inner(
             )
             .map_err(|e| format!("Failed to read entry {}: {}", date, e))?;
 
-        let title_plain = cipher::decrypt(&db.encryption_key, &title_enc)
+        let title_plain = cipher::decrypt(db.key(), &title_enc)
             .map_err(|e| format!("Failed to decrypt title for {}: {}", date, e))?;
-        let text_plain = cipher::decrypt(&db.encryption_key, &text_enc)
+        let text_plain = cipher::decrypt(db.key(), &text_enc)
             .map_err(|e| format!("Failed to decrypt text for {}: {}", date, e))?;
 
-        let new_title_enc = cipher::encrypt(&master_key, &title_plain)
+        let new_title_enc = cipher::encrypt(master_key, &title_plain)
             .map_err(|e| format!("Failed to re-encrypt title for {}: {}", date, e))?;
-        let new_text_enc = cipher::encrypt(&master_key, &text_plain)
+        let new_text_enc = cipher::encrypt(master_key, &text_plain)
             .map_err(|e| format!("Failed to re-encrypt text for {}: {}", date, e))?;
 
         conn.execute(
@@ -130,7 +121,7 @@ fn migrate_v2_to_v3_inner(
 
     let method = crate::auth::password::PasswordMethod::new(password);
     let wrapped_key = method
-        .wrap_master_key(master_key_bytes)
+        .wrap_master_key(master_key.as_bytes())
         .map_err(|e| format!("Failed to wrap master key: {}", e))?;
 
     let now = chrono::Utc::now().to_rfc3339();

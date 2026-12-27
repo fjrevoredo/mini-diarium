@@ -1,9 +1,6 @@
+use super::master_key::generate_master_key;
 use super::{DatabaseConnection, SCHEMA_VERSION};
-use crate::crypto::cipher;
-use rand_core::OsRng;
-use rand_core::RngCore;
 use rusqlite::Connection;
-use zeroize::Zeroize;
 
 /// Opens a database file and enables foreign-key enforcement in one step.
 ///
@@ -66,10 +63,7 @@ pub fn create_database<P: AsRef<std::path::Path>>(
     db_path: P,
     password: String,
 ) -> Result<DatabaseConnection, String> {
-    let mut master_key_bytes = [0u8; 32];
-    OsRng.fill_bytes(&mut master_key_bytes);
-    let encryption_key =
-        cipher::Key::from_slice(&master_key_bytes).ok_or("Invalid master key size")?;
+    let encryption_key = generate_master_key()?;
 
     let conn = open_connection(&db_path)?;
 
@@ -77,7 +71,7 @@ pub fn create_database<P: AsRef<std::path::Path>>(
 
     let method = crate::auth::password::PasswordMethod::new(password);
     let wrapped_key = method
-        .wrap_master_key(&master_key_bytes)
+        .wrap_master_key(encryption_key.as_bytes())
         .map_err(|e| format!("Failed to wrap master key: {}", e))?;
 
     let now = chrono::Utc::now().to_rfc3339();
@@ -86,8 +80,6 @@ pub fn create_database<P: AsRef<std::path::Path>>(
         rusqlite::params![&wrapped_key, &now],
     )
     .map_err(|e| format!("Failed to create password slot: {}", e))?;
-
-    master_key_bytes.zeroize();
 
     // A new journal starts at generation 0; reading it back after the first slot commits
     // would let a rotation by another handle in between pair this key with its generation.
@@ -106,10 +98,7 @@ pub fn create_database_auto<P: AsRef<std::path::Path>>(
     db_path: P,
     auto_key_bytes: &[u8; 32],
 ) -> Result<DatabaseConnection, String> {
-    let mut master_key_bytes = [0u8; 32];
-    OsRng.fill_bytes(&mut master_key_bytes);
-    let encryption_key =
-        cipher::Key::from_slice(&master_key_bytes).ok_or("Invalid master key size")?;
+    let encryption_key = generate_master_key()?;
 
     let conn = open_connection(db_path.as_ref())?;
 
@@ -117,7 +106,7 @@ pub fn create_database_auto<P: AsRef<std::path::Path>>(
 
     let method = crate::auth::auto_key::AutoKeyMethod { auto_key_bytes };
     let wrapped_key = method
-        .wrap_master_key(&master_key_bytes)
+        .wrap_master_key(encryption_key.as_bytes())
         .map_err(|e| format!("Failed to wrap master key: {}", e))?;
 
     let now = chrono::Utc::now().to_rfc3339();
@@ -126,8 +115,6 @@ pub fn create_database_auto<P: AsRef<std::path::Path>>(
         rusqlite::params![&wrapped_key, &now],
     )
     .map_err(|e| format!("Failed to create auto slot: {}", e))?;
-
-    master_key_bytes.zeroize();
 
     // A new journal starts at generation 0; reading it back after the first slot commits
     // would let a rotation by another handle in between pair this key with its generation.

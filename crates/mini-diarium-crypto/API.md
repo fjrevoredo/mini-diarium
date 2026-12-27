@@ -56,7 +56,8 @@ contract change (see the core `API.md` error table).
 
 `SecretBytes` zeroizes on drop; `cipher::Key`, `PasswordMethod`, and `PrivateKeyMethod` derive
 `ZeroizeOnDrop`. Wrapping keys are zeroized on every path (including error paths). No API logs,
-prints, or serializes key material.
+prints, or serializes key material. The `zeroize` feature of `aes-gcm` is on, so the cipher state
+of each operation is wiped too. Transient stack copies made by the compiler are not covered.
 
 ### Serde guarantees
 

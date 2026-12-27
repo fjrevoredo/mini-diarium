@@ -272,6 +272,46 @@ mod tests {
     }
 
     #[test]
+    fn test_migration_v2_to_v3_failed_commit_leaves_v2_and_can_be_retried() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("diary.db").to_str().unwrap().to_string();
+        let backups_dir = dir.path().join("backups");
+        let password = "commit_failure";
+        create_v1_database(&db_path, password).unwrap();
+        add_legacy_entry(&db_path, "2024-01-01", "Title", "Content").unwrap();
+        // The re-encryption of an entry adds a deferred foreign-key violation, which SQLite
+        // reports at COMMIT.
+        Connection::open(&db_path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE parent (id INTEGER PRIMARY KEY);
+                 CREATE TABLE child (
+                     p INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED
+                 );
+                 CREATE TRIGGER break_commit AFTER UPDATE OF title_encrypted ON entries
+                 BEGIN INSERT INTO child (p) VALUES (999); END;",
+            )
+            .unwrap();
+
+        let err = crate::db::schema::open_database(&db_path, password.to_string(), &backups_dir)
+            .unwrap_err();
+        assert!(err.contains("Failed to commit migration"), "{err}");
+
+        let conn = Connection::open(&db_path).unwrap();
+        let version: i32 = conn
+            .query_row("SELECT version FROM schema_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 2);
+        conn.execute_batch("DROP TRIGGER break_commit").unwrap();
+        drop(conn);
+
+        let db =
+            crate::db::schema::open_database(&db_path, password.to_string(), &backups_dir).unwrap();
+        let entries = crate::db::queries::get_entries_by_date(&db, "2024-01-01").unwrap();
+        assert_eq!(entries[0].text, "Content");
+    }
+
+    #[test]
     fn test_migration_creates_backup() {
         let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
         let db_path = tmp.path().to_str().unwrap().to_string();

@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub(crate) mod compat;
 mod create;
 mod legacy;
+pub(crate) mod master_key;
 pub(crate) mod migrations;
 mod open;
 #[cfg(test)]
@@ -28,7 +29,9 @@ pub(crate) use open::migrate_with_pre_migration_snapshot;
 #[derive(Debug)]
 pub struct DatabaseConnection {
     pub(crate) conn: Connection,
-    pub(crate) encryption_key: cipher::Key,
+    /// The session's master key. It is boxed so that a move of this handle moves a pointer and
+    /// leaves no copy of the key bytes behind.
+    encryption_key: Box<cipher::Key>,
     /// Number of `with_write_transaction` units open on this connection. The helper uses it
     /// to tell a transaction it opened from one it did not.
     pub(crate) write_depth: Cell<u32>,
@@ -71,7 +74,7 @@ impl DatabaseConnection {
     ) -> Self {
         Self {
             conn,
-            encryption_key,
+            encryption_key: Box::new(encryption_key),
             master_key_generation,
             write_depth: Cell::new(0),
             write_poisoned: Cell::new(false),
@@ -105,6 +108,12 @@ impl DatabaseConnection {
     /// (`auth::add_password_slot` / `auth::add_keypair_slot`) instead.
     pub(crate) fn key(&self) -> &cipher::Key {
         &self.encryption_key
+    }
+
+    /// Replaces the session key. The old key is wiped, and the new one takes its place in the
+    /// same allocation.
+    pub(crate) fn replace_key(&mut self, new_key: cipher::Key) {
+        *self.encryption_key = new_key;
     }
 
     /// Test-only constructor: assembles a `DatabaseConnection` from a raw
@@ -155,6 +164,48 @@ mod tests {
         assert_ne!(second.session_id(), created_id);
         drop(second);
         cleanup_backups_dir(&backups);
+    }
+
+    #[test]
+    fn test_session_key_keeps_its_address_when_the_handle_moves() {
+        let conn = create::open_connection_in_memory().unwrap();
+        let mut db = DatabaseConnection::new(conn, cipher::Key::from_slice(&[1u8; 32]).unwrap());
+        let address = db.key().as_bytes().as_ptr();
+
+        db.replace_key(cipher::Key::from_slice(&[2u8; 32]).unwrap());
+        assert_eq!(db.key().as_bytes(), &[2u8; 32]);
+        assert_eq!(db.key().as_bytes().as_ptr(), address, "same allocation");
+
+        let moved = Box::new(Some(db));
+        let moved_address = moved.as_ref().as_ref().unwrap().key().as_bytes().as_ptr();
+        assert_eq!(moved_address, address, "the key bytes did not move");
+    }
+
+    #[test]
+    fn test_failed_create_returns_an_error_and_adds_no_slot() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("diary.db");
+        // The slot insert fails after the master key exists, so the early return drops it.
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE auth_slots (
+                     id INTEGER PRIMARY KEY, type TEXT CHECK (type = 'none'), label TEXT,
+                     public_key BLOB, wrapped_key BLOB, created_at TEXT, last_used TEXT
+                 );",
+            )
+            .unwrap();
+
+        let err = create_database(&path, "pw".to_string()).unwrap_err();
+        assert!(err.contains("Failed to create password slot"), "{err}");
+        let err = create_database_auto(&path, &[3u8; 32]).unwrap_err();
+        assert!(err.contains("Failed to create auto slot"), "{err}");
+
+        let slots: i64 = Connection::open(&path)
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM auth_slots", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(slots, 0);
     }
 
     #[test]

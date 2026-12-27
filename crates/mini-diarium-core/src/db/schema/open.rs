@@ -1,10 +1,12 @@
 use super::compat::ensure_journal_readable;
 use super::create::open_connection;
 use super::legacy::{derive_key_from_hash, get_metadata};
+use super::master_key::key_from_secret;
 use super::migrations::{apply_pending, migrate_v1_to_v2, migrate_v2_to_v3};
 use super::{DatabaseConnection, SCHEMA_VERSION};
+use crate::auth::SecretBytes;
 use crate::backup::{self, BackupContext, SnapshotTrigger};
-use crate::crypto::{cipher, password};
+use crate::crypto::password;
 use crate::db::queries;
 use log::info;
 use rusqlite::Connection;
@@ -88,8 +90,7 @@ pub fn open_database<P1: AsRef<Path>, P2: Into<backup::SafetyBackupsDir>>(
     // v1/v2 path: verify password via legacy metadata table
     let stored_hash = verify_legacy_metadata_password(&conn, &password)?;
 
-    let old_key_bytes = derive_key_from_hash(&stored_hash)?;
-    let old_key = cipher::Key::from_slice(&old_key_bytes).ok_or("Invalid key size")?;
+    let old_key = key_from_secret(SecretBytes(derive_key_from_hash(&stored_hash)?))?;
 
     let mut db_conn = DatabaseConnection::new(conn, old_key);
 
@@ -192,8 +193,7 @@ pub fn open_database_with_keypair<P1: AsRef<Path>, P2: Into<backup::SafetyBackup
         .unwrap_master_key(&wrapped_key)
         .map_err(|e| format!("Failed to unlock with key file: {}", e))?;
 
-    let encryption_key =
-        cipher::Key::from_slice(&master_key_bytes).ok_or("Invalid master key size")?;
+    let encryption_key = key_from_secret(master_key_bytes)?;
 
     let db = DatabaseConnection::new_with_generation(conn, encryption_key, generation);
     queries::update_slot_last_used(&db, slot_id)?;
@@ -244,8 +244,7 @@ pub fn open_database_auto<P1: AsRef<Path>, P2: Into<backup::SafetyBackupsDir>>(
     let method = crate::auth::auto_key::AutoKeyMethod { auto_key_bytes };
     let master_key_bytes = method.unwrap_master_key(&wrapped_key)?;
 
-    let encryption_key =
-        cipher::Key::from_slice(&master_key_bytes).ok_or("Invalid master key size")?;
+    let encryption_key = key_from_secret(master_key_bytes)?;
 
     let db = DatabaseConnection::new_with_generation(conn, encryption_key, generation);
     queries::update_slot_last_used(&db, slot_id)?;
@@ -281,8 +280,7 @@ fn open_v3_with_password(
         .unwrap_master_key(&wrapped_key)
         .map_err(|_| "Incorrect password".to_string())?;
 
-    let encryption_key =
-        cipher::Key::from_slice(&master_key_bytes).ok_or("Invalid master key size")?;
+    let encryption_key = key_from_secret(master_key_bytes)?;
 
     let db = DatabaseConnection::new_with_generation(conn, encryption_key, generation);
     queries::update_slot_last_used(&db, slot_id)?;
@@ -573,7 +571,7 @@ mod too_new_tests {
         let (_dir, db_path, backups_dir) = too_new_password_journal(None);
         let db = DatabaseConnection::new(
             open_connection(&db_path).unwrap(),
-            cipher::Key::from_slice(&[1u8; 32]).unwrap(),
+            crate::crypto::cipher::Key::from_slice(&[1u8; 32]).unwrap(),
         );
         let err = migrate_with_pre_migration_snapshot(
             &db,

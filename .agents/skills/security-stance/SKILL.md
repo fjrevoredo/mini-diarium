@@ -68,8 +68,9 @@ Compact form of `SECURITY.md`. This is the "what can I honestly promise?" cheat 
 | Password guessing at rest | YES | Argon2id m=64 MiB, t=3, p=4 (exceeds OWASP 2023 minimums) | `SECURITY.md`, `crypto/password.rs:8-10` |
 | Weak-credential key-file attack | YES | X25519 ECDH + HKDF-SHA256 — strength = 256-bit curve regardless of file location/name | `SECURITY.md`, `auth/keypair.rs:8` |
 | Multi-credential compromise (revoke one, others unaffected) | YES | Each auth method wraps its own copy of the master key in `auth_slots` | `SECURITY.md` |
-| In-memory key leakage after lock | YES | Lock drops DB connection, clears keys; `SecretBytes`/`Key` use `ZeroizeOnDrop`; key material is zeroized on success and error paths | `SECURITY.md`, `crates/mini-diarium-crypto/src/auth/mod.rs:21-53`, `crypto/cipher.rs:14-22`, `crypto/password.rs` |
+| Long-lived keys after lock | BEST EFFORT | Lock drops the DB connection and its key (a lock snapshot keeps it until the snapshot ends); `SecretBytes`/`Key` use `ZeroizeOnDrop`; `aes-gcm/zeroize` wipes cipher state. Transient stack copies can remain | `SECURITY.md`, `crates/mini-diarium-crypto/src/auth/mod.rs:21-53`, `crypto/cipher.rs:14-22`, `crypto/password.rs` |
 | Running session on the device (unlocked) | NO | Out of scope — content lives in process memory; mitigated by locking | `SECURITY.md` |
+| Swap or page file, hibernation file, crash dump | NO | The app does not lock memory. Recommend full-disk encryption that also covers swap | `SECURITY.md` |
 | Malicious software on the device (keylogger, screen-cap, ptrace) | NO | Out of scope — protect the device first | `SECURITY.md` |
 | Cloud-sync provider compromise of the DB file alone | PARTIAL | Sees only ciphertext. **If the same provider also holds the key file or `config.json` with `auto_key`, the journal is compromised.** | `SECURITY.md`, `docs/decisions/2026-04-passwordless-journal.md` |
 | Coercion / credential theft from an unlocked device | NO | Out of scope — encryption cannot defend against an attacker who can observe or compel | `SECURITY.md` |
@@ -91,7 +92,7 @@ Compact form of `SECURITY.md`. This is the "what can I honestly promise?" cheat 
 | Wrapped-key blob (keypair) | `[eph_pub(32) ‖ nonce(12) ‖ ciphertext(32) ‖ tag(16)] = 92 bytes` for a 32-byte master key | `crates/mini-diarium-crypto/src/auth/keypair.rs:12-14` | Existing keypair slots unparseable |
 | `SecretBytes` | `#[derive(ZeroizeOnDrop)]`; Debug shows `SecretBytes([REDACTED; N])` | `crates/mini-diarium-crypto/src/auth/mod.rs:21-53` | Keys linger in heap; `Debug` would leak bytes |
 | `Key` struct | `#[derive(Zeroize, ZeroizeOnDrop)]`; Debug shows `[REDACTED]` | `crates/mini-diarium-crypto/src/crypto/cipher.rs:14-22` | Same leak class |
-| Master-key generation | 32 random bytes from `aes_gcm::aead::OsRng.fill_bytes`, raw bytes zeroized after wrap | `crates/mini-diarium-core/src/db/schema/create.rs` | Predictable / reused master key would be catastrophic |
+| Master-key generation | 32 random bytes from `rand_core::OsRng.fill_bytes` into a `Zeroizing` buffer that is wiped before `generate_master_key` returns | `crates/mini-diarium-core/src/db/schema/master_key.rs` | Predictable / reused master key would be catastrophic |
 | Password-slot format | v2: `MDP2` header (format, KDF id, Argon2 version, m/t/p, salt) + `nonce ‖ ct ‖ tag`; header is AES-GCM AAD; wrapping key = Argon2id raw output → HKDF-SHA256 (`mini-diarium:password-slot:v2`); bounds checked before the KDF | `crates/mini-diarium-crypto/src/auth/password.rs`, `crypto/password.rs` | Writing any other layout, or storing a password hash in the slot, is a regression. The original layout stays read-only and is upgraded on the next password unlock (`auth/upgrade.rs`) |
 | Master-key generation counter | `db_settings.master_key_generation` (absent = 0), incremented by every rotation | `crates/mini-diarium-core/src/auth/rotate.rs`, `backup/restore.rs` | Whole-journal restore refuses a snapshot with a lower generation or an original-layout password slot |
 | Schema version | `pub const SCHEMA_VERSION: i32` (current value in source) | `crates/mini-diarium-core/src/db/schema/mod.rs` | Bump on every schema change; each bump must decide `min_reader_version` (`db/schema/compat.rs`) |
@@ -111,7 +112,7 @@ Compact form of `SECURITY.md`. This is the "what can I honestly promise?" cheat 
 
 ## 5. Auth architecture
 
-A random **256-bit master key** is generated at journal creation (`db/schema/create.rs`). It encrypts every entry field with AES-256-GCM. The master key itself is **never** stored in plaintext — it is wrapped per registered auth slot in the `auth_slots` table (schema v3+). See `SECURITY.md`.
+A random **256-bit master key** is generated at journal creation (`db/schema/master_key.rs`). It encrypts every entry field with AES-256-GCM. The master key itself is **never** stored in plaintext — it is wrapped per registered auth slot in the `auth_slots` table (schema v3+). See `SECURITY.md`.
 
 Three wrap methods exist:
 
