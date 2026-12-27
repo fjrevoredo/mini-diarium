@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798381755727,
+  "lastUpdate": 1798383131063,
   "repoUrl": "https://github.com/fjrevoredo/mini-diarium",
   "entries": {
     "Benchmark": [
@@ -42698,6 +42698,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "ci_pipeline_duration",
             "value": 496000000000,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "committer": {
+            "email": "fjrevoredo@gmail.com",
+            "name": "Francisco J. Revoredo",
+            "username": "fjrevoredo"
+          },
+          "distinct": true,
+          "id": "d08a1e452114fbc7cee8aae75776f8ca5a097adf",
+          "message": "fix(test): avoid Linux inode recycling when replacing file in reset test",
+          "timestamp": "2026-12-27T15:42:51+01:00",
+          "tree_id": "9631c67c0a2b7af335de9253bd9bf1a1a8706013",
+          "url": "https://github.com/fjrevoredo/mini-diarium/commit/d08a1e452114fbc7cee8aae75776f8ca5a097adf"
+        },
+        "date": 1798383129369,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ci_pipeline_duration",
+            "value": 541000000000,
             "range": "± 0",
             "unit": "ns/iter"
           }
