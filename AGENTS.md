@@ -55,5 +55,6 @@ Run commands as written from the repo root, on macOS, Linux, and Windows (PowerS
 - Tauri commands return `Result<T, String>`. The frontend shows errors only through `mapTauriError()`. The backend validates all IPC input itself.
 - Every lint or type suppression (`#[allow]`, `eslint-disable`, `@ts-expect-error`) has a comment that gives the reason.
 - Comments say what the code does and why, in the present tense. The history of a bug or a change goes in the commit message or `CHANGELOG.md`.
+- [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) is the canonical list of limitations (`KI-*`), architectural tradeoffs (`AT-*`) and technical debt (`TD-*`). When you fix or find one, update it in the same task. Remove a fixed entry and do not use its ID again.
 - Edit skills only in `.agents/skills/`. `.claude/skills/` and `.pi/skills/` are generated mirrors ([details](scripts/README.md#skill-mirrors)).
 - Agent instructions live only in `AGENTS.md` files. Do not add a `CLAUDE.md`: Claude Code then stops reading the `AGENTS.md` files. Put new guidance in the most specific guide, and follow the [context file rules](docs/best-practices/CONTEXT_FILES_BEST_PRACTICES.md).

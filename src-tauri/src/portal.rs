@@ -170,7 +170,7 @@ mod tests {
         };
         let (app_end, portal_end) = UnixStream::pair().unwrap();
         let server = std::thread::spawn(move || {
-            Builder::unix_stream(portal_end)
+            Builder::async_io_unix_stream(portal_end)
                 .server(zbus::Guid::generate())
                 .unwrap()
                 .p2p()
@@ -183,7 +183,7 @@ mod tests {
         let result = ask(
             File::open(&path).unwrap(),
             || {
-                let bus = Builder::unix_stream(app_end).p2p().build()?;
+                let bus = Builder::async_io_unix_stream(app_end).p2p().build()?;
                 Ok((bus, APP.to_string()))
             },
             LONG,
