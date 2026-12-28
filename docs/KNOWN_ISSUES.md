@@ -83,10 +83,10 @@ Images and attachments are encrypted inside the journal file, so the journal sta
 
 Each attached file can have up to 20 MB, because Fenmark encrypts it as one block in memory. Fenmark cannot show an attachment. Save a copy and open it in another app.
 
-#### KI-23: The cursor can be too tall after Shift+Enter
-**Status:** Open (TODO-0008, [#118](https://github.com/fjrevoredo/mini-diarium/issues/118))
+#### KI-23: The cursor can be too tall on macOS and Linux
+**Status:** Fixed for normal text (TODO-0008, [#118](https://github.com/fjrevoredo/mini-diarium/issues/118)). The rest waits for [WebKit bug 249621](https://bugs.webkit.org/show_bug.cgi?id=249621)
 
-After a soft line break, the text cursor can be too tall from the second line on. Users reported it on macOS and on Pop!_OS. The text is not affected, and Enter alone works.
+The web engine of macOS and Linux draws the text cursor too tall from the second line of a paragraph on. Fenmark hides the extra part. The cursor can still be too tall next to larger text, at some line wraps, while you use an input method (IME), and for a moment after two or more Shift+Enter in a row. The text is not affected.
 
 ### Search, import and export
 

@@ -337,6 +337,8 @@ These are used by E2E tests — **do not remove** from components.
 
 16. **There is no error boundary.** An exception that a component does not catch while it renders breaks the whole app, so handle failures in the component.
 
+17. **WebKit paints a caret as tall as the line height from the second line of a block** (macOS and Linux, not WebView2). `line-height` triggers it and no CSS property changes it. `extensions/CaretGapMask.ts` covers the gap at the caret. The cover must stay in empty space (not on links, code padding or chips) and must be hidden when there is no caret (no focus, locked entry, IME composition). Chromium and jsdom cannot show this fault: check changes to it, or to the editor container layout, in a real WebKit engine.
+
 ## Common Task Checklists
 
 ### Adding an Alignable Editor Block Node

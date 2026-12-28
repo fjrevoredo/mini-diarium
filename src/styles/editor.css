@@ -223,6 +223,19 @@
   flex-direction: column;
   min-height: 100%;
 }
+/* Containing block for .caret-gap-mask */
+.writing-body > div {
+  position: relative;
+}
+/* Covers the part of the WebKit caret that is above the text (extensions/CaretGapMask.ts) */
+.caret-gap-mask {
+  position: absolute;
+  pointer-events: none;
+  background-color: var(--bg-primary);
+}
+.caret-gap-mask--code {
+  background-color: var(--editor-code-block-bg);
+}
 .writing-column .writing-surface,
 .writing-body,
 .writing-body > div {
