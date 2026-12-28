@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-28 04:54 UTC
-- State: Tasks 1-6 done; Task 7 steps 3 and 4 done early
+- Updated: 2026-12-28 16:59 UTC
+- State: Tasks 1-7 done; 0.12.0 is released; survey announced in GitHub Discussions
 - Green / Red: not recorded
-- Next runnable: 7
+- Next runnable: 8
 - Live environment: none
 - Next IDs: Task 11; DEC-002
 - Risks: none
-- Stop: gate — the rest of Task 7 waits for a release request
+- Stop: gate — Task 8: send the newsletter
 
 ## Context For A Clean Session
 
@@ -181,7 +181,7 @@ None.
 
 ### Task 7: Prepare the release day changes
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 2, 3, 4, 5, 6
 - Objective: The release contains the notification and the correct closing date.
 - Steps:
@@ -193,10 +193,11 @@ None.
 - Validation: The JSON is valid and has unique IDs. In the real app, the entry shows and its link opens the address.
 - Notes: The entry must not be older than the release, or the 90-day limit starts too early.
   Done early at the maintainer's request (2026-12-28): step 3 with provisional `version` 0.11.1 and `date` 2026-12-28, and step 4 (TODO-0217). The release is 0.12.0, and the entry has this version. The survey closes on 2027-02-09 at 23:59 CET; the public form and `/feedback/` show the date.
+  Result: released with 0.12.0 on 2026-12-28. In the installed app on Windows, Linux and macOS, the survey is the first notification and its link has the correct address.
 
 ### Task 8: Publish and announce
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 7
 - Objective: The survey is public in all agreed channels.
 - Steps:
@@ -205,6 +206,7 @@ None.
   3. Publish each text only after the maintainer approves it.
 - Validation: `/survey` returns 302 to `/feedback/`, and both form links open without an account.
 - Notes: Between the public release and the deploy, the link in the new app returns 404. The runbook deploys immediately after it verifies the release.
+  Result so far: `/survey` gives 302 to `/feedback/` on fenmark.app, and `/feedback/` and `/privacy/` show the new text (2026-12-28). The survey is announced in [GitHub Discussions](https://github.com/fjrevoredo/mini-diarium/discussions/468). Open: the newsletter.
 
 ### Task 9: Cleanup Intermediate Artifacts
 
