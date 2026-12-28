@@ -1,0 +1,44 @@
+name: Cargo Audit
+
+# Daily RustSec advisory check so security updates surface before release day.
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: '23 6 * * *' # Daily at 06:23 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Cargo audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache cargo-audit binary
+        id: cache-cargo-audit
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-Linux-v0.22
+          restore-keys: cargo-audit-Linux-
+
+      - name: Install Rust toolchain (for cargo-audit install only)
+        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          toolchain: "1.95"
+
+      - name: Install cargo-audit
+        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --locked
+
+      - name: Run cargo audit
+        run: cargo audit

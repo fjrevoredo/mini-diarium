@@ -674,7 +674,10 @@ jobs:
           # An exact cache hit saved 11 s of a 6-minute build, and each PR stored about 0.9 GiB
           # of the 10 GiB cache quota.
           cache: false
-          build-bundle: false
+          bundle: mini-diarium.flatpak
+          build-bundle: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          upload-artifact: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          artifact-name: mini-diarium-flatpak-x86_64
           arch: x86_64
           verbose: true
 
