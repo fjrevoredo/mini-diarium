@@ -181,7 +181,7 @@ None.
 
 ### Task 7: Prepare the release day changes
 
-- Status: TO BE DONE
+- Status: IN PROGRESS
 - Depends On: 2, 3, 4, 5, 6
 - Objective: The release contains the notification and the correct closing date.
 - Steps:
@@ -192,7 +192,7 @@ None.
   5. Continue with the release runbook, which adds its own release entry.
 - Validation: The JSON is valid and has unique IDs. In the real app, the entry shows and its link opens the address.
 - Notes: The entry must not be older than the release, or the 90-day limit starts too early.
-  Done early at the maintainer's request (2026-12-28): step 3 with provisional `version` 0.11.1 and `date` 2026-12-28, and step 4 (TODO-0217). On release day: correct both values if necessary, set the closing date 2027-02-09 in CryptPad (it is already on `/feedback/`), then do step 5.
+  Done early at the maintainer's request (2026-12-28): step 3 with provisional `version` 0.11.1 and `date` 2026-12-28, and step 4 (TODO-0217). The release is 0.12.0, and the entry has this version. The survey closes on 2027-02-09 at 23:59 CET; the public form and `/feedback/` show the date.
 
 ### Task 8: Publish and announce
 
