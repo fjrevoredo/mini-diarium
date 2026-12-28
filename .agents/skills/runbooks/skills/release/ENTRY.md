@@ -39,7 +39,7 @@ Run `pre-release` in autonomous mode; its entry defines the fixed style and noti
 
 Review the complete status and diff. Stage only expected release changes: version files, `Cargo.lock`, `package-lock.json`, CHANGELOG, `latest-changelog.md`, notification JSON, TODO and archive, `nix/package.nix`, README, metainfo, both website pages, and generated website output. Stop on an unexpected file. Commit `chore(release): X.Y.Z`, push master, and record the SHA.
 
-If `package-lock.json` changed, wait for Nix on that exact SHA. Run `bun run release:nix-hash -- --sha <sha>`. For a stale hash only, run it with `--apply`, review `nix/package.nix`, commit `chore(nix): refresh npmDepsHash for X.Y.Z`, push, and wait again. Allow one correction; stop on any other failure or a second failure. Wait for green CI and, when it ran, Nix on the final SHA.
+Wait for green CI and, when `package-lock.json` or Nix files changed, green Nix (`nix.yml`) on the final SHA.
 
 ## P4 — Tag approval
 

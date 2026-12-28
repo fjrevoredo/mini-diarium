@@ -14,10 +14,9 @@ classified as **npm** by the Triage section.
 - [ ] Planning: create a plan via `manual-planning`, surface open questions,
   get user approval
 - [ ] Execution: edit `package.json`, run `bun install`, run
-  `npm install --package-lock-only --legacy-peer-deps`, refresh
-  `nix/package.nix` `npmDepsHash` locally when Nix is available
+  `npm install --package-lock-only --legacy-peer-deps`
 - [ ] Verification: grep lockfiles for correct versions, run type-check + lint
-  + test:run, verify `git diff --stat` shows 3 or 4 files
+  + test:run, verify `git diff --stat` shows 3 files
 - [ ] Commit: stage changed files, create commit with user identity,
   message format `Dependency Update: <short-summary>`, no push
 
@@ -87,14 +86,6 @@ PRs. Read before starting.
   `bun update <the lockstep packages>`, then restore any
   `package.json` range that `bun update` rewrote, and rerun both lockfile
   commands.
-- **`npmDepsHash` in `nix/package.nix` must follow `package-lock.json`.**
-  Whenever `package-lock.json` changes, the `npmDepsHash` field in
-  `nix/package.nix` (inside the `frontend = buildNpmPackage { ... }` block)
-  must also be updated or the Nix build breaks. On Linux+Nix, compute it
-  locally (Phase 3 step 4), including from Windows using WSL. If local Nix
-  is unavailable, the Nix CI workflow prints the hash after an authorized
-  push; apply it as a follow-up commit (Phase 5).
-  The workflow never commits the fix by itself.
 - **`@playwright/test` bumps must move the CI pins in `.github/workflows/ci.yml`.**
   The CI `test-frontend` job pins the Playwright version in two places, each with a
   "bump alongside `@playwright/test`" comment: the
@@ -103,8 +94,7 @@ PRs. Read before starting.
   lags, CI restores or installs the old browser revision and the "Print
   layout tests" step fails with
   `Executable doesn't exist at …/chrome-headless-shell-…`. Bump both lines in
-  the same change set; `git diff --stat` then shows one extra file before the
-  `nix/package.nix` follow-up.
+  the same change set; `git diff --stat` then shows one extra file.
 
 ## Workflow
 
@@ -159,8 +149,7 @@ For each PR the user wants to apply:
      `npm install --package-lock-only --legacy-peer-deps` will be run
    - **Stale lockfile warning** if detected in Phase 1
    - **Expected changed files:** `package.json`, `bun.lock`,
-     `package-lock.json`, and optionally `nix/package.nix` if the Nix hash
-     was refreshed on Linux
+     and `package-lock.json`
    - **Validation tasks:** separate tasks for type-check, lint, and test:run,
      each with the exact `bun run <command>` as its Validation
 
@@ -194,17 +183,7 @@ For each PR the user wants to apply:
    `--package-lock-only` prevents npm from touching `node_modules/`.
    `--legacy-peer-deps` handles the eslint-plugin-solid peer mismatch.
 
-4. **Refresh `npmDepsHash` in `nix/package.nix`**:
-   ```bash
-   nix run nixpkgs#prefetch-npm-deps -- package-lock.json
-   ```
-   Update the `npmDepsHash` field in the `frontend = buildNpmPackage { ... }`
-   block of `nix/package.nix` with the new hash. On Windows, use
-   [rootless Nix in WSL](../../../../../../docs/NIX_WINDOWS_WSL.md) if needed.
-   If local Nix is unavailable, the Nix CI workflow supplies the hash after
-   an authorized push (see Phase 5).
-
-5. **Never manually edit lockfiles.** If any install command fails,
+4. **Never manually edit lockfiles.** If any install command fails,
    diagnose and fix the error; do not hand-patch the lockfile.
 
 ### Phase 4: Verification
@@ -240,13 +219,9 @@ For each PR the user wants to apply:
    ```bash
    git diff --stat
    ```
-   Should show 3 or 4 files: `package.json`, `bun.lock`,
-   `package-lock.json`, and optionally `nix/package.nix` if the Nix hash
-   was refreshed. Investigate any other additional files.
-
-   Note: when the refresh was skipped, `nix/package.nix` is
-   expected to be unchanged. The Nix CI workflow catches the drift; see
-   Phase 5 below for the required follow-up once the user pushes.
+   Should show 3 files: `package.json`, `bun.lock`, and `package-lock.json`
+   (plus `.github/workflows/ci.yml` when `@playwright/test` is bumped).
+   Investigate any other additional files.
 
 4. **Verify Flatpak lockfile integrity.** The Flatpak CI build runs
    `npm ci --offline` from a cache built by `generate-node-sources.mjs`,
@@ -275,34 +250,13 @@ For each PR the user wants to apply:
    that were intentionally changed (typically `package.json`, `bun.lock`,
    `package-lock.json`; for Cargo-only updates, `Cargo.lock`).
 
-### Phase 5: Nix hash after push
-
-If `package-lock.json` changed and the `npmDepsHash` refresh in Phase 3
-step 4 was skipped, `nix/package.nix` is now stale. After the
-user pushes, the Nix CI workflow (`.github/workflows/nix.yml`) fails and
-prints the correct hash. It does not commit anything.
-
-1. Find the failed run:
-   ```bash
-   gh run list --workflow nix.yml --limit 5
-   ```
-2. Read the hash from the run's error annotation
-   (`npmDepsHash is stale. Set it to sha256-...`) or its job summary.
-3. Set `npmDepsHash` in `nix/package.nix` to that hash and commit it as a
-   follow-up (`chore(nix): refresh npmDepsHash`). After the push, the Nix
-   workflow must pass.
-
-If the Nix CI job fails without a `got:` hash (a genuine build error),
-investigate that separately.
-
 ---
 
 ## Scope Boundaries
 
 - **Covers:** npm/bun dependencies in `package.json` and the corresponding
-  `bun.lock` and `package-lock.json` files. The `npmDepsHash` update in
-  `nix/package.nix` (Phase 3 step 4 locally, or Phase 5 after push) is
-  the only other file touched from this procedure.
+  `bun.lock` and `package-lock.json` files. `nix/package.nix` uses
+  `importNpmLock` to read `package-lock.json` directly, so no Nix edit is needed.
 - **For Cargo/Rust dependency updates**, use `procedures/cargo.md`.
 - **For GitHub Actions dependency updates**, use `procedures/actions.md`.
 - **E2E tests are out of scope** for dependency bumps. Running
@@ -314,4 +268,3 @@ investigate that separately.
 For full details on the dual-lockfile requirement and the Flatpak pipeline:
 - `sync-lockfiles` skill
 - `docs/FLATPAK_MAINTENANCE.md` — why `package-lock.json` is required
-- `docs/todo/TODO_EXTRA_ARCHIVE.md`, TODO-0050-01, Part 2 — origin of the `npmDepsHash` step
