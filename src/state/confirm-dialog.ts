@@ -43,10 +43,10 @@ export function respondToConfirm(result: boolean): void {
 
 /**
  * Resolves any pending confirm as `false` and closes the dialog, without touching
- * anything else. Auto-lock must never wait on a dialog (see root CLAUDE.md's auto-lock
- * gotcha); this is what makes that guarantee hold even for a dialog already open when
+ * anything else. Auto-lock must never wait on a dialog (see the `security-stance`
+ * skill, Section 6); this is what makes that guarantee hold even for a dialog already open when
  * lock fires, not just for ones not yet opened. Session-scoped state — called from
- * `resetSessionState()` per src/CLAUDE.md's state-management invariant.
+ * `resetSessionState()` per src/AGENTS.md's state-management invariant.
  */
 export function resetConfirmDialogState(): void {
   setIsOpen(false);

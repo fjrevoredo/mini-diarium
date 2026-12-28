@@ -1,4 +1,6 @@
-# Context File Best Practices (CLAUDE.md / AGENTS.md)
+# Context File Best Practices (AGENTS.md)
+
+**One file name.** All agents read `AGENTS.md`: Codex, OpenCode and pi natively, and Claude Code from v2.1.277. Never add a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md`: by default Claude Code then skips the `AGENTS.md` files, with no message. In an older Claude Code version, update it. Personal instructions go in `~/.claude/CLAUDE.md`, which has no such effect.
 
 Authoring standard for all context files in this repo. Use as a checklist before adding content and as an audit guide when reviewing existing files.
 
@@ -38,16 +40,18 @@ Test every section: *Would this mislead an agent if it were three months stale?*
 | **Counts in headings or prose** | "Nine modules", "68 commands" — drift silently | Omit the count entirely |
 | **Volatile metrics** | GSC rankings, performance baselines, test counts | Pointer to the source data file |
 | **Duplicated tables across files** | Two owners means both drift | One canonical file owns it; others link |
-| **Multi-step task procedures** | Step-by-step workflows bloat every session; they belong in skills so they load on demand | Move to `.claude/skills/` if the checklist has more than ~3 steps or is only needed for a specific workflow |
+| **Multi-step task procedures** | Step-by-step workflows bloat every session; they belong in skills so they load on demand | Move to `.agents/skills/` if the checklist has more than ~3 steps or is only needed for a specific workflow |
 | **"What the code does" narration** | The code already says this | Delete |
 
 ---
 
 ## Format Rules
 
-**File length**: CLAUDE.md loads in full regardless of size, but adherence degrades noticeably above ~200 lines — important rules get lost in the noise. **This primarily applies to the root CLAUDE.md and user-level files, which load at every session start.** Subdirectory files (e.g. `src/CLAUDE.md`, `website/CLAUDE.md`) load on demand when Claude reads files in that directory — a focused 300-line domain file is far less risky than a 200-line catch-all root. Prune rules Claude already follows, and move step-by-step procedures to skills. Splitting content into `@path` imports doesn't help — imported files also load at session start.
+**The root file is for every task.** Put a line there only if an agent needs it whatever area it works in: a non-negotiable, a command trap, a workflow rule, or a pointer. Everything else goes in the guide of its area, a skill, or a linked document. A root section that repeats a domain guide drifts: the command-group list in the root missed new groups while the code moved on.
 
-**CLAUDE.md is advisory, not enforced.** Instructions shape Claude's behavior; there is no guarantee of strict compliance, especially for vague or conflicting rules. For actions that *must* happen deterministically — linting before a commit, blocking writes to a directory — write a hook instead. Hooks are shell commands that run at fixed lifecycle events regardless of what Claude decides. See `.claude/settings.json` hooks configuration.
+**File length**: AGENTS.md loads in full regardless of size, but adherence degrades noticeably above ~200 lines — important rules get lost in the noise. **This primarily applies to the root AGENTS.md and user-level files, which load at every session start.** Subdirectory files (e.g. `src/AGENTS.md`, `website/AGENTS.md`) load on demand when Claude reads files in that directory — a focused 300-line domain file is far less risky than a 200-line catch-all root. Prune rules Claude already follows, and move step-by-step procedures to skills. Splitting content into `@path` imports doesn't help — imported files also load at session start.
+
+**AGENTS.md is advisory, not enforced.** Instructions shape Claude's behavior; there is no guarantee of strict compliance, especially for vague or conflicting rules. For actions that *must* happen deterministically — linting before a commit, blocking writes to a directory — write a hook instead. Hooks are shell commands that run at fixed lifecycle events regardless of what Claude decides. See `.claude/settings.json` hooks configuration.
 
 **Directory and module tables** are allowed — they orient an agent without enumerating files — but cells must state **purpose only**. No file names, no signal lists, no function signatures.
 
@@ -64,15 +68,29 @@ The "good" cell survives a new component being added. The "bad" cell is a file t
 
 ---
 
-## Named Exception: the `data-testid` Table in `src/CLAUDE.md`
+## Named Exception: the `data-testid` Table in `src/AGENTS.md`
 
-The `data-testid` table in `src/CLAUDE.md` is a justified departure from the "no registries" rule. It is:
+The `data-testid` table in `src/AGENTS.md` is a justified departure from the "no registries" rule. It is:
 
 1. A **curated subset** — only E2E-critical selectors, not every `data-testid` in the codebase (unit-test-only attributes are excluded deliberately).
-2. The **single source of truth** — `e2e/CLAUDE.md` links to it rather than duplicating it.
+2. The **single source of truth** — `e2e/AGENTS.md` links to it rather than duplicating it.
 3. Not derivable by reading one file — selectors are scattered across many components.
 
 Do not apply the "no registries" rule to remove this table. Do not add unit-test-only selectors to it.
+
+---
+
+## Update Triggers
+
+| Change | Update |
+|---|---|
+| New `data-testid` that E2E tests use | Table in `src/AGENTS.md` |
+| New schema migration | `src-tauri/AGENTS.md` Gotcha #1 (version and active rules) and #13 (`min_reader_version`), and [SCHEMA_HISTORY.md](../SCHEMA_HISTORY.md) |
+| New decision record | [Index of the decisions](../decisions/README.md) |
+| New durable rule | The matching file in this folder |
+| Changed convention or gotcha | The most specific `AGENTS.md` |
+
+Gotcha numbers are referenced from code comments and skills. Add new ones at the end, and search for references before you renumber.
 
 ---
 
@@ -87,14 +105,14 @@ Before adding any content, run through this:
 - [ ] Does this have a count or file name that will change? → Remove the count / name; add a pointer
 - [ ] Is this a gotcha? Does it name the wrong action and the consequence? → If not, sharpen or remove
 - [ ] Is this a directory/module table? Do any cells list file names? → Replace cell with purpose only
-- [ ] Is this a step-by-step procedure invoked only sometimes? → Move to a skill (`.claude/skills/`)
-- [ ] Is this something that must *always* happen? → Convert to a hook, not a CLAUDE.md instruction
+- [ ] Is this a step-by-step procedure invoked only sometimes? → Move to a skill (`.agents/skills/`)
+- [ ] Is this something that must *always* happen? → Convert to a hook, not a AGENTS.md instruction
 
 ---
 
 ## Anti-Patterns Found in This Codebase
 
-These all occurred in Mini Diarium's CLAUDE.md files and required dedicated cleanup passes. Use them as concrete examples of what to avoid.
+These all occurred in Mini Diarium's AGENTS.md files and required dedicated cleanup passes. Use them as concrete examples of what to avoid.
 
 1. **The copy-of-lib.rs** — a 68-row command registry table that mirrored `generate_handler![]`. Drifted immediately; replaced with a one-paragraph pointer.
 
@@ -102,17 +120,17 @@ These all occurred in Mini Diarium's CLAUDE.md files and required dedicated clea
 
 3. **The stale counter** — "Nine signal-based state modules" that became wrong when the tenth and eleventh were added in the same release.
 
-4. **The volatile metric** — GSC ranking positions (`encrypted diary → 26.7`) inlined in `website/CLAUDE.md`. Changed weekly; replaced with a pointer to the performance exports.
+4. **The volatile metric** — GSC ranking positions (`encrypted diary → 26.7`) inlined in `website/AGENTS.md`. Changed weekly; replaced with a pointer to the performance exports.
 
-5. **The split table** — `data-testid` table existed in both `src/CLAUDE.md` and `e2e/CLAUDE.md`, diverged between releases, and required reconciliation.
+5. **The split table** — `data-testid` table existed in both `src/AGENTS.md` and `e2e/AGENTS.md`, diverged between releases, and required reconciliation.
 
 6. **The wrong-path gotcha** — `src/components/editor/extensions/LinkOverlay.tsx` in a gotcha; the `extensions/` subdirectory never existed.
 
 7. **The hardcoded path** — `cmd.exe /c "cd /d D:\Repos\mini-diarium\src-tauri && ..."` broke on any clone to a different directory; and `cmd.exe` misparses `/C` inside `Cargo.toml` as its own execute flag.
 
-8. **Long task checklists in CLAUDE.md** — multi-step procedures for icon regeneration, lockfile updates, and releasing belong in skills so they load on demand rather than consuming context in every session. The root CLAUDE.md still carries these; they are candidates to move to `.claude/skills/` once the 200-line adherence threshold becomes a concern. *The post-task completion checklist in [`POST_TASK_BEST_PRACTICES.md`](POST_TASK_BEST_PRACTICES.md) is a cross-cutting review rule (applies to every task), not a specific-workflow procedure, which is why it lives here rather than as a skill.*
+8. **Long task checklists in AGENTS.md** — multi-step procedures for icon regeneration, lockfile updates, and releasing belong in skills so they load on demand rather than consuming context in every session. *The post-task completion checklist in [`POST_TASK_BEST_PRACTICES.md`](POST_TASK_BEST_PRACTICES.md) is a cross-cutting review rule (applies to every task), not a specific-workflow procedure, which is why it lives here rather than as a skill.*
 
-9. **Treating CLAUDE.md as enforced policy** — instructions in CLAUDE.md shape Claude's behavior but are not guaranteed. Treating them as hard guarantees leads to false confidence. Anything that *must* happen should be a hook.
+9. **Treating AGENTS.md as enforced policy** — instructions in AGENTS.md shape Claude's behavior but are not guaranteed. Treating them as hard guarantees leads to false confidence. Anything that *must* happen should be a hook.
 
 ---
 

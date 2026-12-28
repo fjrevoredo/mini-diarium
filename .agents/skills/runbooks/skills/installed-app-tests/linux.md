@@ -34,7 +34,7 @@ TEST_OPENERS=1 python3 -B smoke.py smoke "$TEST_ROOT/visual.json"     # shows th
 
 | File | Use |
 |---|---|
-| `ui.py` | WebDriver for the app. `with UI("new-profile") as app:`, then `app.click(test_id("…"))`, `app.button("Browse")`, `app.snapshot(path)`. The `data-testid` values are in `src/CLAUDE.md`. |
+| `ui.py` | WebDriver for the app. `with UI("new-profile") as app:`, then `app.click(test_id("…"))`, `app.button("Browse")`, `app.snapshot(path)`. The `data-testid` values are in `src/AGENTS.md`. |
 | `native.py` | Real GTK file dialogs: `native.choose(lambda: app.button("Browse"), path)`, with `save=True` for a save dialog. |
 | `processes.py` | `freeze(app.home, 60)`, `kill_app(app.home)`, and `with move_focus():`. They touch only the processes of that profile. |
 | `launch.sh <profile> direct` | Starts the app without WebDriver. `TEST_PORTAL=1` also starts a private desktop portal. `TEST_EXTRACT=1` runs an AppImage without FUSE. |

@@ -1,7 +1,7 @@
 # Schema History
 
 What each journal schema version changed, and why. The rules that are active now are in
-[src-tauri/CLAUDE.md](../src-tauri/CLAUDE.md) (Gotcha #1). The code is in
+[src-tauri/AGENTS.md](../src-tauri/AGENTS.md) (Gotcha #1). The code is in
 `crates/mini-diarium-core/src/db/schema/`. For each schema bump, add an entry here.
 
 ## v4

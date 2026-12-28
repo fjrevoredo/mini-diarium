@@ -5,7 +5,7 @@ description: Run an explicitly requested Fenmark release through verification an
 
 # Agent-run release
 
-Start only when the maintainer explicitly requests release of one version. Authority is scoped to that version by the root `CLAUDE.md` release rule. Do not add agent attribution. Stop on a failed check and report the visible state. Never alter, delete, re-tag, or re-run a published release. Do not release a test tag.
+Start only when the maintainer explicitly requests release of one version. Authority is scoped to that version by the root `AGENTS.md` release rule. Do not add agent attribution. Stop on a failed check and report the visible state. Never alter, delete, re-tag, or re-run a published release. Do not release a test tag.
 
 Record the release commit SHA, tag SHA, workflow run IDs, checks, and channel links in the report. Long waits must not use sleep loops; use the harness's supported asynchronous waiting mechanism. Published-release recovery is a missing downstream dispatch or a new patch version.
 
@@ -61,7 +61,7 @@ After approval, recheck that remote master is still the approved SHA, that the t
 
 Wait for the tag's release workflow. Inspect the actual release state, assets, channel dispatches, and cleanup PR even if the workflow fails. If unpublished, stop and report the failed job; do not delete the tag or draft. If published and a downstream dispatch is missing, first verify no run exists for that tag, then dispatch only the missing workflow with `--ref master --field tag=vX.Y.Z`.
 
-Check that the release workflow started `benchmark-release.yml` for this tag. If it did not, start it by hand ([how](../../../../../benchmarks/CLAUDE.md#add-a-snapshot-by-hand)). The run takes about 15 minutes; do not wait for it here. In P6, check that it published `vX.Y.Z` on the [report page](https://fjrevoredo.github.io/mini-diarium/benchmarks/), and report every action that is more than 10% slower than in the previous release and is not marked as noisy. A slow result or a failed snapshot does not stop the release.
+Check that the release workflow started `benchmark-release.yml` for this tag. If it did not, start it by hand ([how](../../../../../benchmarks/AGENTS.md#add-a-snapshot-by-hand)). The run takes about 15 minutes; do not wait for it here. In P6, check that it published `vX.Y.Z` on the [report page](https://fjrevoredo.github.io/mini-diarium/benchmarks/), and report every action that is more than 10% slower than in the previous release and is not marked as noisy. A slow result or a failed snapshot does not stop the release.
 
 Run `bun run release:verify -- --version X.Y.Z` and stop on failure. Then deploy the website yourself; do not ask the maintainer to do it. Never deploy before the release is public, because the page links to its files.
 

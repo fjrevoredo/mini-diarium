@@ -53,7 +53,7 @@ describe('Entry persistence consent gate', () => {
     // and the body text is measured first, so that no 500 ms pause separates the two fields. In such
     // a pause, the autosave would store the empty title, and Cancel would then restore that.
     const eraseEntry = async () => {
-      // Measure the content and do not assume a fixture length (e2e/CLAUDE.md gotcha 7).
+      // Measure the content and do not assume a fixture length (e2e/AGENTS.md gotcha 7).
       const length = ((await $('.ProseMirror').getText()) ?? '').length;
       const eraseTitle = browser.action('key').down(Key.Ctrl).down('a').up('a').up(Key.Ctrl);
       const eraseBody = browser.action('key').down(Key.Ctrl).down(Key.End).up(Key.End).up(Key.Ctrl);
@@ -107,7 +107,7 @@ describe('Entry persistence consent gate', () => {
     // on <body> while open (only the overlay div gets `auto` back), so a WebDriver element
     // click — on body or the overlay — fails actionability checks; dispatch a raw
     // viewport-origin pointer action instead, which targets no element and so isn't
-    // subject to that check (see e2e/CLAUDE.md gotcha #9).
+    // subject to that check (see e2e/AGENTS.md gotcha #9).
     await browser
       .action('pointer')
       .move({ x: 50, y: 50, origin: 'viewport' })

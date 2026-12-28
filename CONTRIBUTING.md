@@ -12,7 +12,7 @@ Every platform needs:
 - **Node.js** 24, as in CI. Bun does not replace it: `bun run test:scripts` and `bun run pre-commit` need the real `node`.
 - The system packages for your OS, listed below. See also [Tauri's prerequisites guide](https://v2.tauri.app/start/prerequisites/).
 
-Building, testing, and `bun run pre-commit` work on all three platforms. [E2E tests](e2e/CLAUDE.md) run on Windows and Linux, and the [desktop automation launcher](docs/agent-development.md) (`agent:dev:*`) runs on Windows only. `bun run agent:doctor` checks your tool versions on any of them.
+Building, testing, and `bun run pre-commit` work on all three platforms. [E2E tests](e2e/AGENTS.md) run on Windows and Linux, and the [desktop automation launcher](docs/agent-development.md) (`agent:dev:*`) runs on Windows only. `bun run agent:doctor` checks your tool versions on any of them.
 
 ### Linux
 
@@ -50,7 +50,7 @@ The installers from [rustup.rs](https://rustup.rs) and [bun.sh](https://bun.sh) 
 - WebView2 runtime (usually already present on Windows 10/11)
 - [Git for Windows](https://git-scm.com/download/win) (`winget install --id Git.Git -e`)
 
-Install `rustup`, Bun, and Node.js via `winget` or your preferred installer. If you work from WSL, read [Windows shells](CLAUDE.md#windows-shells) first.
+Install `rustup`, Bun, and Node.js via `winget` or your preferred installer. If you work from WSL, read [Windows shells](AGENTS.md#windows-shells) first.
 
 ## Getting Started
 
@@ -90,7 +90,7 @@ Text widths depend on the fonts of the machine, so a run on another machine can 
 
 ### E2E tests (Windows and Linux)
 
-Install `tauri-driver` once with `cargo install tauri-driver`. See the [E2E guide](e2e/CLAUDE.md) for the WebDriver backend of each OS and for the commands.
+Install `tauri-driver` once with `cargo install tauri-driver`. See the [E2E guide](e2e/AGENTS.md) for the WebDriver backend of each OS and for the commands.
 
 ## Troubleshooting
 
@@ -176,7 +176,7 @@ The app has two layers:
 - **Frontend** (`src/`): SolidJS with TipTap editor, UnoCSS styling, and reactive state management via signals
 - **Backend** (`src-tauri/src/`): Rust with SQLite (encrypted entries), AES-256-GCM crypto, Argon2id password hashing
 
-See `CLAUDE.md` for the full architecture diagram, file map, and command registry.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the diagrams, and [AGENTS.md](AGENTS.md) for the guide of each area.
 
 ## Conventions
 

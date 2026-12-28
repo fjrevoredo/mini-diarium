@@ -20,7 +20,7 @@ The workflow is tool-agnostic: use the file, Git, test, browser, and repository-
    - Record the branch, commit, and report path in the review artifact when available.
 
 2. Build the standard of judgment.
-   - Read the repo/domain guidance that applies to the touched files, such as root `CLAUDE.md`, nested `CLAUDE.md` files, and `docs/best-practices/`.
+   - Read the repo/domain guidance that applies to the touched files, such as root `AGENTS.md`, nested `AGENTS.md` files, and `docs/best-practices/`.
    - If the implementation deviates from the plan, check whether the decision log explains it and whether the explanation is technically sound.
    - Treat the plan as intent, not as blind truth. Source code and current project state can invalidate plan assumptions.
 
@@ -35,7 +35,7 @@ The workflow is tool-agnostic: use the file, Git, test, browser, and repository-
 4. Validate selectively.
    - Run targeted tests for the changed area first.
    - Run broader checks when feasible: backend tests, frontend tests, type-check, lint, locale validation, UI error check, format check, build.
-   - Use the repo's documented command routing. In Mini Diarium, see "Execution Environment" in the root `CLAUDE.md`.
+   - Use the repo's documented command routing. In Mini Diarium, see "Execution Environment" in the root `AGENTS.md`.
    - Report exact commands and outcomes. Distinguish pre-existing warnings from regressions introduced by the implementation.
 
 5. Write a markdown report.

@@ -283,7 +283,7 @@ fn merge_manifests(mut dest: Manifest, mut src: Manifest) -> Manifest {
 }
 
 /// Compares two files' content without reading either fully into memory — snapshots are whole
-/// SQLite database files and can run to hundreds of MB (`src-tauri/CLAUDE.md` gotcha #6).
+/// SQLite database files and can run to hundreds of MB.
 /// `expected_len` is the source snapshot's already-known byte size: a length mismatch against
 /// `b` is checked first as a cheap short-circuit before any streaming comparison runs.
 fn files_have_identical_content(a: &Path, b: &Path, expected_len: u64) -> std::io::Result<bool> {

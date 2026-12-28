@@ -169,7 +169,7 @@ export function doctor() {
     checks,
     shell: windows
       ? 'Use Windows PowerShell for the launcher. From WSL use Windows commands via cmd.exe /c. Git Bash needs MSYS_NO_PATHCONV=1 for /c.'
-      : 'Run commands as written. In WSL over a Windows checkout, see Execution Environment in CLAUDE.md. The agent:dev launcher is Windows only.',
+      : 'Run commands as written. In WSL over a Windows checkout, see Execution Environment in AGENTS.md. The agent:dev launcher is Windows only.',
   };
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

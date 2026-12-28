@@ -140,7 +140,7 @@ export function useEntryPersistence(opts: UseEntryPersistenceOptions): EntryPers
       // Read the TipTap document directly rather than the content() signal — node-attribute
       // transactions (alignment) may not have propagated to the signal yet. Falls back to
       // the signal once the editor is destroyed, which is already the case during dispose()
-      // in dev builds but not in release ones (see src/CLAUDE.md gotcha #11).
+      // in dev builds but not in release ones (see src/AGENTS.md gotcha #11).
       const live = edInst && !edInst.isDestroyed ? edInst : null;
       // Solid 2 may still have the final signal write staged when teardown destroys
       // TipTap. The debounce already captured that edit synchronously with its id.

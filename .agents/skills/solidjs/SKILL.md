@@ -7,7 +7,7 @@ description: Use when working on Fenmark's Solid 2 frontend, including component
 
 Fenmark is a Vite SPA. Use `solid-js` for reactive primitives and context, `@solidjs/web` for browser rendering and DOM components, and `@solidjs/vite-plugin` for compilation. Check the installed type declarations before changing integration options.
 
-- Read [Frontend best practices](../../../docs/best-practices/FRONTEND_BEST_PRACTICES.md) and [the frontend guide](../../../src/CLAUDE.md) for repo conventions and tests.
+- Read [Frontend best practices](../../../docs/best-practices/FRONTEND_BEST_PRACTICES.md) and [the frontend guide](../../../src/AGENTS.md) for repo conventions and tests.
 - Keep computed values in reactive scopes. In `createEffect(compute, effect)`, read every reactive dependency in `compute` and pass the values needed by the side effect. A helper called by the second callback also runs untracked. Return effect cleanup from the second callback.
 - Use `onSettled` for one-time work that needs mounted DOM, and return cleanup when the work belongs to the component. See `src/components/layout/MainLayout.tsx` for listener registration that handles late completion.
 - Signal writes are staged. Use `flush` only at imperative boundaries that need a committed read, such as atomic editor hydration. Review `src/components/layout/editor-panel/entryHydration.ts` before changing that boundary.

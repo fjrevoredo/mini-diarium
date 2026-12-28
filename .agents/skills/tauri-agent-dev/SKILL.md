@@ -91,7 +91,7 @@ turn per check. Use a short shell-level wait (`sleep 1-2` inline before the next
 
 Prefer the app's documented `data-testid` hooks where they exist. Do not invent new ones.
 
-**The canonical list is the `data-testid` table in [`src/CLAUDE.md`](../../../src/CLAUDE.md) — read it
+**The canonical list is the `data-testid` table in [`src/AGENTS.md`](../../../src/AGENTS.md) — read it
 there rather than trusting a copy.** It is maintained as E2E contract and grows whenever a new
 testid ships; a duplicated list here goes stale silently and sends you hunting by text for controls
 that already have a stable hook. The ones you reach for most in this workflow:

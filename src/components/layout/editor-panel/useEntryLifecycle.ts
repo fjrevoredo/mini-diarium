@@ -654,7 +654,7 @@ export function useEntryLifecycle(opts: UseEntryLifecycleOptions): EntryLifecycl
     // Capture BEFORE flipping isDisposed and before cancelling the debounce. Teardown
     // ordering between DiaryEditor's onCleanup (editor.destroy()) and this call is not
     // stable across builds — dev tears the child down first, release last (see
-    // src/CLAUDE.md gotcha #11) — so read the editor while it may still be alive and let
+    // src/AGENTS.md gotcha #11) — so read the editor while it may still be alive and let
     // computeIsEmpty fall back to content() when it is not.
     const snapshot = persistence.captureCurrentSnapshot();
     persistence.markDisposed();
