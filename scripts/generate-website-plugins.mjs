@@ -172,7 +172,7 @@ function renderFilters(plugins) {
     `<label><input type="radio" name="type" value="${value}"${value ? '' : ' checked'} /><span>${label} <span class="plugin-count">${count}</span></span></label>`;
   const formats = [
     ...new Set(plugins.flatMap(({ extensions }) => extensions.map((name) => name.toLowerCase()))),
-  ].sort();
+  ].sort((a, b) => a.localeCompare(b, 'en'));
 
   return `<form class="plugin-filters" id="plugin-filters" role="search" aria-label="Plugins" autocomplete="off" hidden>
       <div class="plugin-search">

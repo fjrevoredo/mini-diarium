@@ -16,7 +16,9 @@ export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
 [[ -d src ]] || git clone -q https://github.com/fjrevoredo/mini-diarium.git src
 git -C src fetch -q origin; git -C src checkout -q "$commit"
 [[ -d fbt ]] || git clone -q --depth=1 https://github.com/flatpak/flatpak-builder-tools.git fbt
-uv venv -q --clear venv; uv pip install -q -p venv/bin/python aiohttp toml tomlkit
+# Wheels only: no package build script runs during this test setup (SonarCloud shell:S8541).
+uv venv -q --clear venv
+uv pip install -q --only-binary :all: -p venv/bin/python aiohttp toml tomlkit
 venv/bin/python fbt/cargo/flatpak-cargo-generator.py src/Cargo.lock -o src/flatpak/cargo-sources.json
 (cd src && node flatpak/generate-node-sources.mjs package-lock.json flatpak/node-sources.json "$work/npm")
 
