@@ -470,6 +470,100 @@
      "alert": false
     }
    }
+  },
+  {
+   "commit": "af078d532024a219611d169f07978372dd1ea0ac",
+   "date": "2026-12-28T14:09:15+01:00",
+   "measuredAt": "2026-12-28T13:12:50.892Z",
+   "runUrl": "https://github.com/fjrevoredo/mini-diarium/actions/runs/52301686894",
+   "cpu": "AMD EPYC 9V74 80-Core Processor",
+   "release": "v0.11.0",
+   "metrics": {
+    "journal/unlock_password": {
+     "median": 112817000,
+     "ratio": 1.0034,
+     "noisy": false,
+     "alert": false
+    },
+    "journal/open_device_key": {
+     "median": 393583,
+     "ratio": 1.0091,
+     "noisy": false,
+     "alert": false
+    },
+    "entry/load_day": {
+     "median": 6727.14,
+     "ratio": 1.0073,
+     "noisy": false,
+     "alert": false
+    },
+    "entry/save_text": {
+     "median": 29704.8,
+     "ratio": 0.98782,
+     "noisy": false,
+     "alert": false
+    },
+    "entry/save_image": {
+     "median": 3818880,
+     "ratio": 0.99429,
+     "noisy": false,
+     "alert": false
+    },
+    "calendar/dates": {
+     "median": 578728,
+     "ratio": 0.96128,
+     "noisy": false,
+     "alert": false
+    },
+    "timeline/list": {
+     "median": 4195100,
+     "ratio": 1.0266,
+     "noisy": false,
+     "alert": false
+    },
+    "search/all_match": {
+     "median": 78014000,
+     "ratio": 0.94848,
+     "noisy": false,
+     "alert": false
+    },
+    "search/no_match": {
+     "median": 87272300,
+     "ratio": 0.96959,
+     "noisy": false,
+     "alert": false
+    },
+    "export/json": {
+     "median": 207361000,
+     "ratio": 1.0028,
+     "noisy": false,
+     "alert": false
+    },
+    "backup/text": {
+     "median": 21573400,
+     "ratio": 1.0062,
+     "noisy": false,
+     "alert": false
+    },
+    "backup/images": {
+     "median": 117546000,
+     "ratio": 1.0098,
+     "noisy": false,
+     "alert": false
+    },
+    "crypto/encrypt_10k": {
+     "median": 5717.98,
+     "ratio": 1.0029,
+     "noisy": false,
+     "alert": false
+    },
+    "crypto/decrypt_10k": {
+     "median": 4984.23,
+     "ratio": 1.0111,
+     "noisy": false,
+     "alert": false
+    }
+   }
   }
  ]
 }
