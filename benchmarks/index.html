@@ -125,7 +125,13 @@
     const SEARCH_LIMIT_MS = 150;
     /** ALERT_LIMIT in scripts/benchmark-lib.mjs. */
     const ALERT_LIMIT = 1.25;
-    const MASTER_CHOICES = [50, 100, 500];
+    const YEAR = 365 * 24 * 60 * 60 * 1000;
+    const MASTER_CHOICES = {
+      'Newest 50': (runs) => runs.slice(-50),
+      'Newest 100': (runs) => runs.slice(-100),
+      '1 year': (runs) => runs.filter((run) => Date.now() - new Date(run.measuredAt) < YEAR),
+      All: (runs) => runs,
+    };
 
     // Newest commit with results at or before each release tag. The old data is frozen, so this is too.
     const LEGACY_RELEASES = {
@@ -254,8 +260,8 @@
       const [series, surface, muted] = ['--series', '--surface', '--muted'].map(css);
       const many = points.length > 100;
       const ring = points.length <= 20;
-      let plainRadius = ring ? 4 : 2.5;
-      if (many) plainRadius = 0;
+      let [plainRadius, noisyRadius] = [ring ? 4 : 2.5, 6];
+      if (many) [plainRadius, noisyRadius] = [0, 3];
       charts.push(
         new Chart(canvas, {
           type: 'line',
@@ -266,11 +272,11 @@
               {
                 data: points.map((point) => point.value),
                 borderColor: series,
-                borderWidth: 2,
+                borderWidth: many ? 1 : 2,
                 borderJoinStyle: 'round',
                 spanGaps: true,
                 pointStyle: points.map((point) => (point.uncertain ? 'triangle' : 'circle')),
-                pointRadius: points.map((point) => (point.uncertain ? 6 : plainRadius)),
+                pointRadius: points.map((point) => (point.uncertain ? noisyRadius : plainRadius)),
                 pointHoverRadius: 6,
                 pointBackgroundColor: points.map((point) => (point.uncertain ? surface : series)),
                 pointBorderColor: points.map((point) => (point.uncertain || !ring ? series : surface)),
@@ -463,14 +469,14 @@
           'Each push to master is compared with the latest release on the same machine. 1.00× is the same speed, ' +
           'a higher value is slower. A hollow triangle is a noisy value. A vertical line is a new release.'),
       );
-      const choice = el('select', { id: 'range' }, ...MASTER_CHOICES.map((count) => el('option', { value: count }, `Newest ${count}`)));
+      const choice = el('select', { id: 'range' }, ...Object.keys(MASTER_CHOICES).map((name) => el('option', {}, name)));
       add(el('div', { className: 'controls' }, el('label', { htmlFor: 'range' }, 'Runs '), choice));
       const content = el('div');
       add(content);
       const draw = () => {
         clearCharts();
         content.replaceChildren();
-        drawMaster(content, runs.slice(-Number(choice.value)));
+        drawMaster(content, MASTER_CHOICES[choice.value](runs));
       };
       choice.addEventListener('change', draw);
       draw();
@@ -478,8 +484,11 @@
 
     function drawMaster(content, runs) {
       const markers = {};
-      runs.forEach((run, index) => {
-        if (index > 0 && run.release !== runs[index - 1].release) markers[`release${index}`] = marker(index, run.release);
+      const changes = runs.flatMap((run, index) => (index > 0 && run.release !== runs[index - 1].release ? [index] : []));
+      // The labels of many releases would cover each other.
+      const labelStep = Math.ceil(changes.length / 5);
+      changes.forEach((index, count) => {
+        markers[`release${index}`] = marker(index, count % labelStep === 0 ? runs[index].release : undefined);
       });
       const points = (name, value) =>
         runs
