@@ -14,7 +14,7 @@ TODO entry format:
 - After creating a new TODO, update the `Latest TODO ID` marker to reflect the new highest ID
 - Use the `todo-manager` skill (`.agents/skills/todo-manager/`) for creation, tracking, archival, and validation
 
-**Latest TODO ID: TODO-0216** — next new TODO should be TODO-0217
+**Latest TODO ID: TODO-0217** — next new TODO should be TODO-0218
 
 ---
 
@@ -36,6 +36,7 @@ No open items.
 
 ## Medium Priority
 
+- [ ] **TODO-0217: Run and close the user survey** — In the next release, set `version` and `date` of `announcement-user-survey-2027` in `public/notifications.json` to the release, and set the closing date 2027-02-09 in CryptPad (it is already on `website/feedback/`). Acceptance: after that date the survey is closed, the page says so, the results are published, and the email addresses are deleted within 3 months. [Plan](../plans/2026-12-28-user-survey-and-anonymous-feedback-plan.md), Tasks 7 to 10.
 - [ ] **TODO-0206: Markdown export with pictures on Flatpak** — With default permissions, a Markdown export with pictures or attachments fails, because the document portal refuses the `assets` folder. For 0.11.1. Acceptance: it works without extra permissions, asks before it replaces files, and the note in `05-export.md` is removed. [Detail](TODO_EXTRA.md#todo-0206-01-markdown-export-with-pictures-on-flatpak)
 - [ ] **TODO-0207: Add "Save a copy…" for a backup** — Save a selected backup to any place through the normal save dialog, which works on Flatpak with default permissions. For 0.11.1. Acceptance: the copy opens with "Recover a journal from a backup file", the backup list does not change, and the app warns when only the key of this device can open the copy.
 - [ ] **TODO-0195: Export large journals to PDF** — PDF export time grows with the square of the journal size, and the last steps block the window. Measure in the real app first. Acceptance: constant work for each page, the PDF is written in parts, progress and Cancel work, and the layout does not change. [Detail](TODO_EXTRA.md#todo-0195-01-export-large-journals-to-pdf)

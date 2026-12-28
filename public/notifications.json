@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "announcement-user-survey-2027",
+      "type": "announcement",
+      "version": "0.11.1",
+      "title": "We have no idea if you like Fenmark",
+      "summary": "That is the price of an app that does not track you. So we ask: what do you like, what annoys you, and what is missing? It takes 2 minutes and it is anonymous.",
+      "body": "That is the price of an app that does not track you. So we ask: what do you like, what annoys you, and what is missing? It takes 2 minutes and it is anonymous. All questions are optional, and you do not need an account. The survey is open for a limited time. The link opens fenmark.app in your browser. The app itself sends nothing.",
+      "date": "2026-12-28",
+      "linkUrl": "https://fenmark.app/survey",
+      "linkLabel": "Open the survey"
+    },
+    {
       "id": "v0.11.0-release",
       "type": "release",
       "version": "0.11.0",

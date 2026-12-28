@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-28 03:57 UTC
-- State: Tasks 1-6 done and committed
+- Updated: 2026-12-28 04:54 UTC
+- State: Tasks 1-6 done; Task 7 steps 3 and 4 done early
 - Green / Red: not recorded
 - Next runnable: 7
 - Live environment: none
-- Next IDs: Task 11; DEC-001
+- Next IDs: Task 11; DEC-002
 - Risks: none
-- Stop: gate — Task 7 starts when the maintainer asks for a release
+- Stop: gate — the rest of Task 7 waits for a release request
 
 ## Context For A Clean Session
 
@@ -192,6 +192,7 @@ None.
   5. Continue with the release runbook, which adds its own release entry.
 - Validation: The JSON is valid and has unique IDs. In the real app, the entry shows and its link opens the address.
 - Notes: The entry must not be older than the release, or the 90-day limit starts too early.
+  Done early at the maintainer's request (2026-12-28): step 3 with provisional `version` 0.11.1 and `date` 2026-12-28, and step 4 (TODO-0217). On release day: correct both values if necessary, set the closing date 2027-02-09 in CryptPad (it is already on `/feedback/`), then do step 5.
 
 ### Task 8: Publish and announce
 
@@ -259,6 +260,13 @@ pointer here. `check-plan.py` warns (`W005`) at that threshold.
 -->
 
 None yet.
+
+### DEC-001 — Add the notification before the release
+
+- Date: 2026-12-28
+- Task: 7
+- Decision: Add the survey notification and TODO-0217 now, with a provisional version and date
+- Rationale: Maintainer request. The feed is inside the app package, so users see it only after the next release
 
 ## Final Verification
 
