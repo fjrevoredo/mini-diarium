@@ -8,7 +8,7 @@
     <lastmod>2026-11-01</lastmod>
   </url>  <url>
     <loc>https://fenmark.app/privacy/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
   </url>  <url>
     <loc>https://fenmark.app/encrypted-journal/</loc>
     <lastmod>2026-11-01</lastmod>
@@ -18,6 +18,9 @@
   </url>  <url>
     <loc>https://fenmark.app/donate/</loc>
     <lastmod>2026-11-01</lastmod>
+  </url>  <url>
+    <loc>https://fenmark.app/feedback/</loc>
+    <lastmod>2026-12-28</lastmod>
   </url>  <url>
     <loc>https://fenmark.app/plugins/</loc>
     <lastmod>2026-12-28</lastmod>
@@ -96,7 +99,7 @@
   </url>
   <url>
     <loc>https://fenmark.app/docs/getting-started/</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://fenmark.app/docs/writing-entries/</loc>

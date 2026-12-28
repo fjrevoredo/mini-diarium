@@ -23,6 +23,7 @@ The only files you should edit manually are:
 - `privacy/index.html` — the privacy policy page
 - `newsletter/index.html` — the newsletter signup page
 - `donate/index.html` — the donation page
+- `feedback/index.html` — the user survey and the anonymous feedback form. The app links to `/feedback/` and `/survey`, so both addresses must continue to work
 - `css/`, `js/` — styles and scripts
 
 Each static manual page has an `updated` date in its `STATIC_PAGES` entry in

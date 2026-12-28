@@ -126,7 +126,7 @@ const STATIC_PAGES = [
     title: 'Privacy Policy',
     url: `${SITE_URL}/privacy/`,
     summary: "Fenmark's privacy policy: the app has no telemetry, no cloud storage and no analytics.",
-    updated: '2026-12-26',
+    updated: '2026-12-28',
   },
   {
     title: 'Encrypted Journal App Guide',
@@ -148,6 +148,13 @@ const STATIC_PAGES = [
     summary:
       'Ways to support Fenmark: Ko-fi, Monero, Bitcoin, and Bitcoin over Lightning.',
     updated: '2026-11-01',
+  },
+  {
+    title: 'Feedback',
+    url: `${SITE_URL}/feedback/`,
+    summary:
+      'How to send feedback about Fenmark: a user survey, an anonymous form, email, and GitHub.',
+    updated: '2026-12-28',
   },
   ...catalogPages(),
 ];
