@@ -104,8 +104,6 @@ async function build(version) {
     maxBuffer: 256 * 1024 * 1024,
     env: {
       ...process.env,
-      // Older versions have a bench profile with thin LTO. The app is built with full LTO.
-      CARGO_PROFILE_BENCH_LTO: 'true',
       CARGO_TARGET_DIR: join(version.folder, 'target'),
     },
   });

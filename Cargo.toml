@@ -11,7 +11,7 @@ cognitive_complexity = { level = "warn", priority = -1 }
 # release-build LTO / opt-level=3 for the app crate.
 [profile.release]
 opt-level = 3
-lto = true
+lto = "thin"
 
 # Third-party crypto only: the tests run Argon2id with the production parameters, and at
 # opt-level 0 that work dominates the backend suite. Workspace crates stay at opt-level 0 so
