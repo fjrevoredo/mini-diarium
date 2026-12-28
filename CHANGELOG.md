@@ -43,6 +43,7 @@ Template:
 ### Internal
 
 - **Fewer DNS lookups in the Flatpak source generator**: `flatpak/generate-node-sources.mjs` opened at least one connection for each package that was missing from the npm cache, because its HEAD requests left no reusable connection. One run could exceed the rate limit of a local DNS server. The script now uses only GET and shares its connections.
+- **Corrected Flathub listing**: The summary is shorter and follows the Flathub quality guidelines. The description no longer says that plaintext never touches disk, because exports are not encrypted and the operating system can write memory to disk. The pre-release runbook now adds release notes for each new release.
 
 ## [0.12.0] - 28-12-2026
 

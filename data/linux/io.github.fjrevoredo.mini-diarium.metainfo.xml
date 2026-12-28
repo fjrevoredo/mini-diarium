@@ -4,21 +4,21 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <name>Fenmark</name>
-  <summary>An encrypted, local-first desktop journal</summary>
+  <summary>Keep an encrypted diary</summary>
   <description>
     <p>
-      Fenmark (formerly Mini Diarium) is a private journaling app for your desktop. All diary
-      entries are encrypted with AES-256-GCM at rest — plaintext never touches disk. Your journal
-      stays entirely on your machine: no cloud sync, no network connections, no telemetry.
+      Fenmark (formerly Mini Diarium) is a private journal for your desktop. It encrypts the
+      titles and text of your entries, your images, and your attachments with AES-256-GCM before
+      it saves them to the journal file. Fenmark has no account, no cloud sync, and no telemetry,
+      and the app makes no network connections.
     </p>
     <p>Features include:</p>
     <ul>
-      <li>AES-256-GCM encryption for all entries</li>
       <li>Multiple journals with independent passwords</li>
       <li>Rich-text editor (bold, italic, headings, lists, images)</li>
       <li>Calendar navigation and entry browsing</li>
       <li>Import from Mini Diary, Day One, and jrnl formats</li>
-      <li>Export to JSON and Markdown</li>
+      <li>Export to JSON, Markdown, and PDF (exported files are not encrypted)</li>
       <li>Auto-lock on idle or OS screen lock</li>
       <li>Key-file authentication as an alternative to passwords</li>
     </ul>
