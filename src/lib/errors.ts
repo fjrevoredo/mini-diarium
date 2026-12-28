@@ -171,6 +171,7 @@ export function mapTauriError(err: unknown, t: T = defaultT): string {
   if (/^the journal changed during the export$/i.test(raw)) {
     return t('errors.exportJournalChanged');
   }
+  if (/^no entries match the filter$/i.test(raw)) return t('errors.exportNoEntries');
   const partly = /^the export replaced (\d+) of (\d+) files in the assets folder/i.exec(raw);
   if (partly) return t('errors.exportAssetsPartly', { done: partly[1], total: partly[2] });
   const tooLarge =

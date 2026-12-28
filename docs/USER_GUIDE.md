@@ -122,6 +122,8 @@ Click the **⋮** menu in the header and select **Export...**:
 - **Mini Diary JSON**: machine-readable, can be re-imported into Fenmark
 - **Markdown**: human-readable, grouped by date; if a day has multiple entries, each appears under its own sub-heading
 
+Under **Filter**, select all entries, a date range, a single month, or specific dates. Under **Tags**, select tags to export only the entries that have at least one of them. Dates and tags work together: an entry must match both. If no entry matches, no file is saved. The filters also work for PDF and plugin exports.
+
 JSON is the structural export format and preserves entry IDs. Markdown is a readable, best-effort conversion of the stored HTML editor content.
 
 The size of the journal has no limit. An older file with the same name is replaced only when the export is complete, so **Cancel**, an error or a lock leaves it unchanged. After a crash of the computer, a file or folder named `fenmark-incomplete-export-….tmp` can stay next to the export file. It contains readable text, so delete it.

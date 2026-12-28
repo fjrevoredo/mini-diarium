@@ -216,7 +216,10 @@ Entry edits and deletions check only the image links they remove. The last refer
 
 - `insert_entry_with_images` → **`Result<i64, String>`** (returns the new AUTOINCREMENT row
   id), `update_entry_with_images`
-- `get_entry_by_id`, `get_entries_by_date`, `get_all_entries`, `get_entries_in_range`
+- `get_entry_by_id`, `get_entries_by_date`, `get_all_entries`
+- `get_filtered_entries(db, &EntryFilter)` — `EntryFilter { date_from, date_to, dates, tag_ids }`. An entry
+  must meet each condition that is set, and has one or more of `tag_ids`. An empty list selects nothing.
+  `check_count` gives `ERR_NO_ENTRIES_MATCH` when a filter selected nothing.
 - `get_all_entry_dates`, `get_locked_entry_dates`, `get_entries_for_timeline`
 - `delete_entry_by_id`, `is_entry_locked`, `set_entry_locked`, `count_words`
 - `recalculate_all_word_counts(db) -> Result<WordCountRecalculationResult, String>` — bulk
@@ -734,14 +737,15 @@ The app admits one job at a time and cancels it before the journal locks (`comma
 
 The `export::{html, json, markdown}` sub-modules are sealed (`pub(crate)`).
 
-- `run_export(plugin, &ExportRequest, Arc<dyn ExportJournal>, Arc<JobControl>) -> Result<usize, String>`:
+- `run_filtered_export(plugin, file, &EntryFilter, Arc<dyn ExportJournal>, Arc<JobControl>) -> Result<usize, String>`:
   the only way to write an export file. It writes to a temporary file next to the target and replaces the
   target at the end. After an error or a cancel the target is unchanged. The exception is an error while
   the files in `assets/` are moved, which the message reports. A write to the journal during the export
   ends it.
 - `ExportJournal` — the caller implements it: `with_journal` gives the journal for one step and fails if
   another session is open, and `check_destination` refuses paths of the journal and its backups.
-- `ExportRequest { file, date_from, date_to }`
+- `run_export(plugin, &ExportRequest, journal, job)` — the same with `ExportRequest { file, date_from, date_to }`.
+  The benchmarks compile against it in old and new versions, so its fields must stay.
 - `ExportHandle` — what an exporter gets: `next_entry() -> Result<Option<ExportEntry>, String>`,
   `write(text)`, `check()`, `fail(error)`. The first error stays, also when the exporter ignores it.
 - `ExportEntry { entry, tags, attachments, day_position, day_entries }`. Attachments have names, types and

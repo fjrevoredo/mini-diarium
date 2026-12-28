@@ -875,9 +875,17 @@ const en = {
     filterAll: 'All entries',
     filterDateRange: 'Date range',
     filterMonth: 'Single month',
+    filterDates: 'Specific dates',
     dateFromLabel: 'From',
     dateToLabel: 'To',
     monthLabel: 'Month',
+    dateLabel: 'Date',
+    addDate: 'Add date',
+    dateHint: 'The export also includes the date in the field.',
+    removeDateAria: 'Remove {{ date }}',
+    tagsLabel: 'Tags',
+    tagsHint:
+      'If you select tags, the export contains only entries that have at least one of them and that also match the filter above.',
     printFormat: 'Print / PDF',
     print: 'Print',
     printing: 'Printing...',
@@ -1202,6 +1210,7 @@ const en = {
     importEntryTooLarge:
       'Entry {{ entry }} of the file is too large. The limit is {{ limit }} MB. Nothing was imported.',
     exportJournalChanged: 'The journal changed during the export. Start the export again.',
+    exportNoEntries: 'No entries match the filter. No file was saved.',
     exportAssetsPartly:
       'The export replaced {{ done }} of {{ total }} files in the assets folder and then failed. The text file was not replaced. Start the export again.',
     exportListTooLarge:

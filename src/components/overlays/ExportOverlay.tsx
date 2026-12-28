@@ -21,6 +21,7 @@ import { createPluginListLoader } from '../../lib/createPluginListLoader';
 import { useI18n } from '../../i18n';
 import { editorSession } from '../../state/editorSession';
 import { executeCleanupCallbacks } from '../../state/entries';
+import { loadAllTags } from '../../state/tags';
 import {
   cancelJobByUser,
   clearInterruptedJob,
@@ -29,9 +30,10 @@ import {
   jobState,
   runJob,
 } from '../../state/jobs';
+import { createExportFilter } from './createExportFilter';
+import ExportFilterFields from './ExportFilterFields';
 import JobProgress from './JobProgress';
 import { preferences } from '../../state/preferences';
-import { isValidDate, addMonths, addDays } from '../../lib/dates';
 import { X, FileDown, CheckCircle, AlertCircle, Printer } from '@lucide/solid';
 
 interface ExportOverlayProps {
@@ -50,10 +52,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
   const [error, setError] = createSignal<string | null>(null);
   const [result, setResult] = createSignal<ExportResult | null>(null);
   const [cancelled, setCancelled] = createSignal(false);
-  const [filterMode, setFilterMode] = createSignal<'all' | 'range' | 'month'>('all');
-  const [dateFrom, setDateFrom] = createSignal('');
-  const [dateTo, setDateTo] = createSignal('');
-  const [selectedMonth, setSelectedMonth] = createSignal('');
+  const filter = createExportFilter();
 
   const clearOutcome = () => {
     setError(null);
@@ -94,47 +93,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
 
   const selectedPlugin = () => plugins().find((p) => p.id === selectedPluginId());
 
-  const computedExportOptions = () => {
-    const mode = filterMode();
-    if (mode === 'all') return undefined;
-    if (mode === 'range') {
-      const from = dateFrom();
-      const to = dateTo();
-      if (!from || !to || !isValidDate(from) || !isValidDate(to)) return undefined;
-      if (from > to) return undefined;
-      return { dateFrom: from, dateTo: to };
-    }
-    if (mode === 'month') {
-      const month = selectedMonth();
-      if (!month) return undefined;
-      const from = `${month}-01`;
-      const to = addDays(addMonths(from, 1), -1);
-      return { dateFrom: from, dateTo: to };
-    }
-    return undefined;
-  };
-
-  const isExportDisabled = () => {
-    if (exporting()) return true;
-    const mode = filterMode();
-    if (mode === 'range') {
-      const from = dateFrom();
-      const to = dateTo();
-      if (!from || !to || !isValidDate(from) || !isValidDate(to)) return true;
-      if (from > to) return true;
-    }
-    if (mode === 'month') {
-      if (!selectedMonth()) return true;
-    }
-    return false;
-  };
-
-  const resetFilterState = () => {
-    setFilterMode('all');
-    setDateFrom('');
-    setDateTo('');
-    setSelectedMonth('');
-  };
+  const isExportDisabled = () => exporting() || filter.value() === null;
 
   // Reset transient state each time the overlay becomes visible.
   // Kobalte's controlled Dialog does not fire onOpenChange when the parent
@@ -145,10 +104,15 @@ export default function ExportOverlay(props: ExportOverlayProps) {
     (isOpen) => {
       if (isOpen) {
         clearOutcome();
-        resetFilterState();
+        filter.reset();
+        // An import can add tags.
+        loadAllTags().catch((err) => log.error('Failed to load tags:', err));
       }
     },
   );
+
+  // The shown result belongs to the old filter.
+  createEffect(() => [filter.mode(), filter.value()], clearOutcome);
 
   // Single close handler — the only code path that calls props.onClose().
   // All close triggers (X button, Escape, Cancel/Close button) delegate here
@@ -212,7 +176,8 @@ export default function ExportOverlay(props: ExportOverlayProps) {
 
   const handlePrint = async () => {
     const session = editorSession();
-    if (!session) return;
+    const selected = filter.value();
+    if (!session || selected === null) return;
 
     setExporting(true);
     clearOutcome();
@@ -239,7 +204,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
       await runJob('export', async (job) => {
         const printResult = await printEntries(
           buildPrintLabels(),
-          computedExportOptions(),
+          selected,
           session,
           job.jobId,
           filePath,
@@ -323,7 +288,8 @@ export default function ExportOverlay(props: ExportOverlayProps) {
 
   const handleExport = async () => {
     const plugin = selectedPlugin();
-    if (!plugin) return;
+    const selected = filter.value();
+    if (!plugin || selected === null) return;
 
     setExporting(true);
     clearOutcome();
@@ -352,7 +318,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
       await executeCleanupCallbacks();
       if (session !== editorSession()) return;
       const exportResult = await runJob('export', (job) =>
-        runExportPlugin(plugin.id, filePath, job, computedExportOptions()),
+        runExportPlugin(plugin.id, filePath, job, selected),
       );
       if (session !== editorSession()) return;
       setResult(exportResult);
@@ -390,7 +356,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid="export-overlay"
-            class="w-full max-w-lg rounded-lg bg-primary p-6 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="w-full max-w-lg max-h-full overflow-y-auto rounded-lg bg-primary p-6 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             onKeyDown={handleKeyDown}
           >
@@ -435,82 +401,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
               />
             </div>
 
-            {/* Date Range Filter */}
-            <div class="mb-6">
-              <label for="export-filter" class="block text-sm font-medium text-secondary mb-2">
-                {t('export.filterModeLabel')}
-              </label>
-              <select
-                id="export-filter"
-                value={filterMode()}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
-                  setFilterMode(value as 'all' | 'range' | 'month');
-                  setDateFrom('');
-                  setDateTo('');
-                  setSelectedMonth('');
-                }}
-                disabled={exporting()}
-                class="w-full rounded-md border border-primary px-3 py-2 text-sm text-primary bg-primary focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-tertiary disabled:cursor-not-allowed"
-              >
-                <option value="all">{t('export.filterAll')}</option>
-                <option value="range">{t('export.filterDateRange')}</option>
-                <option value="month">{t('export.filterMonth')}</option>
-              </select>
-
-              <Show when={filterMode() === 'range'}>
-                <div class="flex gap-3 mt-3">
-                  <div class="flex-1">
-                    <label
-                      for="export-date-from"
-                      class="block text-sm font-medium text-secondary mb-1"
-                    >
-                      {t('export.dateFromLabel')}
-                    </label>
-                    <input
-                      id="export-date-from"
-                      type="date"
-                      value={dateFrom()}
-                      onInput={(e) => setDateFrom(e.currentTarget.value)}
-                      disabled={exporting()}
-                      class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-tertiary disabled:cursor-not-allowed"
-                    />
-                  </div>
-                  <div class="flex-1">
-                    <label
-                      for="export-date-to"
-                      class="block text-sm font-medium text-secondary mb-1"
-                    >
-                      {t('export.dateToLabel')}
-                    </label>
-                    <input
-                      id="export-date-to"
-                      type="date"
-                      value={dateTo()}
-                      onInput={(e) => setDateTo(e.currentTarget.value)}
-                      disabled={exporting()}
-                      class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-tertiary disabled:cursor-not-allowed"
-                    />
-                  </div>
-                </div>
-              </Show>
-
-              <Show when={filterMode() === 'month'}>
-                <div class="mt-3">
-                  <label for="export-month" class="block text-sm font-medium text-secondary mb-1">
-                    {t('export.monthLabel')}
-                  </label>
-                  <input
-                    id="export-month"
-                    type="month"
-                    value={selectedMonth()}
-                    onInput={(e) => setSelectedMonth(e.currentTarget.value)}
-                    disabled={exporting()}
-                    class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-tertiary disabled:cursor-not-allowed"
-                  />
-                </div>
-              </Show>
-            </div>
+            <ExportFilterFields filter={filter} disabled={exporting()} />
 
             {/* Error Display */}
             <Show when={error()}>

@@ -11,6 +11,7 @@ import { clearRecentUiLogs, getRecentUiLogs } from '../../lib/logger';
 import { registerCleanupCallback } from '../../state/entries';
 import { interruptedJob, JOB_CANCELLED } from '../../state/jobs';
 import { changePlugins } from '../../state/plugins';
+import { resetTagsState } from '../../state/tags';
 import ExportOverlay from './ExportOverlay';
 
 const mockSession = vi.hoisted(() => ({ current: '7' as string | null }));
@@ -77,6 +78,10 @@ function ToggleWrapper() {
 }
 
 describe('ExportOverlay after a change of the plugins', () => {
+  beforeEach(() => {
+    vi.spyOn(tauri, 'getAllTags').mockResolvedValue([]);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -116,6 +121,7 @@ describe('ExportOverlay', () => {
     vi.spyOn(tauri, 'listExportPlugins').mockResolvedValue(mockPlugins);
     vi.spyOn(tauri, 'runExportPlugin').mockResolvedValue(mockExportResult);
     vi.spyOn(tauri, 'printEntries').mockResolvedValue(mockPrintResult);
+    vi.spyOn(tauri, 'getAllTags').mockResolvedValue([]);
     vi.spyOn(tauri, 'writePdfFile').mockResolvedValue(undefined);
     vi.spyOn(pdfLib, 'generatePdfFromElement').mockResolvedValue([0x25, 0x50, 0x44, 0x46]);
     vi.mocked(saveDialog).mockResolvedValue('/test/export.md');
@@ -125,15 +131,16 @@ describe('ExportOverlay', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders filter mode selector with all three options', async () => {
+  it('renders filter mode selector with all four options', async () => {
     renderOverlay();
     await waitForPlugins();
     const select = screen.getByLabelText('Filter') as HTMLSelectElement;
     expect(select).toBeInTheDocument();
-    expect(select.options.length).toBe(3);
+    expect(select.options.length).toBe(4);
     expect(select.options[0].value).toBe('all');
     expect(select.options[1].value).toBe('range');
     expect(select.options[2].value).toBe('month');
+    expect(select.options[3].value).toBe('dates');
   });
 
   it('defaults to all entries filter mode', async () => {
@@ -304,6 +311,156 @@ describe('ExportOverlay', () => {
 
     const exportButton = screen.getByRole('button', { name: /Start Export/ });
     expect(exportButton).toBeDisabled();
+  });
+
+  describe('specific dates', () => {
+    async function openDates() {
+      renderOverlay();
+      await waitForPlugins();
+      fireEvent.change(screen.getByLabelText('Filter'), { target: { value: 'dates' } });
+    }
+    const type = (value: string) =>
+      fireEvent.input(screen.getByLabelText('Date'), { target: { value } });
+    const add = () => fireEvent.click(screen.getByRole('button', { name: 'Add date' }));
+    const listed = () =>
+      [...screen.getByTestId('export-dates').querySelectorAll('li')].map((li) =>
+        li.textContent?.trim(),
+      );
+    const exportedFilter = async () => {
+      await clickExport();
+      await waitFor(() => expect(tauri.runExportPlugin).toHaveBeenCalled());
+      return vi.mocked(tauri.runExportPlugin).mock.calls[0][3];
+    };
+
+    it('needs a date before the export can start', async () => {
+      await openDates();
+      expect(screen.getByRole('button', { name: /Start Export/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Add date' })).toBeDisabled();
+    });
+
+    it('exports the listed dates, sorted and each one time', async () => {
+      await openDates();
+      for (const date of ['2026-03-09', '2026-01-05', '2026-03-09', '2026-02-01']) {
+        type(date);
+        add();
+      }
+      expect(listed()).toEqual(['Jan 5, 2026', 'Feb 1, 2026', 'Mar 9, 2026']);
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Feb 1, 2026' }));
+      expect(await exportedFilter()).toEqual({ dates: ['2026-01-05', '2026-03-09'] });
+    });
+
+    it('adds the date with Enter', async () => {
+      await openDates();
+      type('2026-01-05');
+      fireEvent.keyDown(screen.getByLabelText('Date'), { key: 'Enter' });
+      expect(listed()).toEqual(['Jan 5, 2026']);
+      expect(screen.getByLabelText('Date')).toHaveValue('');
+    });
+
+    it('also exports the date that is still in the field', async () => {
+      await openDates();
+      type('2026-03-09');
+      add();
+      type('2026-01-05');
+      expect(screen.getByText(/also includes the date in the field/)).toBeInTheDocument();
+      expect(await exportedFilter()).toEqual({ dates: ['2026-01-05', '2026-03-09'] });
+    });
+
+    // Some webviews show date and month fields as text fields.
+    it.each(['2026-02-30', '2026-3-9', '20260-01-05'])('refuses the date %s', async (wrong) => {
+      await openDates();
+      type('2026-03-09');
+      add();
+      // A date input of the test DOM drops text that is not a date.
+      screen.getByLabelText('Date').setAttribute('type', 'text');
+      type(wrong);
+      expect(screen.getByRole('button', { name: 'Add date' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /Start Export/ })).toBeDisabled();
+      fireEvent.keyDown(screen.getByLabelText('Date'), { key: 'Enter' });
+      expect(listed()).toEqual(['Mar 9, 2026']);
+    });
+
+    it.each(['2', '2026-3', '2026-13'])('refuses the month %s', async (wrong) => {
+      await openDates();
+      fireEvent.change(screen.getByLabelText('Filter'), { target: { value: 'month' } });
+      screen.getByLabelText('Month').setAttribute('type', 'text');
+      fireEvent.input(screen.getByLabelText('Month'), { target: { value: wrong } });
+      expect(screen.getByRole('button', { name: /Start Export/ })).toBeDisabled();
+    });
+  });
+
+  describe('tags', () => {
+    const tag = (id: number, name: string) => ({ id, name, created_at: '' });
+
+    beforeEach(() => {
+      vi.mocked(tauri.getAllTags).mockResolvedValue([tag(3, 'travel'), tag(8, 'work')]);
+    });
+    afterEach(() => resetTagsState());
+
+    it('shows no tag list when the journal has no tags', async () => {
+      vi.mocked(tauri.getAllTags).mockResolvedValue([]);
+      renderOverlay();
+      await waitForPlugins();
+      expect(screen.queryByTestId('export-tags')).not.toBeInTheDocument();
+    });
+
+    it('exports with the selected tags only', async () => {
+      renderOverlay();
+      await waitForPlugins();
+      fireEvent.click(await screen.findByLabelText('travel'));
+      fireEvent.click(screen.getByLabelText('work'));
+      fireEvent.click(screen.getByLabelText('travel'));
+      await clickExport();
+      await waitFor(() =>
+        expect(tauri.runExportPlugin).toHaveBeenCalledWith(
+          'builtin:markdown',
+          '/test/export.md',
+          JOB,
+          { tagIds: [8] },
+        ),
+      );
+    });
+
+    it('sends tags and dates together to the PDF export', async () => {
+      vi.mocked(saveDialog).mockResolvedValueOnce('/test/export.pdf');
+      renderOverlay();
+      await waitForPlugins();
+      fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'print' } });
+      fireEvent.click(await screen.findByLabelText('travel'));
+      // A new date mode keeps the tags.
+      fireEvent.change(screen.getByLabelText('Filter'), { target: { value: 'month' } });
+      fireEvent.input(screen.getByLabelText('Month'), { target: { value: '2026-03' } });
+      fireEvent.click(screen.getByRole('button', { name: /^Print$/ }));
+      await waitFor(() => expect(tauri.printEntries).toHaveBeenCalled());
+      expect(vi.mocked(tauri.printEntries).mock.calls[0][1]).toEqual({
+        dateFrom: '2026-03-01',
+        dateTo: '2026-03-31',
+        tagIds: [3],
+      });
+    });
+
+    it('forgets the selected tags when the dialog opens again', async () => {
+      renderWithI18n(() => <ToggleWrapper />);
+      await waitForPlugins();
+      fireEvent.click(await screen.findByLabelText('travel'));
+      expect(screen.getByLabelText('travel')).toBeChecked();
+      fireEvent.click(screen.getByTestId('close-ctrl'));
+      fireEvent.click(screen.getByTestId('open-ctrl'));
+      await waitFor(() => expect(screen.getByLabelText('travel')).not.toBeChecked());
+    });
+  });
+
+  it('says that no entries match the filter', async () => {
+    vi.mocked(tauri.runExportPlugin).mockRejectedValue('No entries match the filter');
+    renderOverlay();
+    await waitForPlugins();
+    await clickExport();
+    expect(
+      await screen.findByText('No entries match the filter. No file was saved.'),
+    ).toBeInTheDocument();
+    // The message belongs to the old filter.
+    fireEvent.change(screen.getByLabelText('Filter'), { target: { value: 'month' } });
+    await waitFor(() => expect(screen.queryByText(/No file was saved/)).not.toBeInTheDocument());
   });
 
   it('generates PDF and writes to the file chosen by save dialog', async () => {

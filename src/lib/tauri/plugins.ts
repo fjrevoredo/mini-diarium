@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { ImportResult, ExportResult, ExportOptions } from './export';
+import type { ImportResult, ExportResult, ExportFilter } from './export';
 import type { JobRef } from './jobs';
 
 // Plugin commands
@@ -102,7 +102,12 @@ export async function runExportPlugin(
   pluginId: string,
   filePath: string,
   job: JobRef,
-  options?: ExportOptions,
+  filter?: ExportFilter,
 ): Promise<ExportResult> {
-  return await invoke('run_export_plugin', { pluginId, filePath, ...job, ...options });
+  return await invoke('run_export_plugin', {
+    pluginId,
+    filePath,
+    ...job,
+    ...(filter !== undefined ? { filter } : {}),
+  });
 }

@@ -10,7 +10,7 @@ describe('export command wrappers (IPC contract)', () => {
     vi.clearAllMocks();
   });
 
-  it('printEntries → print_entries { labels, ...options } and passes the result through', async () => {
+  it('printEntries → print_entries { labels, filter } and passes the result through', async () => {
     const labels: PrintLabels = {
       generated_label: 'Generated',
       tags_label: 'Tags',
@@ -20,10 +20,12 @@ describe('export command wrappers (IPC contract)', () => {
     };
     const printResult: PrintResult = { entries_exported: 2, html: '<html></html>' };
     mockInvoke.mockResolvedValue(printResult);
-    await expect(printEntries(labels, { dateTo: '2024-03-01' })).resolves.toEqual(printResult);
+    await expect(printEntries(labels, { dateTo: '2024-03-01', tagIds: [2] })).resolves.toEqual(
+      printResult,
+    );
     expect(mockInvoke).toHaveBeenCalledWith('print_entries', {
       labels,
-      dateTo: '2024-03-01',
+      filter: { dateTo: '2024-03-01', tagIds: [2] },
     });
   });
 });

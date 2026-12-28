@@ -1,6 +1,6 @@
 use crate::commands::auth::{parse_confirmed_session, with_unlocked_db, DiaryState};
 use crate::commands::destination::ensure_safe_destination;
-use crate::db::{self, DatabaseConnection, DiaryEntry};
+use crate::db::{self, EntryFilter};
 pub use crate::export::PrintLabels;
 use log::{debug, info};
 use std::path::Path;
@@ -14,18 +14,6 @@ pub struct PrintResult {
     pub job_token: Option<String>,
 }
 
-pub(crate) fn fetch_entries(
-    db: &DatabaseConnection,
-    date_from: Option<&str>,
-    date_to: Option<&str>,
-) -> Result<Vec<DiaryEntry>, String> {
-    if date_from.is_none() && date_to.is_none() {
-        db::get_all_entries(db)
-    } else {
-        db::get_entries_in_range(db, date_from, date_to)
-    }
-}
-
 /// Generates print-optimized HTML for one or more entries.
 ///
 /// When `session` and `job_id` are supplied (the PDF export flow), registers a backend-owned
@@ -33,8 +21,7 @@ pub(crate) fn fetch_entries(
 /// pre-checks `file_path` against protected journal destinations before reading entries.
 #[tauri::command]
 pub async fn print_entries(
-    date_from: Option<String>,
-    date_to: Option<String>,
+    filter: Option<EntryFilter>,
     labels: PrintLabels,
     session: Option<String>,
     job_id: Option<String>,
@@ -44,6 +31,7 @@ pub async fn print_entries(
     if labels.months.len() != 12 {
         return Err("labels.months must have exactly 12 entries".to_string());
     }
+    let filter = filter.unwrap_or_default();
     info!("Starting print export");
     super::run_blocking(app, move |app| {
         let state = app.state::<DiaryState>();
@@ -76,7 +64,8 @@ pub async fn print_entries(
                 if let Some((_, ref control)) = token_handle {
                     control.check()?;
                 }
-                let entries = fetch_entries(db, date_from.as_deref(), date_to.as_deref())?;
+                let entries = db::get_filtered_entries(db, &filter)?;
+                filter.check_count(entries.len())?;
                 if let Some((_, ref control)) = token_handle {
                     control.check()?;
                 }
@@ -110,47 +99,4 @@ pub async fn print_entries(
         result
     })
     .await
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::db::{self, test_password_journal, DiaryEntry};
-
-    fn create_test_entry(date: &str, title: &str, text: &str) -> DiaryEntry {
-        let now = chrono::Utc::now().to_rfc3339();
-        DiaryEntry {
-            id: 1,
-            date: date.to_string(),
-            title: title.to_string(),
-            text: text.to_string(),
-            word_count: db::count_words(text),
-            date_created: now.clone(),
-            date_updated: now,
-            metadata: None,
-            locked: false,
-        }
-    }
-
-    #[test]
-    fn test_fetch_entries_returns_all_when_no_dates() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = test_password_journal(tmp.path().to_str().unwrap());
-        db::insert_entry(&db, &create_test_entry("2024-01-01", "A", "text a")).unwrap();
-        db::insert_entry(&db, &create_test_entry("2024-06-15", "B", "text b")).unwrap();
-
-        let result = super::fetch_entries(&db, None, None).unwrap();
-        assert_eq!(result.len(), 2);
-    }
-
-    #[test]
-    fn test_fetch_entries_filters_by_date_range() {
-        let tmp = tempfile::Builder::new().suffix(".db").tempfile().unwrap();
-        let db = test_password_journal(tmp.path().to_str().unwrap());
-        db::insert_entry(&db, &create_test_entry("2024-01-01", "Jan", "text")).unwrap();
-        db::insert_entry(&db, &create_test_entry("2024-06-15", "Jun", "text")).unwrap();
-        db::insert_entry(&db, &create_test_entry("2024-12-31", "Dec", "text")).unwrap();
-
-        let result = super::fetch_entries(&db, Some("2024-01-01"), Some("2024-06-30")).unwrap();
-        assert_eq!(result.len(), 2);
-    }
 }

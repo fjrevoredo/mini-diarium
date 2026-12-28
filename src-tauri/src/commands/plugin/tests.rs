@@ -61,16 +61,46 @@ fn export_to(
     state: &Arc<DiaryState>,
     registry: &Mutex<PluginRegistry>,
 ) -> Result<usize, String> {
-    let request = ExportRequest {
-        file,
-        date_from: None,
-        date_to: None,
-    };
+    let filter = EntryFilter::default();
     let journal = SessionJournal {
         state: Arc::clone(state),
         session: session_of(state),
     };
-    run_export_plugin_inner(plugin_id, &request, journal, &Arc::default(), registry)
+    run_export_plugin_inner(plugin_id, file, &filter, journal, &Arc::default(), registry)
+}
+
+#[test]
+fn test_export_with_a_filter_that_matches_nothing_keeps_the_old_file() {
+    let (_fixture, state, db_path, _backups) =
+        crate::commands::auth::test_helpers::make_state("plugin_export_no_match");
+    *state.db.lock().unwrap() =
+        Some(crate::db::create_database(&db_path, "test".to_string()).unwrap());
+    let state = Arc::new(state);
+    let out_dir = tempfile::tempdir().unwrap();
+    let file = out_dir.path().join("export.json");
+    std::fs::write(&file, "old").unwrap();
+    let mut registry = PluginRegistry::new();
+    register_all(&mut registry);
+    let filter = EntryFilter {
+        dates: Some(vec!["2024-01-10".into()]),
+        ..EntryFilter::default()
+    };
+    let journal = SessionJournal {
+        state: Arc::clone(&state),
+        session: session_of(&state),
+    };
+
+    let result = run_export_plugin_inner(
+        "builtin:json",
+        &file,
+        &filter,
+        journal,
+        &Arc::default(),
+        &Mutex::new(registry),
+    );
+
+    assert_eq!(result, Err(crate::db::ERR_NO_ENTRIES_MATCH.to_string()));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "old");
 }
 
 #[test]
@@ -160,18 +190,20 @@ fn export_with(
     let file = out_dir.path().join("export.txt");
     std::fs::write(&file, "old").unwrap();
     let job = state.jobs.begin("1".into()).unwrap();
-    let request = ExportRequest {
-        file: &file,
-        date_from: None,
-        date_to: None,
-    };
+    let filter = EntryFilter::default();
     let journal = SessionJournal {
         state: Arc::clone(&state),
         session: session_of(&state),
     };
     let registry = Mutex::new(registry);
-    let result =
-        run_export_plugin_inner("test:waiting", &request, journal, &job.control, &registry);
+    let result = run_export_plugin_inner(
+        "test:waiting",
+        &file,
+        &filter,
+        journal,
+        &job.control,
+        &registry,
+    );
     assert_eq!(
         std::fs::read_dir(out_dir.path()).unwrap().count(),
         1,

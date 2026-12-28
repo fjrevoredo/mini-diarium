@@ -138,16 +138,6 @@ deleting an entry asks for confirmation, then the entry is gone unless a backup 
 
 ---
 
-## TODO-0164-01: Filter exports by tag and specific dates
-
-Parent: [`TODO-0164: Filter exports by tag and specific dates`](TODO.md)
-
-**Status (2026-12-24)**: TODO-0117 is done: export plugins get the attachment list.
-
-[Issue #382](https://github.com/fjrevoredo/mini-diarium/issues/382) requests selecting entries by tag (the reporter's priority) and specific dates of interest. The export dialog currently offers all entries, one inclusive date range, or one month; a single day can be selected as a range, but non-contiguous dates and tag filtering are unavailable. Acceptance: users can export entries matching selected tags and select specific dates, including non-contiguous dates, across JSON, Markdown, PDF and custom export plugins; existing all/range/month behavior remains available. Define and clearly communicate how multiple tags and date filters combine, and what happens when nothing matches; cover selection and output with tests, localize the controls, and update `website/docs-src/05-export.md`. Preserve the existing privacy and attachment-export contracts; see TODO-0135 and TODO-0117 for related attachment limitations.
-
----
-
 ## TODO-0168-01: Add an optional 12/24-hour time format override
 
 Parent: [`TODO-0168: Add an optional 12/24-hour time format override`](TODO.md)

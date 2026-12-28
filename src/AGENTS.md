@@ -238,6 +238,7 @@ These are used by E2E tests — **do not remove** from components.
 | `ImportOverlay.tsx` | Cancel or Close button, second try without unreadable pictures, and the list of pictures left out | `import-cancel-button`, `import-skip-pictures-button`, `import-skipped-pictures` |
 | `ExportOverlay.tsx` | Export dialog content | `export-overlay` |
 | `ExportOverlay.tsx` | Cancel or Close button | `export-cancel-button` |
+| `ExportFilterFields.tsx` | Add button and list of the specific dates, and the tag list | `export-add-date-button`, `export-dates`, `export-tags` |
 | `JobProgress.tsx` | Progress of an import or export | `job-progress` |
 | `TitleEditor.tsx` | Title input | `title-input` |
 | `Calendar.tsx` | Each day button | `calendar-day-YYYY-MM-DD` |

@@ -3,11 +3,11 @@ use crate::commands::destination::ensure_safe_destination;
 use crate::commands::entries::EditorSession;
 use crate::commands::platform::reveal_in_file_manager;
 use crate::commands::run_blocking;
-use crate::db::DatabaseConnection;
+use crate::db::{DatabaseConnection, EntryFilter, ERR_NO_ENTRIES_MATCH};
 use crate::plugin::rhai_loader::{self, ScriptPreview};
 use crate::plugin::{PluginDetails, PluginError, PluginFailure, PluginInfo, PluginRegistry};
 use log::{error, info, warn};
-use mini_diarium_core::export::{run_export, ExportJournal, ExportRequest};
+use mini_diarium_core::export::{run_filtered_export, ExportJournal};
 use mini_diarium_core::import::{ImportResult, ImportRun, Unreadable};
 use mini_diarium_core::job::{JobControl, ERR_CANCELLED};
 use std::path::{Path, PathBuf};
@@ -369,24 +369,20 @@ fn log_plugin_failure(plugin_id: &str) {
 pub async fn run_export_plugin(
     plugin_id: String,
     file_path: String,
-    date_from: Option<String>,
-    date_to: Option<String>,
+    filter: Option<EntryFilter>,
     job_id: String,
     session: EditorSession,
     app: AppHandle,
 ) -> Result<ExportResult, String> {
     run_job(app, job_id, move |app, job| {
-        let request = ExportRequest {
-            file: Path::new(&file_path),
-            date_from: date_from.as_deref(),
-            date_to: date_to.as_deref(),
-        };
+        let file = Path::new(&file_path);
+        let filter = filter.unwrap_or_default();
         let journal = SessionJournal {
             state: app.clone(),
             session: session.id(),
         };
         let registry = app.state::<Mutex<PluginRegistry>>();
-        run_export_plugin_inner(&plugin_id, &request, journal, job, &registry).map(
+        run_export_plugin_inner(&plugin_id, file, &filter, journal, job, &registry).map(
             |entries_exported| ExportResult {
                 entries_exported,
                 file_path,
@@ -434,7 +430,8 @@ impl<S: SharedState> ExportJournal for SessionJournal<S> {
 
 fn run_export_plugin_inner(
     plugin_id: &str,
-    request: &ExportRequest,
+    file: &Path,
+    filter: &EntryFilter,
     journal: impl ExportJournal + 'static,
     job: &Arc<JobControl>,
     registry: &Mutex<PluginRegistry>,
@@ -444,12 +441,18 @@ fn run_export_plugin_inner(
     let plugin = lock_registry(registry)
         .find_exporter(plugin_id)
         .ok_or_else(|| format!("Export plugin '{}' not found", plugin_id))?;
-    let entries = run_export(plugin.as_ref(), request, Arc::new(journal), Arc::clone(job))
-        .inspect_err(|error| {
-            if error != ERR_CANCELLED {
-                log_plugin_failure(plugin_id);
-            }
-        })?;
+    let entries = run_filtered_export(
+        plugin.as_ref(),
+        file,
+        filter,
+        Arc::new(journal),
+        Arc::clone(job),
+    )
+    .inspect_err(|error| {
+        if error != ERR_CANCELLED && error != ERR_NO_ENTRIES_MATCH {
+            log_plugin_failure(plugin_id);
+        }
+    })?;
     info!("Plugin export complete: {} entries exported", entries);
     Ok(entries)
 }

@@ -20,9 +20,17 @@ export interface ExportResult {
   file_path: string;
 }
 
-export interface ExportOptions {
+/**
+ * An entry must meet each condition that is set. All dates are YYYY-MM-DD. An empty list selects
+ * no entries.
+ */
+export interface ExportFilter {
   dateFrom?: string;
   dateTo?: string;
+  /** The entry is of one of these days. */
+  dates?: string[];
+  /** The entry has one or more of these tags. */
+  tagIds?: number[];
 }
 
 export interface PrintLabels {
@@ -42,14 +50,14 @@ export interface PrintResult {
 
 export async function printEntries(
   labels: PrintLabels,
-  options?: ExportOptions,
+  filter?: ExportFilter,
   session?: string,
   jobId?: string,
   filePath?: string,
 ): Promise<PrintResult> {
   return await invoke<PrintResult>('print_entries', {
     labels,
-    ...options,
+    ...(filter !== undefined ? { filter } : {}),
     ...(session !== undefined ? { session } : {}),
     ...(jobId !== undefined ? { jobId } : {}),
     ...(filePath !== undefined ? { filePath } : {}),

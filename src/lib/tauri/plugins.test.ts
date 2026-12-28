@@ -73,7 +73,7 @@ describe('plugins command wrappers (IPC contract)', () => {
     });
   });
 
-  it('runExportPlugin → run_export_plugin { pluginId, filePath, ...options }', async () => {
+  it('runExportPlugin → run_export_plugin { pluginId, filePath, filter }', async () => {
     const result = { entries_exported: 4, file_path: '/out.md' };
     mockInvoke.mockResolvedValue(result);
     await expect(
@@ -83,11 +83,11 @@ describe('plugins command wrappers (IPC contract)', () => {
       pluginId: 'obsidian',
       filePath: '/out.md',
       ...JOB,
-      dateFrom: '2024-01-01',
+      filter: { dateFrom: '2024-01-01' },
     });
   });
 
-  it('runExportPlugin omits option keys when no options are given', async () => {
+  it('runExportPlugin omits the filter when none is given', async () => {
     mockInvoke.mockResolvedValue({ entries_exported: 0, file_path: '/out.md' });
     await runExportPlugin('obsidian', '/out.md', JOB);
     expect(mockInvoke).toHaveBeenCalledWith('run_export_plugin', {

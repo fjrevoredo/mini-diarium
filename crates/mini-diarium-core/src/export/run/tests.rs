@@ -584,3 +584,60 @@ fn a_link_stays_and_the_files_are_private() {
     assert_eq!(setup.names("real"), ["file"]);
     assert_eq!(setup.names("."), ["assets", "export", "real"]);
 }
+
+#[test]
+fn every_format_exports_only_the_selected_entries() {
+    use crate::db::queries::{add_tag_to_entry, create_tag, insert_entry, DiaryEntry};
+    let plugins: [&dyn ExportPlugin; 3] =
+        [&JsonExporter, &MarkdownExporter, &MarkdownInlineExporter];
+    for plugin in plugins {
+        let db = crate::db::test_journal();
+        let tag = create_tag(&db, "trip").unwrap().id;
+        for (title, date, tagged) in [
+            ("Chosen one", "2024-01-10", true),
+            ("Other tag", "2024-01-10", false),
+            ("Other day", "2024-02-10", true),
+            ("Chosen two", "2024-03-10", true),
+        ] {
+            let entry = DiaryEntry {
+                id: 0,
+                date: date.into(),
+                title: title.into(),
+                text: "<p>Text</p>".into(),
+                word_count: 1,
+                date_created: "2024-01-01T12:00:00Z".into(),
+                date_updated: "2024-01-01T12:00:00Z".into(),
+                metadata: None,
+                locked: false,
+            };
+            let id = insert_entry(&db, &entry).unwrap();
+            if tagged {
+                add_tag_to_entry(&db, id, tag).unwrap();
+            }
+        }
+        let filter = EntryFilter {
+            dates: Some(vec!["2024-01-10".into(), "2024-03-10".into()]),
+            tag_ids: Some(vec![tag]),
+            ..EntryFilter::default()
+        };
+        let setup = Setup {
+            dir: tempfile::tempdir().unwrap(),
+            journal: OpenJournal::new(db),
+            job: Arc::default(),
+        };
+        let (file, job) = (setup.file(), Arc::clone(&setup.job));
+        let count = run_filtered_export(plugin, &file, &filter, setup.journal.clone(), job);
+        assert_eq!(count, Ok(2));
+        let text = setup.text();
+        assert!(text.contains("Chosen one") && text.contains("Chosen two"));
+        assert!(!text.contains("Other"), "{text}");
+    }
+}
+
+#[test]
+fn a_filter_without_a_match_leaves_the_older_files() {
+    let setup = Setup::new();
+    let result = setup.run_range(&MarkdownExporter, Some("1999-01-01"), Some("1999-12-31"));
+    assert_eq!(result.unwrap_err(), crate::db::ERR_NO_ENTRIES_MATCH);
+    setup.assert_unchanged();
+}

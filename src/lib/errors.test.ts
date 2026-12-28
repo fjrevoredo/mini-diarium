@@ -148,6 +148,7 @@ describe('mapTauriError', () => {
       expect(mapTauriError('The journal changed during the export')).toBe(
         en('errors.exportJournalChanged'),
       );
+      expect(mapTauriError('No entries match the filter')).toBe(en('errors.exportNoEntries'));
       expect(mapTauriError('The journal changed during the import')).toBe(
         en('errors.importJournalChanged'),
       );

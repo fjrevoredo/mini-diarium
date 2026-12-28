@@ -8,7 +8,29 @@ Source: https://fenmark.app/docs/export/
 
 Click the **⋮** menu in the header and select **Export...**.
 
-![Export Entries dialog with format and filter dropdowns](https://fenmark.app/assets/docs/export-01-dialog.webp "The Export Entries dialog")
+![Export Entries dialog with two specific dates and one tag selected](https://fenmark.app/assets/docs/export-01-dialog-v2.webp "The Export Entries dialog")
+
+## Choose What to Export
+
+By default, an export contains all entries. You can limit it by date, by tag, or by both. The filters work the same for JSON, Markdown, PDF, and plugin exports.
+
+Under **Filter**, select the dates:
+
+- **All entries**
+- **Date range**: from a first day to a last day, both included
+- **Single month**
+- **Specific dates**: one or more single days, which do not need to be next to each other. Select a date and click **Add date** for each day. A date that is still in the field is exported too. If you already added other dates, the dialog reminds you of this.
+
+The export button stays off until the dates are complete and valid.
+
+Under **Tags**, select one or more tags. The list appears when your journal has tags. If you select none, tags do not limit the export.
+
+- With several tags, an entry is exported when it has **at least one** of them.
+- With tags and dates, an entry must match **both**. For example, the tags `travel` and `work` with the month March export all entries from March that have the tag `travel`, `work`, or both.
+
+If no entry matches, Fenmark tells you so and saves no file. An older file with the same name does not change.
+
+An exported entry always lists all its tags, not only the selected ones.
 
 ## Built-In Export Formats
 
@@ -79,7 +101,7 @@ The print output uses a clean, readable layout with:
 - The names of an entry's attachments (the files themselves are not printed); inline references show as 📎 and the file name
 - Standard formatting for headings, lists, blockquotes, and code blocks
 
-Date range filtering works the same as for file exports. Select "All entries", a custom date range, or a specific month before clicking **Print**.
+The [filters](#choose-what-to-export) work the same as for file exports. Select them before clicking **Print**.
 
 If you cancel the save dialog, no file is written. PDF generation happens locally and no data leaves the app.
 

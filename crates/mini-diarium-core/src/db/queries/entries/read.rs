@@ -158,12 +158,21 @@ pub fn get_all_entry_dates(db: &DatabaseConnection) -> Result<Vec<String>, Strin
 /// # Returns
 /// A vector of all diary entries sorted chronologically (date ASC, id ASC)
 pub fn get_all_entries(db: &DatabaseConnection) -> Result<Vec<DiaryEntry>, String> {
+    select_entries(db, "ORDER BY date ASC, id ASC", [])
+}
+
+/// Reads the entries that `rest` selects. It is the SQL text after the table name.
+pub(super) fn select_entries(
+    db: &DatabaseConnection,
+    rest: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<DiaryEntry>, String> {
     let mut stmt = db
         .conn()
-        .prepare(&format!("{ENTRY_SELECT} ORDER BY date ASC, id ASC"))
+        .prepare(&format!("{ENTRY_SELECT} {rest}"))
         .map_err(|e| format!("Failed to prepare query: {e}"))?;
     let mut entries = Vec::new();
-    visit_rows(db, &mut stmt, [], &|| false, &mut |entry| {
+    visit_rows(db, &mut stmt, params, &|| false, &mut |entry| {
         entries.push(entry)
     })?;
     Ok(entries)
@@ -227,102 +236,6 @@ fn visit_rows(
         )?);
     }
     Ok(())
-}
-
-/// The place of one entry in an export.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct EntryDay {
-    pub(crate) id: i64,
-    /// Position among the listed entries of the same day, from 0.
-    pub(crate) position: u32,
-    /// Number of listed entries of the same day.
-    pub(crate) count: u32,
-}
-
-/// Lists entries by date and then by id, without their content. Both dates are included.
-pub(crate) fn list_entry_days(
-    db: &DatabaseConnection,
-    date_from: Option<&str>,
-    date_to: Option<&str>,
-) -> Result<Vec<EntryDay>, String> {
-    let failed = |e: rusqlite::Error| format!("Failed to list entries: {e}");
-    let mut stmt = db
-        .conn()
-        .prepare(
-            "SELECT id,
-                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY id) - 1,
-                    COUNT(*) OVER (PARTITION BY date)
-             FROM entries
-             WHERE (?1 IS NULL OR date >= ?1) AND (?2 IS NULL OR date <= ?2)
-             ORDER BY date, id",
-        )
-        .map_err(failed)?;
-    let days = stmt
-        .query_map(params![date_from, date_to], |row| {
-            Ok(EntryDay {
-                id: row.get(0)?,
-                position: row.get(1)?,
-                count: row.get(2)?,
-            })
-        })
-        .map_err(failed)?;
-    days.collect::<Result<_, _>>().map_err(failed)
-}
-
-pub fn get_entries_in_range(
-    db: &DatabaseConnection,
-    date_from: Option<&str>,
-    date_to: Option<&str>,
-) -> Result<Vec<DiaryEntry>, String> {
-    let mut sql = String::from(ENTRY_SELECT);
-    let mut param_values: Vec<String> = Vec::new();
-    let mut has_where = false;
-
-    if let Some(from) = date_from {
-        sql.push_str(" WHERE date >= ?");
-        param_values.push(from.to_string());
-        has_where = true;
-    }
-    if let Some(to) = date_to {
-        if has_where {
-            sql.push_str(" AND");
-        } else {
-            sql.push_str(" WHERE");
-        }
-        sql.push_str(" date <= ?");
-        param_values.push(to.to_string());
-    }
-    sql.push_str(" ORDER BY date ASC, id ASC");
-
-    let params_refs: Vec<&dyn rusqlite::ToSql> = param_values
-        .iter()
-        .map(|p| p as &dyn rusqlite::ToSql)
-        .collect();
-
-    let mut stmt = db
-        .conn()
-        .prepare(&sql)
-        .map_err(|e| format!("Failed to prepare query: {}", e))?;
-
-    let raw: Vec<EntryRow> = stmt
-        .query_map(params_refs.as_slice(), |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, Vec<u8>>(2)?,
-                row.get::<_, Vec<u8>>(3)?,
-                row.get::<_, i32>(4)?,
-                row.get::<_, String>(5)?,
-                row.get::<_, String>(6)?,
-                row.get::<_, Option<Vec<u8>>>(7)?,
-                row.get::<_, bool>(8)?,
-            ))
-        })
-        .map_err(|e| format!("Failed to query entries: {}", e))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to read row: {}", e))?;
-
-    raw.into_iter().map(|row| row_to_entry(db, row)).collect()
 }
 
 #[cfg(test)]

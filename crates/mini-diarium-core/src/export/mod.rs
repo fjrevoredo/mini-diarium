@@ -11,4 +11,6 @@ pub(crate) mod test_support;
 // formats stay `pub(crate)`: `plugin::builtins` uses them through `run_export`.
 pub use attachments::AttachmentsMap;
 pub use html::{generate_print_html, PrintLabels};
-pub use run::{run_export, ExportEntry, ExportHandle, ExportJournal, ExportRequest};
+pub use run::{
+    run_export, run_filtered_export, ExportEntry, ExportHandle, ExportJournal, ExportRequest,
+};

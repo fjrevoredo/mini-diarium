@@ -2,6 +2,7 @@ use crate::db::schema::DatabaseConnection;
 
 pub mod blank;
 pub mod delete;
+pub mod filter;
 pub mod insert;
 pub mod lock;
 pub mod read;
@@ -11,6 +12,7 @@ pub mod update;
 
 pub use blank::*;
 pub use delete::*;
+pub use filter::*;
 pub use insert::*;
 pub use lock::*;
 pub use read::*;

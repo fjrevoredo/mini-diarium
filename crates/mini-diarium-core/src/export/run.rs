@@ -4,7 +4,7 @@
 //! See `docs/decisions/2026-12-imports-exports-any-size.md`.
 
 use super::output::{Output, WatchDisk};
-use crate::db::queries::{list_entry_days, AttachmentSummary, DiaryEntry, EntryDay};
+use crate::db::queries::{list_entry_days, AttachmentSummary, DiaryEntry, EntryDay, EntryFilter};
 use crate::db::DatabaseConnection;
 use crate::disk::DiskGuard;
 use crate::job::JobControl;
@@ -29,7 +29,9 @@ pub trait ExportJournal: Send + Sync {
     fn check_destination(&self, path: &Path) -> Result<(), String>;
 }
 
-/// What to export, and to which file.
+/// An export of all entries, or of one period, to a file. [`run_filtered_export`] has all filters.
+///
+/// The benchmarks build this type with old and new versions of this crate, so its fields must stay.
 pub struct ExportRequest<'a> {
     pub file: &'a Path,
     /// The first and the last day, both included.
@@ -84,10 +86,25 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Exports with `plugin` and returns the number of entries it read.
+/// Exports the entries that `filter` selects to `file`, with `plugin`. Returns the number of
+/// entries that the plugin read.
+///
+/// Fails with [`crate::db::ERR_NO_ENTRIES_MATCH`] when the filter selects nothing.
 ///
 /// After an error the selected file is unchanged, and the temporary files are removed. The
 /// exception is an error while the files in `assets/` are replaced, which the message reports.
+pub fn run_filtered_export(
+    plugin: &dyn ExportPlugin,
+    file: &Path,
+    filter: &EntryFilter,
+    journal: Arc<dyn ExportJournal>,
+    job: Arc<JobControl>,
+) -> Result<usize, String> {
+    let watch_disk = Box::new(DiskGuard::for_file);
+    export_with(plugin, file, filter, journal, job, watch_disk)
+}
+
+/// [`run_filtered_export`] with only the filter that `request` has.
 pub fn run_export(
     plugin: &dyn ExportPlugin,
     request: &ExportRequest,
@@ -104,14 +121,27 @@ pub(super) fn run_export_with(
     job: Arc<JobControl>,
     watch_disk: WatchDisk,
 ) -> Result<usize, String> {
-    let handle = ExportHandle::open(request, journal, job, watch_disk)?;
+    let filter = EntryFilter::range(request.date_from, request.date_to);
+    export_with(plugin, request.file, &filter, journal, job, watch_disk)
+}
+
+fn export_with(
+    plugin: &dyn ExportPlugin,
+    file: &Path,
+    filter: &EntryFilter,
+    journal: Arc<dyn ExportJournal>,
+    job: Arc<JobControl>,
+    watch_disk: WatchDisk,
+) -> Result<usize, String> {
+    let handle = ExportHandle::open(file, filter, journal, job, watch_disk)?;
     let result = plugin.export(handle.clone());
     handle.finish(result)
 }
 
 impl ExportHandle {
     fn open(
-        request: &ExportRequest,
+        file: &Path,
+        filter: &EntryFilter,
         journal: Arc<dyn ExportJournal>,
         job: Arc<JobControl>,
         watch_disk: WatchDisk,
@@ -120,14 +150,15 @@ impl ExportHandle {
         let mut start = None;
         journal
             .with_journal(&mut |db| {
-                let days = list_entry_days(db, request.date_from, request.date_to)?;
+                let days = list_entry_days(db, filter)?;
+                filter.check_count(days.len())?;
                 start = Some((Stamp::of(db)?, days));
                 Ok(())
             })
             // A lock closes the journal, and that is not the reason that the user must see.
             .map_err(|error| job.check().err().unwrap_or(error))?;
         let (stamp, days) = start.ok_or(ERR_JOURNAL_CHANGED)?;
-        let output = Output::create(request.file, Arc::clone(&journal), watch_disk)?;
+        let output = Output::create(file, Arc::clone(&journal), watch_disk)?;
         job.set_entries_total(days.len() as u64);
         Ok(Self(Arc::new(Shared {
             journal,

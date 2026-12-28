@@ -36,6 +36,14 @@ Template:
 
 ## [Unreleased]
 
+### Added
+
+- **Export by tag and by specific dates** (TODO-0164, [#382](https://github.com/fjrevoredo/mini-diarium/issues/382)): The export dialog can now select entries by tag and by single days that do not need to be next to each other. This works for JSON, Markdown, PDF, and plugin exports. An entry needs at least one of the selected tags, and it must also match the date filter.
+
+### Changed
+
+- **No empty file from a filtered export** (TODO-0164): If no entry matches the export filter, Fenmark now says so and keeps an older file with the same name. Before, a date range or month without entries replaced it with an export that had no entries.
+
 ### Security
 
 - **Shorter life for encryption keys in memory**: Fenmark now overwrites the internal AES-GCM cipher state after each encryption and decryption. Creating, opening, and migrating a journal, and replacing its encryption key, keep fewer copies of the master key. Each temporary copy is overwritten as soon as it is no longer needed, also when the operation fails. The journal format does not change.

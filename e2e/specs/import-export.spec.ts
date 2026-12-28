@@ -237,6 +237,83 @@ describe('Import and export', function () {
     expect(content(again)).toEqual(ENTRIES.flatMap((entry) => [entry, entry]));
   });
 
+  it('exports only the entries of the selected tags and dates', async () => {
+    const entry = (id: number, date: string, title: string, tags: string[]) => ({
+      ...{ id, date, title, tags },
+      text: `<p>${title}</p>`,
+    });
+    writeFileSync(
+      inFiles('tagged.json'),
+      JSON.stringify({
+        metadata: { version: '1' },
+        entries: [
+          entry(1, '2003-01-10', 'Chosen one', ['e2e-trip']),
+          entry(2, '2003-01-10', 'Other tag', ['e2e-work']),
+          entry(3, '2003-02-10', 'Other day', ['e2e-trip']),
+          entry(4, '2003-03-10', 'Chosen two', ['e2e-trip', 'e2e-work']),
+        ],
+      }),
+    );
+    await importJson(inFiles('tagged.json'));
+
+    const target = inFiles('filtered.json');
+    writeFileSync(target, 'an older export');
+    const setDate = (date: string) =>
+      browser.execute((value: string) => {
+        const input = document.querySelector<HTMLInputElement>('#export-date')!;
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, date);
+    const start = async (dates: string[]) => {
+      await openDialog('export', 'builtin:json');
+      await answerFileDialogs(target);
+      await $('#export-filter').selectByAttribute('value', 'dates');
+      for (const date of dates) {
+        await setDate(date);
+        await $(testId('export-add-date-button')).waitForEnabled();
+        await $(testId('export-add-date-button')).click();
+      }
+      // The dialog loads the tags of the import when it opens.
+      const tag = $(testId('export-tags')).$('label*=e2e-trip');
+      await tag.waitForClickable();
+      await tag.click();
+      await $(testId('export-overlay')).$('button=Start Export').click();
+    };
+
+    await start(['2003-04-10']);
+    await waitForText(testId('export-overlay'), 'No entries match the filter.');
+    expect(readFileSync(target, 'utf8')).toBe('an older export');
+    await closeDialog('export');
+
+    await start(['2003-01-10', '2003-03-10']);
+    await waitForText(testId('export-overlay'), 'Entries exported');
+    await closeDialog('export');
+    const { entries } = JSON.parse(readFileSync(target, 'utf8')) as JsonExport;
+    expect(entries.map(({ title }) => title)).toEqual(['Chosen one', 'Chosen two']);
+
+    // The PDF export makes its pages from this HTML.
+    const tags = await invokeCommand<{ id: number; name: string }[]>('get_all_tags');
+    const print = (dates: string[]) =>
+      invokeCommand<{ entries_exported: number; html: string }>('print_entries', {
+        labels: {
+          generated_label: '',
+          tags_label: '',
+          attachments_label: '',
+          no_entries_label: '',
+          months: Array(12).fill('Month'),
+        },
+        filter: {
+          dates,
+          tagIds: tags.filter(({ name }) => name === 'e2e-trip').map(({ id }) => id),
+        },
+      });
+    const printed = await print(['2003-01-10', '2003-03-10']);
+    expect(printed.entries_exported).toBe(2);
+    expect(printed.html).toContain('Chosen two');
+    expect(printed.html).not.toContain('Other');
+    await expect(print(['2003-04-10'])).rejects.toThrow('No entries match the filter');
+  });
+
   it('shows the progress and changes nothing after Cancel', async () => {
     const before = await countEntries();
     await startImport('rhai:e2e-endless-import', inFiles('endless.txt'));
