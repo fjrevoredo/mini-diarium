@@ -287,6 +287,10 @@ describe('Import and export', function () {
 
     await start(['2003-01-10', '2003-03-10']);
     await waitForText(testId('export-overlay'), 'Entries exported');
+    // The start button is gone. The focus must not go back to the top of the dialog.
+    await browser.waitUntil(() => $(testId('export-cancel-button')).isFocused(), {
+      timeoutMsg: 'The close button did not get the focus after the export',
+    });
     await closeDialog('export');
     const { entries } = JSON.parse(readFileSync(target, 'utf8')) as JsonExport;
     expect(entries.map(({ title }) => title)).toEqual(['Chosen one', 'Chosen two']);

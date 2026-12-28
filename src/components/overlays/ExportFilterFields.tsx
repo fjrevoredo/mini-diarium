@@ -18,6 +18,19 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
   const t = useI18n();
   const showDate = (date: string) => formatDateWithStyle(date, 'medium', preferences().language);
 
+  // These buttons disable or remove themselves, so the focus must first move to another control.
+  let dateField: HTMLInputElement | undefined;
+  const addDate = () => {
+    dateField?.focus();
+    props.filter.addDate();
+  };
+  const removeDate = (date: string, button: HTMLElement) => {
+    const chip = button.closest('li');
+    const neighbor = chip?.nextElementSibling ?? chip?.previousElementSibling;
+    (neighbor?.querySelector('button') ?? dateField)?.focus();
+    props.filter.removeDate(date);
+  };
+
   const input = (field: {
     id: string;
     type: 'date' | 'month';
@@ -25,12 +38,14 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
     value: () => string;
     onInput: (value: string) => void;
     onEnter?: () => void;
+    ref?: (el: HTMLInputElement) => void;
   }) => (
     <div class="flex-1">
       <label for={field.id} class="block text-sm font-medium text-secondary mb-1">
         {field.label}
       </label>
       <input
+        ref={(el) => field.ref?.(el)}
         id={field.id}
         type={field.type}
         value={field.value()}
@@ -103,11 +118,12 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
               value: props.filter.newDate,
               onInput: props.filter.setNewDate,
               onEnter: props.filter.addDate,
+              ref: (el) => (dateField = el),
             })}
             <button
               type="button"
               data-testid="export-add-date-button"
-              onClick={() => props.filter.addDate()}
+              onClick={addDate}
               disabled={props.disabled || !props.filter.canAddDate()}
               class="px-3 py-2 text-sm font-medium border border-primary text-secondary hover:bg-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
@@ -131,7 +147,7 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
                     {showDate(date)}
                     <button
                       type="button"
-                      onClick={() => props.filter.removeDate(date)}
+                      onClick={(e) => removeDate(date, e.currentTarget)}
                       disabled={props.disabled}
                       aria-label={t('export.removeDateAria', { date: showDate(date) })}
                       class="rounded-full p-1 hover:bg-hover disabled:cursor-not-allowed"

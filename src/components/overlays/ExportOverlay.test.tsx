@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { createSignal, flush } from 'solid-js';
-import { screen, waitFor } from '@solidjs/testing-library';
+import { screen, waitFor, within } from '@solidjs/testing-library';
 import { fireEvent } from '../../test/fire-event';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { renderWithI18n } from '../../test/i18n-test-utils';
@@ -448,6 +448,71 @@ describe('ExportOverlay', () => {
       fireEvent.click(screen.getByTestId('open-ctrl'));
       await waitFor(() => expect(screen.getByLabelText('travel')).not.toBeChecked());
     });
+  });
+
+  it('moves the focus to the close button after a successful export', async () => {
+    renderOverlay();
+    await waitForPlugins();
+    screen.getByRole('button', { name: /Start Export/ }).focus();
+    await clickExport();
+    await screen.findByText('Export Successful!');
+    await waitFor(() => expect(screen.getByTestId('export-cancel-button')).toHaveFocus());
+  });
+
+  it('gives the focus back to the export button after an export that did not finish', async () => {
+    let closeSaveDialog = (_path: string | null) => {};
+    vi.mocked(saveDialog).mockReturnValue(
+      new Promise((resolve) => {
+        closeSaveDialog = resolve;
+      }),
+    );
+    renderOverlay();
+    await waitForPlugins();
+    const start = screen.getByRole('button', { name: /Start Export/ });
+    start.focus();
+    await clickExport();
+    await waitFor(() => expect(start).toBeDisabled());
+    // A browser takes the focus from a disabled button. jsdom does not.
+    start.blur();
+    closeSaveDialog(null);
+    await waitFor(() => expect(start).toHaveFocus());
+  });
+
+  it('keeps the result and the buttons outside the part that scrolls', async () => {
+    renderOverlay();
+    await waitForPlugins();
+    await clickExport();
+    const fields = screen.getByTestId('export-fields');
+    expect(fields).toContainElement(screen.getByLabelText('Filter'));
+    expect(fields).not.toContainElement(await screen.findByText('Export Successful!'));
+    expect(fields).not.toContainElement(screen.getByTestId('export-cancel-button'));
+  });
+
+  it('keeps the focus in the date fields when a date is added or removed', async () => {
+    renderOverlay();
+    await waitForPlugins();
+    fireEvent.change(screen.getByLabelText('Filter'), { target: { value: 'dates' } });
+    const field = await waitFor(() => document.querySelector<HTMLInputElement>('#export-date')!);
+    for (const value of ['2024-01-01', '2024-01-02', '2024-01-03']) {
+      fireEvent.input(field, { target: { value } });
+      const add = screen.getByTestId('export-add-date-button');
+      await waitFor(() => expect(add).toBeEnabled());
+      add.focus();
+      fireEvent.click(add);
+      await waitFor(() => expect(add).toBeDisabled());
+      expect(field).toHaveFocus();
+    }
+    const chips = () => within(screen.getByTestId('export-dates')).getAllByRole('button');
+    const [first, second, third] = chips();
+    fireEvent.click(second);
+    await waitFor(() => expect(chips()).toEqual([first, third]));
+    expect(third).toHaveFocus();
+    fireEvent.click(third);
+    await waitFor(() => expect(chips()).toEqual([first]));
+    expect(first).toHaveFocus();
+    fireEvent.click(first);
+    await waitFor(() => expect(screen.queryByTestId('export-dates')).toBeNull());
+    expect(field).toHaveFocus();
   });
 
   it('says that no entries match the filter', async () => {

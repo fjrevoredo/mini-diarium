@@ -53,6 +53,8 @@ export default function ExportOverlay(props: ExportOverlayProps) {
   const [result, setResult] = createSignal<ExportResult | null>(null);
   const [cancelled, setCancelled] = createSignal(false);
   const filter = createExportFilter();
+  let closeButton: HTMLButtonElement | undefined;
+  let startButton: HTMLButtonElement | undefined;
 
   const clearOutcome = () => {
     setError(null);
@@ -113,6 +115,17 @@ export default function ExportOverlay(props: ExportOverlayProps) {
 
   // The shown result belongs to the old filter.
   createEffect(() => [filter.mode(), filter.value()], clearOutcome);
+
+  // The start button is disabled during an export and disappears after a success, so it loses the
+  // focus. Without a new target, the focus trap of the dialog goes back to its first control.
+  createEffect(
+    () => ({ open: props.isOpen, exporting: exporting(), done: result() !== null }),
+    ({ open, exporting, done }, previous) => {
+      if (!open || exporting || !previous?.exporting) return;
+      if (document.activeElement && document.activeElement !== document.body) return;
+      (done ? closeButton : startButton)?.focus();
+    },
+  );
 
   // Single close handler — the only code path that calls props.onClose().
   // All close triggers (X button, Escape, Cancel/Close button) delegate here
@@ -356,7 +369,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid="export-overlay"
-            class="w-full max-w-lg max-h-full overflow-y-auto rounded-lg bg-primary p-6 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="flex w-full max-w-lg max-h-full flex-col rounded-lg bg-primary p-6 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             onKeyDown={handleKeyDown}
           >
@@ -373,35 +386,38 @@ export default function ExportOverlay(props: ExportOverlayProps) {
               </Dialog.CloseButton>
             </div>
 
-            <Dialog.Description class="text-sm text-secondary mb-6">
-              {t('export.description')}
-            </Dialog.Description>
+            {/* Only the fields scroll: the result and the buttons stay visible in a small window. */}
+            <div data-testid="export-fields" class="-mx-6 min-h-0 flex-1 overflow-y-auto px-6">
+              <Dialog.Description class="text-sm text-secondary mb-6">
+                {t('export.description')}
+              </Dialog.Description>
 
-            {/* Security Warning */}
-            <div class="mb-4 rounded-md bg-amber-50 border border-amber-200 p-3 dark:bg-amber-900/20 dark:border-amber-800">
-              <p class="text-sm text-amber-800 dark:text-amber-200">
-                {t('export.securityWarning')}
-              </p>
+              {/* Security Warning */}
+              <div class="mb-4 rounded-md bg-amber-50 border border-amber-200 p-3 dark:bg-amber-900/20 dark:border-amber-800">
+                <p class="text-sm text-amber-800 dark:text-amber-200">
+                  {t('export.securityWarning')}
+                </p>
+              </div>
+
+              {/* Format Selection */}
+              <div class="mb-4">
+                <label for="export-format" class="block text-sm font-medium text-secondary mb-2">
+                  {t('export.formatLabel')}
+                </label>
+                <PluginSelect
+                  id="export-format"
+                  plugins={plugins()}
+                  value={selectedPluginId()}
+                  disabled={exporting()}
+                  onChange={(id) => {
+                    setSelectedPluginId(id);
+                    clearOutcome();
+                  }}
+                />
+              </div>
+
+              <ExportFilterFields filter={filter} disabled={exporting()} />
             </div>
-
-            {/* Format Selection */}
-            <div class="mb-4">
-              <label for="export-format" class="block text-sm font-medium text-secondary mb-2">
-                {t('export.formatLabel')}
-              </label>
-              <PluginSelect
-                id="export-format"
-                plugins={plugins()}
-                value={selectedPluginId()}
-                disabled={exporting()}
-                onChange={(id) => {
-                  setSelectedPluginId(id);
-                  clearOutcome();
-                }}
-              />
-            </div>
-
-            <ExportFilterFields filter={filter} disabled={exporting()} />
 
             {/* Error Display */}
             <Show when={error()}>
@@ -412,7 +428,9 @@ export default function ExportOverlay(props: ExportOverlayProps) {
                 <AlertCircle size={20} class="text-error flex-shrink-0 mt-0.5" />
                 <div class="flex-1">
                   <p class="text-sm font-medium text-error">{t('export.failedTitle')}</p>
-                  <p class="text-sm text-error mt-1">{error()}</p>
+                  <p class="mt-1 max-h-32 overflow-y-auto break-words text-sm text-error">
+                    {error()}
+                  </p>
                 </div>
               </div>
             </Show>
@@ -471,6 +489,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
             {/* Action Buttons */}
             <div class="flex justify-end gap-3">
               <button
+                ref={(el) => (closeButton = el)}
                 data-testid="export-cancel-button"
                 onClick={() => {
                   if (exporting()) {
@@ -487,6 +506,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
               </button>
               <Show when={!result()}>
                 <button
+                  ref={(el) => (startButton = el)}
                   onClick={() => (isPrint() ? handlePrint() : handleExport())}
                   disabled={isExportDisabled()}
                   class="px-4 py-2 interactive-primary rounded-md transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
