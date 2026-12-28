@@ -844,6 +844,8 @@
     "reportBugHint": "ブラウザーで GitHub の Issue フォームを開きます。",
     "suggestFeature": "機能を提案",
     "suggestFeatureHint": "ブラウザーで GitHub の Issue フォームを開きます。",
+    "sendAnonymous": "匿名でフィードバックを送信",
+    "sendAnonymousHint": "当サイトのフォームを開きます。アカウントもメールアドレスも不要です。",
     "emailDeveloper": "開発者にメール",
     "emailDeveloperHint": "メールクライアントを開きます。GitHub アカウントは不要です。",
     "privacyNote": "アプリから自動で送信されるものはありません。内容を確認して、ご自身で送信してください。"

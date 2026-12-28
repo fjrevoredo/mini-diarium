@@ -1013,6 +1013,8 @@ const en = {
     reportBugHint: 'Opens a GitHub issue form in your browser.',
     suggestFeature: 'Suggest a feature',
     suggestFeatureHint: 'Opens a GitHub issue form in your browser.',
+    sendAnonymous: 'Send anonymous feedback',
+    sendAnonymousHint: 'Opens a form on our website. No account or email address needed.',
     emailDeveloper: 'Email the developer',
     emailDeveloperHint: 'Opens your mail client. No GitHub account needed.',
     privacyNote: 'Nothing is sent from the app. You review and send the message yourself.',

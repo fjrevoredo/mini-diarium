@@ -844,6 +844,8 @@
     "reportBugHint": "Apre un modulo di segnalazione GitHub nel browser.",
     "suggestFeature": "Suggerisci una funzione",
     "suggestFeatureHint": "Apre un modulo di segnalazione GitHub nel browser.",
+    "sendAnonymous": "Invia feedback anonimo",
+    "sendAnonymousHint": "Apre un modulo sul nostro sito web. Non servono un account né un indirizzo email.",
     "emailDeveloper": "Scrivi allo sviluppatore",
     "emailDeveloperHint": "Apre il tuo client di posta. Non serve un account GitHub.",
     "privacyNote": "L'app non invia nulla. Controlli e invii tu il messaggio."

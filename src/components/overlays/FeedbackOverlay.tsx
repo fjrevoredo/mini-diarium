@@ -3,9 +3,14 @@ import type { JSX } from '@solidjs/web';
 import { Dialog } from '../ui/Dialog';
 import { getVersion } from '@tauri-apps/api/app';
 import { useI18n } from '../../i18n';
-import { X, Bug, Lightbulb, Mail } from '@lucide/solid';
+import { X, Bug, Lightbulb, Mail, MessageSquare } from '@lucide/solid';
 import { openUrlSuppressingFocusLoss } from '../../lib/dialog';
-import { BUG_REPORT_URL, FEATURE_REQUEST_URL, buildFeedbackMailto } from '../../lib/feedback-links';
+import {
+  ANONYMOUS_FEEDBACK_URL,
+  BUG_REPORT_URL,
+  FEATURE_REQUEST_URL,
+  buildFeedbackMailto,
+} from '../../lib/feedback-links';
 
 interface FeedbackOverlayProps {
   isOpen: boolean;
@@ -53,6 +58,13 @@ export default function FeedbackOverlay(props: FeedbackOverlayProps) {
       label: t('feedback.suggestFeature'),
       hint: t('feedback.suggestFeatureHint'),
       url: () => FEATURE_REQUEST_URL,
+    },
+    {
+      testId: 'feedback-anonymous',
+      icon: () => <MessageSquare size={18} />,
+      label: t('feedback.sendAnonymous'),
+      hint: t('feedback.sendAnonymousHint'),
+      url: () => ANONYMOUS_FEEDBACK_URL,
     },
     {
       testId: 'feedback-email',

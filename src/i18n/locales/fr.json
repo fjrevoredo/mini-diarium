@@ -844,6 +844,8 @@
     "reportBugHint": "Ouvre un formulaire de ticket GitHub dans votre navigateur.",
     "suggestFeature": "Suggérer une fonctionnalité",
     "suggestFeatureHint": "Ouvre un formulaire de ticket GitHub dans votre navigateur.",
+    "sendAnonymous": "Envoyer un avis anonyme",
+    "sendAnonymousHint": "Ouvre un formulaire sur notre site web. Aucun compte ni adresse e-mail requis.",
     "emailDeveloper": "Écrire au développeur",
     "emailDeveloperHint": "Ouvre votre client de messagerie. Aucun compte GitHub requis.",
     "privacyNote": "L'application n'envoie rien. Vous relisez et envoyez le message vous-même."

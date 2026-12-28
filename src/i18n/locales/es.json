@@ -844,6 +844,8 @@
     "reportBugHint": "Abre un formulario de incidencia de GitHub en tu navegador.",
     "suggestFeature": "Sugerir una función",
     "suggestFeatureHint": "Abre un formulario de incidencia de GitHub en tu navegador.",
+    "sendAnonymous": "Enviar comentarios anónimos",
+    "sendAnonymousHint": "Abre un formulario en nuestro sitio web. No necesitas una cuenta ni una dirección de correo.",
     "emailDeveloper": "Escribir al desarrollador",
     "emailDeveloperHint": "Abre tu cliente de correo. No necesitas una cuenta de GitHub.",
     "privacyNote": "La app no envía nada. Tú revisas y envías el mensaje."

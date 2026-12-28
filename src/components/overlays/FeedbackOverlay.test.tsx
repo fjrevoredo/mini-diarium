@@ -30,6 +30,7 @@ describe('FeedbackOverlay', () => {
       'feedback-feature',
       'https://github.com/fjrevoredo/mini-diarium/issues/new?template=feature_request.md',
     ],
+    ['feedback-anonymous', 'https://fenmark.app/feedback/'],
     ['feedback-email', 'mailto:minidiarium@gmail.com?subject=Fenmark%20feedback%20(v9.8.7)'],
   ] as const)('clicking %s opens %s via openUrlSuppressingFocusLoss', async (testId, url) => {
     renderWithI18n(() => <FeedbackOverlay isOpen={true} onClose={vi.fn()} />);

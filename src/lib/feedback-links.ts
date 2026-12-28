@@ -5,6 +5,8 @@ const REPO_URL = 'https://github.com/fjrevoredo/mini-diarium';
 
 export const BUG_REPORT_URL = `${REPO_URL}/issues/new?template=bug_report.md`;
 export const FEATURE_REQUEST_URL = `${REPO_URL}/issues/new?template=feature_request.md`;
+/** Page with the anonymous form. The link carries no version, system or language. */
+export const ANONYMOUS_FEEDBACK_URL = 'https://fenmark.app/feedback/';
 export const FEEDBACK_EMAIL = 'minidiarium@gmail.com';
 
 /**

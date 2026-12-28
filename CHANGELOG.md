@@ -39,6 +39,7 @@ Template:
 ### Added
 
 - **Export by tag and by specific dates** (TODO-0164, [#382](https://github.com/fjrevoredo/mini-diarium/issues/382)): The export dialog can now select entries by tag and by single days that do not need to be next to each other. This works for JSON, Markdown, PDF, and plugin exports. An entry needs at least one of the selected tags, and it must also match the date filter.
+- **Anonymous feedback**: **Send feedback** has a new option that opens a form on fenmark.app. The form needs no account and no email address, and it is encrypted in your browser. The app itself sends nothing.
 
 ### Changed
 

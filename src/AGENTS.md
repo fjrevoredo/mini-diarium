@@ -187,6 +187,7 @@ These are used by E2E tests — **do not remove** from components.
 | `FeedbackOverlay.tsx` | Dialog content root | `feedback-overlay` |
 | `FeedbackOverlay.tsx` | Report a bug button | `feedback-bug` |
 | `FeedbackOverlay.tsx` | Suggest a feature button | `feedback-feature` |
+| `FeedbackOverlay.tsx` | Send anonymous feedback button (opens `fenmark.app/feedback/`) | `feedback-anonymous` |
 | `FeedbackOverlay.tsx` | Email the developer button (prefilled `mailto:`) | `feedback-email` |
 | `PreferencesOverlay.tsx` | Preferences dialog content | `preferences-overlay` |
 | `ChangePasswordForm.tsx` | Persistent snapshot-credential-drift notice (not the auto-dismissing success toast) | `change-password-snapshot-warning` |

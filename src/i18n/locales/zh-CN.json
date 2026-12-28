@@ -844,6 +844,8 @@
     "reportBugHint": "在浏览器中打开 GitHub 上的问题反馈表单。",
     "suggestFeature": "建议功能",
     "suggestFeatureHint": "在浏览器中打开 GitHub 上的功能建议表单。",
+    "sendAnonymous": "发送匿名反馈",
+    "sendAnonymousHint": "打开我们网站上的表单。无需账户或邮箱地址。",
     "emailDeveloper": "给开发者写信",
     "emailDeveloperHint": "打开您的邮件客户端。无需 GitHub 账户。",
     "privacyNote": "应用不会发送任何内容。由您自行查看并发送消息。"
