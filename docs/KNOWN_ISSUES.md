@@ -1,288 +1,280 @@
 # Known Issues & Architectural Tradeoffs
 
-This document is the canonical reference for Mini Diarium's known limitations, deliberate tradeoffs, and outstanding technical debt. It is split into two audiences:
+This document is the canonical reference for the known limitations, deliberate tradeoffs and technical debt of Fenmark (formerly Mini Diarium). It has two audiences:
 
-- **[For Users](#for-users)** — things that affect day-to-day use
-- **[For Developers](#for-developers)** — architectural decisions, implementation constraints, and open technical debt
+- **[For Users](#for-users)**: things that affect day-to-day use
+- **[For Developers](#for-developers)**: architectural decisions, implementation constraints and technical debt
 
-Items marked **By design** are intentional decisions, not bugs. Items marked **Open** are known gaps that may be addressed in a future release.
+**By design** marks an intentional decision. **Open** marks a known gap that a later release may close. **Mitigated** marks a problem that current versions prevent or reduce.
+
+Entries are removed when the problem is gone, and their IDs are not used again. The [changelog](../CHANGELOG.md) records the fixes. Work on open entries is tracked in [TODO.md](todo/TODO.md).
 
 ---
 
 ## For Users
 
-### KI-1 — No concurrent access
+### Journals and access
+
+#### KI-1: No concurrent access
 **Status:** By design
 
-Only one instance of Mini Diarium may have a given journal open at a time. Opening the same `diary.db` from a second process (e.g. a second app window, or a sync tool that locks the file) will cause errors. This is a deliberate simplification: a single `Mutex<Option<DatabaseConnection>>` protects the database state, and supporting multi-writer access would require a fundamentally different architecture (WAL mode, connection pooling, distributed locking).
+Open a journal in only one place at a time. Fenmark does not coordinate two app windows or two computers that use the same file. If a sync tool copies the file while two computers change it, one set of changes can be lost, or the file can be damaged.
 
-**Workaround:** Use the journal-switching feature to manage multiple separate journals instead of sharing a single file across sessions.
+**Workaround:** Close or lock the journal on one computer, and wait for the sync to finish, before you open it on another. To sync only backups, [select a backup folder](../website/docs-src/09-backups.md#choose-a-backup-folder) in the synced folder. Better support for sync tools is tracked as TODO-0018.
 
----
-
-### KI-2 — No password recovery
+#### KI-2: No password recovery
 **Status:** By design
 
-If you lose all registered credentials (password forgotten and key file deleted), there is no recovery path. This is intentional — any recovery mechanism would require either storing a copy of your credentials (defeating the encryption) or a centralized escrow service (incompatible with the offline-only model).
+If you lose every registered credential, nobody can open the journal. A recovery service would need a copy of your credentials, which would defeat the encryption.
 
-**Mitigation:** Register a key file as a backup authentication method. Keep the key file in a different location from the diary database.
+**Mitigation:** Register a key file and keep it in a different place from the journal. A registered key file can unlock the journal and set a new password, unless **Require All Authentication Methods** is on.
 
----
-
-### KI-3 — Search is an in-memory scan (no persistent index)
-**Status:** By design (security tradeoff)
-
-Full-text search was originally a SQLite FTS5 table, removed in v0.2.0 (schema v4) because it stored entry content in plaintext, creating an unencrypted copy of diary content alongside the encrypted entries. This defeated the AES-256-GCM encryption for the purpose of local file access protection.
-
-Search was reintroduced as an in-memory scan: each query decrypts entries (via the same decrypt path used by export/stats), matches case- and accent-folded terms, and discards everything — no plaintext is ever written to disk. The tradeoff is that the scan is O(n) over all entries per query (debounced 500 ms on the client, capped at 200 results), which is acceptable for the personal-journal scale this app targets but is not a constant-time indexed lookup.
-
-The `// Search index hook:` comments in `db/queries/entries/{insert,update,delete}.rs` and `commands/import.rs` mark where a future encrypted index would plug in if performance ever demands it. See `src-tauri/CLAUDE.md` "Search" for the full design constraints.
-
----
-
-### KI-4 — Import always creates new entries; no duplicate detection
+#### KI-8: No minimum password length
 **Status:** By design
 
-When importing from any format (Mini Diary JSON, Day One, jrnl, etc.), the importer always creates new entries. Re-importing the same file will create duplicate entries. There is no date-conflict detection or content-deduplication logic.
+Fenmark accepts any password that is not empty. The strength indicator guides you, but it does not refuse a weak password. Argon2id (64 MB of memory, 3 iterations) makes each guess slow. It cannot protect a password that is short or easy to guess if someone has a copy of the file.
 
-**Why:** The merge logic was removed because its heuristics were unreliable and led to silent data loss when the source format's date/time semantics didn't match Mini Diarium's model. Creating duplicates is always recoverable; silent merge failures are not.
-
----
-
-### KI-6 — Large images significantly inflate entry size
-**Status:** By design (known consequence)
-
-Images are stored as base64-encoded data URLs embedded directly in the encrypted HTML `text` field. There is no separate media storage layer. Images are auto-resized to a maximum of 1200×1200 px before embedding, but a single photo-quality image can still add hundreds of kilobytes to an entry. Many large images per entry will slow down save and load times.
-
-**Why:** A separate media store would require managing file references, handling broken references on diary moves/backups, and complicating the encryption model. Base64 embedding keeps the diary self-contained as a single file.
-
----
-
-### KI-7 — Exported files are unencrypted plaintext
+#### KI-20: A local-only journal depends on one installation
 **Status:** By design
 
-JSON and Markdown exports contain decrypted diary content in plain text. This is intentional — the purpose of export is to produce a file usable in other tools, which requires readable content. Encrypt the export file yourself if you intend to store or transmit it.
+A journal without a password has its key only in the settings of the Fenmark installation that made it, and only while the journal is in the journal list. After you remove the list entry or lose the app data, nothing can open the journal or its backups. Since 0.11.0, the Remove dialog warns about this.
 
----
+**Workaround:** Add a password or a key file if you want to move the journal or keep its backups on another device.
 
-### KI-8 — No minimum password length enforced
-**Status:** By design (user responsibility)
+#### KI-13: Journals that share a folder show each other's filenames
+**Status:** By design
 
-The app accepts any non-empty password (minimum 1 character). A visual strength indicator in the password creation UI guides your choice, but no minimum is enforced. The Argon2id key derivation (64 MB memory, 3 iterations) provides strong offline-attack resistance regardless of password length, but a 1-character password remains trivially guessable in an online or physical-access scenario.
+Anyone who can browse a folder sees the database filename and the `backups/{name}` folder of every journal in it. The content stays encrypted.
 
-**Our position:** Password strength is the user's responsibility. Mini Diarium's threat model is protection of a file at rest, not authentication against an active attacker. A strength minimum without server-side enforcement would be easily circumvented and creates false confidence.
+**Workaround:** Give a journal its own folder if its filename is sensitive.
 
----
-
-### KI-9 — Backup files used SQLite file copy, not WAL mode
-**Status:** Resolved in TODO-0098
-
-Backups were created with `fs::copy` of the live SQLite file, so a copy taken during an active write could capture a partially-committed transaction, and a partial copy was indistinguishable from a good backup.
-
-Snapshots are now written with `VACUUM INTO`, which makes SQLite **rebuild** a clean database from committed pages rather than copying bytes. The result is internally consistent under either journal mode, so the torn-copy concern no longer applies. The write is then fsynced, moved into place with an atomic rename, and reopened and verified before it is reported as created; on any failure the file is deleted, so a partial write can never masquerade as a backup.
-
-WAL mode remains disabled. That is now an independent decision rather than a mitigation for this issue: `VACUUM INTO` is correct under either mode.
-
-> The former "mitigation in practice" claim — that backups were taken at unlock time *before any writes occur* — was **incorrect** even for the old implementation, and is removed. Backups are now taken **before** the risky write (schema migrations, destructive commands), which is what that sentence wrongly implied.
-
----
-
-### KI-10 — On Flatpak, folders outside the sandbox are reached through a temporary portal path
-**Status:** Open (mitigated in v0.6.6)
-
-The Flathub build runs sandboxed and has direct access only to its own data directory. When you browse to any *other* folder, the file chooser goes through the XDG document portal, which hands the app a temporary handle under `/run/user/<uid>/doc/` instead of the real path. That handle is tied to one grant: it works while the chooser's permission lasts and stops resolving afterwards. A journal whose stored location is such a handle becomes unopenable later, and creating a new database inside one fails.
-
-This affects only journals placed outside the sandbox — the chooser opens on a real, writable location, so the common path is unaffected.
-
-**Mitigation (v0.6.6, revised for TODO-0112):** On the Flathub build specifically, **+ Create New Journal** shows a dialog-free form pre-filled with a working location — your Documents folder, or the app's own data folder where Documents is not writable (as on Flathub, where the sandbox holds no filesystem permission) — so the common path never touches the folder chooser at all. Everywhere else, Create opens a native save dialog instead, which carries no portal risk since it is not Flatpak. Since TODO-0112, journals no longer get an auto-allocated folder of their own; several can share one folder as long as their filenames differ, so the Flatpak form includes an editable Filename field. The app also refuses a portal path as a journal location — explaining why instead of failing with a generic permissions error. The refusal covers both ways a journal gets a location: adding one, and **Preferences → Data → Change journal directory**. The move case is refused before the database file is touched, since relocating a journal into a path that later stops resolving is worse than a bad config entry.
-
-**Workaround if you want a journal in a specific host folder:** grant Mini Diarium persistent access to it with Flatseal (or `flatpak override --user --filesystem=/path/to/folder io.github.fjrevoredo.mini-diarium`), then pick the folder. With a real filesystem permission in place the chooser returns the true path rather than a portal handle.
-
-Resolving an existing stored portal path back to its host location is not implemented; a journal already saved that way must be re-added from its real folder.
-
----
-
-### KI-11 — Opening a backup snapshot directly modifies it
-**Status:** Mitigated in v0.6.6
-
-A snapshot is an ordinary encrypted Mini Diarium database, so **+ Open Existing** used to accept one — and opening it as a journal writes to it, destroying the untouched restore point you were reaching for. This affected every platform, not just Flatpak.
-
-**Mitigation (v0.6.6):** the app refuses to register a `backup-*.db` file, or any file inside a `backups/` folder, as a journal, and tells you to copy it elsewhere first and open the copy.
-
-**Workaround:** in the journal list, use **Recover a journal from a backup file…** (TODO-0174). It makes a new journal from a copy and does not change the backup. In versions without this action, copy the snapshot out of the `backups/` folder, rename it (e.g. `diary.db`), and open the copy.
-
----
-
-### KI-12 — Older app versions and journals with attachments
+#### KI-12: Versions before 0.7.4 cannot detect a newer journal
 **Status:** Mitigated in v0.7.4
 
-Versions before 0.7.4 open a journal that has attachments (schema v14), because they have no newer-schema guard. They do not know attachments, so they cannot show or maintain them.
+Versions before 0.7.4 have no check for a journal from a newer version, and they do not know attachments. In a journal with attachments from 0.7.4 to 0.8.1, such a version cannot delete an entry that has files. If it saves that entry, it removes the inline 📎 references. The files stay.
 
-- An older version treats an entry with only attachments as empty and tries to delete it. The delete fails, so the entry and its files stay.
-- A delete that you start in an older version also fails for an entry that has attachments.
-- When an older version edits and saves an entry, it removes the entry's inline 📎 references. The files in the attachment strip are kept.
+**Workaround:** Update Fenmark on every computer that shares the journal. Version 0.7.4 and later refuse a journal that is too new.
 
-**Mitigation (v0.7.4, TODO-0123):** the link from an entry to its attachments is `ON DELETE RESTRICT`, so an older version cannot delete an entry that has files. Version 0.7.4 and later refuse a journal from a newer app version (TODO-0122).
+### Backups
 
-**Workaround:** update Mini Diarium to 0.7.4 or later on every computer that shares the journal.
+#### KI-11: A backup file cannot be opened as a journal
+**Status:** By design
 
----
+To open a snapshot as a journal would write to it and destroy the restore point. Fenmark therefore refuses a `backup-*.db` file and any file inside a `backups/` folder in **+ Open Existing**.
 
-### KI-13 — Journals that share a folder can see each other's filenames
-**Status:** Accepted limitation (TODO-0113)
+**Workaround:** In the journal list, use **Recover a journal from a backup file…**. It makes a new journal from a copy.
 
-Several journals can live in one folder, told apart by their database filename. Anyone who browses that folder in a file manager sees every journal's database filename and its `backups/{name}` folder name. Entry content stays encrypted. Only the filenames you chose are visible.
+#### KI-21: Old credentials still open old backups
+**Status:** By design
 
-**Mitigation (TODO-0113):** **Open backups folder** always opens the journal's own `backups/{name}/` folder, never the shared `backups/` folder above it. Random backup-folder names were rejected: the sibling `.db` files would still show their real names one level higher, and the folder is not a security boundary.
+A backup keeps the credentials from the time when it was made. After you change a password or remove a key file, the old password or key file still opens the older backups.
 
-**Workaround:** if the filenames are sensitive, give each journal its own folder.
+**Workaround:** If a credential is no longer safe, delete the backups from before the change, including copies on other devices.
+
+### Entries, images and attachments
+
+#### KI-6: Images and attachments make the journal and its backups larger
+**Status:** By design
+
+Images and attachments are encrypted inside the journal file, so the journal stays one file. Each unique image or file is stored once. Images that you add in the editor are reduced to at most 1200×1200 px. Imported images keep their size, up to 20 MB each. An entry with many large images opens and saves more slowly, because the editor needs all of them.
+
+#### KI-19: Attachments have a 20 MB limit and no preview
+**Status:** Open (TODO-0118, TODO-0119)
+
+Each attached file can have up to 20 MB, because Fenmark encrypts it as one block in memory. Fenmark cannot show an attachment. Save a copy and open it in another app.
+
+#### KI-23: The cursor can be too tall after Shift+Enter
+**Status:** Open (TODO-0008, [#118](https://github.com/fjrevoredo/mini-diarium/issues/118))
+
+After a soft line break, the text cursor can be too tall from the second line on. Users reported it on macOS and on Pop!_OS. The text is not affected, and Enter alone works.
+
+### Search, import and export
+
+#### KI-3: Search reads all entries for each query
+**Status:** By design (security tradeoff)
+
+Fenmark keeps no search index, because a plaintext index would put your writing on the disk without encryption. Each search decrypts the entries in memory instead. The time grows with the size of the journal, and a search shows at most 200 results.
+
+#### KI-4: Import does not detect duplicates
+**Status:** By design
+
+An import always creates new entries, so a second import of the same file creates every entry again. An earlier version merged entries, but its rules were not reliable and could lose text. An import that fails or is cancelled changes nothing, so you can safely start it again.
+
+#### KI-7: Exported files are not encrypted
+**Status:** By design
+
+JSON, Markdown, PDF and plugin exports contain readable text, so that other tools can use them. A Markdown export can also write your attachments to an `assets/` folder without encryption. Protect these files yourself.
+
+#### KI-16: Only the Markdown export with an `assets/` folder contains attached files
+**Status:** Open (TODO-0135)
+
+JSON exports and export plugins get only the name, type and size of an attachment. PDF and **Markdown (inline images)** show only its name. The export dialog does not warn about this. Do not use a JSON export as the only copy of a journal with attachments. Use a [backup](../website/docs-src/09-backups.md), which contains everything.
+
+#### KI-18: PDF export of a large journal is slow
+**Status:** Open (TODO-0195)
+
+Fenmark prepares the complete document again for each page, so the time grows with the square of the journal size. The window can stop responding during the last steps.
+
+**Workaround:** Export one month or a shorter date range at a time.
+
+### Installation and platforms
+
+#### KI-14: The Windows and macOS downloads have no trusted signature
+**Status:** Open on Windows (TODO-0109)
+
+Windows SmartScreen can show a warning for the `.exe` and `.msi` installers, also through WinGet. They carry a test certificate until SignPath issues the production certificate. macOS Gatekeeper can say that the app is damaged, because the app has no Apple Developer signature. The Microsoft Store version is signed and shows no warning.
+
+**Workaround:** See [Installation](INSTALLATION.md).
+
+#### KI-15: The Microsoft Store version has separate app data
+**Status:** By design (Windows packaging)
+
+Windows gives the Store version its own data folder. Journals and settings from the GitHub or WinGet version do not appear in it, and the reverse is also true. [Installation](INSTALLATION.md#microsoft-store-windows) has the details.
+
+#### KI-10: On Flatpak, journals outside the sandbox do not open reliably
+**Status:** Open (TODO-0198, [#370](https://github.com/fjrevoredo/mini-diarium/issues/370))
+
+The Flathub version has direct access only to its own data folder. For any other folder, the desktop gives Fenmark a temporary path under `/run/user/<uid>/doc/`, which can stop working later. Fenmark refuses such a path for a new journal, for a journal move and for a backup folder. A journal that an older version saved with such a path can become unreachable.
+
+**Workaround:** Use the default location. For another folder, give permanent access with Flatseal or with `flatpak override --user --filesystem=/path/to/folder io.github.fjrevoredo.mini-diarium`, and then select the folder. If a saved journal no longer opens, add it again from its real folder.
+
+#### KI-17: Markdown export with pictures or attachments fails on Flatpak
+**Status:** Open (TODO-0206)
+
+With default permissions, Flatpak lets Fenmark write the selected file but not a new `assets/` folder next to it. The export fails and saves no file.
+
+**Workaround:** Use **Markdown (inline images)**, or give Fenmark permanent access to the folder.
+
+#### KI-24: On Linux, a scrollbar can cover the edge of a control
+**Status:** Open (TODO-0213)
+
+In areas that scroll, the scrollbar lies over the content and takes the clicks at the right edge. This can affect rows in the sidebar, tag menu, search results and image picker, and the chips below an entry. The affected areas were found in the code and are not all tested.
+
+**Workaround:** Click further to the left, or use the keyboard.
+
+#### KI-25: Spell check on Linux needs a dictionary
+**Status:** By design
+
+Linux packages use the dictionaries of the system. The Flatpak includes dictionaries for all interface languages except Chinese and Japanese. See [Preferences](../website/docs-src/07-preferences.md#spell-check-on-linux).
+
+### Interface and support
+
+#### KI-26: Some messages are not translated correctly
+**Status:** Open (TODO-0145, TODO-0153)
+
+Some error messages, mostly about attachments, appear in English in every language. Russian counts such as 2 to 4 use the wrong plural form.
+
+#### KI-27: No debug dump for a locked journal
+**Status:** Open (TODO-0094)
+
+You must unlock a journal before you can create a debug dump. If you cannot unlock it, describe the problem and the message on the screen in your report.
+
+#### KI-28: The minimized tour button covers the word count
+**Status:** Open (TODO-0204)
+
+After you minimize the first-run tour, its Help button covers the end of the word count.
+
+**Workaround:** Click the button and select **Dismiss**, or complete the tour.
+
+### Security limits
+
+[SECURITY.md](../SECURITY.md#known-security-limitations) is the authority for security limits. It covers the details of a journal file that are not encrypted, keys in memory, swap and hibernation files, and the platforms where the operating system does not block network access for the app process.
 
 ---
 
 ## For Developers
 
-### AT-1 — Single database connection; no concurrent read access
+### AT-1: One database connection behind one mutex
 **Status:** By design
 
-`DiaryState` holds a `Mutex<Option<DatabaseConnection>>`. Every command serializes access through this mutex. This eliminates data races and simplifies state management, but means no concurrent reads — even two simultaneous read commands block each other.
+`DiaryState` holds a `Mutex<Option<DatabaseConnection>>`, and commands on the open journal take turns. There are no concurrent reads. An `RwLock` would not help, because a `rusqlite` connection cannot be shared between threads. Slow work such as file reads and formatting must run outside the mutex and check the session again afterwards (`with_same_session` in `commands/auth/mod.rs`).
 
-**Alternative considered:** A read/write lock (`RwLock`) allowing concurrent reads with exclusive writes. Rejected because: (1) the SQLite connection itself is not thread-safe, (2) decryption is per-query and stateful, and (3) the current query volume does not justify the added complexity.
-
----
-
-### AT-2 — TipTap editor stores HTML, not Markdown
+### AT-2: The editor stores HTML, not Markdown
 **Status:** By design
 
-The `text` field in every `DiaryEntry` is an HTML string produced by TipTap's ProseMirror serializer. It is never Markdown. This enables rich formatting (alignment, images, highlights, code blocks) but means:
-- Markdown export requires an HTML→Markdown conversion step with inherent fidelity loss for complex nodes
-- The HTML is encrypted as-is; no sanitization or normalization happens between save and load
-- Future editor changes that alter the ProseMirror schema may produce HTML that existing entries cannot cleanly round-trip through
+The `text` field of an entry is HTML from TipTap. This has three consequences:
 
----
+- Markdown export converts HTML and loses some detail for complex nodes.
+- Imported HTML and pasted Markdown pass an allowlist. The normal save path does not sanitize the HTML again.
+- A change to the editor schema can make old entries load differently, because ProseMirror drops markup that it does not know.
 
-### AT-3 — Image storage as base64 in the encrypted text field
+### AT-3: The editor holds images as base64
 **Status:** By design
 
-See KI-6. From the developer perspective: the `text_encrypted` BLOB in the `entries` table may contain a very large payload when images are present. There is no size cap at the database layer. The encrypt/decrypt operations on `text` scale linearly with entry size. For entries with multiple large images, this can be noticeable.
+Since schema v10, images are in the encrypted `images` table, and the saved HTML holds `image-id://<id>` references. The editor still works with `data:` URLs. Opening an entry loads all of its full-size images, and a save sends them back to the backend, which removes duplicates by fingerprint. The cost grows with the total image size of the entry (see KI-6).
 
-A future media storage layer would require: a separate table or file system store, reference management (integrity on diary moves/backups), and per-media encryption with its own key or the master key. This has not been designed.
+### AT-4: No persistent search index
+**Status:** By design (security tradeoff)
 
----
+Search is a scan in `crates/mini-diarium-core/src/search/`. `// Search index hook:` comments in `db/queries/entries/{insert,update,delete}.rs` (core) and `src-tauri/src/commands/plugin.rs` mark where an encrypted index could attach. An index must not write plaintext to the disk. The constraints are in [src-tauri/CLAUDE.md](../src-tauri/CLAUDE.md).
 
-### AT-4 — Search index does not exist; stub is intentionally preserved
-**Status:** Open (security tradeoff; future implementation required)
-
-`commands/search.rs` is a stub that always returns `[]`. The FTS5 table was dropped in schema v4 because it stored plaintext. `// Search index hook:` comments in `db/queries/entries/{insert,update,delete}.rs` and `commands/import.rs` mark the exact integration points.
-
-Any implementation must satisfy: (1) no plaintext on disk, (2) schema migration (bump `SCHEMA_VERSION`), (3) UI placement is unspecified — the existing `SearchBar.tsx` / `SearchResults.tsx` / `state/search.ts` are preserved as interface contracts but their placement is not decided.
-
----
-
-### AT-6 — Rhai export scripts must use `fn format_entries`, not `fn export`
+### AT-6: Rhai export scripts use `fn format_entries`, not `fn export`
 **Status:** By design (language constraint)
 
-`export` is a reserved keyword in the Rhai scripting language. Export plugin scripts must define `fn format_entries` instead. The `RhaiExportPlugin` wrapper calls `"format_entries"` internally. This naming inconsistency with "export" is unavoidable without forking Rhai or aliasing the keyword.
+`export` is a reserved keyword in Rhai.
 
----
+### AT-8: `rand_core` stays on 0.6
+**Status:** Open (source migration needed)
 
-### AT-8 — `rand_core 0.6` is pinned; bump to 0.10 is blocked on source migration
-**Status:** Open (deferred; source migration not yet done)
+`rand_core` 0.10 removed `OsRng` and renamed `RngCore`. Before the version bump in the three app manifests, move the call sites to the `rand` 0.10 API. In production code these are `crypto/cipher.rs` (crypto crate) and `db/schema/master_key.rs` (core). The others are in tests. `crypto/password.rs` uses the `OsRng` that `argon2` re-exports, so it follows the `argon2` version instead.
 
-`rand` is already at `0.10` and the crypto crates (`aes-gcm 0.11`, `x25519-dalek 3`) are on stable releases that depend on the modern `rand_core`. The remaining blocker is a source migration: `rand_core 0.10` removed `OsRng` and renamed `RngCore` to `Rng`. The codebase still has ~22 `rand_core::OsRng` / `rand_core::RngCore` call sites — in `crates/mini-diarium-crypto/src/crypto/cipher.rs`, `crates/mini-diarium-core/src/db/schema/create.rs`, `crates/mini-diarium-core/src/db/schema/migrations/v2_to_v3.rs`, and several test modules — that must be migrated to `rand::rng()` / the `Rng` trait before the `rand_core = "0.6"` → `"0.10"` manifest bump compiles.
-
-**Retry when:** the `OsRng`/`RngCore` call sites are migrated; then apply the `rand_core = "0.10"` bump in all three manifests that now carry it — `src-tauri/Cargo.toml`, `crates/mini-diarium-core/Cargo.toml`, and `crates/mini-diarium-crypto/Cargo.toml` (the crypto crate gained `rand_core` when `cipher.rs` moved there in open-core M3a / TODO-0082). (Dependabot PR #225 was closed with this comment on 2026-07-21.)
-
----
-
-### AT-9 — State lock acquisition boilerplate is repeated across all command files
-**Status:** Accepted as-is
-
-Every command that accesses the database acquires the mutex with the same pattern:
-```rust
-let db_state = state.db.lock().map_err(|_| "State lock poisoned".to_string())?;
-let db = db_state.as_ref().ok_or("Journal must be unlocked to ...")?;
-```
-This appears verbatim in 10+ files. Extracting it into a helper is complicated by `MutexGuard` lifetime rules (the guard must remain alive for the duration of the command body), which prevents returning a reference from a non-generic helper without significant restructuring.
-
-**Not a correctness issue.** A helper macro would be the cleanest path if this becomes unmaintainable.
-
----
-
-### AT-10 — Legacy export commands coexist with the plugin system
-**Status:** Resolved (2026-12)
-
-`export_json` and `export_markdown` were removed. No caller was left, and they did not have the progress, Cancel and all-or-nothing result of `run_export_plugin`, which is now the only file export command.
-
----
-
-### AT-11 — Auth slots require a minimum of one slot
+### AT-11: The last auth slot cannot be removed
 **Status:** By design
 
-`remove_auth_method` in `commands/auth/auth_slots.rs` refuses to delete the last remaining auth slot. This prevents users from locking themselves out of their own journal. It is enforced via `count_auth_slots()` before deletion.
+`remove_auth_method` in `commands/auth/auth_slots.rs` refuses to delete the last slot, so that a user cannot lock themselves out.
 
----
-
-### AT-12 — Theme settings span three independent localStorage keys
+### AT-12: Settings are in several `localStorage` keys
 **Status:** Known complexity
 
-User preferences are split across three independent `localStorage` keys:
-- `'preferences'` — the main `Preferences` interface (`autoLockEnabled`, `hideTitles`, etc.)
-- `'theme-preference'` — `'auto' | 'light' | 'dark'` (managed by `src/lib/theme.ts`)
-- `'theme-overrides'` — JSON object of CSS token overrides (managed by `src/lib/theme-overrides.ts`)
-
-Any code that resets, exports, or migrates user settings must handle all three independently. This split was introduced incrementally and could be consolidated in the future.
-
----
-
-### AT-13 — Dependabot alert #6: `glib` unsoundness (Linux-only transitive dep)
-**Status:** Open (blocked on Tauri upstream)
-
-GitHub Security Advisory [GHSA-c2rh-4qvr-6q6p](https://github.com/advisories/GHSA-c2rh-4qvr-6q6p) flags `glib` versions ≥0.15.0 and <0.20.0 for unsoundness in the `Iterator` and `DoubleEndedIterator` impls of `glib::VariantStrIter`. Mini Diarium resolves `glib 0.18.5` transitively through the Tauri → GTK → webkit2gtk Linux stack.
-
-**Impact:** Zero practical risk for Mini Diarium:
-- **Linux-only compilation path** — the GTK/WebKit crates only compile on Linux. Windows (WebView2) and macOS (WKWebView) binaries are unaffected.
-- **Fully transitive** — Mini Diarium code never imports or calls `glib` directly, and never uses `VariantStrIter`.
-- **API soundness issue, not a C memory corruption** — the unsoundness is in Rust iterator impls, not the underlying C library.
-
-**Resolution path:** Tauri 2.11.1 pins the gtk-rs 0.18.x ecosystem. Upgrading `glib` independently to 0.20.0 is impossible — it would break the semver contract with every other crate in the GTK stack (gtk, gdk, pango, cairo-rs, webkit2gtk, etc.). The fix arrives when Tauri upstream bumps its Linux GTK dependencies to 0.20+ in a future release. No action is possible at this level.
+User settings are in `preferences`, `theme-preference` and `theme-overrides`. Code that resets, exports or migrates settings must handle all three. Other keys hold app state: `feature-flags`, `notifications-read`, `project-support-checklist`, and the onboarding and support-milestone keys. The rules for new settings are in the [settings storage decision](decisions/2026-05-settings-storage-taxonomy.md).
 
 ---
 
 ## Technical Debt
 
-### TD-1 — Frontend test coverage is incomplete
+### TD-1: Frontend test coverage has gaps
 **Status:** Open
 
-`Calendar.tsx`, `Sidebar.tsx`, most overlays (`PreferencesOverlay`, `StatsOverlay`, `ImportOverlay`, `ExportOverlay`, `AboutOverlay`), and broader editor integration workflows lack direct unit tests. The current 137 frontend tests cover state modules and core components well but leave the full overlay and calendar surfaces unverified beyond E2E coverage.
+`Sidebar.tsx` and `OnboardingOverlay.tsx` have no direct tests. `DiaryEditor.tsx` and `src/lib/pdf.ts` have tests, but most of their code is not covered. Run `bun run coverage:check` for current numbers.
 
----
-
-### TD-2 — No Tauri integration tests
+### TD-2: No tests through the Tauri command layer
 **Status:** Open
 
-All 239 backend tests use direct `DatabaseConnection` instances, bypassing the Tauri command layer. There are no tests that call a Tauri command through the `State<DiaryState>` injection path. Command-level errors (state lock poisoning, wrong state transitions) are only covered by the E2E suite.
+Backend tests call the core crate and the inner functions of the commands. They do not go through Tauri's `invoke` and `State` injection. Only the E2E suite covers that path.
 
----
-
-### TD-3 — No error boundary components
+### TD-3: No error boundaries
 **Status:** Open
 
-Unhandled errors thrown inside SolidJS components crash the affected component subtree without a visible recovery UI. There are no `<ErrorBoundary>` wrappers around major layout regions (sidebar, editor, overlays). An uncaught error in the calendar or editor would render that section blank with no user feedback.
+No component uses the error boundary of Solid 2 (`Errored`), and there is no global error handler. An uncaught error in a component can leave a part of the window, or all of it, blank without a message.
 
----
-
-### TD-4 — `menu.rs` and `screen_lock.rs` have zero unit tests
-**Status:** Open (partially mitigated by E2E)
-
-Both files require live OS-level handles (`AppHandle<Wry>`, HWND, `NSWorkspace`) that are not available in unit tests. `menu.rs` (226 lines: menu building, event dispatch, lock state updates) and `screen_lock.rs` (Windows WM_WTSSESSION_CHANGE + macOS NSWorkspace notifications, including `unsafe` Win32 code) are entirely covered only by E2E functional tests. Tracked in OPEN_TASKS.md Task 71.
-
----
-
-### TD-5 — `lib.rs` bootstrap logic is not unit-tested
+### TD-4: `menu.rs`, `screen_lock.rs` and `window_focus.rs` have no unit tests
 **Status:** Open
 
-The app data directory resolution (`resolve_app_data_dir`) and legacy config detection (`has_legacy_app_state`) in `lib.rs` are pure functions that could be unit-tested without Tauri infrastructure but currently are not. Tracked in OPEN_TASKS.md Task 71 (A12).
+They need live operating system handles. No E2E spec covers the native menu, the OS session lock or the native focus events either. Check changes by hand on each platform.
+
+### TD-5: The app data directory resolution has no unit tests
+**Status:** Open
+
+`resolve_app_data_dir` and `has_legacy_app_state` in `src-tauri/src/lib.rs` depend only on paths and files, so a test with a temporary folder can cover them.
+
+### TD-6: CI runs the E2E suite only on Linux
+**Status:** Open
+
+WebView2 (Windows) is covered only by local runs, and WKWebView (macOS) only by hand. Green CI does not prove that platform-specific code works. See [e2e/CLAUDE.md](../e2e/CLAUDE.md).
+
+### TD-7: Open robustness gaps in the backend
+**Status:** Open
+
+| Gap | Tracked as |
+|-----|------------|
+| `recalculate_all_word_counts` reads the entries before its write transaction, so another connection can change an entry in between | TODO-0141 |
+| A snapshot gets its final name before it is verified, so a crash between the two steps can leave an unchecked file | TODO-0178 |
+| After a failed journal move, the app can look for the backups in the wrong folder; a disconnected `backups` link is not reported | TODO-0176 |
+| The debug dump and key file writers do not refuse `config.json` or a journal file as the destination | TODO-0214 |
+| `journal_file_state_inner` logs errors from the recovery of a journal move or creation, and continues | TODO-0209 |
+| On Linux, an empty mount point can look like a missing journal during the recovery of a move | TODO-0210 |
+| Config reload failures and the Unix paths of the move recovery need direct tests | TODO-0211 |
 
 ---
 
-*Last updated: 2026-10-09. For the security threat model, see [SECURITY.md](../SECURITY.md). For open features and enhancements, see [OPEN_TASKS.md](OPEN_TASKS.md). For the full backend architectural assessment conducted at v0.4.9, see [BACKEND_ASSESSMENT_2026-03.md](BACKEND_ASSESSMENT_2026-03.md).*
+*Last reviewed: 2026-12-28. For the security threat model, see [SECURITY.md](../SECURITY.md). For all open work, see [TODO.md](todo/TODO.md).*

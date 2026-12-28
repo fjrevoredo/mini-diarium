@@ -32,9 +32,26 @@ Parent: [`TODO-0198: Make journals outside the Flatpak sandbox open reliably (#3
 
 Parent: [`TODO-0176: Keep backups and configuration consistent when a journal move fails`](TODO.md)
 
-**Status (2026-12-24)**: Confirmed in the code on 2026-12-24: `change_diary_directory_inner` calls `relocate_backups` before `finish_move` and before it saves the configuration.
+Acceptance: a failed move leaves the backups where the app looks for them, and an unreachable source is reported.
 
-`relocate_backups` (`crates/mini-diarium-core/src/backup/relocate.rs`) removes the old backup folder before `auth_directory.rs` does the final rename and saves the new directory. If a later step fails, the backups are in the new folder while the app looks in the old one. It also returns `Ok` when the old folder is missing or unreachable, which looks like a move with nothing to move. Acceptance: a failed move leaves the backups where the app looks for them, and an unreachable source is reported.
+**Status (2026-12-28)**: The original problem is fixed. `change_diary_directory_inner_with_hook` copies the backups, publishes the database, saves the configuration, and only then removes the originals. These gaps are left:
+
+1. **Wrong backups folder after a rollback (blocks closure).** `rollback_journal_move` (`crates/mini-diarium-core/src/config.rs`) restores the path but not the earlier `backups_folder`. If the destination has a journal with the same file stem (`diary.db` and `diary.sqlite`), the move assigns `diary.db.backups`, and the rollback keeps it. After a restart the app looks in `backups/diary.db.backups`, but the backups are in `backups/diary`. Reproduced on 2026-12-28 with a temporary test.
+2. **Unreachable backups not reported (blocks closure).** `copy_backups_for_move` (`crates/mini-diarium-core/src/backup/relocate.rs`) returns `Ok(false)` for each `NotFound`. If `backups` is a junction or a symlink to a disconnected drive, the move succeeds without the backups and shows no error. Reproduced on Windows on 2026-12-28 with a temporary test.
+3. **Configuration and memory can differ.** If the destination changed and the original file cannot be verified, `retire_move_originals` returns an error without a rollback. `config.json` then has the new folder, and the open session has the old one until the next start. Found by code reading only.
+4. **Backup details lost on a retry.** If a move fails after it copied some snapshots but before it saved the manifest, the next try adopts those copies, and `merge_manifests` prefers the adopted records. The trigger and the verified mark are lost; the snapshots stay usable. Found by code reading only.
+
+---
+
+## TODO-0214-01: Protect journal files from the debug dump and key file writers
+
+Parent: [`TODO-0214: Protect journal files from the debug dump and key file writers`](TODO.md)
+
+Found on 2026-12-28 in the review for the closure of TODO-0138, by code reading.
+
+- `write_dump` (`src-tauri/src/commands/debug.rs`) and `write_key_file` (`src-tauri/src/commands/auth/auth_slots.rs`) replace the selected file in place. Neither calls `ensure_safe_destination` (`src-tauri/src/commands/destination.rs`).
+- The user must select the file and confirm the replacement in the save dialog. The filter of the debug dump is `.json`, so `config.json` is a possible selection. The loss of `config.json` also deletes the key of a local-only journal.
+- `write_key_file` does not take the app state, which the check needs.
 
 ---
 
@@ -205,16 +222,6 @@ follow-up to TODO-0155. Plan, with the `manual-planning` skill, the rename of th
 Parent: [`TODO-0149: Fix the flaky Security auto-lock test in PreferencesOverlay.integration.test.tsx`](TODO.md)
 
 the test `persists Security auto-lock changes immediately and closes via close button only` (`src/components/overlays/preferences/PreferencesOverlay.integration.test.tsx`, starts at line 81) failed one time during `bun run pre-commit` on 2026-10-11 and passed on the next run, with no code change (seen in the TODO-0147/TODO-0148 self-check; not related to that work). Acceptance: the cause is found (for example leaked `localStorage` or signal state from an earlier test, or a sync assertion after an async state update); the test is fixed so it does not depend on run order or timing; repeated runs of the file (for example `--repeat` or a loop of 20 runs) pass every time.
-
----
-
-## TODO-0138-01: Protect `config.json` from a save through a hard link
-
-Parent: [`TODO-0138: Protect config.json from a save through a hard link`](TODO.md)
-
-**Status (2026-12-24)**: The function moved to `src-tauri/src/commands/destination.rs`. It now refuses every existing SQLite file by content, so a hard link to the journal itself is covered. `config.json` is not.
-
-review finding R-10 ([internal review](../explorations/2026-10-09-release-0.7.3-0.7.4-internal-review.md)). `ensure_safe_destination` (`src-tauri/src/commands/attachments.rs`) compares canonical parent folders and names. A pre-existing hard link to `config.json` (or to the journal or its side files) passes the guard, and `std::fs::write` then overwrites the protected file through the link; for a local-only journal that destroys the device key. Acceptance: for an existing destination, the guard compares file identity (volume and file index on Windows, device and inode on Unix) with each protected file and refuses a match; a test with a hard link covers it on each platform the CI runs; no write-to-temp-then-rename scheme is introduced, because a temporary file is extra plaintext on disk.
 
 ---
 
