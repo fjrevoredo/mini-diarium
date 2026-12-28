@@ -510,6 +510,16 @@
    "checksums-linux.txt": 197,
    "checksums-macos.txt": 96,
    "checksums-windows.txt": 196
+  },
+  "v0.12.0": {
+   "Mini-Diarium-0.12.0-linux.AppImage": 90651128,
+   "Mini-Diarium-0.12.0-linux.deb": 13402090,
+   "Mini-Diarium-0.12.0-macos.dmg": 20789758,
+   "Mini-Diarium-0.12.0-windows.exe": 8477496,
+   "Mini-Diarium-0.12.0-windows.msi": 12263424,
+   "checksums-linux.txt": 197,
+   "checksums-macos.txt": 96,
+   "checksums-windows.txt": 196
   }
  }
 }
