@@ -1,13 +1,14 @@
 name: Release
 
+# Builds release-candidate (RC) installers for Linux, Windows, and macOS (universal).
+# Tag-push publication lives in release-promote.yml, which verifies and promotes the
+# tested RC artifacts by run ID and SHA-256 digest without rebuilding.
+
 on:
-  push:
-    tags:
-      - 'v*.*.*'
   workflow_dispatch:
     inputs:
       sign_windows:
-        description: 'Sign the Windows installers with SignPath. Each signed run uses SignPath quota, so leave this off unless you test the signing itself.'
+        description: 'Sign the Windows installers with SignPath. Required for promotable RC builds; leave off for unsigned test builds.'
         type: boolean
         default: false
 
@@ -17,84 +18,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  LATEST_CHANGELOG_FILE: latest-changelog.md
-  LATEST_CHANGELOG_TEMPLATE: latest-changelog.template.md
-
 jobs:
-  create-release:
-    name: Create Release Draft
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      version: ${{ steps.get_version.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Get version from tag
-        id: get_version
-        run: echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
-
-      - name: Validate latest changelog file
-        shell: bash
-        run: |
-          if [ ! -f "$LATEST_CHANGELOG_FILE" ]; then
-            echo "Missing $LATEST_CHANGELOG_FILE in the tagged commit."
-            echo "Create it from $LATEST_CHANGELOG_TEMPLATE before tagging the release."
-            exit 1
-          fi
-
-          if [ ! -s "$LATEST_CHANGELOG_FILE" ]; then
-            echo "$LATEST_CHANGELOG_FILE is empty."
-            exit 1
-          fi
-
-          if ! grep -q '[^[:space:]]' "$LATEST_CHANGELOG_FILE"; then
-            echo "$LATEST_CHANGELOG_FILE only contains whitespace."
-            exit 1
-          fi
-
-          if [ ! -f "$LATEST_CHANGELOG_TEMPLATE" ]; then
-            echo "Missing $LATEST_CHANGELOG_TEMPLATE."
-            exit 1
-          fi
-          if cmp -s "$LATEST_CHANGELOG_FILE" "$LATEST_CHANGELOG_TEMPLATE"; then
-            echo "$LATEST_CHANGELOG_FILE still matches the untouched template."
-            exit 1
-          fi
-
-          if grep -q 'REPLACE BEFORE TAGGING' "$LATEST_CHANGELOG_FILE"; then
-            echo "$LATEST_CHANGELOG_FILE still contains placeholder text."
-            exit 1
-          fi
-          if grep -Eq '<!--|<template>' "$LATEST_CHANGELOG_FILE"; then
-            echo "$LATEST_CHANGELOG_FILE still contains template markup."
-            exit 1
-          fi
-
-      - name: Create draft release from latest changelog
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ steps.get_version.outputs.version }}
-          draft: true
-          prerelease: false
-          body_path: ${{ env.LATEST_CHANGELOG_FILE }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
   build-release:
     name: Build Release (${{ matrix.platform }})
-    needs: create-release
-    if: (!cancelled()) && (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
     runs-on: ${{ matrix.os }}
     env:
-      # A release is always signed. A manual run is signed only on request.
-      SIGN_WINDOWS: ${{ github.event_name == 'push' || inputs.sign_windows }}
+      SIGN_WINDOWS: ${{ inputs.sign_windows }}
     permissions:
-      contents: write
+      contents: read
       # Required by SignPath's GitHub Actions trusted-build-system integration when the
       # SignPath GitHub App is not installed on the repo (it isn't here).
       actions: read
@@ -105,10 +36,6 @@ jobs:
           - os: ubuntu-22.04
             platform: linux
             arch: x86_64
-          # Intel for now, see build-other in ci.yml. The app stays universal.
-          - os: macos-26-intel
-            platform: macos
-            arch: universal
           - os: windows-latest
             platform: windows
             arch: x86_64
@@ -128,6 +55,14 @@ jobs:
         with:
           toolchain: "1.95"
 
+      - name: Read package version
+        id: pkg
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Building RC installers for version ${version}"
+
       - name: Install Linux system dependencies
         if: matrix.platform == 'linux'
         run: |
@@ -137,37 +72,19 @@ jobs:
           sudo apt-get update -o Dir::Etc::sourceparts=-
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
-      - name: Install macOS Rust targets (universal binary)
-        if: matrix.platform == 'macos'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
-
-      - name: Configure macOS DMG bundling for headless CI
-        if: matrix.platform == 'macos'
-        run: |
-          echo "JENKINS_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" >> "$GITHUB_ENV"
 
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          args: ${{ matrix.platform == 'macos' && '--target universal-apple-darwin' || '' }}
-
-      - name: Debug macOS DMG bundling failure
-        if: failure() && matrix.platform == 'macos'
-        run: |
-          echo "Dumping generated bundle_dmg.sh scripts (if any):"
-          find target -name "bundle_dmg.sh" -print -exec sed -n '1,260p' {} \;
 
       - name: Prepare release artifacts (Linux)
         if: matrix.platform == 'linux'
         run: |
           mkdir -p release-artifacts
-          VERSION="${{ needs.create-release.outputs.version }}"
-          VERSION="${VERSION:-dev-${GITHUB_SHA::7}}"
+          VERSION="${{ steps.pkg.outputs.version }}"
 
           # Tauri keeps its own build tools, which are also AppImages, in bundle/appimage/tools.
           # Look only at the top level, and stop unless there is exactly one installer.
@@ -203,29 +120,15 @@ jobs:
           sha256sum * > checksums-linux.txt
           cat checksums-linux.txt
 
-      - name: Prepare release artifacts (macOS)
-        if: matrix.platform == 'macos'
-        run: |
-          mkdir -p release-artifacts
-          VERSION="${{ needs.create-release.outputs.version }}"
-          VERSION="${VERSION:-dev-${GITHUB_SHA::7}}"
-
-          find target/universal-apple-darwin/release/bundle -name "*.dmg" -exec cp {} release-artifacts/Mini-Diarium-${VERSION}-macos.dmg \;
-
-          cd release-artifacts
-          shasum -a 256 * > checksums-macos.txt
-          cat checksums-macos.txt
-
       - name: Prepare release artifacts (Windows)
         if: matrix.platform == 'windows'
         shell: bash
         run: |
           mkdir -p release-artifacts
-          VERSION="${{ needs.create-release.outputs.version }}"
-          VERSION="${VERSION:-dev-${GITHUB_SHA::7}}"
+          VERSION="${{ steps.pkg.outputs.version }}"
 
-          find target/release/bundle -name "*.msi" -exec cp {} release-artifacts/Mini-Diarium-${VERSION}-windows.msi \;
-          find target/release/bundle/nsis -name "*.exe" -exec cp {} release-artifacts/Mini-Diarium-${VERSION}-windows.exe \; || true
+          find target/release/bundle -name "*.msi" -exec cp {} "release-artifacts/Mini-Diarium-${VERSION}-windows.msi" \;
+          find target/release/bundle/nsis -name "*.exe" -exec cp {} "release-artifacts/Mini-Diarium-${VERSION}-windows.exe" \; || true
 
       # msstore-publish.yml packs this executable instead of building it again. It is copied after
       # the bundling, so it carries Tauri's bundle-type marker for NSIS; no app code reads it.
@@ -247,10 +150,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # SignPath Foundation OSS code signing (test certificate — see
-      # docs/releasing/RELEASING.md "Windows Code Signing (SignPath)"). Each installer is uploaded as a GitHub Actions
-      # artifact, submitted to SignPath for signing, and the signed file is copied back
-      # over the unsigned one before checksums are computed.
+      # SignPath Foundation OSS code signing (see docs/releasing/RELEASING.md
+      # "Windows Code Signing (SignPath)"). When production `release-signing` goes live
+      # (TODO-0109), SignPath Foundation terms require manual approval for every release
+      # and the action's wait-for-completion timeout must be raised above the 600 s default.
       - name: Verify SignPath secrets are set
         if: matrix.platform == 'windows' && env.SIGN_WINDOWS == 'true'
         shell: bash
@@ -346,16 +249,6 @@ jobs:
             exit 1
           fi
 
-      - name: Upload release artifacts
-        if: github.event_name == 'push'
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
-        with:
-          tag_name: ${{ github.ref_name }}
-          draft: true
-          files: release-artifacts/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       # Read by the benchmark snapshot. A failure here must not stop the release.
       - name: Record frontend sizes
         if: matrix.platform == 'linux'
@@ -373,158 +266,194 @@ jobs:
           path: frontend-sizes.json
           retention-days: 7
 
-      - name: Upload build artifacts for manual inspection
-        if: github.event_name == 'workflow_dispatch'
+      - name: Upload Linux RC artifacts
+        if: matrix.platform == 'linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: release-artifacts-${{ matrix.platform }}
+          name: release-artifacts-linux
           path: release-artifacts/*
+          if-no-files-found: error
           retention-days: 7
 
-  publish-release:
-    name: Publish Release
-    if: github.event_name == 'push'
-    needs:
-      - create-release
-      - build-release
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-      actions: write
-    steps:
-      - name: Verify expected release assets exist
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="${GITHUB_REF_NAME}"
-          version="${{ needs.create-release.outputs.version }}"
-          assets="$(gh release view "$tag" --repo "${{ github.repository }}" --json assets --jq '.assets[].name')"
-
-          printf '%s\n' "$assets"
-
-          for expected in \
-            "Mini-Diarium-${version}-windows.exe" \
-            "Mini-Diarium-${version}-windows.msi" \
-            "Mini-Diarium-${version}-macos.dmg" \
-            "Mini-Diarium-${version}-linux.AppImage" \
-            "Mini-Diarium-${version}-linux.deb"
-          do
-            if ! printf '%s\n' "$assets" | grep -Fxq "$expected"; then
-              echo "Missing expected release asset: $expected"
-              exit 1
-            fi
-          done
-
-      - name: Publish draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release edit "$GITHUB_REF_NAME" --repo "${{ github.repository }}" --draft=false
-
-      - name: Trigger WinGet publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run winget-publish.yml \
-            --repo "${{ github.repository }}" \
-            --ref master \
-            --field tag="$GITHUB_REF_NAME"
-
-      - name: Trigger Homebrew cask update
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run homebrew-cask.yml \
-            --repo "${{ github.repository }}" \
-            --ref master \
-            --field tag="$GITHUB_REF_NAME"
-
-      - name: Trigger Flathub publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run flathub-publish.yml \
-            --repo "${{ github.repository }}" \
-            --ref master \
-            --field tag="$GITHUB_REF_NAME"
-
-      # Best-effort: the product is live on the Store, but the update still needs the
-      # PARTNER_CENTER_* / MSSTORE_PRODUCT_ID secrets to be configured. A failure here
-      # (e.g. secrets not yet set) must not fail the release, so this step is non-blocking.
-      # This is the ONLY trigger for msstore-publish.yml — it has no `release:` trigger, so
-      # do not add one here or the release would submit twice.
-      - name: Trigger Microsoft Store publish
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run msstore-publish.yml \
-            --repo "${{ github.repository }}" \
-            --ref master \
-            --field tag="$GITHUB_REF_NAME" \
-            --field release_run_id="$GITHUB_RUN_ID"
-
-      # Best-effort: a missing snapshot can be added later by hand (benchmarks/AGENTS.md).
-      - name: Trigger benchmark snapshot
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          sizes=()
-          if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name frontend-sizes; then
-            sizes=(
-              --field "frontend_js_bytes=$(jq -r .js frontend-sizes.json)"
-              --field "frontend_css_bytes=$(jq -r .css frontend-sizes.json)"
-            )
-            rm frontend-sizes.json
-          fi
-          gh workflow run benchmark-release.yml \
-            --repo "$GITHUB_REPOSITORY" \
-            --ref master \
-            --field tag="$GITHUB_REF_NAME" \
-            "${sizes[@]}"
-
-      - name: Check out master for changelog cleanup
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Distinct artifact names ensure release-promote.yml can never promote unsigned
+      # Windows installers (it downloads only `release-artifacts-windows`).
+      - name: Upload signed Windows RC artifacts
+        if: matrix.platform == 'windows' && env.SIGN_WINDOWS == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          ref: master
-          fetch-depth: 0
+          name: release-artifacts-windows
+          path: release-artifacts/*
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Create cleanup PR when latest changelog matches the tagged release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Upload unsigned Windows test artifacts
+        if: matrix.platform == 'windows' && env.SIGN_WINDOWS != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-artifacts-windows-unsigned
+          path: release-artifacts/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Split macOS universal build into two parallel Intel jobs (aarch64 + x86_64)
+  # followed by a lipo + native `tauri bundle` join job.
+  build-macos-half:
+    name: Build macOS (${{ matrix.target }})
+    runs-on: macos-26-intel
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - aarch64-apple-darwin
+          - x86_64-apple-darwin
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.2
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24.23.0
+
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          toolchain: "1.95"
+
+      - name: Install Rust target
+        run: rustup target add "${{ matrix.target }}"
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build macOS binary (${{ matrix.target }})
+        run: bun run tauri build --no-bundle --target "${{ matrix.target }}"
+
+      - name: Upload macOS architecture binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-binary-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/mini-diarium
+          if-no-files-found: error
+          retention-days: 1
+
+  bundle-macos-universal:
+    name: Build Release (macos)
+    needs: build-macos-half
+    runs-on: macos-26-intel
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.2
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24.23.0
+
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          toolchain: "1.95"
+
+      - name: Read package version
+        id: pkg
         run: |
-          tag_file="$(mktemp)"
-          git show "${GITHUB_REF_NAME}:${LATEST_CHANGELOG_FILE}" > "$tag_file"
+          version="$(node -p "require('./package.json').version")"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
 
-          if [ ! -f "$LATEST_CHANGELOG_FILE" ]; then
-            echo "$LATEST_CHANGELOG_FILE is already absent on master; skipping cleanup PR."
-            exit 0
+      - name: Install macOS Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Download aarch64 binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: macos-binary-aarch64-apple-darwin
+          path: target/aarch64-apple-darwin/release
+
+      - name: Download x86_64 binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: macos-binary-x86_64-apple-darwin
+          path: target/x86_64-apple-darwin/release
+
+      - name: Assemble universal binary with lipo
+        run: |
+          chmod +x target/aarch64-apple-darwin/release/mini-diarium
+          chmod +x target/x86_64-apple-darwin/release/mini-diarium
+          mkdir -p target/universal-apple-darwin/release
+          lipo -create \
+            target/aarch64-apple-darwin/release/mini-diarium \
+            target/x86_64-apple-darwin/release/mini-diarium \
+            -output target/universal-apple-darwin/release/mini-diarium
+          chmod +x target/universal-apple-darwin/release/mini-diarium
+          lipo -archs target/universal-apple-darwin/release/mini-diarium
+
+      - name: Configure macOS DMG bundling for headless CI
+        run: |
+          echo "JENKINS_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" >> "$GITHUB_ENV"
+
+      - name: Bundle universal macOS app and DMG
+        run: bun run tauri bundle --target universal-apple-darwin --ci
+
+      - name: Debug macOS DMG bundling failure
+        if: failure()
+        run: |
+          echo "Dumping generated bundle_dmg.sh scripts (if any):"
+          find target -name "bundle_dmg.sh" -print -exec sed -n '1,260p' {} \;
+
+      - name: Prepare and verify macOS release artifacts
+        run: |
+          mkdir -p release-artifacts
+          VERSION="${{ steps.pkg.outputs.version }}"
+
+          dmg_src="$(find target/universal-apple-darwin/release/bundle -name '*.dmg' | head -1)"
+          if [ -z "$dmg_src" ]; then
+            echo "::error::No universal DMG produced by tauri bundle"
+            exit 1
+          fi
+          dmg="release-artifacts/Mini-Diarium-${VERSION}-macos.dmg"
+          cp "$dmg_src" "$dmg"
+
+          mount_dir="$(mktemp -d /tmp/dmg-verify.XXXXXX)"
+          cleanup() {
+            hdiutil detach "$mount_dir" -quiet 2>/dev/null || true
+            rmdir "$mount_dir" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          yes | PAGER=cat hdiutil attach -nobrowse -readonly -mountpoint "$mount_dir" "$dmg" >/dev/null
+          app_path="${mount_dir}/Fenmark.app"
+          bin_path="${app_path}/Contents/MacOS/mini-diarium"
+
+          archs="$(lipo -archs "$bin_path")"
+          echo "Mounted DMG binary archs: ${archs}"
+          if [[ "$archs" != *"x86_64"* || "$archs" != *"arm64"* ]]; then
+            echo "::error::Expected x86_64 and arm64 in mounted DMG binary, got: ${archs}"
+            exit 1
           fi
 
-          if ! cmp -s "$LATEST_CHANGELOG_FILE" "$tag_file"; then
-            echo "$LATEST_CHANGELOG_FILE has changed on master since the tag was created; skipping cleanup PR."
-            exit 0
-          fi
+          codesign --verify --deep --strict "$app_path"
+          echo "codesign --verify --deep --strict passed."
 
-          cleanup_branch="automation/clear-latest-changelog-${GITHUB_REF_NAME}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$cleanup_branch"
-          git rm "$LATEST_CHANGELOG_FILE"
-          git commit -m "chore(release): clear latest changelog after ${GITHUB_REF_NAME}"
-          git push --force-with-lease origin "HEAD:${cleanup_branch}"
+          cd release-artifacts
+          shasum -a 256 "Mini-Diarium-${VERSION}-macos.dmg" > checksums-macos.txt
+          cat checksums-macos.txt
 
-          existing_pr="$(gh pr list --head "$cleanup_branch" --base master --state open --json number --jq '.[0].number')"
-          if [ -n "$existing_pr" ] && [ "$existing_pr" != "null" ]; then
-            echo "Cleanup PR #${existing_pr} already exists."
-            exit 0
-          fi
-
-          gh pr create \
-            --base master \
-            --head "$cleanup_branch" \
-            --title "chore(release): clear latest changelog after ${GITHUB_REF_NAME}" \
-            --body "Automated cleanup PR created after publishing ${GITHUB_REF_NAME}. Removes ${LATEST_CHANGELOG_FILE} so the next release must create a fresh copy from ${LATEST_CHANGELOG_TEMPLATE}."
+      - name: Upload macOS RC artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-artifacts-macos
+          path: release-artifacts/*
+          if-no-files-found: error
+          retention-days: 7
