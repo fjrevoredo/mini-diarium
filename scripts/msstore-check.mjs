@@ -1,0 +1,236 @@
+#!/usr/bin/env node
+/**
+ * Queries the Microsoft Partner Center Submission API (v1.0) to check for a
+ * pending submission and read the currently live package version(s).
+ *
+ * Security / privacy:
+ *   - Never prints tokens, client secrets, or Partner Center `fileUploadUrl`s.
+ *   - Fails closed if the API response is malformed or ambiguous.
+ *
+ * Usage:
+ *   node scripts/msstore-check.mjs [--fail-on-pending] [--json]
+ *
+ * Required environment variables:
+ *   PARTNER_CENTER_TENANT_ID
+ *   PARTNER_CENTER_CLIENT_ID
+ *   PARTNER_CENTER_CLIENT_SECRET
+ *   MSSTORE_PRODUCT_ID
+ */
+
+import { pathToFileURL } from 'node:url';
+
+const RESOURCE = 'https://manage.devcenter.microsoft.com';
+const API_BASE = `${RESOURCE}/v1.0/my/applications`;
+
+/**
+ * Pure parser for the GET /applications/{id} response.
+ * Extracts only the pending state and published submission ID; drops everything else.
+ */
+export function parseApplicationResponse(data, expectedProductId) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Partner Center application response is not a JSON object');
+  }
+  if (typeof data.id !== 'string' || !data.id.trim()) {
+    throw new Error('Partner Center application response is missing a valid id');
+  }
+  if (expectedProductId && data.id !== expectedProductId) {
+    throw new Error(`Partner Center returned unexpected product id (${data.id})`);
+  }
+
+  let hasPending;
+  let pendingSubmissionId = null;
+  if (data.pendingApplicationSubmission == null) {
+    hasPending = false;
+  } else if (
+    typeof data.pendingApplicationSubmission === 'object' &&
+    !Array.isArray(data.pendingApplicationSubmission) &&
+    typeof data.pendingApplicationSubmission.id === 'string' &&
+    data.pendingApplicationSubmission.id.trim() !== ''
+  ) {
+    hasPending = true;
+    pendingSubmissionId = data.pendingApplicationSubmission.id.trim();
+  } else {
+    throw new Error('Partner Center pendingApplicationSubmission field is ambiguous');
+  }
+
+  let publishedSubmissionId = null;
+  if (data.lastPublishedApplicationSubmission != null) {
+    if (
+      typeof data.lastPublishedApplicationSubmission === 'object' &&
+      !Array.isArray(data.lastPublishedApplicationSubmission) &&
+      typeof data.lastPublishedApplicationSubmission.id === 'string' &&
+      data.lastPublishedApplicationSubmission.id.trim() !== ''
+    ) {
+      publishedSubmissionId = data.lastPublishedApplicationSubmission.id.trim();
+    } else {
+      throw new Error('Partner Center lastPublishedApplicationSubmission field is ambiguous');
+    }
+  }
+
+  return {
+    productId: data.id,
+    hasPending,
+    pendingSubmissionId,
+    publishedSubmissionId,
+  };
+}
+
+/**
+ * Pure parser for GET /applications/{id}/submissions/{submissionId}.
+ * Extracts ONLY package versions and submission status; discards fileUploadUrl and all other fields.
+ */
+export function parseSubmissionVersions(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Partner Center submission response is not a JSON object');
+  }
+  const packages = data.applicationPackages;
+  if (!Array.isArray(packages)) {
+    throw new Error('Partner Center submission response is missing applicationPackages array');
+  }
+
+  const versions = [];
+  for (const pkg of packages) {
+    if (pkg && typeof pkg === 'object' && typeof pkg.version === 'string' && pkg.version.trim()) {
+      const v = pkg.version.trim();
+      if (!versions.includes(v)) versions.push(v);
+    }
+  }
+
+  if (versions.length === 0) {
+    throw new Error('Partner Center published submission contained no package versions');
+  }
+
+  const status = typeof data.status === 'string' && data.status.trim() ? data.status.trim() : null;
+  return { status, liveVersions: versions };
+}
+
+/**
+ * Formats a strictly filtered summary object and asserts no upload URL or SAS token can leak.
+ */
+export function formatSafeOutput(summary, asJson = false) {
+  const safe = {
+    productId: String(summary.productId),
+    hasPending: Boolean(summary.hasPending),
+    pendingSubmissionId: summary.pendingSubmissionId ? String(summary.pendingSubmissionId) : null,
+    publishedSubmissionId: summary.publishedSubmissionId ? String(summary.publishedSubmissionId) : null,
+    liveVersions: Array.isArray(summary.liveVersions) ? summary.liveVersions.map(String) : [],
+  };
+
+  const text = asJson
+    ? JSON.stringify(safe)
+    : [
+        `Product ID: ${safe.productId}`,
+        `Pending submission: ${safe.hasPending ? `YES (id=${safe.pendingSubmissionId})` : 'none'}`,
+        `Live package version(s): ${safe.liveVersions.length ? safe.liveVersions.join(', ') : 'none'}`,
+      ].join('\n');
+
+  if (/fileUploadUrl|blob\.core\.windows\.net|[?&]sig=/i.test(text)) {
+    throw new Error('Refusing to emit output containing a restricted upload URL or signature');
+  }
+  return text;
+}
+
+export async function fetchAccessToken({ tenantId, clientId, clientSecret, fetchImpl = fetch }) {
+  const tokenUrl = `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/token`;
+  const body = new URLSearchParams({
+    grant_type: 'client_credentials',
+    client_id: clientId,
+    client_secret: clientSecret,
+    resource: RESOURCE,
+  });
+
+  const res = await fetchImpl(tokenUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+    redirect: 'error',
+  });
+
+  if (!res.ok) {
+    throw new Error(`Azure AD token request failed with HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  if (typeof json?.access_token !== 'string' || !json.access_token) {
+    throw new Error('Azure AD token response did not include an access_token');
+  }
+  return json.access_token;
+}
+
+export async function checkPartnerCenter({
+  tenantId,
+  clientId,
+  clientSecret,
+  productId,
+  fetchImpl = fetch,
+}) {
+  for (const [name, value] of [
+    ['PARTNER_CENTER_TENANT_ID', tenantId],
+    ['PARTNER_CENTER_CLIENT_ID', clientId],
+    ['PARTNER_CENTER_CLIENT_SECRET', clientSecret],
+    ['MSSTORE_PRODUCT_ID', productId],
+  ]) {
+    if (!value || !String(value).trim()) {
+      throw new Error(`Missing required environment variable: ${name}`);
+    }
+  }
+
+  const token = await fetchAccessToken({ tenantId, clientId, clientSecret, fetchImpl });
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
+
+  const appRes = await fetchImpl(`${API_BASE}/${encodeURIComponent(productId)}`, {
+    method: 'GET',
+    headers,
+    redirect: 'error',
+  });
+  if (!appRes.ok) {
+    throw new Error(`Partner Center GET application failed with HTTP ${appRes.status}`);
+  }
+  const appInfo = parseApplicationResponse(await appRes.json(), productId);
+
+  let liveVersions = [];
+  if (appInfo.publishedSubmissionId) {
+    const subRes = await fetchImpl(
+      `${API_BASE}/${encodeURIComponent(productId)}/submissions/${encodeURIComponent(appInfo.publishedSubmissionId)}`,
+      { method: 'GET', headers, redirect: 'error' },
+    );
+    if (!subRes.ok) {
+      throw new Error(`Partner Center GET published submission failed with HTTP ${subRes.status}`);
+    }
+    const parsedSub = parseSubmissionVersions(await subRes.json());
+    liveVersions = parsedSub.liveVersions;
+  }
+
+  return {
+    ...appInfo,
+    liveVersions,
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2);
+  if (args.includes('--help')) {
+    console.log('Usage: msstore-check.mjs [--fail-on-pending] [--json]');
+    process.exit(0);
+  }
+  const failOnPending = args.includes('--fail-on-pending');
+  const asJson = args.includes('--json');
+
+  try {
+    const summary = await checkPartnerCenter({
+      tenantId: process.env.PARTNER_CENTER_TENANT_ID,
+      clientId: process.env.PARTNER_CENTER_CLIENT_ID,
+      clientSecret: process.env.PARTNER_CENTER_CLIENT_SECRET,
+      productId: process.env.MSSTORE_PRODUCT_ID,
+    });
+    console.log(formatSafeOutput(summary, asJson));
+    if (failOnPending && summary.hasPending) {
+      console.error(
+        `::error::Pending Microsoft Store submission detected (id=${summary.pendingSubmissionId}). Resolve or delete it in Partner Center before publishing.`,
+      );
+      process.exitCode = 1;
+    }
+  } catch (error) {
+    console.error(`::error::${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  }
+}

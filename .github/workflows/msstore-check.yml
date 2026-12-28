@@ -1,0 +1,42 @@
+name: Check Microsoft Store Status
+
+# Read-only Partner Center REST API check (< 1 min on ubuntu-latest).
+# Prints only whether a pending submission exists and the live package version(s).
+# Never logs tokens, client secrets, or Partner Center FileUploadUrl.
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      fail_on_pending:
+        description: 'Fail the job if a pending Partner Center submission exists'
+        type: boolean
+        default: false
+
+jobs:
+  check-store:
+    name: Check Partner Center status
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24.23.0
+
+      - name: Query Partner Center REST API
+        env:
+          PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+          MSSTORE_PRODUCT_ID: ${{ secrets.MSSTORE_PRODUCT_ID }}
+          FAIL_ON_PENDING: ${{ inputs.fail_on_pending }}
+        run: |
+          args=()
+          if [ "$FAIL_ON_PENDING" = "true" ]; then
+            args+=(--fail-on-pending)
+          fi
+          node scripts/msstore-check.mjs "${args[@]}"
