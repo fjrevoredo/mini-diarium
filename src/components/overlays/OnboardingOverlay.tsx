@@ -1,5 +1,5 @@
 import { createSignal, createEffect, createMemo, onSettled, Show, flush } from 'solid-js';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrlSuppressingFocusLoss } from '../../lib/dialog';
 import { Minimize2, HelpCircle } from '@lucide/solid';
 import { useI18n, type T } from '../../i18n';
 import { setIsPreferencesOpen, setIsImportOpen } from '../../state/ui';
@@ -147,7 +147,7 @@ export default function OnboardingTour() {
       titleKey: 'onboarding.tip_docs_title',
       bodyKey: 'onboarding.tip_docs_body',
       actionKey: 'onboarding.tip_docs_action',
-      onAction: () => openUrl('https://fenmark.app/docs/'),
+      onAction: () => openUrlSuppressingFocusLoss('https://fenmark.app/docs/'),
       targetSelector: '[data-tour-target="about"]',
     },
   ];

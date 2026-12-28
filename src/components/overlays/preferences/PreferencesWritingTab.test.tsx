@@ -9,14 +9,18 @@ import { formatDate, getTodayString } from '../../../lib/dates';
 import { setLocale } from '../../../i18n';
 import PreferencesWritingTab from './PreferencesWritingTab';
 
-const { mockGetSpellcheckStatus, mockListBundledFonts, mockListCustomFonts, mockOpenUrl } =
-  vi.hoisted(() => ({
-    mockGetSpellcheckStatus:
-      vi.fn<() => Promise<import('../../../lib/tauri').SpellcheckStatus | null>>(),
-    mockListBundledFonts: vi.fn<() => Promise<string[]>>(),
-    mockListCustomFonts: vi.fn<() => Promise<import('../../../lib/tauri').CustomFontSummary[]>>(),
-    mockOpenUrl: vi.fn<() => Promise<void>>(),
-  }));
+const {
+  mockGetSpellcheckStatus,
+  mockListBundledFonts,
+  mockListCustomFonts,
+  mockOpenUrlSuppressingFocusLoss,
+} = vi.hoisted(() => ({
+  mockGetSpellcheckStatus:
+    vi.fn<() => Promise<import('../../../lib/tauri').SpellcheckStatus | null>>(),
+  mockListBundledFonts: vi.fn<() => Promise<string[]>>(),
+  mockListCustomFonts: vi.fn<() => Promise<import('../../../lib/tauri').CustomFontSummary[]>>(),
+  mockOpenUrlSuppressingFocusLoss: vi.fn<(url: string) => void>(),
+}));
 
 vi.mock('../../../lib/tauri', async () => {
   const actual = await vi.importActual<typeof import('../../../lib/tauri')>('../../../lib/tauri');
@@ -28,8 +32,8 @@ vi.mock('../../../lib/tauri', async () => {
   };
 });
 
-vi.mock('@tauri-apps/plugin-opener', () => ({
-  openUrl: mockOpenUrl,
+vi.mock('../../../lib/dialog', () => ({
+  openUrlSuppressingFocusLoss: mockOpenUrlSuppressingFocusLoss,
 }));
 
 describe('PreferencesWritingTab', () => {
@@ -110,7 +114,7 @@ describe('PreferencesWritingTab', () => {
       await screen.findByText(/spell check needs the English language pack/i),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /open the spell-check setup guide/i }));
-    expect(mockOpenUrl).toHaveBeenCalledWith(
+    expect(mockOpenUrlSuppressingFocusLoss).toHaveBeenCalledWith(
       'https://fenmark.app/docs/preferences/#spell-check-on-linux',
     );
   });

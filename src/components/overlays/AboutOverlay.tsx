@@ -1,7 +1,7 @@
 import { createSignal, createEffect, Show } from 'solid-js';
 import { Dialog } from '../ui/Dialog';
 import { getVersion } from '@tauri-apps/api/app';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrlSuppressingFocusLoss } from '../../lib/dialog';
 import { useI18n } from '../../i18n';
 import { X, GitFork, BookOpen, Compass, Heart } from '@lucide/solid';
 import { replayOnboarding } from '../../state/onboarding';
@@ -84,14 +84,16 @@ export default function AboutOverlay(props: AboutOverlayProps) {
             <div class="flex flex-col items-center gap-2 mb-6">
               <div class="flex justify-center gap-3">
                 <button
-                  onClick={() => openUrl('https://github.com/fjrevoredo/mini-diarium')}
+                  onClick={() =>
+                    openUrlSuppressingFocusLoss('https://github.com/fjrevoredo/mini-diarium')
+                  }
                   class="flex items-center gap-2 rounded-full border border-primary px-4 py-2 text-sm text-secondary hover:bg-hover hover:text-primary transition-colors"
                 >
                   <GitFork size={15} />
                   {t('about.githubLink')}
                 </button>
                 <button
-                  onClick={() => openUrl('https://fenmark.app/docs/')}
+                  onClick={() => openUrlSuppressingFocusLoss('https://fenmark.app/docs/')}
                   class="flex items-center gap-2 rounded-full border border-primary px-4 py-2 text-sm text-secondary hover:bg-hover hover:text-primary transition-colors"
                 >
                   <BookOpen size={15} />

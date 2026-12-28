@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from 'solid-js';
 import { Dialog } from '../ui/Dialog';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrlSuppressingFocusLoss } from '../../lib/dialog';
 import { Bell, ChevronRight, ExternalLink, X } from '@lucide/solid';
 import { useI18n } from '../../i18n';
 import {
@@ -115,7 +115,7 @@ export default function NotificationsOverlay() {
                               <span class="text-xs text-tertiary">{entry.date}</span>
                               <Show when={entry.linkUrl && entry.linkLabel}>
                                 <button
-                                  onClick={() => openUrl(entry.linkUrl!)}
+                                  onClick={() => openUrlSuppressingFocusLoss(entry.linkUrl!)}
                                   class="flex items-center gap-1 text-xs text-interactive hover:underline"
                                   data-testid={`link-${entry.id}`}
                                 >

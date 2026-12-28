@@ -79,7 +79,7 @@ Simplified Chinese spell checking, use `zh_CN.aff` and `zh_CN.dic`; for Japanese
 | Setting | Description |
 |---------|-------------|
 | Auto-Lock | Lock automatically after a configurable idle timeout |
-| Lock when the window loses focus | Lock the journal a few seconds after the window loses focus — minimizing, switching to another app, or clicking another window — independent of the idle timeout. Off by default. A brief misclick outside the window doesn't trigger it if focus returns quickly, and opening a native file dialog from within Fenmark (export/import/key file) does not trigger this. |
+| Lock when the window loses focus | Lock the journal a few seconds after the window loses focus — minimizing, switching to another app, or clicking another window — independent of the idle timeout. Off by default. A brief misclick outside the window doesn't trigger it if focus returns quickly, and opening a native file dialog from within Fenmark (export/import/key file) does not trigger this. When you open a link from a Fenmark screen, such as a notification or About, you normally get about 3 more seconds before the lock. Links in your entries do not get this extra time. |
 | Change password | Set a new password. Confirm it is you with your current password, or with a registered key file if you forgot the password (see below) |
 | Authentication Methods | View registered unlock methods; add a new key file or remove existing ones |
 | Replace Encryption Key | Encrypt every entry again with a new random key. Your password and key files stay the same (see below) |

@@ -1,6 +1,5 @@
 import { createSignal, createEffect, Show, For } from 'solid-js';
-import { save } from '../../../lib/dialog';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrlSuppressingFocusLoss, save } from '../../../lib/dialog';
 import { FEATURE_FLAGS, isFeatureEnabled, setFeatureFlag } from '../../../state/feature-flags';
 import { buildClientState } from '../../../lib/debug-dump-payload';
 import { getActiveTheme } from '../../../lib/theme';
@@ -131,7 +130,7 @@ export default function PreferencesAdvancedTab(props: TabProps) {
           <button
             type="button"
             class="underline text-xs text-tertiary hover:text-primary focus:outline-none"
-            onClick={() => openUrl('https://fenmark.app/docs/preferences/')}
+            onClick={() => openUrlSuppressingFocusLoss('https://fenmark.app/docs/preferences/')}
           >
             {t('prefs.advanced.seeUserGuide')}
           </button>

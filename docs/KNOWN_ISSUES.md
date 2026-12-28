@@ -235,7 +235,7 @@ User settings are in `preferences`, `theme-preference` and `theme-overrides`. Co
 ### TD-1: Frontend test coverage has gaps
 **Status:** Open
 
-`Sidebar.tsx` and `OnboardingOverlay.tsx` have no direct tests. `DiaryEditor.tsx` and `src/lib/pdf.ts` have tests, but most of their code is not covered. Run `bun run coverage:check` for current numbers.
+`Sidebar.tsx` has no direct tests. `OnboardingOverlay.tsx`, `DiaryEditor.tsx` and `src/lib/pdf.ts` have tests, but most of their code is not covered. Run `bun run coverage:check` for current numbers.
 
 ### TD-2: No tests through the Tauri command layer
 **Status:** Open

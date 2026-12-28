@@ -3,6 +3,7 @@ import { screen } from '@solidjs/testing-library';
 import { fireEvent } from '../../test/fire-event';
 import { renderWithI18n } from '../../test/i18n-test-utils';
 
+import * as dialog from '../../lib/dialog';
 import * as uiState from '../../state/ui';
 import AboutOverlay from './AboutOverlay';
 
@@ -31,5 +32,17 @@ describe('AboutOverlay', () => {
     expect(uiState.projectSupportEntry()).toBe('about');
     expect(uiState.isProjectSupportOpen()).toBe(true);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['GitHub', 'https://github.com/fjrevoredo/mini-diarium'],
+    ['Documentation', 'https://fenmark.app/docs/'],
+  ])('opens the %s link through the focus-loss guard', (name, url) => {
+    const openUrl = vi.spyOn(dialog, 'openUrlSuppressingFocusLoss').mockReturnValue(undefined);
+    renderWithI18n(() => <AboutOverlay isOpen={true} onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name }));
+
+    expect(openUrl).toHaveBeenCalledExactlyOnceWith(url);
   });
 });

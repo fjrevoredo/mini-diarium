@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, fireEvent } from '@solidjs/testing-library';
 import { renderWithI18n } from '../../test/i18n-test-utils';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import * as dialog from '../../lib/dialog';
 
 import type { NotificationEntry } from '../../state/notifications';
 import NotificationDetailDialog from './NotificationDetailDialog';
@@ -27,7 +27,8 @@ describe('NotificationDetailDialog', () => {
     expect(screen.getByText('bold')).toBeInTheDocument();
   });
 
-  it('shows the external link button when linkUrl and linkLabel are present', () => {
+  it('opens the external link through the focus-loss guard', () => {
+    const openUrl = vi.spyOn(dialog, 'openUrlSuppressingFocusLoss').mockReturnValue(undefined);
     const entry: NotificationEntry = {
       ...baseEntry,
       linkUrl: 'https://example.com/release',

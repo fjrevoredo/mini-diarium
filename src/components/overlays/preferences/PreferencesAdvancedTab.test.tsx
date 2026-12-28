@@ -3,6 +3,7 @@ import { screen } from '@solidjs/testing-library';
 import { fireEvent } from '../../../test/fire-event';
 import { createSignal } from 'solid-js';
 import { renderWithI18n } from '../../../test/i18n-test-utils';
+import * as dialog from '../../../lib/dialog';
 import PreferencesAdvancedTab from './PreferencesAdvancedTab';
 
 const {
@@ -35,10 +36,6 @@ vi.mock('../../../lib/theme-overrides', () => ({
 
 vi.mock('../../../lib/theme', () => ({
   getActiveTheme: vi.fn(() => 'light'),
-}));
-
-vi.mock('@tauri-apps/plugin-opener', () => ({
-  openUrl: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock('./PreferencesCustomFontsSection', () => ({
@@ -162,6 +159,17 @@ describe('PreferencesAdvancedTab', () => {
 
     expect(mockSaveThemeOverrides).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/invalid json/i)).toBeInTheDocument();
+  });
+
+  it('opens the user guide through the focus-loss guard', () => {
+    const openUrl = vi.spyOn(dialog, 'openUrlSuppressingFocusLoss').mockReturnValue(undefined);
+    try {
+      renderTab();
+      fireEvent.click(screen.getByRole('button', { name: 'See User Guide' }));
+      expect(openUrl).toHaveBeenCalledExactlyOnceWith('https://fenmark.app/docs/preferences/');
+    } finally {
+      openUrl.mockRestore();
+    }
   });
 
   it('reset to default remains an explicit action', () => {

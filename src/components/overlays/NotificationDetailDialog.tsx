@@ -1,6 +1,6 @@
 import { Show } from 'solid-js';
 import { Dialog } from '../ui/Dialog';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrlSuppressingFocusLoss } from '../../lib/dialog';
 import { ExternalLink, X } from '@lucide/solid';
 import { useI18n } from '../../i18n';
 import type { NotificationEntry } from '../../state/notifications';
@@ -65,7 +65,7 @@ export default function NotificationDetailDialog(props: NotificationDetailDialog
             <div class="flex items-center justify-between mt-4 pt-4 border-t border-primary">
               <Show when={props.entry.linkUrl && props.entry.linkLabel} fallback={<span />}>
                 <button
-                  onClick={() => openUrl(props.entry.linkUrl!)}
+                  onClick={() => openUrlSuppressingFocusLoss(props.entry.linkUrl!)}
                   class="flex items-center gap-1 text-xs text-interactive hover:underline"
                   data-testid="notification-detail-link"
                 >

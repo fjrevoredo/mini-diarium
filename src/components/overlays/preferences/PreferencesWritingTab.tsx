@@ -9,7 +9,7 @@ import PreferencesDailyHeadingsSection from './PreferencesDailyHeadingsSection';
 import PreferencesFontFamilyField from './PreferencesFontFamilyField';
 import { formatDateWithStyle, getTodayString } from '../../../lib/dates';
 import { getSpellcheckStatus } from '../../../lib/tauri';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrlSuppressingFocusLoss } from '../../../lib/dialog';
 
 const SPELLCHECK_SETUP_GUIDE = 'https://fenmark.app/docs/preferences/#spell-check-on-linux';
 
@@ -236,7 +236,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
           <button
             type="button"
             class="ml-7 text-xs text-blue-500 hover:underline focus:outline-none focus:ring-2 focus:ring-blue-500"
-            onClick={() => void openUrl(SPELLCHECK_SETUP_GUIDE)}
+            onClick={() => openUrlSuppressingFocusLoss(SPELLCHECK_SETUP_GUIDE)}
           >
             {t('prefs.writing.spellcheckDictionaryHelp')}
           </button>

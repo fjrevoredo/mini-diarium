@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { screen } from '@solidjs/testing-library';
 import { fireEvent } from '../../test/fire-event';
 import { renderWithI18n } from '../../test/i18n-test-utils';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import * as dialog from '../../lib/dialog';
 
 import * as notifState from '../../state/notifications';
 import * as uiState from '../../state/ui';
@@ -97,7 +97,8 @@ describe('NotificationsOverlay', () => {
     expect(uiState.isNotificationsOpen()).toBe(false);
   });
 
-  it('link button calls openUrl with the correct URL', () => {
+  it('link button opens the URL through the focus-loss guard', () => {
+    const openUrl = vi.spyOn(dialog, 'openUrlSuppressingFocusLoss').mockReturnValue(undefined);
     vi.spyOn(notifState, 'allNotifications').mockReturnValue([sampleEntry]);
     openOverlay();
     renderWithI18n(() => <NotificationsOverlay />);
