@@ -465,7 +465,7 @@ jobs:
             --field tag="$GITHUB_REF_NAME" \
             --field release_run_id="$GITHUB_RUN_ID"
 
-      # Best-effort: a missing snapshot can be added later by hand (benchmarks/CLAUDE.md).
+      # Best-effort: a missing snapshot can be added later by hand (benchmarks/AGENTS.md).
       - name: Trigger benchmark snapshot
         continue-on-error: true
         env:

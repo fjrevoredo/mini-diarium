@@ -378,7 +378,7 @@ diff-cover coverage/lcov.info --compare-branch=origin/main --fail-under=80
 - **Run it as a pre-push gate**, not every commit — full coverage runs are slow
 - **Surface uncovered new lines as `file:line`** so the fix is actionable, not just a percentage
 
-> Mini Diarium: `bun run coverage:diff` (`scripts/check-diff-coverage.mjs`) implements this gate dependency-free over both `coverage/lcov.info` and `src-tauri/lcov.info`; threshold defaults to 80 to match `codecov.yml`. See root `CLAUDE.md` Gotcha #6.
+> Mini Diarium: `bun run coverage:diff` (`scripts/check-diff-coverage.mjs`) implements this gate dependency-free over both `coverage/lcov.info` and `src-tauri/lcov.info`; threshold defaults to 80 to match `codecov.yml`. Details: [CI gate diagnosis skill](../../.agents/skills/ci-gate-diagnosis/SKILL.md).
 
 ---
 

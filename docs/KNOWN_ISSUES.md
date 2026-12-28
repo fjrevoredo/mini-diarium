@@ -36,7 +36,7 @@ Full-text search was originally a SQLite FTS5 table, removed in v0.2.0 (schema v
 
 Search was reintroduced as an in-memory scan: each query decrypts entries (via the same decrypt path used by export/stats), matches case- and accent-folded terms, and discards everything — no plaintext is ever written to disk. The tradeoff is that the scan is O(n) over all entries per query (debounced 500 ms on the client, capped at 200 results), which is acceptable for the personal-journal scale this app targets but is not a constant-time indexed lookup.
 
-The `// Search index hook:` comments in `db/queries/entries/{insert,update,delete}.rs` and `commands/import.rs` mark where a future encrypted index would plug in if performance ever demands it. See `src-tauri/CLAUDE.md` "Search" for the full design constraints.
+The `// Search index hook:` comments in `db/queries/entries/{insert,update,delete}.rs` and `commands/import.rs` mark where a future encrypted index would plug in if performance ever demands it. See `src-tauri/AGENTS.md` "Search" for the full design constraints.
 
 ---
 

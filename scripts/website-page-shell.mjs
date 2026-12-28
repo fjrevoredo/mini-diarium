@@ -1,5 +1,5 @@
 // The parts that all generated pages share. The hand-written pages have their own copy of the nav
-// and the footer: see "Navigation Consistency" in website/CLAUDE.md.
+// and the footer: see "Navigation Consistency" in website/AGENTS.md.
 import { escapeHtml } from './website-generator-utils.mjs';
 
 export const SITE_URL = 'https://fenmark.app';

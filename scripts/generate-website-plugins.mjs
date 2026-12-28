@@ -1,4 +1,4 @@
-// Writes the plugin catalog: `website/plugins/`. See "Plugin Catalog" in website/CLAUDE.md.
+// Writes the plugin catalog: `website/plugins/`. See "Plugin Catalog" in website/AGENTS.md.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

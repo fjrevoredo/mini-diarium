@@ -66,7 +66,7 @@ describe('Backup restore round trip', () => {
     await $('[data-testid="title-input"]').setValue(ENTRY_TITLE);
     const editor = await $('.ProseMirror');
     await editor.click();
-    // Stateful lane (e2e/CLAUDE.md gotcha 1) persists the journal across runs, so this date's
+    // Stateful lane (e2e/AGENTS.md gotcha 1) persists the journal across runs, so this date's
     // editor may already hold a previous run's restored body. click() does not guarantee the
     // cursor lands at the end of any existing text — on a non-empty paragraph it can land
     // mid-content, and typing there splices ENTRY_BODY into the middle of the old text instead
@@ -119,7 +119,7 @@ describe('Backup restore round trip', () => {
     // this WebView2/msedgedriver setup — confirmed empirically via the app's own write-audit
     // log (`useEntryPersistence.ts` `logWrite`): the debounced save fired with `titleLen=24`,
     // exactly `ENTRY_TITLE.length`, meaning the title signal never saw the clear and the write
-    // silently became a save instead of a delete (`e2e/CLAUDE.md` gotcha 6).
+    // silently became a save instead of a delete (`e2e/AGENTS.md` gotcha 6).
     //
     // The title is a plain `<input>`, so `Ctrl+A` + one `Backspace` is reliable and safe: two
     // distinct keystrokes, not a repeated key, so gotcha 5's WebKitGTK coalescing hazard (a
@@ -137,7 +137,7 @@ describe('Backup restore round trip', () => {
 
     await editor.click();
     // Read the current body text rather than assuming it's exactly ENTRY_BODY: the stateful
-    // E2E lane (e2e/CLAUDE.md gotcha 1) persists the journal across runs, so a second run's
+    // E2E lane (e2e/AGENTS.md gotcha 1) persists the journal across runs, so a second run's
     // browser.keys(ENTRY_BODY) above appends to whatever this date's editor already held
     // (e.g. a previous run's restored copy) instead of replacing it. Backspacing a fixed
     // ENTRY_BODY.length would then strip only the newly typed copy, leaving the entry

@@ -41,7 +41,7 @@ function run(command, description) {
 if (process.platform === 'darwin') {
   console.error(
     '[e2e] The E2E suite cannot run on macOS: tauri-driver supports only Windows and Linux.\n' +
-      '[e2e] Use Windows, Linux or CI. See e2e/CLAUDE.md.',
+      '[e2e] Use Windows, Linux or CI. See e2e/AGENTS.md.',
   );
   process.exit(1);
 }

@@ -20,19 +20,19 @@ Identify what kind of change this task made. The scope decides which checks belo
 | **Dependency update** (`package.json`, `Cargo.toml`, lockfiles) | Full test suite + type-check + lint |
 | **CI/build config** (`.github/`, `vite.config.ts`, `tauri.conf.json`) | Run the affected pipeline once (CI workflow or `bun run build`) |
 | **Build-tooling scripts** (`scripts/**`), or any new or moved test file | `test:scripts`, `check:test-runners` |
-| **Docs-only** (`*.md`, `docs/`, `CLAUDE.md`) | Proofread; verify any new links resolve |
+| **Docs-only** (`*.md`, `docs/`, `AGENTS.md`) | Proofread; verify any new links resolve |
 | **Refactor** (no behavior change) | All tests still pass |
 | **Website — visible change** (`website/css/`, `website/js/`, `website/*.html`, a generator's inline styles/markup in `scripts/generate-website-*.mjs`) | Screenshot verification — see the callout below |
 
 Anything not listed as Mandatory for your scope can be skipped. If the task crossed scopes (e.g. backend Rust change plus a CI workflow tweak), take the union of mandatory checks from each row.
 
-**Website visual rule**: a task touching website scope above is not complete until a real screenshot from the local Docker preview has been taken *and reviewed* — automated tests do not cover visual regressions or layout placement, and reasoning from CSS values on paper is not a substitute (a naive guess at where an element lands has repeatedly been wrong). See [`website/CLAUDE.md`](../../website/CLAUDE.md) → "Screenshot-Verifying a Visual Change" for the mechanics (build, `docker compose up`, `agent-browser`/`claude-in-chrome`, breakpoints, teardown).
+**Website visual rule**: a task touching website scope above is not complete until a real screenshot from the local Docker preview has been taken *and reviewed* — automated tests do not cover visual regressions or layout placement, and reasoning from CSS values on paper is not a substitute (a naive guess at where an element lands has repeatedly been wrong). See [`website/AGENTS.md`](../../website/AGENTS.md) → "Screenshot-Verifying a Visual Change" for the mechanics (build, `docker compose up`, `agent-browser`/`claude-in-chrome`, breakpoints, teardown).
 
 **E2E rule**: `bun run test:e2e:local` builds the release binary (minutes) and runs the full WebdriverIO suite (about 20 s on a 16-thread computer). Run it locally when ANY of these apply:
 - Scope is full-stack or dependency update
 - Change touches cross-layer user flows: auth, entry save/load, search, import/export
 - Change touches window/viewport code
-- Change uses `#[cfg(windows)]` or `#[cfg(target_os = "macos")]` (CI E2E runs Linux/WebKitGTK only — see [e2e/CLAUDE.md](../../e2e/CLAUDE.md))
+- Change uses `#[cfg(windows)]` or `#[cfg(target_os = "macos")]` (CI E2E runs Linux/WebKitGTK only — see [e2e/AGENTS.md](../../e2e/AGENTS.md))
 
 Otherwise, CI will run E2E on the PR; a green local E2E run is not required to report the task done.
 
@@ -94,7 +94,7 @@ cargo test --workspace
 
 If a previously-passing test now fails for an unrelated reason, surface it — do not silently disable it.
 
-- **Owner**: `package.json` `scripts` section for the canonical script names. [`scripts/pre-commit.js`](../../scripts/pre-commit.js) orchestrates the comprehensive local gate. Domain-specific extensions (E2E modes, benchmarks, frontend coverage workflow) live in each domain `CLAUDE.md`.
+- **Owner**: `package.json` `scripts` section for the canonical script names. [`scripts/pre-commit.js`](../../scripts/pre-commit.js) orchestrates the comprehensive local gate. Domain-specific extensions (E2E modes, benchmarks, frontend coverage workflow) live in each domain `AGENTS.md`.
 - **Coverage gate** (recommended before push): `bun run coverage:diff` mirrors the Codecov patch check. See [CI Best Practices → Coverage Gating](CI_BEST_PRACTICES.md#coverage-gating).
 
 ### 5. Verify formatting is clean

@@ -2,7 +2,7 @@
 //!
 //! Each platform file installs an engine-level request blocker that enforces the
 //! no-external-network policy as defense-in-depth alongside CSP and the JS init script.
-//! See the Network Isolation Defense-in-Depth Stack in `src-tauri/CLAUDE.md` for the
+//! See the Network Isolation Defense-in-Depth Stack in `src-tauri/AGENTS.md` for the
 //! full picture.
 
 #[cfg(target_os = "windows")]

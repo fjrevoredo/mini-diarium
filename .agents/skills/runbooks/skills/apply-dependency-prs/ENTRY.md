@@ -71,7 +71,7 @@ Dependabot PRs), apply each procedure in order: npm → cargo → actions.
   PR and let the Tauri upgrade dictate the new version**. See
   `procedures/cargo.md` for the full gotcha and the abort condition.
 - **Run the commands as written.** Only WSL over a Windows checkout needs a
-  prefix. See "Execution Environment" in the root `CLAUDE.md`.
+  prefix. See "Execution Environment" in the root `AGENTS.md`.
 
 ## Scope Boundaries
 

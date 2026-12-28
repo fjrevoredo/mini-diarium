@@ -61,6 +61,14 @@ The hook is intentionally fast (formatting only, scoped to staged files). The fu
 
 **Reinstall**: run `bun install` again, or `git config core.hooksPath .githooks` manually.
 
+## Skill Mirrors
+
+Canonical skills live in `.agents/skills/`. `scripts/sync-skills.js` (`bun run sync-skills`, also run by `bun install`) links them into `.claude/skills/` and `.pi/skills/`. Both mirrors are ignored by Git.
+
+- **`DRIFT` error:** a mirror entry is a real folder and differs from its source. Move the changes that you want into `.agents/skills/`, delete the mirror copy, and run the script again. A real folder with equal contents is changed into a link.
+- **A new Claude Code plugin that ships skills:** add its skill names to `PLUGIN_SKILLS` in the script, or each skill shows twice in Claude Code. The list applies only to `.claude/skills/`, because pi has no plugin system.
+- **Entries of the `runbooks` skill** load from `ENTRY.md` and are not top-level skills.
+
 ## Exit Codes
 
 - **0** - All checks passed

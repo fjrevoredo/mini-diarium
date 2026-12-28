@@ -1,7 +1,7 @@
 name: Benchmarks
 
 # Compares each push to master with the latest release, on the same machine.
-# Guide: benchmarks/CLAUDE.md
+# Guide: benchmarks/AGENTS.md
 
 permissions:
   contents: read

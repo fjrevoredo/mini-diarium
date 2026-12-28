@@ -477,7 +477,7 @@ After the refactor, keep or adapt those tests so the behavior remains pinned.
 
 The default E2E viewport is below the `lg` breakpoint. Sidebar and overlay visibility changes can make existing flows unreachable.
 
-- Do not remove or rename documented `data-testid` attributes without updating `e2e/CLAUDE.md`, `src/CLAUDE.md`, and affected specs.
+- Do not remove or rename documented `data-testid` attributes without updating `e2e/AGENTS.md`, `src/AGENTS.md`, and affected specs.
 - If a visibility default changes, audit `e2e/specs/` at the 800x660 clean-mode viewport.
 - Prefer accessible names and roles first; use `data-testid` for stable app-specific controls that are hard to select semantically.
 

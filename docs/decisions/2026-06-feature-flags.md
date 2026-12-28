@@ -89,7 +89,7 @@ The first concrete Tier 2 use case was the in-app menu migration (TODO-0062): St
 
 **Chosen implementation — a migration-free open-map store in its own localStorage key (`src/state/feature-flags.ts`).** This supersedes the earlier suggestion above to "add fields to the `Preferences` interface":
 
-- **Storage:** a dedicated `localStorage['feature-flags']` key holding an open `Record<string, boolean>`, separate from `localStorage['preferences']` (mirrors how theme keys live outside `preferences` — see `src/CLAUDE.md` Gotcha #7). It is **not** wiped by `resetPreferences` and **not** included in settings export; experimental flags are intentionally ephemeral.
+- **Storage:** a dedicated `localStorage['feature-flags']` key holding an open `Record<string, boolean>`, separate from `localStorage['preferences']` (mirrors how theme keys live outside `preferences` — see `src/AGENTS.md` Gotcha #7). It is **not** wiped by `resetPreferences` and **not** included in settings export; experimental flags are intentionally ephemeral.
 - **No migration, ever.** `loadFlags()` keeps only boolean-valued entries; unknown/retired keys are silently dropped on the next load, and absent flags fall back to a `DEFAULTS` map (typically `false`). Adding a flag = extend the `FeatureFlag` union, `DEFAULTS`, and the `FEATURE_FLAGS` registry (which pairs each flag with its label's i18n key and drives the Advanced-tab UI). Retiring one = delete from all three. This is the whole point: unlike `preferences.ts`, there is never a per-flag migration block to maintain when a flag is added or retired.
 - **API:** `isFeatureEnabled(flag)` (reactive read, so `<Show>` re-renders on toggle) and `setFeatureFlag(flag, enabled)` (updates the signal and persists). The runtime toggle lives in the Advanced preferences tab (unlocked-only).
 
@@ -132,7 +132,7 @@ To turn a flag **off for everyone** (e.g. reverting a premature enable), you don
 
 ## Worked Example
 
-`commands/search.rs` was the first use of Tier 1: it landed in-tree gated behind `#[cfg(feature = "experimental")]` / `<Show when={import.meta.env.VITE_EXPERIMENTAL}>` while the UI was unwired, then graduated to production once the search overlay was mounted (both gates removed in the same PR, and `experimental` is now an empty shell awaiting its next use). The `SearchResult` struct was never gated — it is the preserved interface contract (CLAUDE.md GOTCHA #1) and must always compile. The graduation pattern (gate lands → UI mounts → both gates move together in one PR) is the model for future Tier 1 features.
+`commands/search.rs` was the first use of Tier 1: it landed in-tree gated behind `#[cfg(feature = "experimental")]` / `<Show when={import.meta.env.VITE_EXPERIMENTAL}>` while the UI was unwired, then graduated to production once the search overlay was mounted (both gates removed in the same PR, and `experimental` is now an empty shell awaiting its next use). The `SearchResult` struct was never gated — it is the preserved interface contract (`src-tauri/AGENTS.md` "Search") and must always compile. The graduation pattern (gate lands → UI mounts → both gates move together in one PR) is the model for future Tier 1 features.
 
 ## Consequences
 

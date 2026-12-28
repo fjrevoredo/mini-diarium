@@ -42,7 +42,7 @@ async function waitForAppReady(): Promise<void> {
  * Wait until no element in the page matches `selector`.
  *
  * Use this after an action that closes a menu or a dialog, not
- * `$(selector).waitForExist({ reverse: true })` (`e2e/CLAUDE.md` gotcha 13).
+ * `$(selector).waitForExist({ reverse: true })` (`e2e/AGENTS.md` gotcha 13).
  */
 export async function waitForRemoved(selector: string, timeoutMsg: string): Promise<void> {
   await browser.waitUntil(
@@ -70,7 +70,7 @@ export async function connectToApp(): Promise<void> {
  * **Currently unused on purpose.** `inAppMenu` — the only flag that ever existed —
  * graduated in TODO-0065, leaving `src/state/feature-flags.ts` as dormant infra with
  * an empty flag union. This helper is kept alongside it because the reload gotcha it
- * encodes (see below, and `e2e/CLAUDE.md` gotcha #4) is expensive to rediscover and
+ * encodes (see below, and `e2e/AGENTS.md` gotcha #4) is expensive to rediscover and
  * applies to the next flag that lands.
  *
  * `src/state/feature-flags.ts` reads `localStorage['feature-flags']` once at

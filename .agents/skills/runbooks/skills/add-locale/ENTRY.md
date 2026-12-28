@@ -81,7 +81,7 @@ Without this step, the locale works in the UI but spellcheck silently finds no d
    `website/docs-src/07-preferences.md` for current exceptions, and record any new exception
    in both places with accurate warning guidance.
 
-`src-tauri/CLAUDE.md` Gotcha #9 is the canonical explanation of the WebKitGTK and dictionary
+`src-tauri/AGENTS.md` Gotcha #9 is the canonical explanation of the WebKitGTK and dictionary
 contract. Do not add a spellcheck dictionary for an unshipped locale unless the product decision
 also adds that UI locale.
 
