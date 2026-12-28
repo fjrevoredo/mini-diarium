@@ -24,6 +24,7 @@ import EditorToolbar from './EditorToolbar';
 import { isDocumentChange } from './editorUpdateGuard';
 import { AlignableImage } from './extensions/AlignableImage';
 import { BidiExtension } from './extensions/BidiExtension';
+import { CaretGapMask } from './extensions/CaretGapMask';
 import { TimestampMark } from './extensions/TimestampMark';
 import { AttachmentRef } from './extensions/AttachmentRef';
 import {
@@ -328,6 +329,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
         TextAlign.configure({ types: ['heading', 'paragraph', 'image'] }),
         BidiExtension,
         ReadOnlyGuard,
+        CaretGapMask,
         TimestampMark,
         LinkWithDialog,
         AttachmentRef.configure({

@@ -65,16 +65,6 @@ Every name users see changes to **Fenmark** and the website moves to `fenmark.ap
 
 ---
 
-## TODO-0008-01: Cursor is too tall after Shift+Enter (#118)
-
-Parent: [`TODO-0008: Cursor is too tall after Shift+Enter (#118)`](TODO.md)
-
-**Status (2026-12-24)**: A Pop!_OS user reported the same problem on v0.6.6 in issue #118, so it is not limited to macOS.
-
-the text caret (cursor) height becomes extra long starting on the second line, but only when inserting a soft line break with Shift+Enter (Enter alone works fine); macOS-only (v0.4.20); likely a `line-height` or `font-family` mismatch in ProseMirror's `<br>` handling introduced with new editor fonts in v0.4.20; audit soft-break styling in `src/styles/editor.css` and the `--editor-font-family` / `--editor-font-size` CSS custom properties
-
----
-
 ## TODO-0195-01: Export large journals to PDF
 
 Parent: [`TODO-0195: Export large journals to PDF`](TODO.md)
