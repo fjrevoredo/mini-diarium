@@ -1,0 +1,543 @@
+{
+ "schema": 1,
+ "suite": 1,
+ "measuredAt": "2026-12-28T00:10:41.252Z",
+ "runUrl": "https://github.com/fjrevoredo/mini-diarium/actions/runs/52192456999",
+ "runner": {
+  "os": "Ubuntu 26.04.1 LTS",
+  "cpu": "Intel(R) Xeon(R) 6975P-C",
+  "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc arch_perfmon rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq monitor vmx ssse3 fma cx16 pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves avx_vnni avx512_bf16 wbnoinvd ida arat vnmi avx512vbmi umip pku ospke waitpkg avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg tme avx512_vpopcntdq rdpid bus_lock_detect cldemote movdiri movdir64b md_clear serialize amx_bf16 avx512_fp16 amx_tile amx_int8 flush_l1d arch_capabilities"
+ },
+ "versions": {
+  "v0.10.1": {
+   "commit": "7c3b3b82bf9d2ecc5f3aa03cbc2e0c24adfad6a4",
+   "date": "2026-12-17T20:42:31+01:00",
+   "rust": "rustc 1.95.0 (59807616e 2026-04-14)"
+  },
+  "v0.10.0": {
+   "commit": "11e66f1daf8bf6f1b0e905c959197b37cb0a79ad",
+   "date": "2026-12-16T20:21:17+01:00",
+   "rust": "rustc 1.95.0 (59807616e 2026-04-14)"
+  },
+  "v0.11.0": {
+   "commit": "da4f002ba921349230fa7f35150c42bd8e06516e",
+   "date": "2026-12-26T18:48:40+01:00",
+   "rust": "rustc 1.95.0 (59807616e 2026-04-14)"
+  }
+ },
+ "metrics": {
+  "journal/unlock_password": {
+   "group": "alert",
+   "values": {
+    "v0.10.1": {
+     "median": 91174900,
+     "low": 90974600,
+     "high": 91463900
+    },
+    "v0.10.0": {
+     "median": 89489600,
+     "low": 89307500,
+     "high": 89663300
+    },
+    "v0.11.0": {
+     "median": 89335300,
+     "low": 89200700,
+     "high": 89956200
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 0.99562,
+     "passes": [
+      1.0258,
+      0.99562,
+      0.99382
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.99734,
+     "passes": [
+      1.0212,
+      0.99734,
+      0.99726
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "journal/open_device_key": {
+   "group": "alert",
+   "values": {
+    "v0.10.1": {
+     "median": 173252,
+     "low": 173019,
+     "high": 173408
+    },
+    "v0.10.0": {
+     "median": 172947,
+     "low": 172534,
+     "high": 173513
+    },
+    "v0.11.0": {
+     "median": 174410,
+     "low": 174079,
+     "high": 174774
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 1.0023,
+     "passes": [
+      1.0135,
+      0.98928,
+      1.0023
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.99332,
+     "passes": [
+      1.0067,
+      0.98764,
+      0.99332
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "entry/load_day": {
+   "group": "alert",
+   "values": {
+    "v0.10.1": {
+     "median": 5651.59,
+     "low": 5647.47,
+     "high": 5660.27
+    },
+    "v0.10.0": {
+     "median": 5628.49,
+     "low": 5626.37,
+     "high": 5633.25
+    },
+    "v0.11.0": {
+     "median": 5634.22,
+     "low": 5628.86,
+     "high": 5643.83
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 0.99742,
+     "passes": [
+      0.99742,
+      0.99637,
+      1.0045
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.99535,
+     "passes": [
+      1.0129,
+      0.99535,
+      0.99286
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "entry/save_text": {
+   "group": "alert",
+   "values": {
+    "v0.10.1": {
+     "median": 25107.6,
+     "low": 25066.7,
+     "high": 25157.7
+    },
+    "v0.10.0": {
+     "median": 24959.9,
+     "low": 24926.1,
+     "high": 24971.9
+    },
+    "v0.11.0": {
+     "median": 25450.5,
+     "low": 25412.4,
+     "high": 25469.7
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 1.0059,
+     "passes": [
+      1.0072,
+      0.99012,
+      1.0059
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.98648,
+     "passes": [
+      0.98728,
+      0.98629,
+      0.98648
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "entry/save_image": {
+   "group": "alert",
+   "values": {
+    "v0.10.1": {
+     "median": 3939360,
+     "low": 3934110,
+     "high": 3943050
+    },
+    "v0.10.0": {
+     "median": 3935070,
+     "low": 3927120,
+     "high": 3939440
+    },
+    "v0.11.0": {
+     "median": 3879740,
+     "low": 3877630,
+     "high": 3881470
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 1.0004,
+     "passes": [
+      1.0004,
+      1.0104,
+      1.0001
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.0153,
+     "passes": [
+      1.0178,
+      1.0153,
+      1.0143
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "calendar/dates": {
+   "group": "alert",
+   "values": {
+    "v0.10.1": {
+     "median": 574788,
+     "low": 574078,
+     "high": 575778
+    },
+    "v0.10.0": {
+     "median": 574261,
+     "low": 573227,
+     "high": 575233
+    },
+    "v0.11.0": {
+     "median": 560238,
+     "low": 558974,
+     "high": 561826
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 1.001,
+     "passes": [
+      0.99709,
+      1.0114,
+      1.001
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.0266,
+     "passes": [
+      1.0228,
+      1.0313,
+      1.0266
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "timeline/list": {
+   "group": "alert",
+   "values": {
+    "v0.10.1": {
+     "median": 3575110,
+     "low": 3572910,
+     "high": 3579010
+    },
+    "v0.10.0": {
+     "median": 3558590,
+     "low": 3555350,
+     "high": 3563160
+    },
+    "v0.11.0": {
+     "median": 3576990,
+     "low": 3573760,
+     "high": 3580220
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 1.0046,
+     "passes": [
+      1.0046,
+      0.99654,
+      1.0278
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.0033,
+     "passes": [
+      1.0033,
+      0.99585,
+      1.0182
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "search/all_match": {
+   "group": "alert",
+   "values": {
+    "v0.10.1": {
+     "median": 76936200,
+     "low": 76911100,
+     "high": 76965000
+    },
+    "v0.10.0": {
+     "median": 76934500,
+     "low": 76884800,
+     "high": 76974700
+    },
+    "v0.11.0": {
+     "median": 71997000,
+     "low": 71971500,
+     "high": 72071800
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 1,
+     "passes": [
+      1.0002,
+      0.9993,
+      1
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.0686,
+     "passes": [
+      1.0699,
+      1.0628,
+      1.0686
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "search/no_match": {
+   "group": "alert",
+   "values": {
+    "v0.10.1": {
+     "median": 78966700,
+     "low": 78924700,
+     "high": 78995300
+    },
+    "v0.10.0": {
+     "median": 78941200,
+     "low": 78930900,
+     "high": 78954400
+    },
+    "v0.11.0": {
+     "median": 78256900,
+     "low": 78230700,
+     "high": 78303000
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 1.0009,
+     "passes": [
+      1.0009,
+      1.0003,
+      1.0011
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.0092,
+     "passes": [
+      1.0115,
+      1.0091,
+      1.0092
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "backup/text": {
+   "group": "alert",
+   "bytes": 7688192,
+   "values": {
+    "v0.10.1": {
+     "median": 11799900,
+     "low": 11796100,
+     "high": 11808100
+    },
+    "v0.10.0": {
+     "median": 11901800,
+     "low": 11891400,
+     "high": 11913100
+    },
+    "v0.11.0": {
+     "median": 12543100,
+     "low": 12521400,
+     "high": 12556500
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 1.0005,
+     "passes": [
+      1.0039,
+      0.98654,
+      1.0005
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.95121,
+     "passes": [
+      0.95255,
+      0.93979,
+      0.95121
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "backup/images": {
+   "group": "alert",
+   "bytes": 67862528,
+   "values": {
+    "v0.10.1": {
+     "median": 96420500,
+     "low": 95100300,
+     "high": 96816000
+    },
+    "v0.10.0": {
+     "median": 96136000,
+     "low": 95799200,
+     "high": 97193600
+    },
+    "v0.11.0": {
+     "median": 70819800,
+     "low": 70217500,
+     "high": 72226800
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 1.0012,
+     "passes": [
+      1.015,
+      0.99187,
+      1.0012
+     ]
+    },
+    "v0.11.0": {
+     "median": 1.3629,
+     "passes": [
+      1.3629,
+      1.3464,
+      1.3986
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "crypto/encrypt_10k": {
+   "group": "alert",
+   "values": {
+    "v0.10.1": {
+     "median": 4271.1,
+     "low": 4268.46,
+     "high": 4277.68
+    },
+    "v0.10.0": {
+     "median": 4274.48,
+     "low": 4272.38,
+     "high": 4277.68
+    },
+    "v0.11.0": {
+     "median": 4291.04,
+     "low": 4287.85,
+     "high": 4294.37
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 0.9999,
+     "passes": [
+      0.99921,
+      1.0013,
+      0.9999
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.99583,
+     "passes": [
+      0.99648,
+      0.99583,
+      0.99475
+     ]
+    }
+   },
+   "noisy": false
+  },
+  "crypto/decrypt_10k": {
+   "group": "alert",
+   "values": {
+    "v0.10.1": {
+     "median": 3898.42,
+     "low": 3895.59,
+     "high": 3901.43
+    },
+    "v0.10.0": {
+     "median": 3901.22,
+     "low": 3899.86,
+     "high": 3904.14
+    },
+    "v0.11.0": {
+     "median": 3906.28,
+     "low": 3903.99,
+     "high": 3911.57
+    }
+   },
+   "ratios": {
+    "v0.10.0": {
+     "median": 0.99991,
+     "passes": [
+      1.0001,
+      0.99991,
+      0.99928
+     ]
+    },
+    "v0.11.0": {
+     "median": 0.99788,
+     "passes": [
+      0.99788,
+      1.0006,
+      0.99719
+     ]
+    }
+   },
+   "noisy": false
+  }
+ },
+ "version": "v0.10.1",
+ "anchor": "v0.11.0",
+ "previous": "v0.10.0",
+ "frontend": null
+}
