@@ -86,7 +86,7 @@ Each attached file can have up to 20 MB, because Fenmark encrypts it as one bloc
 #### KI-23: The cursor can be too tall on macOS and Linux
 **Status:** Fixed for normal text (TODO-0008, [#118](https://github.com/fjrevoredo/mini-diarium/issues/118)). The rest waits for [WebKit bug 249621](https://bugs.webkit.org/show_bug.cgi?id=249621)
 
-The web engine of macOS and Linux draws the text cursor too tall from the second line of a paragraph on. Fenmark hides the extra part. The cursor can still be too tall next to larger text, at some line wraps, while you use an input method (IME), and for a moment after two or more Shift+Enter in a row. The text is not affected. The fix is not yet tested on Linux.
+The web engine of macOS and Linux draws the text cursor too tall from the second line of a paragraph on. Fenmark hides the extra part. The cursor can still be too tall next to larger text, at some line wraps, while you use an input method (IME), and for a moment after two or more Shift+Enter in a row. The text is not affected.
 
 ### Search, import and export
 
