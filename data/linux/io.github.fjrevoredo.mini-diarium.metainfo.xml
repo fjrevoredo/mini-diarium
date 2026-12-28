@@ -4,21 +4,21 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <name>Fenmark</name>
-  <summary>An encrypted, local-first desktop journal</summary>
+  <summary>Keep an encrypted diary</summary>
   <description>
     <p>
-      Fenmark (formerly Mini Diarium) is a private journaling app for your desktop. All diary
-      entries are encrypted with AES-256-GCM at rest — plaintext never touches disk. Your journal
-      stays entirely on your machine: no cloud sync, no network connections, no telemetry.
+      Fenmark (formerly Mini Diarium) is a private journal for your desktop. It encrypts the
+      titles and text of your entries, your images, and your attachments with AES-256-GCM before
+      it saves them to the journal file. Fenmark has no account, no cloud sync, and no telemetry,
+      and the app makes no network connections.
     </p>
     <p>Features include:</p>
     <ul>
-      <li>AES-256-GCM encryption for all entries</li>
       <li>Multiple journals with independent passwords</li>
       <li>Rich-text editor (bold, italic, headings, lists, images)</li>
       <li>Calendar navigation and entry browsing</li>
       <li>Import from Mini Diary, Day One, and jrnl formats</li>
-      <li>Export to JSON and Markdown</li>
+      <li>Export to JSON, Markdown, and PDF (exported files are not encrypted)</li>
       <li>Auto-lock on idle or OS screen lock</li>
       <li>Key-file authentication as an alternative to passwords</li>
     </ul>
@@ -58,15 +58,48 @@
     <!-- New release entries are prepended here by bump-version.sh -->
     <release version="0.12.0" date="2026-12-28">
       <url type="details">https://github.com/fjrevoredo/mini-diarium/releases/tag/v0.12.0</url>
+      <description>
+        <p>
+          Fenmark 0.12.0 can export entries by tag and by single days, and adds an
+          anonymous way to send feedback. It also gives each entry its own undo history,
+          corrects the height of the text cursor on macOS and Linux, and makes it safer
+          to create, move, and reset a journal.
+        </p>
+      </description>
     </release>
     <release version="0.11.0" date="2026-12-26">
       <url type="details">https://github.com/fjrevoredo/mini-diarium/releases/tag/v0.11.0</url>
+      <description>
+        <p>
+          Fenmark 0.11.0 imports and exports files of any size, adds a Plugins screen
+          and a public catalog of reviewed plugins, and can keep your backups in a
+          folder that you select. It can also turn a backup file into a new journal,
+          keeps tags when you import, and tells you when the drive of a journal is
+          missing.
+        </p>
+      </description>
     </release>
     <release version="0.10.1" date="2026-12-17">
       <url type="details">https://github.com/fjrevoredo/mini-diarium/releases/tag/v0.10.1</url>
+      <description>
+        <p>
+          Fenmark 0.10.1 replaces the Linux AppImage of 0.10.0, which did not open
+          because it contained a build tool in place of the app. Nothing else in the app
+          changes.
+        </p>
+      </description>
     </release>
     <release version="0.10.0" date="2026-12-16">
       <url type="details">https://github.com/fjrevoredo/mini-diarium/releases/tag/v0.10.0</url>
+      <description>
+        <p>
+          Fenmark 0.10.0 adds daily headings: save the topics you write about every day,
+          then insert them from the toolbar or with a keyboard shortcut. It also
+          protects unsaved text better when you close the app, switch entries, or lock
+          the journal, and it updates your journal to a format that older versions
+          cannot open.
+        </p>
+      </description>
     </release>
     <release version="0.9.0" date="2026-12-01">
       <url type="details">https://github.com/fjrevoredo/mini-diarium/releases/tag/v0.9.0</url>
