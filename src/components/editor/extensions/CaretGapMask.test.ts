@@ -177,14 +177,30 @@ describe('CaretGapMask', () => {
     expect(mask()!.hidden).toBe(false);
   });
 
-  it('is hidden during IME composition', () => {
+  it('is hidden during IME composition', async () => {
     const instance = createEditor();
     const composing = vi.spyOn(instance.view, 'composing', 'get').mockReturnValue(true);
     instance.view.dom.dispatchEvent(new CompositionEvent('compositionstart'));
     expect(mask()!.hidden).toBe(true);
     composing.mockReturnValue(false);
     instance.view.dom.dispatchEvent(new CompositionEvent('compositionend'));
+    await Promise.resolve();
     expect(mask()!.hidden).toBe(false);
+  });
+
+  it('measures after ProseMirror has read the text of a composition', async () => {
+    const instance = createEditor();
+    const coords = vi.mocked(instance.view.coordsAtPos);
+    coords.mockClear();
+    instance.view.dom.dispatchEvent(new CompositionEvent('compositionend'));
+    expect(coords).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(coords).toHaveBeenCalledOnce();
+
+    instance.view.dom.dispatchEvent(new CompositionEvent('compositionend'));
+    instance.destroy();
+    await Promise.resolve();
+    expect(coords).toHaveBeenCalledOnce();
   });
 
   it('follows layout changes without a transaction', () => {

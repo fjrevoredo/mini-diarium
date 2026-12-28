@@ -109,9 +109,13 @@ class CaretGapMaskView {
     this.mask.hidden = true;
     this.resizeObserver.observe(view.dom);
     const { signal } = this.listeners;
-    for (const event of ['focus', 'blur', 'compositionstart', 'compositionend']) {
+    for (const event of ['focus', 'blur', 'compositionstart']) {
       view.dom.addEventListener(event, this.reposition, { signal });
     }
+    // ProseMirror reads the committed text in a microtask. Before that, its positions can be
+    // outside the text in the DOM, and coordsAtPos throws.
+    const afterFlush = () => queueMicrotask(() => !signal.aborted && this.update());
+    view.dom.addEventListener('compositionend', afterFlush, { signal });
     // A picture can move the text without a new size of the editor, which has a minimum height.
     view.dom.addEventListener('load', this.reposition, { capture: true, signal });
     document.fonts.addEventListener('loadingdone', this.reposition, { signal });
