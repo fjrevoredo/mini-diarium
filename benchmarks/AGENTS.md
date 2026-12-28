@@ -43,7 +43,7 @@ A slowdown above 25% on `master` gives a comment on the commit and a warning in 
 |---|---|
 | `releases/vX.Y.Z.json` | Snapshot of one release. **Permanent: never overwrite or edit it** |
 | `releases/index.json` | List of the snapshots |
-| `master.json` | The newest 500 runs of `master` |
+| `master.json` | The newest 3,000 runs of `master`, about five years |
 | `sizes.json` | Installer sizes of all releases, made again from the GitHub API with each snapshot |
 | `data.js`, `legacy/` | Results of the old suite, until December 2026, frozen. Shown in the tab "Legacy" |
 

@@ -2,7 +2,7 @@
 
 ## Metadata
 
-- Plan Status: IN PROGRESS
+- Plan Status: COMPLETED
 - Plan Format: manual-planning v2.1.1
 - Template: milestoned
 - Tracking: tracked
@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-27 22:13 UTC
-- State: PR 456 is merged. The branch is rebased on it, and all local checks pass. Two benchmark runs on master prove the repair (Task 1.3). The PR of feat/benchmark-snapshots is open.
-- Green / Red: pre-commit 17/17 after the rebase
-- Next runnable: 1.3, 4.6
-- Live environment: worktree D:/Repos/scratch/fenmark-gh-pages; scratch D:/Repos/scratch/fenmark-bench-salvage and fenmark-bench-harness
-- Next IDs: Task 1.4; DEC-004
+- Updated: 2026-12-28 00:46 UTC
+- State: All tasks are complete. The live page has 13 releases and two master comparisons. Open check: the automatic snapshot at the next release (Task 4.2).
+- Green / Red: pre-commit 17/17 on 2026-12-28
+- Next runnable: none
+- Live environment: none
+- Next IDs: Task 5.3; DEC-005
 - Risks: The automatic start from release.yml is visible only at the next release
-- Stop: gate — The maintainer merges the PR of feat/benchmark-snapshots. Then check the first master run and start the snapshots for v0.7.0 to v0.11.0
+- Stop: done
 
 ## Context For A Clean Session
 
@@ -77,7 +77,7 @@ Each file has `schema: 1`. Times are in nanoseconds, sizes in bytes.
 | --- | --- | --- |
 | `releases/vX.Y.Z.json` | `version`, `suite`, `measuredAt`, `runUrl`, `runner { os, cpu, flags }`, `anchor`, `previous` (or `null`), `versions { <version>: { commit, date, rust } }`, `frontend { js, css }` (or `null`), `metrics { <name>: { group, bytes?, values { <version>: { median, low, high } }, ratios { <version>: { median, passes[3] } }, noisy } }` | Release workflow, one time only |
 | `releases/index.json` | Sorted list of the versions that have a snapshot. Always made again from the folder | Release workflow |
-| `master.json` | `runs[]`, newest last: `commit`, `date`, `runUrl`, `cpu`, `release`, `metrics { <name>: { median, ratio, noisy, alert } }`. Only the newest 500 runs stay | `master` workflow |
+| `master.json` | `runs[]`, newest last: `commit`, `date`, `runUrl`, `cpu`, `release`, `metrics { <name>: { median, ratio, noisy, alert } }`. Only the newest 3,000 runs stay (DEC-004) | `master` workflow |
 | `sizes.json` | `releases { <version>: { <asset name>: bytes } }`. Always made again for **all** releases from the GitHub API | Release workflow |
 
 A key in `ratios` is the other version (the previous release or the anchor). A ratio is measured version / other version, so a value above 1 means that the measured version is slower.
@@ -125,7 +125,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 ### Milestone 1: Repair And Rescue
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Stop the data loss, and save the old results before the logs expire.
 - Exit Criteria: `data.js` on `gh-pages` has the recovered results, and a new `master` run publishes 27 results.
 
@@ -174,7 +174,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 ### Milestone 2: New Suite
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: One suite that measures user actions and also compiles in old releases.
 - Exit Criteria: All supported metrics run for the current code, v0.7.0, v0.9.0, v0.10.1 and v0.11.0.
 
@@ -225,7 +225,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 ### Milestone 3: Pair Script And Proof
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Prove that the method meets R4 on the hosted runners before anything is published.
 - Exit Criteria: The A/A result is recorded, and each metric is marked as "alert" or "information only".
 
@@ -285,7 +285,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 ### Milestone 4: Publication
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Automatic snapshots, `master` comparison and a page that shows both.
 - Exit Criteria: All 13 releases have a snapshot on the live page, and a `master` push adds a comparison.
 
@@ -370,7 +370,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 4.6: Merge and backfill
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 1.3, 4.5
 - Objective: The live page shows 13 releases.
 - Steps:
@@ -384,13 +384,13 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 ### Milestone 5: Cleanup And Final Verification
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Purpose: Ensure the repository contains only intentional final artifacts and the complete change is verified.
 - Exit Criteria: Intermediate artifacts are removed, the `## Pre-flight Checks` list passes, all final verification passes, and the plan status is COMPLETED.
 
 #### Task 5.1: Cleanup Intermediate Artifacts
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 4.6
 - Objective: Remove artifacts created only to support implementation.
 - Steps:
@@ -402,7 +402,7 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 #### Task 5.2: Final Verification
 
-- Status: TO BE DONE
+- Status: COMPLETED
 - Depends On: 5.1
 - Objective: Validate the integrated change after cleanup.
 - Steps:
@@ -421,12 +421,12 @@ None. D1 to D6 were answered with "yes to all" on 2026-12-27.
 
 ## Pre-flight Checks
 
-- [ ] `bun run pre-commit`
-- [ ] `cargo test --workspace`
-- [ ] `cargo clippy --workspace --all-targets -- -D warnings`
-- [ ] `bun run test:scripts`
-- [ ] `cargo bench -p fenmark-bench -- --list` shows 14 names
-- [ ] `bun run bench` runs only files in `src/`
+- [x] `bun run pre-commit`
+- [x] `cargo test --workspace`
+- [x] `cargo clippy --workspace --all-targets -- -D warnings`
+- [x] `bun run test:scripts`
+- [x] `cargo bench -p fenmark-bench -- --list` shows 14 names
+- [x] `bun run bench` runs only files in `src/`
 
 ## Decision Log
 
@@ -457,6 +457,13 @@ No entries yet. The first ID is DEC-001.
 - Task: 4.2
 - Decision: The workflows, the page and the removal of the old suite are committed before Tasks 1.3 and 3.2 are finished. The branch is rebased after Task 1.3, and Task 3.2 can change the metric groups.
 - Rationale: Tasks 1.3 and 3.2 wait for a push approval. Nothing of the later tasks depends on their result except the groups.
+
+### DEC-004 — 3,000 runs of master
+
+- Date: 2026-12-28
+- Task: 5.1
+- Decision: master.json keeps 3,000 runs instead of 500, and the page can show 1 year or all runs.
+- Rationale: The maintainer asked for about five years. A simulated file has 4 to 6 MB, about 0.5 MB compressed.
 
 ## Final Verification
 

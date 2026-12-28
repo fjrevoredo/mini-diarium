@@ -93,6 +93,19 @@ blocked: the person who requested the importer (TODO-0183) must first agree to a
 
 ---
 
+## TODO-0215-01: Find why search became about 20% slower in v0.7.5
+
+Parent: [`TODO-0215: Find why search became about 20% slower in v0.7.5`](TODO.md)
+
+**Source**: the release snapshots on the [benchmark page](https://fjrevoredo.github.io/mini-diarium/benchmarks/) (2026-12-28).
+
+- v0.7.5 against v0.7.4 on the same machine: `search/no_match` 1.211, `search/all_match` 1.193. Neither value is noisy. Every other release step of `search/no_match` is within 3%.
+- Later releases did not win it back for `search/no_match`. `search/all_match` became 6% faster in v0.11.0.
+- Between the two tags, `crates/mini-diarium-core/src/search/`, the crypto sources and the versions in `Cargo.lock` are identical. So a different layout or inlining of the compiled code is a possible cause. It is not proved.
+- First step: run `scripts/benchmark-pair.mjs` between commits of `v0.7.4..v0.7.5` (`git bisect`). Then compare the machine code of the search loop.
+
+---
+
 ## TODO-0213-01: Keep the last pixels of rows and the calendar clear of the Linux scrollbar
 
 Parent: [`TODO-0213: Keep the last pixels of rows and the calendar clear of the Linux scrollbar`](TODO.md)

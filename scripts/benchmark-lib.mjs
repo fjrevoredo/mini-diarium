@@ -16,7 +16,7 @@ export const PASSES = 3;
 export const NOISE_LIMIT = 1.1;
 /** A slowdown above this ratio gives an alert on master. It never fails the job. */
 export const ALERT_LIMIT = 1.25;
-export const MASTER_RUNS_KEPT = 500;
+export const MASTER_RUNS_KEPT = 3000;
 
 /**
  * The only list of the benchmarks in crates/fenmark-bench.
