@@ -34,7 +34,7 @@ Template:
 
 # Versions
 
-## [0.12.0] - Unreleased
+## [0.12.0] - 28-12-2026
 
 ### Added
 
@@ -54,15 +54,16 @@ Template:
 ### Fixed
 
 - **Tag Manager buttons work with the mouse on Linux** (TODO-0212, [#453](https://github.com/fjrevoredo/mini-diarium/issues/453)): When the tag list was long enough to scroll, the scrollbar covered the × and took the click, so the mouse could not delete a tag. The scrollbar now has its own space beside the buttons. The × is larger, and screen readers announce which tag it deletes. **Remove** in a long journal list had the same problem at its right edge and is fixed too.
+- **Cursor height on macOS and Linux** (TODO-0008, [#118](https://github.com/fjrevoredo/mini-diarium/issues/118)): From the second line of a paragraph, the text cursor was much taller than the text. In normal text, it now has the height of the text on every line. It can still be tall next to larger text and while you use an input method (IME).
 - **Links no longer lock the journal after a short look at the browser** (TODO-0216): With **Lock when the window loses focus** on, a link in a notification, the About screen, the tour, or Preferences locked the journal after 3 seconds in the browser. These links now give the same extra time as the links in Send feedback, normally about 6 seconds in total. The journal still locks if you stay in the browser.
 - **Complete focus outline in dialogs**: The outline of a selected button or link was cut off at the left edge of the plugins, backups, backup entries, and notification detail dialogs. In the last two, it is now also complete at the top and bottom edges.
-- **Undo/Redo isolated per entry**: Navigating between entries, opening two blank days, or reloading/restoring an entry now resets ProseMirror history and selection via a monotonic document generation, preventing Ctrl+Z from overwriting an entry with another entry's text while preserving draft undo history on first-save ID assignment and blocking undo on locked entries.
-- **Configuration transactions serialized and fail-closed**: All `config.json` writers now serialize under a per-directory transaction lock and refuse to overwrite unreadable, malformed, or missing configurations with defaults, preserving journal registrations, local device keys, and external backup selections under transient read faults or concurrent updates.
-- **Crash-recoverable local-only journal creation**: Local-only creation now stages and verifies the encrypted database privately, persists the device key and pending-creation marker atomically, publishes without replacing competing files, and reconciles interrupted attempts on restart without leaving zero-byte databases or discarding keys.
-- **Journal reset and directory move bound to confirmed identity**: Reset and move capture the initiating session, registration, and file identity before confirmation dialogs, keep job admission closed through completion, and make moves crash-recoverable with private staging, SHA-256 verification, no-replace publication, and durable config commit before retiring originals (TODO-0176).
-- **PDF export stops on lock and checks protected file identities**: PDF export now selects the destination first, flushes pending edits, binds rendering and off-event-thread staged publication to a backend job token invalidated on lock/switch, immediately removes the decrypted print layer on lock, and checks OS file identities (volume/file ID on Windows, device/inode on Unix) for PDF and attachment destinations (TODO-0138).
-- **Deferred image, Markdown, and tag completions guarded**: Delayed image pastes/drops, Markdown imports, and tag operations capture `(editorSession, documentGeneration)` and drop stale completions or errors; backend tag writes validate the initiating editor session.
-- **OS auto-lock cancels active search before waiting on the database**: Search admission closes and active scans cancel before OS auto-lock acquires the database guard, keeping the flush-before-lock window available for pending edits.
+- **Undo stays in its entry**: After you moved to another entry, Ctrl+Z could replace its text with text from the entry before. Each entry now has its own undo history.
+- **Safer settings file**: If Fenmark cannot read its settings file, it no longer replaces it with default settings. Your list of journals, the device keys, and the backup folders stay as they are.
+- **Safer creation of local-only journals**: If Fenmark stops while it creates a journal without a password, it now repairs this at the next start. The attempt leaves no empty journal and loses no key.
+- **Safer reset and move of a journal** (TODO-0176): Both now change only the journal that you confirmed. If a move is interrupted, Fenmark recovers it at the next start. It removes the original only after it has checked the copy.
+- **PDF export stops when the journal locks** (TODO-0138): Fenmark also removes the readable print layout at once. A PDF or a saved attachment can no longer overwrite a file that the journal uses.
+- **Late results no longer reach the wrong entry**: If you move to another entry before a picture, a Markdown import, or a tag change is finished, the other entry does not change.
+- **Auto-lock does not wait for a search**: When the system locks the journal, a running search stops first. This leaves the time to save your last edits.
 - **Failed backups are always shown** (TODO-0205): If Fenmark could read the backup folder but not write to it, **Preferences → Backups** still said that backups work or will start. This happened with a read-only or full folder, and on Flatpak with a journal outside the sandbox. The panel now shows the last failure, also after a restart and on the unlock screen, until a backup works again.
 
 ### Internal
@@ -105,7 +106,6 @@ Template:
 
 - **A missing drive does not look like a lost journal** (TODO-0202): If the drive or folder of a journal was not available, Fenmark showed the screen to create a new journal, or looked in its own data folder. It now says that the location is not reachable or that the file is missing, shows the path, and tells you what to do. The screen to create a journal appears only when you ask for it. If the file comes back while you create a journal, for example from a sync app, Fenmark stops and does not change it.
 - **Warning before the key of a local-only journal is deleted** (TODO-0203): The key of a local-only journal is saved only with its list entry. The Remove dialog said only that the file stays, but without the key nothing can open the file or its backups. The dialog now warns you and removes the journal only after you confirm.
-- **Cursor height on macOS and Linux** (TODO-0008, [#118](https://github.com/fjrevoredo/mini-diarium/issues/118)): From the second line of a paragraph, the text cursor was much taller than the text. In normal text, it now has the height of the text on every line. It can still be tall next to larger text and while you use an input method (IME).
 - **No false fonts from an exFAT drive on macOS**: If you started Fenmark from an exFAT drive, the font list could contain names that start with `._`. macOS makes these extra files on such drives. The new Plugins screen and the backup folder that you select ignore them too.
 - **Open the backups folder and the plugins folder on Flatpak** (TODO-0177): The sandbox blocked the call to the file manager. Fenmark now asks the desktop portal to open the folder, which needs no new permission.
 - **Old journals outside the Flatpak sandbox open again**: If you added such a journal as a file before version 0.6.6 and last used it with 0.9.0 or older, versions 0.10.0 and 0.10.1 could not unlock it, because they could not make the backup before the database update. That backup now goes to the app data folder. Fenmark still cannot make the normal backups of such a journal, so make your own copies.

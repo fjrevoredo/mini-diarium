@@ -12,6 +12,17 @@
       "linkLabel": "Open the survey"
     },
     {
+      "id": "v0.12.0-release",
+      "type": "release",
+      "version": "0.12.0",
+      "title": "What's new in 0.12.0",
+      "summary": "Fenmark 0.12.0 can export entries by tag and by single days, and adds an anonymous way to send feedback. It also gives each entry its own undo history, corrects the height of the text cursor on macOS and Linux, and makes it safer to create, move, and reset a journal.",
+      "body": "Fenmark 0.12.0 can export entries by tag and by single days, and adds an anonymous way to send feedback. It also gives each entry its own undo history, corrects the height of the text cursor on macOS and Linux, and makes it safer to create, move, and reset a journal.",
+      "date": "2026-12-28",
+      "linkUrl": "https://github.com/fjrevoredo/mini-diarium/releases/tag/v0.12.0",
+      "linkLabel": "Full release notes"
+    },
+    {
       "id": "v0.11.0-release",
       "type": "release",
       "version": "0.11.0",
