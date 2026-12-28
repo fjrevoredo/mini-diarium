@@ -19,14 +19,14 @@ Written by `plan-status.py resume`; do not edit by hand. Restart prompt: "Contin
 its Resume block". Stop: done | ask | gate | question | context | limit.
 -->
 
-- Updated: 2026-12-28 16:59 UTC
-- State: Tasks 1-7 done; 0.12.0 is released; survey announced in GitHub Discussions
+- Updated: 2026-12-28 17:12 UTC
+- State: Tasks 1-8 done; the survey is public and announced
 - Green / Red: not recorded
-- Next runnable: 8
+- Next runnable: 9
 - Live environment: none
 - Next IDs: Task 11; DEC-002
 - Risks: none
-- Stop: gate — Task 8: send the newsletter
+- Stop: ask — Task 9: cleanup
 
 ## Context For A Clean Session
 
@@ -197,7 +197,7 @@ None.
 
 ### Task 8: Publish and announce
 
-- Status: IN PROGRESS
+- Status: COMPLETED
 - Depends On: 7
 - Objective: The survey is public in all agreed channels.
 - Steps:
@@ -206,7 +206,7 @@ None.
   3. Publish each text only after the maintainer approves it.
 - Validation: `/survey` returns 302 to `/feedback/`, and both form links open without an account.
 - Notes: Between the public release and the deploy, the link in the new app returns 404. The runbook deploys immediately after it verifies the release.
-  Result so far: `/survey` gives 302 to `/feedback/` on fenmark.app, and `/feedback/` and `/privacy/` show the new text (2026-12-28). The survey is announced in [GitHub Discussions](https://github.com/fjrevoredo/mini-diarium/discussions/468). Open: the newsletter.
+  Result: `/survey` gives 302 to `/feedback/` on fenmark.app, and `/feedback/` and `/privacy/` show the new text (2026-12-28). The survey is announced in [GitHub Discussions](https://github.com/fjrevoredo/mini-diarium/discussions/468). The newsletter "What do you think of Fenmark?" went to 16 subscribers.
 
 ### Task 9: Cleanup Intermediate Artifacts
 
