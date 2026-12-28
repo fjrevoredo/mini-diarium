@@ -386,8 +386,13 @@ export default function ExportOverlay(props: ExportOverlayProps) {
               </Dialog.CloseButton>
             </div>
 
-            {/* Only the fields scroll: the result and the buttons stay visible in a small window. */}
-            <div data-testid="export-fields" class="-mx-6 min-h-0 flex-1 overflow-y-auto px-6">
+            {/* Only the fields scroll: the result and the buttons stay visible in a small window.
+                The outer margin keeps space below the fields at each scroll position. The inner
+                padding keeps the focus outline of the last field complete. */}
+            <div
+              data-testid="export-fields"
+              class="-mx-6 mb-3 min-h-0 flex-1 overflow-y-auto px-6 pb-1"
+            >
               <Dialog.Description class="text-sm text-secondary mb-6">
                 {t('export.description')}
               </Dialog.Description>

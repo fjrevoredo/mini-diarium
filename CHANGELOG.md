@@ -36,6 +36,10 @@ Template:
 
 ## [Unreleased]
 
+### Fixed
+
+- **Space above the export result**: In a small window, the error or success message in the export dialog touched the text above it. There is now always space between them.
+
 ### Internal
 
 - **Fewer DNS lookups in the Flatpak source generator**: `flatpak/generate-node-sources.mjs` opened at least one connection for each package that was missing from the npm cache, because its HEAD requests left no reusable connection. One run could exceed the rate limit of a local DNS server. The script now uses only GET and shares its connections.

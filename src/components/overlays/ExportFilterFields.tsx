@@ -61,7 +61,7 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
 
   return (
     <>
-      <div class="mb-4">
+      <div>
         <label for="export-filter" class="block text-sm font-medium text-secondary mb-2">
           {t('export.filterModeLabel')}
         </label>
@@ -164,7 +164,7 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
 
       <Show when={allTags().length > 0}>
         <fieldset
-          class="mb-6 min-w-0"
+          class="mt-4 min-w-0"
           data-testid="export-tags"
           aria-describedby="export-tags-hint"
           disabled={props.disabled}
