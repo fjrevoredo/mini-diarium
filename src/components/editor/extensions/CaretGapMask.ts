@@ -34,24 +34,21 @@ export function caretGap(
   const middle = (caret.top + caret.bottom) / 2;
   const nextToCaret = (box: Box) =>
     box.right > caret.left - MASK_WIDTH / 2 && box.left < caret.left + MASK_WIDTH / 2;
-  let lineAbove = -Infinity;
-  let bottom = caret.top;
-  for (const box of leaves) {
-    if (box.bottom <= middle) lineAbove = Math.max(lineAbove, box.bottom);
-    else if (box.top < middle && nextToCaret(box)) bottom = Math.min(bottom, box.top);
-  }
+  const isAbove = (box: Box) => box.bottom <= middle;
+  const isOnCaretLine = (box: Box) => !isAbove(box) && box.top < middle;
+
+  const lineAbove = Math.max(-Infinity, ...leaves.filter(isAbove).map((box) => box.bottom));
+  const paddingAbove = inlines.filter(
+    (box) => isAbove(box) && box.bottom > lineAbove && nextToCaret(box),
+  );
+  const atCaret = [...leaves, ...inlines].filter((box) => isOnCaretLine(box) && nextToCaret(box));
+
   // WebKit truncates the start of the caret to a full CSS pixel from the top of the block
   // (computeCaretRectForLinePosition). Without this, a row of the caret stays visible above the
   // strip. The small addition absorbs the float error of the client rects.
-  let top = blockTop + Math.floor(lineAbove - blockTop + 0.01);
-  for (const box of inlines) {
-    if (!nextToCaret(box)) continue;
-    if (box.bottom > middle) {
-      if (box.top < middle) bottom = Math.min(bottom, box.top);
-    } else if (box.bottom > lineAbove) {
-      top = Math.max(top, box.bottom);
-    }
-  }
+  const caretStart = blockTop + Math.floor(lineAbove - blockTop + 0.01);
+  const top = Math.max(caretStart, ...paddingAbove.map((box) => box.bottom));
+  const bottom = Math.min(caret.top, ...atCaret.map((box) => box.top));
   return Number.isFinite(top) && bottom > top ? { top, height: bottom - top } : null;
 }
 
