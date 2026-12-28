@@ -159,9 +159,7 @@ See [Backend guide](src-tauri/CLAUDE.md) for the full auth architecture and per-
 
 ## Known Issues / Technical Debt
 
-- **Frontend test coverage is still incomplete**: coverage has improved substantially, but `Calendar.tsx`, `Sidebar.tsx`, most overlays, and broader editor workflows still lack direct tests.
-- **No Tauri integration tests**: All backend tests use direct DB connections, not the Tauri command layer.
-- **No error boundary components**: Unhandled errors in components crash the app.
+The canonical list is [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md): user-visible limitations (`KI-*`), architectural tradeoffs (`AT-*`) and technical debt (`TD-*`). When you fix or find one, update that file in the same task. Remove a fixed entry and do not use its ID again.
 
 ## Agent Workflow Rules
 

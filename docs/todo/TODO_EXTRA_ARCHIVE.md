@@ -4,6 +4,16 @@ Detail sections of closed items, moved out of [`TODO_EXTRA.md`](TODO_EXTRA.md). 
 
 ---
 
+## TODO-0138-01: Protect `config.json` from a save through a hard link
+
+Parent: [`TODO-0138: Protect config.json from a save through a hard link`](TODO_ARCHIVE.md)
+
+**Status (2026-12-24)**: The function moved to `src-tauri/src/commands/destination.rs`. It now refuses every existing SQLite file by content, so a hard link to the journal itself is covered. `config.json` is not.
+
+review finding R-10 ([internal review](../explorations/2026-10-09-release-0.7.3-0.7.4-internal-review.md)). `ensure_safe_destination` (`src-tauri/src/commands/attachments.rs`) compares canonical parent folders and names. A pre-existing hard link to `config.json` (or to the journal or its side files) passes the guard, and `std::fs::write` then overwrites the protected file through the link; for a local-only journal that destroys the device key. Acceptance: for an existing destination, the guard compares file identity (volume and file index on Windows, device and inode on Unix) with each protected file and refuses a match; a test with a hard link covers it on each platform the CI runs; no write-to-temp-then-rename scheme is introduced, because a temporary file is extra plaintext on disk.
+
+---
+
 ## TODO-0212-01: Tag Manager delete button cannot be clicked on Linux (#453)
 
 Parent: [`TODO-0212: Tag Manager delete button cannot be clicked on Linux (#453)`](TODO_ARCHIVE.md)
