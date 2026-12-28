@@ -49,6 +49,7 @@ Template:
 
 - **Shorter life for encryption keys in memory**: Fenmark now overwrites the internal AES-GCM cipher state after each encryption and decryption. Creating, opening, and migrating a journal, and replacing its encryption key, keep fewer copies of the master key. Each temporary copy is overwritten as soon as it is no longer needed, also when the operation fails. The journal format does not change.
 - **Clearer limits in the security policy**: `SECURITY.md` promised more about keys in memory than an app can guarantee. It now names swap, hibernation files, and crash dumps as places where the operating system can store a key or readable text, and recommends full-disk encryption that also covers swap.
+- **Security fix in a Linux dependency**: `zbus` moves from 5.19.0 to 5.19.1 for [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724). Another program could cut the D-Bus connection that Fenmark uses on Linux to open a folder in the file manager.
 
 ### Fixed
 
