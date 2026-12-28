@@ -57,3 +57,50 @@ export function adminBypass(rule, permission) {
     refs?.include?.includes('refs/heads/master') && !refs.exclude?.includes('refs/heads/master') &&
     permission === 'admin' && rule.bypass_actors?.some((actor) => actor.actor_type === 'RepositoryRole' && actor.actor_id === 5 && actor.bypass_mode !== 'pull_request');
 }
+
+/**
+ * Checks whether local master is safe to push in a single-commit prep+bump flow.
+ * Allows local HEAD to equal origin/master OR be strictly ahead of origin/master,
+ * while failing closed if origin/master has diverged or is ahead.
+ */
+export function branchSyncState(localHead, remoteHead, isRemoteAncestor) {
+  if (!localHead || !remoteHead) {
+    throw new Error('HEAD or remote master SHA could not be resolved');
+  }
+  if (localHead === remoteHead) {
+    return { status: 'in-sync', detail: localHead };
+  }
+  if (isRemoteAncestor) {
+    return {
+      status: 'ahead',
+      detail: `${localHead} (ahead of origin/master ${remoteHead}; single-commit prep+bump push ready)`,
+    };
+  }
+  throw new Error('remote master has diverged; pull or rebase before releasing');
+}
+
+/**
+ * Validates latest-changelog.md before pushing the release commit so placeholder
+ * or untouched template errors fail fast before the parallel CI/RC wave.
+ */
+export function validateLatestChangelog(content, templateContent) {
+  if (typeof content !== 'string' || content.length === 0) {
+    throw new Error('latest-changelog.md is empty');
+  }
+  if (!/\S/.test(content)) {
+    throw new Error('latest-changelog.md only contains whitespace');
+  }
+  if (typeof templateContent !== 'string' || templateContent.length === 0) {
+    throw new Error('latest-changelog.template.md is missing or empty');
+  }
+  if (content.replace(/\r\n/g, '\n') === templateContent.replace(/\r\n/g, '\n')) {
+    throw new Error('latest-changelog.md still matches the untouched template');
+  }
+  if (content.includes('REPLACE BEFORE TAGGING')) {
+    throw new Error('latest-changelog.md still contains placeholder text');
+  }
+  if (/<!--|<template>/.test(content)) {
+    throw new Error('latest-changelog.md still contains template markup');
+  }
+  return 'valid release notes';
+}
