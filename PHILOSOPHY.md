@@ -241,7 +241,7 @@ Both `ImportOverlay.tsx` and `ExportOverlay.tsx` are wired to the plugin registr
 
 **Benchmark stack**: criterion 0.8 in `crates/fenmark-bench/` for the actions that a user waits for and for the AES-256-GCM cipher. CI compares each push to `master` with the latest release on the same runner, and alerts on a slowdown of more than 25% without blocking the build. Each release gets a permanent snapshot. Results are JSON files in `gh-pages`. See `benchmarks/AGENTS.md` for the full guide.
 
-**Known gap**: Frontend coverage is shallow. Calendar, most overlays (GoToDateOverlay, PreferencesOverlay, StatsOverlay, ImportOverlay, ExportOverlay), DiaryEditor, and Sidebar have no tests. Auth screens and NotificationsOverlay now have partial coverage. Tracked in `docs/todo/TODO.md`.
+**Known gap**: Some frontend components have no direct unit tests, for example `Sidebar`, `RemoveJournalDialog`, `InstallPluginDialog` and `JobProgress`. The coverage thresholds in `vitest.config.ts` are a minimum for the full frontend, so they do not show a gap in one component.
 
 ---
 
@@ -261,7 +261,7 @@ Imports preserve source entries as separate records. If imported data lands on a
 
 **Adding a new format** follows the Import Parser Pattern in `src-tauri/AGENTS.md`: one `*.rs` parser module in the core crate, and one `ImportPlugin` wrapper in `plugin/builtins.rs`, registered in `register_all()`. No new Tauri command is needed. The UI (`ImportOverlay.tsx`) picks it up automatically via `listImportPlugins`; no UI change needed.
 
-**Schema**: documented in `crates/mini-diarium-core/src/db/schema/` (mod.rs, create.rs, open.rs, legacy.rs, migrations/) with full migration history. Current version: v13 (tracked by `SCHEMA_VERSION` in `mod.rs`). Entries use stable integer IDs and support multiple entries per day. AES-256-GCM with standard key derivation; decryptable with any standard crypto toolkit given the password.
+**Schema**: documented in `crates/mini-diarium-core/src/db/schema/` (mod.rs, create.rs, open.rs, legacy.rs, migrations/) with full migration history. Current version: `SCHEMA_VERSION` in `mod.rs` (v16 in December 2026); the changes in each version are in `docs/SCHEMA_HISTORY.md`. Entries use stable integer IDs and support multiple entries per day. AES-256-GCM with standard key derivation; decryptable with any standard crypto toolkit given the password.
 
 ---
 
