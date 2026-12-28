@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import {
+  createSizeFetcher,
   forEachConcurrent,
   generateSources,
   withRetry,
@@ -148,4 +150,56 @@ test('a tarball already in the npm cache is measured without a request', async (
     fetchSize: async () => assert.fail('no request expected'),
   });
   assert.deepEqual(indexSizes(sources), [77]);
+});
+
+async function serve(t, handler) {
+  let connections = 0;
+  const server = http.createServer(handler);
+  server.on('connection', () => {
+    connections += 1;
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return { base: `http://127.0.0.1:${server.address().port}`, connections: () => connections };
+}
+
+test('the size fetcher reuses connections when the server gives no length for HEAD', async (t) => {
+  const { base, connections } = await serve(t, (request, response) => {
+    if (request.method === 'HEAD') {
+      response.end();
+      return;
+    }
+    const size = Number(request.url.slice(1));
+    response.writeHead(200, { 'content-length': size });
+    response.end(Buffer.alloc(size));
+  });
+  const fetchSize = createSizeFetcher(http);
+  const expected = Array.from({ length: 40 }, (_, i) => 100_000 + i);
+  const sizes = [];
+
+  await forEachConcurrent(expected, 4, async (size) => {
+    sizes.push(await fetchSize(`${base}/${size}`));
+  });
+
+  assert.deepEqual(sizes.sort((a, b) => a - b), expected);
+  assert.ok(connections() <= 8, `expected at most 8 connections, got ${connections()}`);
+});
+
+test('the size fetcher follows redirects and reports HTTP errors and cut bodies', async (t) => {
+  const { base } = await serve(t, (request, response) => {
+    if (request.url === '/moved') response.writeHead(302, { location: '/file' }).end();
+    else if (request.url === '/file') response.end('x'.repeat(77));
+    else if (request.url === '/cut') {
+      response.writeHead(200, { 'content-length': 100 });
+      response.write('x', () => response.destroy());
+    } else response.writeHead(503).end();
+  });
+  const fetchSize = createSizeFetcher(http);
+
+  assert.equal(await fetchSize(`${base}/moved`), 77);
+  await assert.rejects(fetchSize(`${base}/down`), { statusCode: 503 });
+  await assert.rejects(fetchSize(`${base}/cut`), { code: 'ECONNRESET' });
 });

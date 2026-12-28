@@ -138,8 +138,8 @@ node flatpak/generate-node-sources.mjs package-lock.json output.json "$HOME/.npm
 
 **How it works:**
 - Reads every `node_modules/` entry from `lock.packages` that has `resolved` + `integrity`.
-- For each package, computes the content file path under the npm cache. If the cache file exists, uses its size. Otherwise, makes an HTTP HEAD request to get `content-length`.
-- **Critical:** many npm registry URLs do not return `content-length` on HEAD requests. When this happens, the script falls back to a full GET download of the tarball. This can be very slow when many packages are missing from the cache.
+- For each package, computes the content file path under the npm cache. If the cache file exists, uses its size. Otherwise, downloads the tarball with GET and counts its bytes.
+- The script does not use HEAD: the npm registry returns no `content-length` for it. A run with an empty cache downloads every tarball and can be slow. The downloads share connections, because each new connection causes two DNS lookups and one connection per package can exceed the rate limit of a DNS server.
 - Generates two JSON entries per package: a `type: file` content entry and a `type: inline` index entry. Esbuild binaries get special `type: archive` entries with `only-arches` constraints.
 
 **Fallback when generation fails:**

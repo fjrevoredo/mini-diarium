@@ -127,68 +127,55 @@ export async function forEachConcurrent(items, limit, worker) {
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
 }
 
-const agent = new https.Agent({ keepAlive: true });
+/**
+ * Returns a function that downloads a URL and resolves with its size in bytes.
+ *
+ * It uses GET because the npm registry sends no `content-length` for HEAD, and Node closes the
+ * connection after such a response. Every new connection costs an A and an AAAA lookup, so one
+ * connection per package exceeds the per-client rate limit of a DNS server such as Pi-hole. The
+ * promise resolves after the whole body is read: only then can the next request reuse the socket.
+ */
+export function createSizeFetcher(client = https) {
+  const agent = new client.Agent({ keepAlive: true });
 
-function getContentSizeFromUrl(url, redirectCount = 0, method = 'HEAD') {
-  if (redirectCount > 10) {
-    return Promise.reject(new Error(`Too many redirects while fetching headers for ${url}`));
-  }
+  return function fetchSize(url, redirectCount = 0) {
+    if (redirectCount > 10) {
+      return Promise.reject(new Error(`Too many redirects while fetching ${url}`));
+    }
 
-  return new Promise((resolve, reject) => {
-    const request = https.request(url, { method, agent }, (response) => {
-      const statusCode = response.statusCode ?? 0;
-      const location = response.headers.location;
+    return new Promise((resolve, reject) => {
+      const request = client.get(url, { agent }, (response) => {
+        const statusCode = response.statusCode ?? 0;
+        const location = response.headers.location;
 
-      if (statusCode >= 300 && statusCode < 400 && location) {
-        response.resume();
-        const nextUrl = new URL(location, url).toString();
-        resolve(getContentSizeFromUrl(nextUrl, redirectCount + 1, method));
-        return;
-      }
-
-      if (statusCode < 200 || statusCode >= 300) {
-        response.resume();
-        const error = new Error(`Unexpected status ${statusCode} while fetching headers for ${url}`);
-        reject(Object.assign(error, { statusCode }));
-        return;
-      }
-
-      const contentLength = response.headers['content-length'];
-      if (contentLength) {
-        response.resume();
-        const size = Number.parseInt(contentLength, 10);
-        if (!Number.isFinite(size) || size < 0) {
-          reject(new Error(`Invalid content-length ${contentLength} for ${url}`));
+        if (statusCode >= 300 && statusCode < 400 && location) {
+          response.resume();
+          resolve(fetchSize(new URL(location, url).toString(), redirectCount + 1));
           return;
         }
 
-        resolve(size);
-        return;
-      }
+        if (statusCode < 200 || statusCode >= 300) {
+          response.resume();
+          const error = new Error(`Unexpected status ${statusCode} while fetching ${url}`);
+          reject(Object.assign(error, { statusCode }));
+          return;
+        }
 
-      if (method === 'HEAD') {
-        response.resume();
-        resolve(getContentSizeFromUrl(url, redirectCount, 'GET'));
-        return;
-      }
-
-      let size = 0;
-      response.on('data', (chunk) => {
-        size += chunk.length;
+        let size = 0;
+        response.on('data', (chunk) => {
+          size += chunk.length;
+        });
+        response.on('end', () => resolve(size));
+        response.on('error', reject);
       });
-      response.on('end', () => {
-        resolve(size);
-      });
-      response.on('error', reject);
-    });
 
-    request.setTimeout(REQUEST_TIMEOUT_MS, () => {
-      const error = new Error(`Timed out while fetching headers for ${url}`);
-      request.destroy(Object.assign(error, { code: 'ETIMEDOUT' }));
+      request.setTimeout(REQUEST_TIMEOUT_MS, () => {
+        const error = new Error(`Timed out while fetching ${url}`);
+        request.destroy(Object.assign(error, { code: 'ETIMEDOUT' }));
+      });
+      request.on('error', reject);
     });
-    request.on('error', reject);
-    request.end();
-  });
+  };
 }
 
 function contentPath(npmCachePath, sha512Hex) {
@@ -449,7 +436,7 @@ function setupSources(esbuildEntries) {
 export async function generateSources(
   lock,
   npmCachePath,
-  { fetchSize = getContentSizeFromUrl, concurrency = DEFAULT_CONCURRENCY, retry } = {},
+  { fetchSize = createSizeFetcher(), concurrency = DEFAULT_CONCURRENCY, retry } = {},
 ) {
   const packages = lock.packages ?? {};
   const { normalEntries, esbuildEntries } = collectEntries(packages);
@@ -480,7 +467,6 @@ async function main() {
   const lock = JSON.parse(fs.readFileSync(lockfilePath, 'utf8'));
   const sources = await generateSources(lock, npmCachePath, { concurrency });
   fs.writeFileSync(outputPath, `${JSON.stringify(sources, null, 4)}\n`);
-  agent.destroy();
 }
 
 // import.meta.url has links resolved and argv[1] has not, so resolve argv[1] before comparing.
