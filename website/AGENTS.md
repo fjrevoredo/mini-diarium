@@ -381,6 +381,9 @@ To publish a new or changed plugin, after its pull request is merged there:
 - Do not edit `plugins-src/`: the build compares each file with its SHA-256 checksum in `source.json` and stops on a difference.
 - The README of a plugin is text from other people. `renderReadme()` shows raw HTML as text and turns images into links, so a page loads nothing from another site.
 - `EXPORT_WARNING` must be the text of `plugins.exportWarning` in `src/i18n/locales/en.ts`; a test compares them.
+- The search, filters and sort order of the index page are in `js/main.js` and read the `data-*` attributes of the cards. They run in the browser and send nothing. Without JavaScript the page shows all cards and no filters.
+- A card has no download link. The visitor must see `EXPORT_WARNING` on the plugin page first; a test checks this.
+- Do not add ratings or download counts: [the decision record](../docs/decisions/2026-12-plugin-catalog.md) rules them out.
 - Bump `INDEX_UPDATED` in `scripts/generate-website-plugins.mjs` when the text of the index page changes.
 
 ---

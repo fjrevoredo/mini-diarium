@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
-import { escapeHtml, isDirectRun, slugify } from './website-generator-utils.mjs';
+import { escapeHtml, formatDate, isDirectRun, slugify } from './website-generator-utils.mjs';
 import { SITE_URL, buildHead, buildShell } from './website-page-shell.mjs';
 import { PLUGIN_REPOSITORY, readPluginCatalog } from './website-plugin-catalog.mjs';
 
@@ -12,10 +12,10 @@ const OUTPUT_DIR = path.resolve(
   '../website/plugins',
 );
 // Change this date when the text of the index page changes. A new plugin version has its own date.
-const INDEX_UPDATED = '2026-12-23';
+const INDEX_UPDATED = '2026-12-28';
 const INDEX_TITLE = 'Fenmark Plugins: More Import and Export Formats';
 const INDEX_DESCRIPTION =
-  'Free, open-source plugins that add import and export formats to Fenmark. Read the source, download one file, and install it. The app never goes online.';
+  'Add file formats that Fenmark cannot import or export by itself. Each plugin is one open-source script that you can read before you install it.';
 
 const TYPE_LABELS = { import: 'Import', export: 'Export' };
 // The text of `plugins.exportWarning` in src/i18n/locales/en.ts. A test compares them.
@@ -114,15 +114,16 @@ const downloadButton = (plugin) =>
   `<a class="btn btn-primary" href="${downloadPath(plugin.id)}" download aria-label="Download ${escapeHtml(plugin.name)}">Download</a>`;
 
 const sourceButton = (plugin, commit) =>
-  `<a class="btn btn-secondary" href="${sourceUrl(commit, plugin.id)}" target="_blank" rel="noopener noreferrer" aria-label="Source of ${escapeHtml(plugin.name)} on GitHub">Source</a>`;
+  `<a class="btn btn-secondary" href="${sourceUrl(commit, plugin.id)}" target="_blank" rel="noopener noreferrer" aria-label="Read the script of ${escapeHtml(plugin.name)} on GitHub">Read the script</a>`;
 
 function factList(plugin) {
   const facts = [
     ['Type', TYPE_LABELS[plugin.type]],
     ['File types', fileTypes(plugin)],
     ['Version', plugin.version],
+    ['Updated', formatDate(plugin.updated)],
     ['Author', plugin.author],
-    ['Needs', `Fenmark ${plugin.minAppVersion} or later`],
+    ['Requires', `Fenmark ${plugin.minAppVersion} or later`],
   ];
   return `<dl class="plugin-facts">
 ${facts.map(([label, value]) => `  <div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('\n')}
@@ -130,26 +131,77 @@ ${facts.map(([label, value]) => `  <div><dt>${label}</dt><dd>${escapeHtml(value)
 }
 
 const INSTALL_STEPS = `<ol>
-  <li>Download the <code>.rhai</code> file. Do not open it: it is a script for Fenmark.</li>
-  <li>In Fenmark, open <strong>Preferences → Plugins</strong> and click <strong>Install from file…</strong></li>
-  <li>Select the file, check the details, and click <strong>Install</strong>. No restart is necessary.</li>
+  <li>Download the <code>.rhai</code> file. You do not need to open it.</li>
+  <li>In Fenmark, go to <strong>Preferences → Plugins</strong> and click <strong>Install from file…</strong></li>
+  <li>Select the file, check the details, and click <strong>Install</strong>.</li>
 </ol>`;
 
-function renderCard(plugin, commit) {
-  return `<article class="plugin-card">
-  <h2><a href="/plugins/${plugin.id}/">${escapeHtml(plugin.name)}</a></h2>
-  <p>${escapeHtml(plugin.description)}</p>
-  ${factList(plugin)}
-  ${exportWarning(plugin)}
-  <div class="plugin-actions">
-    ${downloadButton(plugin)}
-    <a class="btn btn-secondary" href="/plugins/${plugin.id}/" aria-label="README of ${escapeHtml(plugin.name)}">README</a>
-    ${sourceButton(plugin, commit)}
-  </div>
-</article>`;
+/** A tile with the first file type. The badge and the details name all of them. */
+function fileTile(plugin) {
+  const [extension] = plugin.extensions;
+  const long = extension.length > 4 ? ' plugin-tile-long' : '';
+  return `<span class="plugin-tile plugin-tile-${plugin.type}${long}" aria-hidden="true"><span>.${escapeHtml(extension)}</span></span>`;
 }
 
-function renderIndexPage({ commit, plugins }) {
+const typeBadge = (plugin) =>
+  `<span class="plugin-badge plugin-badge-${plugin.type}">${TYPE_LABELS[plugin.type]}</span>`;
+
+// A card has no download link: the visitor sees the export warning on the plugin page first.
+// `js/main.js` reads the data attributes for the search, the filters and the sort order.
+function renderCard(plugin) {
+  const formats = plugin.extensions.map((extension) => extension.toLowerCase());
+  const searchText = [plugin.name, plugin.author, plugin.description, plugin.type, fileTypes(plugin)];
+  return `<li class="plugin-card" data-type="${plugin.type}" data-formats="${escapeHtml(formats.join(' '))}" data-updated="${plugin.updated}" data-search="${escapeHtml(searchText.join(' '))}">
+  <div class="plugin-card-head">
+    ${fileTile(plugin)}
+    <div>
+      <h2><a href="/plugins/${plugin.id}/">${escapeHtml(plugin.name)}</a></h2>
+      <p class="plugin-author">by ${escapeHtml(plugin.author)}</p>
+    </div>
+  </div>
+  <p class="plugin-description">${escapeHtml(plugin.description)}</p>
+  <p class="plugin-card-types">${typeBadge(plugin)} <span>${escapeHtml(fileTypes(plugin))}</span></p>
+  <p class="plugin-card-meta"><span>Version ${escapeHtml(plugin.version)}</span> <span>Updated <time datetime="${plugin.updated}">${formatDate(plugin.updated)}</time></span></p>
+</li>`;
+}
+
+// Hidden until `js/main.js` shows it. `autocomplete="off"`: the address holds the filters, so the
+// browser must not restore other values when the visitor comes back.
+function renderFilters(plugins) {
+  const typeOption = (value, label, count) =>
+    `<label><input type="radio" name="type" value="${value}"${value ? '' : ' checked'} /><span>${label} <span class="plugin-count">${count}</span></span></label>`;
+  const formats = [
+    ...new Set(plugins.flatMap(({ extensions }) => extensions.map((name) => name.toLowerCase()))),
+  ].sort();
+
+  return `<form class="plugin-filters" id="plugin-filters" role="search" aria-label="Plugins" autocomplete="off" hidden>
+      <div class="plugin-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+        <input type="search" name="q" aria-label="Search plugins" placeholder="Search by name, author, or file type" />
+      </div>
+      <fieldset class="plugin-types">
+        <legend>Plugin type</legend>
+        ${typeOption('', 'All', plugins.length)}
+${Object.entries(TYPE_LABELS)
+  .map(([type, label]) => `        ${typeOption(type, label, plugins.filter((plugin) => plugin.type === type).length)}`)
+  .join('\n')}
+      </fieldset>
+      <label class="plugin-select">File type
+        <select name="format">
+          <option value="">Any</option>
+${formats.map((format) => `          <option value="${escapeHtml(format)}">.${escapeHtml(format)}</option>`).join('\n')}
+        </select>
+      </label>
+      <label class="plugin-select">Sort by
+        <select name="sort">
+          <option value="">Name</option>
+          <option value="updated">Recently updated</option>
+        </select>
+      </label>
+    </form>`;
+}
+
+function renderIndexPage({ plugins }) {
   const url = `${SITE_URL}/plugins/`;
   const head = buildHead({
     pageTitle: INDEX_TITLE,
@@ -176,32 +228,43 @@ function renderIndexPage({ commit, plugins }) {
     activePage: 'plugins',
     head,
     content: `
-<section class="blog-hero">
+<section class="blog-hero plugin-hero">
   <div class="container">
-    <p class="hero-eyebrow">Fenmark plugins</p>
-    <h1>More import and export formats</h1>
+    <h1>Plugins for Fenmark</h1>
     <p class="plugin-lead">
-      A plugin is one small script file that adds a file format to Fenmark. All plugins here are free and open source.
+      Import or export a file format that Fenmark does not support by itself. Each plugin is one free, open-source script, and the Fenmark maintainer <a href="#review">reads it</a> before it is listed here.
     </p>
   </div>
 </section>
 
 <section class="plugin-section">
   <div class="container">
-    <div class="plugin-list">
-${plugins.map((plugin) => renderCard(plugin, commit)).join('\n')}
+    ${renderFilters(plugins)}
+    <div class="plugin-status">
+      <p id="plugin-status" role="status">${plugins.length} ${plugins.length === 1 ? 'plugin' : 'plugins'}</p>
+      <button type="button" id="plugin-clear" hidden>Clear search and filters</button>
     </div>
+    <ul class="plugin-grid" id="plugin-grid">
+${plugins.map(renderCard).join('\n')}
+      <li class="plugin-share" id="plugin-share">
+        <h2><a href="${PLUGIN_REPOSITORY}/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Missing a format?</a></h2>
+        <p>Write a plugin for it and open a pull request on GitHub. The contribution guide shows how.</p>
+      </li>
+    </ul>
+    <p class="plugin-empty" id="plugin-empty" hidden>No plugins match.</p>
 
     <div class="prose plugin-notes">
+      <section>
       <h2 id="install">Install a plugin</h2>
       ${INSTALL_STEPS}
-      <p>To update a plugin, download the new version and install it the same way. Fenmark never goes online, so it cannot tell you that there is a new version: compare the version in <strong>Preferences → Plugins</strong> with this page. The <a href="/docs/plugins/">plugin documentation</a> has the details.</p>
+      <p>Fenmark never goes online, so it cannot tell you about updates. Compare the version in <strong>Preferences → Plugins</strong> with the version here, and install the new file over the old one. The <a href="/docs/plugins/">documentation</a> covers the rest, including how to write a plugin.</p>
+      </section>
 
-      <h2 id="review">Reviewed, but not a guarantee</h2>
-      <p>The maintainer of Fenmark reads the source code of every version before it is on this page. A review lowers the risk, but it cannot prove that a script is safe. Plugins have no access to your files or to the network. An export plugin reads the entries that you export with it, so read its script first.</p>
-
-      <h2 id="submit">Share your own plugin</h2>
-      <p>Send it to the <a href="${PLUGIN_REPOSITORY}" target="_blank" rel="noopener noreferrer">plugin repository</a> on GitHub. The <a href="${PLUGIN_REPOSITORY}/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">contribution guide</a> lists what a plugin needs.</p>
+      <section>
+      <h2 id="review">What the review covers</h2>
+      <p>The maintainer reads the script of every version before it is listed. A review can miss something, so it is not a guarantee.</p>
+      <p>No plugin can open your files or use the network. An export plugin does see every entry that you export with it, and it decides what goes into the file. Read its script before you use it: each plugin page links to it, and all of them are in the <a href="${PLUGIN_REPOSITORY}" target="_blank" rel="noopener noreferrer">plugin repository</a>.</p>
+      </section>
     </div>
   </div>
 </section>`,
@@ -239,7 +302,7 @@ function renderPluginPage(plugin, commit) {
     activePage: 'plugins',
     head,
     content: `
-<section class="blog-post-hero">
+<section class="blog-post-hero plugin-hero">
   <div class="container">
     <nav class="breadcrumbs" aria-label="Breadcrumb">
       <a href="/">Home</a>
@@ -249,7 +312,14 @@ function renderPluginPage(plugin, commit) {
       <span>${name}</span>
     </nav>
     <div class="post-header">
-      <h1>${name}</h1>
+      <div class="plugin-title">
+        ${fileTile(plugin)}
+        <div>
+          <h1>${name}</h1>
+          <p class="plugin-author">by ${escapeHtml(plugin.author)}</p>
+        </div>
+      </div>
+      <p class="plugin-card-types">${typeBadge(plugin)} <span>${escapeHtml(fileTypes(plugin))}</span></p>
       <p class="plugin-lead">${escapeHtml(plugin.description)}</p>
       ${exportWarning(plugin)}
       <div class="plugin-actions">
@@ -274,7 +344,7 @@ ${renderReadme(plugin.readme, { id: plugin.id, commit })}
         <div class="blog-sidebar-card prose">
           <h2>Install</h2>
           ${INSTALL_STEPS}
-          <p>All plugins are <a href="/plugins/#review">reviewed, but not guaranteed</a>.</p>
+          <p><a href="/plugins/#review">What the review covers</a></p>
         </div>
       </aside>
     </div>

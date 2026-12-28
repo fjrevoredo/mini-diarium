@@ -41,6 +41,16 @@ export function buildPostPageTitle(title) {
   return candidates.find((candidate) => candidate.length <= MAX_PAGE_TITLE_LENGTH) ?? title;
 }
 
+/** Writes `2026-04-05` as "April 5, 2026". */
+export function formatDate(value) {
+  return new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${value}T00:00:00Z`));
+}
+
 export function slugify(value) {
   const normalized = value.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   return trimEdgeChar(normalized, '-');

@@ -137,6 +137,91 @@ if (document.querySelector('.docs-layout')) {
   }
 }
 
+// Plugin catalog: search, filters and sort order. All cards are in the page, so nothing is sent.
+// The address keeps the choices, so a visitor can share them or come back to them.
+const pluginFilters = document.getElementById('plugin-filters');
+if (pluginFilters) {
+  const grid = document.getElementById('plugin-grid');
+  const share = document.getElementById('plugin-share');
+  const empty = document.getElementById('plugin-empty');
+  const status = document.getElementById('plugin-status');
+  const clear = document.getElementById('plugin-clear');
+  // The page lists the cards by name.
+  const cards = [...grid.querySelectorAll('.plugin-card')];
+  const { q, type, format, sort } = pluginFilters.elements;
+  const fields = { q, type, format, sort };
+
+  // "resume" also finds "Résumé".
+  const normalize = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+  const update = () => {
+    const words = normalize(q.value).split(/\s+/).filter(Boolean);
+    const isFiltered = words.length > 0 || type.value !== '' || format.value !== '';
+    let count = 0;
+    cards.forEach(card => {
+      const { search, type: cardType, formats } = card.dataset;
+      const text = normalize(search);
+      const matches =
+        words.every(word => text.includes(word)) &&
+        (!type.value || type.value === cardType) &&
+        (!format.value || formats.split(' ').includes(format.value));
+      card.hidden = !matches;
+      if (matches) count += 1;
+    });
+
+    const sorted =
+      sort.value === 'updated'
+        ? [...cards].sort((a, b) => b.dataset.updated.localeCompare(a.dataset.updated))
+        : cards;
+    grid.prepend(...sorted);
+
+    const total = `${cards.length} ${cards.length === 1 ? 'plugin' : 'plugins'}`;
+    status.textContent = isFiltered ? `${count} of ${total}` : total;
+    share.hidden = isFiltered;
+    clear.hidden = !isFiltered;
+    empty.hidden = count > 0 || !isFiltered;
+  };
+
+  const params = new URLSearchParams(window.location.search);
+  Object.entries(fields).forEach(([name, field]) => {
+    const value = params.get(name);
+    if (!value) return;
+    field.value = value;
+    // An unknown value selects nothing: use the default.
+    if (field === type ? type.value !== value : field.selectedIndex === -1) field.value = '';
+  });
+
+  const onChange = () => {
+    const url = new URL(window.location.href);
+    Object.entries(fields).forEach(([name, field]) => {
+      const value = field.value.trim();
+      if (value) url.searchParams.set(name, value);
+      else url.searchParams.delete(name);
+    });
+    try {
+      window.history.replaceState(null, '', url);
+    } catch {
+      // Safari limits how often the address can change: the list still updates.
+    }
+    update();
+  };
+
+  // "input" is also sent for the radio buttons and the select elements.
+  pluginFilters.addEventListener('input', onChange);
+  pluginFilters.addEventListener('submit', e => e.preventDefault());
+  clear.addEventListener('click', () => {
+    q.value = '';
+    // Chrome does not select the radio button for `type.value = ''`.
+    type[0].checked = true;
+    format.value = '';
+    onChange();
+    q.focus();
+  });
+
+  update();
+  pluginFilters.hidden = false;
+}
+
 // Donate-specific: copy-to-clipboard buttons for the crypto addresses
 document.querySelectorAll('.copy-btn').forEach(btn => {
   const idleLabel = btn.textContent;

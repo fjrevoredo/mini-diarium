@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { JSDOM } from 'jsdom';
 
 import { EXPORT_WARNING, catalogPages, renderReadme, writeCatalog } from './generate-website-plugins.mjs';
 import { syncPlugins } from './sync-website-plugins.mjs';
@@ -199,9 +200,11 @@ test('writeCatalog escapes the header, copies the script, and removes old plugin
   assert.equal(read('demo/demo.rhai'), catalog.plugins[0].script);
   for (const page of ['index.html', 'demo/index.html']) {
     assert.ok(!read(page).includes(evil), page);
-    assert.ok(read(page).includes(EXPORT_WARNING), page);
-    assert.ok(read(page).includes(`/blob/${COMMIT}/plugins/demo/demo.rhai`), page);
   }
+  assert.ok(read('demo/index.html').includes(EXPORT_WARNING));
+  assert.ok(read('demo/index.html').includes(`/blob/${COMMIT}/plugins/demo/demo.rhai`));
+  // The list has no warning, so a download must start on the plugin page.
+  assert.doesNotMatch(read('index.html'), /href="[^"]*\.rhai"/);
   assert.ok(!read('reader/index.html').includes(EXPORT_WARNING));
   assert.deepEqual(
     catalogPages(catalog).map((page) => [page.url, page.updated]),
@@ -211,6 +214,70 @@ test('writeCatalog escapes the header, copies the script, and removes old plugin
       ['https://fenmark.app/plugins/reader/', '2027-01-02'],
     ],
   );
+});
+
+test('the catalog page searches, filters and sorts, and keeps the choices in the address', (t) => {
+  const outputDir = path.join(tempDir(t), 'plugins');
+  const plugin = (id, updated, changes) => ({
+    ...parsePluginHeader(script({ id, ...changes }), id),
+    updated,
+    script: '',
+    readme: '',
+  });
+  const plugins = [
+    plugin('alpha', '2027-01-01', { name: 'Alpha', extensions: 'TXT, md', author: 'Zoé' }),
+    plugin('beta', '2027-03-01', { name: 'Beta', type: 'import', extensions: 'json' }),
+    plugin('gamma', '2027-02-01', { name: 'Gamma', type: 'import', extensions: 'txt' }),
+  ];
+  writeCatalog({ commit: COMMIT, plugins }, outputDir);
+  const html = readFileSync(path.join(outputDir, 'index.html'), 'utf8');
+  const siteScript = readFileSync(new URL('../website/js/main.js', import.meta.url), 'utf8');
+
+  const open = (search) => {
+    const { window } = new JSDOM(html, {
+      url: `https://fenmark.app/plugins/${search}`,
+      runScripts: 'outside-only',
+    });
+    window.matchMedia = () => ({ matches: false });
+    window.eval(siteScript);
+    const { document } = window;
+    const form = document.getElementById('plugin-filters');
+    return {
+      form,
+      document,
+      search: () => window.location.search,
+      names: () =>
+        [...document.querySelectorAll('.plugin-card:not([hidden]) h2')].map((h2) => h2.textContent),
+      set(name, value) {
+        form.elements[name].value = value;
+        form.dispatchEvent(new window.Event('input'));
+      },
+    };
+  };
+
+  const page = open('?from=yt');
+  assert.equal(page.form.hidden, false);
+  assert.deepEqual(page.names(), ['Alpha', 'Beta', 'Gamma']);
+  page.set('sort', 'updated');
+  assert.deepEqual(page.names(), ['Beta', 'Gamma', 'Alpha']);
+  page.set('format', 'txt');
+  assert.deepEqual(page.names(), ['Gamma', 'Alpha']);
+  page.set('type', 'export');
+  assert.deepEqual(page.names(), ['Alpha']);
+  page.set('q', ' zoe  .md ');
+  assert.deepEqual(page.names(), ['Alpha']);
+  assert.equal(page.document.getElementById('plugin-status').textContent, '1 of 3 plugins');
+  assert.equal(page.search(), '?from=yt&sort=updated&format=txt&type=export&q=zoe++.md');
+  assert.deepEqual(open(page.search()).names(), ['Alpha']);
+
+  page.set('q', 'nothing');
+  assert.deepEqual(page.names(), []);
+  assert.equal(page.document.getElementById('plugin-empty').hidden, false);
+  page.document.getElementById('plugin-clear').click();
+  assert.deepEqual(page.names(), ['Beta', 'Gamma', 'Alpha']);
+  assert.equal(page.search(), '?from=yt&sort=updated');
+
+  assert.deepEqual(open('?type=x&format=x&sort=x').names(), ['Alpha', 'Beta', 'Gamma']);
 });
 
 test('the export warning is the warning of the app', () => {

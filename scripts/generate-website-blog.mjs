@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { marked } from 'marked';
-import { buildPostPageTitle, escapeHtml, slugify } from './website-generator-utils.mjs';
+import { buildPostPageTitle, escapeHtml, formatDate, slugify } from './website-generator-utils.mjs';
 import { catalogPages } from './generate-website-plugins.mjs';
 import { DEFAULT_OG_IMAGE, SITE_URL, buildHead, buildShell } from './website-page-shell.mjs';
 
@@ -238,15 +238,6 @@ renderer.link = function link(token) {
 };
 
 marked.use({ renderer });
-
-function formatDate(value) {
-  return new Intl.DateTimeFormat('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`));
-}
 
 function isoDate(value) {
   return `${value}T00:00:00Z`;
