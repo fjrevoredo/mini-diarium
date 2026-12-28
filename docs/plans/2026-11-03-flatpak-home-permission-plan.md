@@ -102,7 +102,7 @@ Short version:
 
 ### Hard constraints
 
-1. Never log a journal path at Info or above (`src-tauri/CLAUDE.md` Gotcha #10) — a path in a log leaks private folder names.
+1. Never log a journal path at Info or above (`src-tauri/AGENTS.md` Gotcha #10) — a path in a log leaks private folder names.
 2. User-facing errors go through `mapTauriError()` — a raw backend string in the UI breaks i18n and can leak internals.
 3. The "Create a new journal here" action must never overwrite an existing file (`create_diary` keeps its "already exists" refusal) — an overwrite destroys a journal.
 4. The new filesystem permissions never ship before TODO-0202. TODO-0202 can ship first, alone — the permissions alone make downgrades (and an unplugged drive) show the misleading create screen.
@@ -188,7 +188,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
   5. `startup_journal_paths` (`auth_journals.rs:40-70`): when a saved active journal exists, keep its path even if the folder is not reachable; keep the `app_dir` fallback only for the no-journal and legacy cases. Before the change, grep the startup code in `src-tauri/src/lib.rs` (backup rotation, screen-lock setup) for uses of `db_path` before unlock and confirm a missing folder does not panic or create folders.
   6. Log only the state at Debug, never the path at Info+.
 - Validation: `cargo test --workspace` — the new tests fail before steps 2–5 and pass after; clippy command from Context clean.
-- Notes: Files: `src-tauri/src/commands/auth/auth_core.rs`, `auth_journals.rs`, `src-tauri/src/lib.rs`. The CRAP baseline (`ci/crap-baseline.json:4378`) names `diary_exists`; do not raise a baseline (root `CLAUDE.md` Gotcha #7); check CI after the push. Commit: `fix(auth): report unreachable journal locations (TODO-0202)`.
+- Notes: Files: `src-tauri/src/commands/auth/auth_core.rs`, `auth_journals.rs`, `src-tauri/src/lib.rs`. The CRAP baseline (`ci/crap-baseline.json:4378`) names `diary_exists`; do not raise a baseline ([Rust CRAP gate](../best-practices/CI_BEST_PRACTICES.md#rust-crap-gate)); check CI after the push. Commit: `fix(auth): report unreachable journal locations (TODO-0202)`.
 
 #### Task 1.2: Frontend screens and create-flow flag
 
@@ -201,7 +201,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
   3. `src/state/auth.ts`: extend `AuthState` (`:14-15`) with `journal-missing` and `journal-unreachable`; `refreshAuthState(opts?: { expectNew?: boolean })` (`:51`); update `initializeAuth` (`:90-93`).
   4. `JournalPicker.tsx:199` (`handleConfirmCreate`) calls `refreshAuthState({ expectNew: true })`; `handleConfirmOpen` (`:244`) and `handleOpen` (`:69`) keep the default.
   5. New component `src/components/auth/JournalUnavailable.tsx` for both states: journal name, path (from `get_diary_path`, `auth_core.rs:351`), short recovery steps (connect the drive, check the folder; do not name folders that Flatpak permits, because the permissions of Milestone 2 are not released), buttons Back to journal list (`journal-select`) and Remove from list (reuse `removeJournal`, `src/state/journals.ts:37`, then `journal-select`); `journal-missing` also has "Create a new journal here" → `setAuthState('no-journal')`. Wire in `src/App.tsx` next to `:122`.
-  6. `data-testid`s: `journal-unavailable-screen`, `journal-missing-create-button`; add both to the table in `src/CLAUDE.md`.
+  6. `data-testid`s: `journal-unavailable-screen`, `journal-missing-create-button`; add both to the table in `src/AGENTS.md`.
   7. E2E: the seeded E2E journal has no `.db`, so clean mode now opens on the missing screen. Update `authenticate()` (`e2e/specs/helpers.ts:85-107`) to click `journal-missing-create-button` when it shows, then continue on the create screen. This also gives the new screen E2E coverage.
   8. i18n keys in `src/i18n/locales/en.ts` and all 9 JSON locales.
 - Validation: `bun run test:run`, `bun run type-check`, `bun run lint` (no new warnings), `bun run validate:locales`, `bun run test:e2e:local` (clean lane green).
@@ -232,7 +232,7 @@ screen instead of the "create a password" screen. All docs and UI text match the
 - Objective: The permission change has a written reason that a Flathub reviewer can read.
 - Steps:
   1. Write `docs/decisions/2026-11-flatpak-home-permission.md`: problem (a file grant cannot make sibling files or `backups/`; grants break after a reboot on ecryptfs/btrfs/LVM with xdg-desktop-portal < 1.21.2; SQLite < 1.19 on the portal mount), portal version table, smoke-test evidence, #370 evidence (journal on a vfat USB drive at `/run/media/<user>/…`; restart/replug before the failure), scope choice (`home` + `/run/media` + `/media` + `/mnt` over `xdg-documents`/`host`; PHILOSOPHY §5 sync folders; removable drives), cost (now also every mounted drive), downgrade and unplugged-drive risk and TODO-0202, revisit trigger (portal ≥ 1.21.2 common on LTS). Verify against the flatpak `--filesystem` docs that the three mount paths are allowed values. Answer the moderator's first likely question explicitly: why a **folder** portal grant is not enough (fixes sibling files, not reboot persistence, not SQLite < 1.19, not vfat replug). Record that `/mnt` is the first entry to drop if a moderator asks.
-  2. Link it from root `CLAUDE.md` "Architecture decision records".
+  2. Add it to the index in `docs/decisions/README.md`.
   3. Update `docs/FLATPAK_MAINTENANCE.md:57-66`: list the four `--filesystem` entries, replace the prohibition with the justification text and a pointer to the ADR; record the two-branch pitfall and the reboot bug in the smoke-test section.
 - Validation: Inspection: ADR links resolve; `FLATPAK_MAINTENANCE.md` no longer says "currently passes review with no broad filesystem permission".
 - Notes: Commit: `docs(flatpak): decision record for the home permission (#370)`.

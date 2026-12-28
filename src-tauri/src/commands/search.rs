@@ -3,7 +3,7 @@
 //! The in-memory scan logic (decrypt entries, fold terms, build `<mark>` snippets) lives
 //! in `mini_diarium_core::search`. This command layer only bridges IPC to it.
 //!
-//! The search interface contract (see root CLAUDE.md Gotcha #1) requires `SearchResult`,
+//! The search interface contract (see `src-tauri/AGENTS.md` "Search") requires `SearchResult`,
 //! `SearchResponse`, and `search_entries` to stay intact — they are re-exported here so
 //! existing `commands::search::…` paths and the serde field names the frontend depends on
 //! are unchanged.

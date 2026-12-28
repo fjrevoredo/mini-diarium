@@ -206,7 +206,7 @@ Since schema v10, images are in the encrypted `images` table, and the saved HTML
 ### AT-4: No persistent search index
 **Status:** By design (security tradeoff)
 
-Search is a scan in `crates/mini-diarium-core/src/search/`. `// Search index hook:` comments in `db/queries/entries/{insert,update,delete}.rs` (core) and `src-tauri/src/commands/plugin.rs` mark where an encrypted index could attach. An index must not write plaintext to the disk. The constraints are in [src-tauri/CLAUDE.md](../src-tauri/CLAUDE.md).
+Search is a scan in `crates/mini-diarium-core/src/search/`. `// Search index hook:` comments in `db/queries/entries/{insert,update,delete}.rs` (core) and `src-tauri/src/commands/plugin.rs` mark where an encrypted index could attach. An index must not write plaintext to the disk. The constraints are in [src-tauri/AGENTS.md](../src-tauri/AGENTS.md).
 
 ### AT-6: Rhai export scripts use `fn format_entries`, not `fn export`
 **Status:** By design (language constraint)
@@ -260,7 +260,7 @@ They need live operating system handles. No E2E spec covers the native menu, the
 ### TD-6: CI runs the E2E suite only on Linux
 **Status:** Open
 
-WebView2 (Windows) is covered only by local runs, and WKWebView (macOS) only by hand. Green CI does not prove that platform-specific code works. See [e2e/CLAUDE.md](../e2e/CLAUDE.md).
+WebView2 (Windows) is covered only by local runs, and WKWebView (macOS) only by hand. Green CI does not prove that platform-specific code works. See [e2e/AGENTS.md](../e2e/AGENTS.md).
 
 ### TD-7: Open robustness gaps in the backend
 **Status:** Open

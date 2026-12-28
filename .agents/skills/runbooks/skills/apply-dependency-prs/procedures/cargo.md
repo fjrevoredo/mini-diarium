@@ -72,7 +72,7 @@ gh pr view <NUMBER> --repo <owner/repo> --json files --jq '.files[].path'
   resolution if the guard and the usual tests and build pass. Do not edit
   lockfile entries by hand.
 - **Run the commands as written.** Only WSL over a Windows checkout needs a
-  prefix. See "Execution Environment" in the root `CLAUDE.md`.
+  prefix. See "Execution Environment" in the root `AGENTS.md`.
 - **`Cargo.lock` is committed.** Unlike most Rust libraries, Mini Diarium
   commits the repo-root `Cargo.lock` (a binary application convention). Both
   procedures must regenerate and commit the lockfile.

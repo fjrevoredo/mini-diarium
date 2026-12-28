@@ -13,7 +13,7 @@
  * --alerts <file>            text for a comment. Written only when there is an alert
  *
  * FENMARK_BENCH_DIR: folder for the test journals. On Linux, /dev/shm avoids the disk noise.
- * Guide: benchmarks/CLAUDE.md
+ * Guide: benchmarks/AGENTS.md
  */
 
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
@@ -70,7 +70,8 @@ function prepare({ name, ref }, work) {
   const folder = join(work, name);
   const archive = join(work, `${name}.tar`);
   fs.mkdirSync(folder);
-  // tar on Windows cannot create the symbolic links with this name, and the build ignores them.
+  // In v0.11.0 and older, and in some later commits, these are symbolic links, which tar on Windows
+  // cannot create. The build ignores the files.
   const files = ['.', ':(exclude,glob)**/AGENTS.md'];
   git('archive', '--format=tar', '-o', archive, commit, '--', ...files);
   execFileSync(systemTar(), ['-xf', archive], { cwd: folder });

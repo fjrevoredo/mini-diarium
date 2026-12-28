@@ -33,7 +33,7 @@ const TEST_PASSWORD = 'e2e-test-password-123';
  *
  * Shared by every `⋮` → overlay smoke check so the near-identical open/click/
  * assert bodies are not copy-pasted (SonarCloud `new_duplicated_lines_density`
- * gate, root CLAUDE.md Gotcha #5). Assumes the session is already unlocked (the
+ * gate, `ci-gate-diagnosis` skill). Assumes the session is already unlocked (the
  * first `it` in the describe block establishes that and the rest reuse the
  * session). Leaves the overlay closed on exit so the next check starts clean.
  */
@@ -75,7 +75,7 @@ describe('Header in-app actions', () => {
   it('opens Preferences via the ⋮ overflow menu', async () => {
     // 1. Connect, auth (create or unlock), dismiss the tour if it appears. The `⋮`
     //    trigger lives in the Header right cluster (visible at 800×660; no
-    //    browser.setWindowSize per e2e/CLAUDE.md gotchas #2–3) and always renders.
+    //    browser.setWindowSize per e2e/AGENTS.md gotchas #2–3) and always renders.
     await connectToApp();
     await openJournal(TEST_PASSWORD);
 

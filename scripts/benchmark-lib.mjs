@@ -1,6 +1,6 @@
 /**
  * Rules and calculations of the benchmarks, without side effects.
- * Used by benchmark-pair.mjs and benchmark-publish.mjs. Guide: benchmarks/CLAUDE.md
+ * Used by benchmark-pair.mjs and benchmark-publish.mjs. Guide: benchmarks/AGENTS.md
  */
 
 /** Version of the format of the files on gh-pages. */

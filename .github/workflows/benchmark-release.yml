@@ -1,7 +1,7 @@
 name: Release Benchmark Snapshot
 
 # Measures one released version and stores the result permanently on the report page.
-# release.yml starts it. To add a missing snapshot by hand, see benchmarks/CLAUDE.md.
+# release.yml starts it. To add a missing snapshot by hand, see benchmarks/AGENTS.md.
 
 permissions:
   contents: read

@@ -40,7 +40,7 @@ function readKey(key: string): unknown {
 
 /**
  * Builds the client half of the debug dump: all four independent localStorage keys
- * (see `src/CLAUDE.md` gotcha #7) plus the recent UI log records.
+ * (see `src/AGENTS.md` gotcha #7) plus the recent UI log records.
  */
 export function buildClientState(): ClientState {
   return {

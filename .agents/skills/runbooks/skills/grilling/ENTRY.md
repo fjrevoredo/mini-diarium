@@ -16,7 +16,7 @@ description: |
 
 This is an interview mechanic, not an implementation skill. Its only output is: (a) a set of
 settled decisions the user has explicitly confirmed, and optionally (b) one ADR file in
-`docs/decisions/` plus a one-line append to root `CLAUDE.md`. It never writes application code,
+`docs/decisions/` plus a one-line append to `docs/decisions/README.md`. It never writes application code,
 never edits unrelated files, and never proceeds to implementation on its own authority — a
 human still has to say "go implement this" afterward, as a separate act.
 
@@ -158,23 +158,20 @@ exist because they earn their place, not because the template lists them):
 <Optional: pointers to source files, related ADRs, external threads.>
 ```
 
-**After creating the file**, append exactly one new bullet to the existing
-`### Architecture decision records` list in root `CLAUDE.md` (under `## Security Rules`),
-matching the format of the bullets already there:
+**After creating the file**, append exactly one new bullet to the list in
+`docs/decisions/README.md`, matching the format of the bullets already there:
 
 ```markdown
-- [`docs/decisions/<file>`](docs/decisions/<file>) — <one-sentence summary of what/why, comma-separated clauses>.
+- [<Title>](<file>): <one-sentence summary of what/why, comma-separated clauses>.
 ```
 
-This must be genuinely **one sentence** — root `CLAUDE.md` is close to the ~200-line point where
-best-practice guidance says adherence starts to degrade, so the bullet earns its place by being
-terse, not by restating the ADR.
+This must be genuinely **one sentence**: the index says when to open the ADR, it does not restate it.
 
 ## Never create CONTEXT.md or any glossary file
 
 Do not create `CONTEXT.md`, `CONTEXT-MAP.md`, or any similar glossary/domain-language file, even
 if the interview sharpens terminology or produces a shared vocabulary. Mini Diarium already has
-a governed, distributed place for durable domain documentation: per-directory `CLAUDE.md` files,
+a governed, distributed place for durable domain documentation: per-directory `AGENTS.md` files,
 under the rules in `docs/best-practices/CONTEXT_FILES_BEST_PRACTICES.md`. A parallel glossary
 file would create two competing places to look up a term, and this runbook must not introduce
 that.
@@ -183,7 +180,7 @@ If a term genuinely needs a durable, sharpened definition:
 
 - **Default:** it stays in the conversation only — the grilling session itself is the record.
 - **If truly durable and broadly useful:** suggest it as a normal edit to the relevant existing
-  `CLAUDE.md` file, through the same governed process any other CLAUDE.md change would go
+  `AGENTS.md` file, through the same governed process any other AGENTS.md change would go
   through (see `CONTEXT_FILES_BEST_PRACTICES.md` — does this explain WHY, not just WHAT, and
   would it mislead an agent if it were three months stale?). Never as a new file type.
 

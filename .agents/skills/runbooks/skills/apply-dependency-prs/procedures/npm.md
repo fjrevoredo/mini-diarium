@@ -41,7 +41,7 @@ PRs. Read before starting.
 - **Multiple PRs can overlap on the same dependency.** When two PRs bump
   the same package to different versions, take the highest version.
 - **Run the commands as written.** Only WSL over a Windows checkout needs a
-  prefix. See "Execution Environment" in the root `CLAUDE.md`.
+  prefix. See "Execution Environment" in the root `AGENTS.md`.
 - **`windows`/`webview2-com` Cargo crates are tied to the Tauri version.**
   Do not bump these independently. Tauri's transitive deps (wry, tao,
   tauri-runtime-wry) own the `windows` and `webview2-com` types passed to
@@ -312,6 +312,6 @@ investigate that separately.
 ## Reference
 
 For full details on the dual-lockfile requirement and the Flatpak pipeline:
-- Root `CLAUDE.md` — "Updating Dependencies (npm/bun)" section
+- `sync-lockfiles` skill
 - `docs/FLATPAK_MAINTENANCE.md` — why `package-lock.json` is required
 - `docs/todo/TODO_EXTRA_ARCHIVE.md`, TODO-0050-01, Part 2 — origin of the `npmDepsHash` step

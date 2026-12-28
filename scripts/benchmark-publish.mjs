@@ -13,7 +13,7 @@
  * FRONTEND_JS_BYTES, FRONTEND_CSS_BYTES   sizes of the built frontend (optional, for `release`)
  *
  * Two jobs can write at the same time. A refused push starts again from the newest state.
- * Guide: benchmarks/CLAUDE.md
+ * Guide: benchmarks/AGENTS.md
  */
 
 import { execFileSync } from 'node:child_process';

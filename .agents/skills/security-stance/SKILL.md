@@ -160,7 +160,7 @@ Auto-lock is a triple-path mechanism. **A change to one path is implicitly a cha
 - Detection lives in Rust (`window_focus.rs`): `on_window_event` on `WindowEvent::Focused`, emitting `"window-unfocused"` (false) / `"window-focused"` (true). A single push-based event pair covers minimize, Alt+Tab/Cmd+Tab away, clicking another app's window, and (on macOS) Cmd+H "Hide" — all of these resign/regain the window's key/active status at the OS level: `WM_KILLFOCUS`/`WM_NCACTIVATE` (Windows), `windowDidResignKey` (macOS — its own doc comment in tao explicitly calls out the Cmd+Tab case), GTK `focus-out-event` (Linux, forwarded as a genuine `WindowEvent` unlike minimize/iconify, which GTK only tracks internally). No polling needed — this superseded an earlier `is_minimized()`-polling design once source inspection confirmed `Focused` is reliably forwarded on all three platforms.
 - **Debounced, not immediate** (`FOCUS_LOSS_DEBOUNCE_MS`, `focus-lock.ts`, default 3000ms, parametrized as an `options.debounceMs` field so it's overridable in tests and easy to retune): user feedback after shipping the immediate-lock version reported that a misclick outside the window locked the journal instantly, which was too aggressive. `window-unfocused` now starts a `setTimeout` instead of locking; `window-focused` clears it. `isDialogOpen()` and `isUnlocked()` are (re-)checked when the timer actually fires, not at the initial event, since either can change during the debounce window.
 - **Design iteration history**: (1) frontend-only `visibilitychange`/`blur` — disproven, WebView2 doesn't fire it reliably on minimize; (2) Rust `is_minimized()` polling + a macOS-specific `NSApplication.isHidden` poll for Cmd+H — replaced because it missed alt-tab/click-away entirely, which the user confirmed was undesired (intent is "lock on any focus loss"); (3) `WindowEvent::Focused(false)`-only, immediate lock — replaced after the user reported it was too aggressive (locks on a misclick); (4) current: `Focused(false)`/`Focused(true)` pair + debounce.
-- Native dialogs (export/import/key-file save) also resign the main window's focus the same way real focus-loss does. `src/lib/dialog.ts` wraps `open`/`save`/`confirm` from `@tauri-apps/plugin-dialog` with a shared open-dialog counter (`isDialogOpen()`); `focus-lock.ts` checks it when the debounce fires. **Every dialog call site must import from `dialog.ts`, never the plugin directly** — src/CLAUDE.md gotcha #12 — or it reopens the false-positive gap. A dialog that closes within the debounce window also self-cancels via the `window-focused` event when focus returns to the main window.
+- Native dialogs (export/import/key-file save) also resign the main window's focus the same way real focus-loss does. `src/lib/dialog.ts` wraps `open`/`save`/`confirm` from `@tauri-apps/plugin-dialog` with a shared open-dialog counter (`isDialogOpen()`); `focus-lock.ts` checks it when the debounce fires. **Every dialog call site must import from `dialog.ts`, never the plugin directly** — src/AGENTS.md gotcha #12 — or it reopens the false-positive gap. A dialog that closes within the debounce window also self-cancels via the `window-focused` event when focus returns to the main window.
 - **Reschedule, not abandon, when the debounce fires while `isDialogOpen()` is true** (Task 3.5 of `docs/archive/project-support-overlay-plan.md`, 2026-08-21): the debounce check used to `return` outright when `isDialogOpen()` was true at fire time, which meant a dialog left open longer than the debounce window disabled the lock for the rest of that open period, however long. It now reschedules itself (`scheduleCheck`) and re-checks every `debounceMs` until `isDialogOpen()` returns `false`, at which point it locks if the window is still unfocused and the journal is still unlocked — the lock is delayed, not skipped. `dialog.ts`'s `openUrlSuppressingFocusLoss()` (added by the same task, used only by `ProjectSupportOverlay`'s external-link buttons) is a second, **time-bounded** producer of `isDialogOpen() === true`: it increments the same counter for a fixed `EXTERNAL_HANDOFF_SUPPRESS_MS` (3500ms, kept in `dialog.ts` and hand-synced to stay strictly greater than `FOCUS_LOSS_DEBOUNCE_MS` to avoid a circular import) rather than for a dialog's actual open/close lifetime, since `openUrl()` resolves immediately and there is no promise to await for the browser handoff itself.
 - **Known gap**: the dialog guard only covers the app's own dialogs. It does not cover the native menu bar, OS notifications, or other focus-stealers outside the app's own dialog call sites. Closing that fully would need a "does the newly-focused window belong to our own process" check, which is unreliable on Linux/Wayland — the same class of problem that broke the `visibilitychange` design. Not attempted; flagged as a known limitation instead.
 - Frontend (`focus-lock.ts`) listens for `"window-unfocused"`/`"window-focused"` via `@tauri-apps/api/event`'s `listen()` and calls `lockJournal()` when the debounce timer fires, `autoLockOnFocusLoss` is enabled (`preferences.ts`, default `false`), the journal is still unlocked, and `isDialogOpen()` is false.
@@ -203,7 +203,7 @@ Any of these without `mapTauriError` is a bug. Fix at the call site.
 ```
 invoke\(|from '@tauri-apps/api'
 ```
-For each match, confirm the surrounding `catch` block routes through `mapTauriError`. See `src/CLAUDE.md` "Error Handling" for the canonical pattern.
+For each match, confirm the surrounding `catch` block routes through `mapTauriError`. See `src/AGENTS.md` "Error Handling" for the canonical pattern.
 
 ---
 
@@ -219,12 +219,12 @@ For each match, confirm the surrounding `catch` block routes through `mapTauriEr
 | App data `backup-failures/<journal key>/<SHA-256 of the folder path>.json` | NO: plaintext | Time and trigger of the last failed user backup | Paths, error texts, journal names |
 | Key files | N/A — owned by user | The X25519 private key (hex). Mode `0o600` on Unix; NTFS ACLs on Windows. App **never** keeps a copy. | App-side caching of the file or its contents. There is no "reveal key" UI — do not add one. |
 | Exports (JSON / Markdown) | NO — **intentionally plaintext** | The portability contract from Principle 4 (`PHILOSOPHY.md:67-88`). UI must warn before write. | Encrypted-export formats. Don't add one without an explicit design review — conflicts with Easy In, Easy Out. |
-| `localStorage` | NO | `'preferences'` (`autoLockEnabled`, `autoLockTimeout`, `hideTitles`, `enableSpellcheck`, etc.); `'theme-preference'` (`auto`/`light`/`dark`); `'theme-overrides'` (CSS token JSON). See `src/CLAUDE.md` Gotcha #7 for the three-key fan-out. | Entry content; passwords; master key; auth material; decrypted anything |
+| `localStorage` | NO | `'preferences'` (`autoLockEnabled`, `autoLockTimeout`, `hideTitles`, `enableSpellcheck`, etc.); `'theme-preference'` (`auto`/`light`/`dark`); `'theme-overrides'` (CSS token JSON). See `src/AGENTS.md` Gotcha #7 for the three-key fan-out. | Entry content; passwords; master key; auth material; decrypted anything |
 | Debug dump (`commands/debug.rs`) | NO — written to user-chosen path | Entry counts, distinct-day count, word totals, date range, plugin counts, schema version, OS info, build type, preferences JSON passed from frontend (`debug.rs`) | Entry titles or bodies; passwords; keys; auth material; filesystem paths beyond the diary directory root |
 
 **Reconciliation: `auto_key` in `config.json` vs. "no plaintext on disk"**
 
-The non-negotiable on plaintext storage (root `CLAUDE.md`, Security Rules) is about *diary content*, not wrapping keys. `auto_key` is a 32-byte random AES wrapping key; the entries it wraps remain AES-256-GCM ciphertext on disk. The ADR (`docs/decisions/2026-04-passwordless-journal.md`, "What this is *not*") makes this explicit. **Do not "fix" this by moving plaintext entries somewhere else, or by removing `auto_key`.** The trade-off is documented and acknowledged in the UI.
+The non-negotiable on plaintext storage (root `AGENTS.md`, Security Rules) is about *diary content*, not wrapping keys. `auto_key` is a 32-byte random AES wrapping key; the entries it wraps remain AES-256-GCM ciphertext on disk. The ADR (`docs/decisions/2026-04-passwordless-journal.md`, "What this is *not*") makes this explicit. **Do not "fix" this by moving plaintext entries somewhere else, or by removing `auto_key`.** The trade-off is documented and acknowledged in the UI.
 
 **WAL-mode caveat:** SQLite is in default journal mode (DELETE), not WAL. Snapshots are never a file copy: `backup/store.rs` writes them with `VACUUM INTO` a `.tmp` file, then fsync, atomic rename and a read-only decrypt check. Keep that sequence. A change to WAL needs a review of the backup code first.
 
@@ -247,7 +247,7 @@ FTS was removed in v0.2.0 (schema v4) because the plaintext `entries_fts` table 
 1. **No plaintext on disk.** Encrypted index, or in-memory rebuilt at unlock, or SQLCipher-style encrypted FTS. Do not reintroduce a plaintext FTS5 table.
 2. **Schema migration required.** Bump `SCHEMA_VERSION` in `db/schema/mod.rs`, add a migration step, and decide `min_reader_version` (`db/schema/compat.rs`).
 3. **All reindex hooks wired.** Every `// Search index hook:` site must call into the new module.
-4. **The UI exists.** Keep `SearchOverlay.tsx` as the entry point. See `src-tauri/CLAUDE.md` "Search" for the design constraints.
+4. **The UI exists.** Keep `SearchOverlay.tsx` as the entry point. See `src-tauri/AGENTS.md` "Search" for the design constraints.
 
 ---
 
@@ -262,8 +262,8 @@ FTS was removed in v0.2.0 (schema v4) because the plaintext `entries_fts` table 
   - Rhai checks sizes after a call returns. `replace` and `parse_json` check first, because one call could end the process. Total memory has no limit: a callback that returns a large array for each item can still use it up. A plugin can therefore crash the app, but it cannot read files or send data.
   - After each `rhai` upgrade, look for new default packages, keywords or features that reach files, time or output.
 - Built-ins and Rhai plugins share the same `ImportPlugin`/`ExportPlugin` traits (`plugin/mod.rs`). There is **no privileged built-in path** — built-ins implement the same interface as user-provided extensions (see `PHILOSOPHY.md:204`).
-- Plugins run outside the registry lock, so two threads can run one script at the same time. The `sync` feature of `rhai` makes `AST` `Send + Sync` for this. **Never drop the feature and never add an `unsafe impl Send`/`Sync` in its place**: without it the AST counts references without atomics. The Engine is created for each run; do not cache one. See `src-tauri/CLAUDE.md` Gotcha #8.
-- Rhai's `export` is a reserved keyword → export scripts must define `fn format_entries` (not `fn export`). The `RhaiExportPlugin` wrapper calls `"format_entries"` internally. See `src-tauri/CLAUDE.md` Gotcha #7.
+- Plugins run outside the registry lock, so two threads can run one script at the same time. The `sync` feature of `rhai` makes `AST` `Send + Sync` for this. **Never drop the feature and never add an `unsafe impl Send`/`Sync` in its place**: without it the AST counts references without atomics. The Engine is created for each run; do not cache one. See `src-tauri/AGENTS.md` Gotcha #8.
+- Rhai's `export` is a reserved keyword → export scripts must define `fn format_entries` (not `fn export`). The `RhaiExportPlugin` wrapper calls `"format_entries"` internally. See `src-tauri/AGENTS.md` Gotcha #7.
 - **Reload threat model.** The registry is built at startup and again after an explicit user action: install, remove or reload (`PluginStore` in `commands/plugin.rs`). A new registry is built completely and then replaces the old one; a run in progress keeps its version. Plugins have no access to the unlock path, the keys or the database, so a reload cannot change a running unlock. Rules that keep this true:
   - Never watch the plugins folder and never reload without a user action. Another process that writes to the folder must not get code into a running app.
   - Installation goes through `inspect_script`, then `install_script` with the fingerprint, so only the text that the user saw is installed. Never add an installation from a URL.
@@ -308,7 +308,7 @@ default-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; i
 
 Reason: Tauri injects a runtime nonce into every CSP directive. When a nonce is present in `style-src`, browsers ignore `'unsafe-inline'` per the CSP spec. This silently breaks TipTap's inline `style="text-align: X"` node-attribute rendering — alignment looks broken in production builds with no console error in dev. The flag disables nonce injection **only** for `style-src`; `script-src` remains nonce-protected.
 
-See `src/CLAUDE.md` Gotcha #8 (issue #63). Do not remove or restructure without testing alignment in a **production build** (dev mode masks the bug).
+See `src/AGENTS.md` Gotcha #8 (issue #63). Do not remove or restructure without testing alignment in a **production build** (dev mode masks the bug).
 
 ### Tauri capabilities (`src-tauri/capabilities/default.json`)
 
@@ -339,7 +339,7 @@ window-state:default
 
 ## 13. Concurrency & state-handling rules
 
-- `DiaryState` = `Mutex<Option<DatabaseConnection>>`. `None` = locked, `Some(db)` = unlocked. See `src-tauri/CLAUDE.md` "Security Rules".
+- `DiaryState` = `Mutex<Option<DatabaseConnection>>`. `None` = locked, `Some(db)` = unlocked. See `src-tauri/AGENTS.md` "Security Rules".
 - Every entry-accessing command must check unlocked state. Use `with_unlocked_db`; it does this:
   ```rust
   let db = db_state.as_ref().ok_or("Journal must be unlocked")?;
@@ -347,7 +347,7 @@ window-state:default
   (This exact string — or one matched by `errors.ts` `journal (must be|is not) unlocked` — so `mapTauriError` can route it to `errors.journalNotUnlocked`.)
 - **Mutex poisoning must not panic.** Commands must propagate a string error rather than letting a panic escape the Tauri boundary. A panic in a synchronous command can abort the process, because it unwinds into the WebView callback. A panic on a background thread (an `async` command, `run_blocking`) does not abort: it poisons every mutex the panicking thread held, and later `.unwrap()` calls on those mutexes panic too. A panic inside `commands::run_blocking` auto-locks the journal (reason `background-task-failed`), and every lock path recovers poisoned guards so the connection is always dropped (TODO-0147). For DB-only commands, use `with_unlocked_db` (canonical errors: `"Journal state lock failed"` / `"Journal must be unlocked"`). For commands that must open-code the preamble, use `.map_err(|_| "Journal state lock failed".to_string())`. **Do not** use `.unwrap()` on a Mutex — that converts a poisoned lock into a process abort.
 - **Schema migrations** (`db/schema/migrations/`) must be idempotent and wrapped in a transaction. Historical v3→v4 and v4→v5 followed this; new migrations must too. Bump `SCHEMA_VERSION` (`db/schema/mod.rs`) and document the migration step inline. Every bump must also decide the forward-compatibility marker `db_settings.min_reader_version` (set it in both the migration step and `create_schema`, or delete it) and update the tripwire in `db/schema/compat.rs` — see the checklist there and `docs/decisions/2026-09-schema-forward-compatibility.md`. Any new open path must call the compat guard before its first write.
-- New commands must be registered in **two** places: `src-tauri/src/commands/mod.rs` (module) and `lib.rs` `generate_handler![]`. Missing either causes silent failure or compile error. Add the typed wrapper in the matching command-category sub-file under `src/lib/tauri/`. See `src-tauri/CLAUDE.md` "Adding a New Tauri Command".
+- New commands must be registered in **two** places: `src-tauri/src/commands/mod.rs` (module) and `lib.rs` `generate_handler![]`. Missing either causes silent failure or compile error. Add the typed wrapper in the matching command-category sub-file under `src/lib/tauri/`. See `src-tauri/AGENTS.md` "Adding a New Tauri Command".
 - `unsafe` blocks outside crypto crates appear in: `screen_lock.rs` (Win32 subclass / WTS APIs), the network-isolation handlers in `webview_security/{windows,macos}.rs`, `spellcheck.rs`, `lib.rs` (startup), and core `config/win_atomic.rs`. Each `unsafe` block has a `// SAFETY:` comment justifying it. **Any new `unsafe` block elsewhere requires explicit security review and a `SAFETY:` block matching that pattern.**
 
 ---
@@ -424,7 +424,7 @@ Security-critical changes to the listed surfaces must keep these test suites gre
 | Frontend error mapping | `bun run test:run -- errors` | `mapTauriError` strips paths and OS codes; passes through user-friendly `"file is too large"` (see `errors.ts`). |
 | E2E unlock + lock + re-unlock | `bun run test:e2e:local` | Critical user flow: create journal, lock, unlock again. End-to-end against the real binary. |
 
-If a security change makes one of these assertions impossible to keep, that is a signal to **stop and discuss with the user** — not to delete the test. The `crypto/*` and `journal/unlock_password` benchmarks (`benchmarks/CLAUDE.md`) are also a useful sanity check that performance hasn't degraded after a crypto-parameter change.
+If a security change makes one of these assertions impossible to keep, that is a signal to **stop and discuss with the user** — not to delete the test. The `crypto/*` and `journal/unlock_password` benchmarks (`benchmarks/AGENTS.md`) are also a useful sanity check that performance hasn't degraded after a crypto-parameter change.
 
 ---
 
@@ -435,8 +435,8 @@ Compact pointers — do not duplicate content from these.
 - `PHILOSOPHY.md` — six principles + non-negotiables (authoritative)
 - `SECURITY.md` — threat model, crypto architecture, known limitations (authoritative)
 - `docs/decisions/2026-04-passwordless-journal.md` — Option B-prime rationale; threat-model shift; future migration to OS keychain
-- `CLAUDE.md` (root) — command registry, cross-cutting conventions, three-path auto-lock note (Gotcha #4)
-- `src-tauri/CLAUDE.md` — backend security rules; Tauri command pattern; FTS removal (Gotcha #1); auth slots (Gotcha #5); plugin registry init (Gotcha #6); Rhai reserved keyword (Gotcha #7); Rhai `sync` feature (Gotcha #8); search-implementation constraints
-- `src/CLAUDE.md` — frontend error handling; `mapTauriError` pattern; base64 images in encrypted text field (Gotcha #6); three localStorage keys (Gotcha #7); `dangerousDisableAssetCspModification` (Gotcha #8)
+- `AGENTS.md` (root) — Security Rules, cross-cutting conventions
+- `src-tauri/AGENTS.md` — backend security rules; Tauri command pattern; FTS removal (Gotcha #1); auth slots (Gotcha #5); plugin registry init (Gotcha #6); Rhai reserved keyword (Gotcha #7); Rhai `sync` feature (Gotcha #8); search-implementation constraints
+- `src/AGENTS.md` — frontend error handling; `mapTauriError` pattern; base64 images in encrypted text field (Gotcha #6); three localStorage keys (Gotcha #7); `dangerousDisableAssetCspModification` (Gotcha #8)
 - `docs/diagrams/unlock.mmd`, `docs/diagrams/architecture.svg` — visual walkthroughs of unlock flow and layered architecture
 - `CHANGELOG.md` — `### Security` sections per release (v0.2.0 FTS removal; v0.3.0 zeroization; v0.4.19 mandatory multi-auth; etc.)
