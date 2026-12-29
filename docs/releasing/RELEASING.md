@@ -588,21 +588,29 @@ no-cost, no-network non-negotiables (see `PHILOSOPHY.md`).
 
 The signing step lives in `.github/workflows/release.yml`, inside the Windows leg of the
 `build-release` job: each installer is uploaded as a temporary GitHub Actions artifact,
-submitted to SignPath with `signpath/github-action-submit-signing-request@v2`, and the
+submitted to SignPath with `signpath/github-action-submit-signing-request`, and the
 signed file returned by SignPath replaces the unsigned one before checksums are computed.
 No changes were needed to `tauri.conf.json` — SignPath signs the finished installer after
 the Tauri build, rather than through a native Tauri signing hook.
 
-A pushed release tag is always signed. A manual `workflow_dispatch` run builds **unsigned**
-installers, because each signed run uses SignPath quota. To test the signing itself, set
-`sign_windows`:
+Release candidates are built once via `workflow_dispatch` on `master` with `sign_windows=true`,
+which uploads signed installers under `release-artifacts-windows` (unsigned runs upload under
+`release-artifacts-windows-unsigned` and are refused by `release-promote.yml`):
 
 ```bash
 gh workflow run release.yml --ref master --field sign_windows=true
 ```
 
-The release workflow has no Cargo cache: GitHub does not let one tag read the cache of
-another tag, so each release would only write a cache that no later run can use.
+When the annotated tag `vX.Y.Z` (carrying `rc_run_id` and all 5 verified SHA-256 digests) is
+pushed, `.github/workflows/release-promote.yml` verifies and publishes the already-signed RC
+artifacts without rebuilding or spending extra SignPath quota. When production `release-signing`
+goes live (TODO-0109), SignPath Foundation terms require manual approval for every production
+release, so the maintainer must approve both signing requests during the RC wave and the action's
+`wait-for-completion` timeout must be raised above its 600 s default.
+
+The release workflow has no Cargo cache: GitHub evicts unused caches after 7 days while release
+intervals are typically 9–16 days, so skipping a release cache keeps published builds 100%
+clean-room without touching the 10 GiB cache quota.
 
 **One-time SignPath dashboard setup** (org, project, artifact configurations, signing
 policy, CI submitter, API token) is **not done in this repo** and is not repeated here —

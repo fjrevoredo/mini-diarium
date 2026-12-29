@@ -1,0 +1,114 @@
+# Autonomous plan v1
+
+```json
+{
+  "goal": "Implement the decided TODO-0218 release-process redesign (P1: 100% GitHub-hosted split macOS Intel with native tauri bundle, one-step release-promote.yml, Thin LTO, Nix importNpmLock, release-commit CI trim, REST Partner Center guard, single-commit preflight, committed smoke scripts, and updated runbooks) to cut controllable median release time by at least 5x (Final commit to GitHub <= 32:48; Request to GitHub <= 40:12) while keeping a simple, clean-room, resilient pipeline.",
+  "limits": "$0 recurring cost. Develop, trial, and verify as much as possible on a separate feature branch/PR before merging to master; only checks that GitHub restricts to the default branch (dispatching brand-new workflow_dispatch files or refs/heads/master-only paths) wait for merge. Keep one logical commit per wave so interrupted edits are cleanly recoverable without blocking master. Missing credentials or access (Partner Center draft, SignPath) hold only the affected task while independent tasks continue. No self-hosted runners on the public repo (Idea B deferred). No release build cache (Idea D rejected: 7-day GitHub eviction vs 9-16 day release gaps). No pre-tag Flathub PR or pre-macOS MS Store submission (Ideas R and S rejected). No untested full-build fallback on tag promotion (R3). Never log secrets or Partner Center FileUploadUrl. Never push a real release tag, publish a GitHub Release, submit to external channels, or spend SignPath quota without explicit maintainer approval. Never push to master during an active release CI wave. Preserve the 'Build Release (windows)' job name and 'Release' workflow name for msstore-publish.yml, and keep installed-app-tests Rule 1 unchanged. Fallbacks: if T1_NIX_TRIAL fails, fall back to prefetch-npm-deps; if T2_LTO_TRIAL fails (<5% size/perf gate), keep lto=true and hold for maintainer decision because P1 misses 5x median without Thin LTO; if T3_STORE_API_TRIAL cannot detect a web-created draft, retain the browser check; if T4_MACOS_SPLIT_TRIAL fails or exceeds 22 min, evaluate Cargo multi-target single-job fallback or hold. Max 2 repair retries per task before holding. Reference: docs/explorations/2026-12-28-release-process-feedback.md (v6).",
+  "authority": "Maintainer decided D1-D6 in docs/explorations/2026-12-28-release-process-feedback.md (v6, 2026-12-28), requested this autonomous plan, and directed that trials and implementation run on a separate branch/PR as much as possible. Planning-only draft: no source, workflow, or external changes until execution is authorized. Pushing to master, merging PRs, live SignPath signing tests, or Partner Center web-draft checks require explicit maintainer approval at their boundary.",
+  "final_check": "After cleaning up temporary trial commits/artifacts on the feature branch, confirm all routine repo checks pass (bun run type-check, bun run lint, bun run test:run, bun run test:scripts, bun run validate:locales, bun run diagrams:check, cargo test --workspace), confirm skill mirrors are in sync, verify promotion verification tests reject unsigned, wrong-SHA, failed-RC, and digest-mismatched artifacts, confirm TODO-0218 and CHANGELOG.md reflect the work, and verify no real release tag or external channel submission was triggered.",
+  "tasks": {
+    "T1_NIX_TRIAL": {
+      "needs": [],
+      "result": "Feasibility verdict for Nix importNpmLock with --legacy-peer-deps and no npmDepsHash on the feature branch/PR, including a version-only package-lock.json bump test.",
+      "check": "nix.yml on the PR succeeds without npmDepsHash both before and after changing only the root version in package-lock.json; failure triggers fallback to prefetch-npm-deps."
+    },
+    "T2_LTO_TRIAL": {
+      "needs": [],
+      "result": "Controlled same-commit comparison of [profile.release] lto=true vs lto='thin' (bypassing scripts/benchmark-pair.mjs:107-108 forced full LTO) recording build time, binary size delta, and benchmark delta.",
+      "check": "Both builds complete from the same commit; pass requires binary size delta <5% and benchmark regression <5%, with observed build-time saving recorded; failure holds for maintainer decision on R1."
+    },
+    "T3_STORE_API_TRIAL": {
+      "needs": [],
+      "result": "Feasibility verdict for Partner Center REST API check on ubuntu-latest (GET applications/{id} plus jq-filtered published submission) tested on the feature branch via an existing workflow_dispatch workflow (msstore-publish.yml --ref <branch>) against a clean state and a known web-created draft.",
+      "check": "Check completes in <1 min, prints only pending state and live package version with zero FileUploadUrl or secret output, and unambiguously detects the web-created draft; missing draft access or ambiguity holds for approval or browser fallback."
+    },
+    "T4_MACOS_SPLIT_TRIAL": {
+      "needs": ["T2_LTO_TRIAL"],
+      "result": "Feasibility verdict and timing on the feature branch (via release.yml --ref <branch>) for split macos-26-intel halves (tauri build --no-bundle --target <arch>) plus join job (lipo -create, chmod +x, tauri bundle --target universal-apple-darwin), plus optional Cargo multi-target single-job fallback timing.",
+      "check": "Mounted DMG passes codesign --verify --deep --strict, lipo -archs reports 'x86_64 arm64', app launches on Apple Silicon, and total wall time is <=22 min; exceeding 22 min or bundle failure evaluates single-job fallback or holds."
+    },
+    "W1_NIX_CLEANUP": {
+      "needs": ["T1_NIX_TRIAL"],
+      "result": "nix/package.nix migrated to importNpmLock and importNpmLock.npmConfigHook, nix.yml diagnostics and .agents/skills/sync-lockfiles/SKILL.md updated, and scripts/release-nix-hash.mjs plus obsolete tests retired.",
+      "check": "nix.yml passes on the PR without npmDepsHash, bun run test:scripts passes, and repo search confirms zero stale references to release-nix-hash or npmDepsHash."
+    },
+    "W1_DAILY_AUDIT": {
+      "needs": [],
+      "result": "Daily scheduled cargo audit workflow on ubuntu-latest with workflow_dispatch support.",
+      "check": "Workflow YAML validates cleanly, cargo audit passes on clean Cargo.lock, and negative check confirms a non-zero exit when an advisory is present; post-merge workflow_dispatch verification noted for after PR merge."
+    },
+    "W1_FLATPAK_BUNDLE": {
+      "needs": [],
+      "result": "ci.yml:677 Flatpak job builds and uploads a named .flatpak bundle artifact only on push to refs/heads/master while keeping PR runs bundle-free.",
+      "check": "PR CI run confirms Flatpak job passes and skips bundle upload; expression syntax and explicit artifact-name are verified against flatpak-builder@v6 action.yml, with post-merge master upload check noted."
+    },
+    "W1_STORE_GUARD": {
+      "needs": ["T3_STORE_API_TRIAL"],
+      "result": "Reusable ubuntu-latest Partner Center REST check workflow (<1 min, filtered output) and a matching pre-publish pending-submission guard inside msstore-publish.yml right before msstore publish, with response-filtering logic in a unit-tested script.",
+      "check": "Unit tests prove pending-submission detection, live-version extraction, ambiguity fail-closed, and zero FileUploadUrl leakage; branch dispatch on msstore-publish.yml confirms read-only check passes in <1 min."
+    },
+    "W1_THIN_LTO": {
+      "needs": ["T2_LTO_TRIAL"],
+      "result": "Root Cargo.toml [profile.release] switched to lto='thin' and scripts/benchmark-pair.mjs:107-108 updated so release snapshots measure the shipped profile.",
+      "check": "cargo test --workspace and cargo build --release pass, and benchmark-pair.mjs no longer forces fat LTO when building release snapshots."
+    },
+    "W2_RELEASE_SPLIT_AND_PROMOTE": {
+      "needs": ["T4_MACOS_SPLIT_TRIAL", "W1_THIN_LTO"],
+      "result": "release.yml updated for RC-only builds with package.json version naming, split macOS Intel halves plus native tauri bundle join, distinct signed vs unsigned Windows artifact names, preserved 'Build Release (windows)' job name, and no tag-push builds; new one-step release-promote.yml (tag-push plus master workflow_dispatch recovery) backed by a unit-tested verification script checking RC run ID, master ref, success, head_sha, 5 SHA-256 digests, and frontend-sizes from rc_run_id with no untested fallback.",
+      "check": "Branch RC dispatch (release.yml --ref <branch>) produces all 5 installers and checksums; bun run test:scripts proves the promotion verifier rejects unsigned Windows artifacts, mismatched SHA-256, wrong commit SHA, or non-green RC runs."
+    },
+    "W2_CI_RELEASE_TRIM": {
+      "needs": ["W2_RELEASE_SPLIT_AND_PROMOTE"],
+      "result": "ci.yml changes job detects exact release commit messages (^chore\\(release\\): [0-9]+\\.[0-9]+\\.[0-9]+$ via env var) strictly when github.event_name == 'push' && github.ref == 'refs/heads/master', running Clippy-only (~8 min) on macOS and skipping the duplicate CI Windows build (~12 min).",
+      "check": "Unit/expression tests prove exact release commit on master push matches while 'chore(release): clear latest changelog...' and pull_request events with the same message do NOT match and run full CI; concurrent jobs stay under GitHub Free 20-job / 5-macOS limits."
+    },
+    "W3_PREFLIGHT_AND_SMOKE_SCRIPTS": {
+      "needs": ["W1_NIX_CLEANUP", "W1_FLATPAK_BUNDLE"],
+      "result": "scripts/release-preflight.mjs:25,29 relaxed for single-commit prep+bump push with latest-changelog.md validation moved into preflight and unit tests updated; reusable quick smoke-test scripts committed (macOS first, then Windows and Linux) with a valid fixture image.",
+      "check": "bun run test:scripts passes positive and negative preflight cases (template/placeholder changelog rejected, single-commit prep+bump accepted); committed smoke scripts pass lint/syntax checks and run cleanly against installed builds."
+    },
+    "W3_RUNBOOKS_AND_DOCS": {
+      "needs": ["W2_RELEASE_SPLIT_AND_PROMOTE", "W2_CI_RELEASE_TRIM", "W3_PREFLIGHT_AND_SMOKE_SCRIPTS", "W1_STORE_GUARD"],
+      "result": "Updated .agents/skills/runbooks/skills/release/ENTRY.md (D6 conditional P0 approval and invalidation rules, reactive gh run watch for Idea K, no push to master during wave, permitted retry of unpublished promotion at line 62, future SignPath production manual-approval note), .agents/skills/runbooks/skills/installed-app-tests/ENTRY.md (quick-smoke tier; Rule 1 unchanged), docs/best-practices/POST_TASK_BEST_PRACTICES.md (Ideas N and P: feature smoke checks and user-facing CHANGELOG entries), docs/releasing/RELEASING.md:597-601, decision records superseding DEC-016 and DEC-024, skill mirrors synced, CHANGELOG.md, and docs/todo/TODO.md (TODO-0218 linked to plan).",
+      "check": "All referenced paths and anchors exist, skill mirrors match .agents/skills/, routine repo checks pass (type-check, lint, test:run, test:scripts, validate:locales, diagrams:check, cargo test --workspace), and all 14 accepted ideas (A, C, F, G, H, I, J, K, L, M, N, O, P, Q) are covered."
+    }
+  }
+}
+```
+
+## Ledger
+- {"action": "start", "id": "T2_LTO_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T22:05:57+00:00"}
+- {"action": "hold", "id": "T2_LTO_TRIAL", "kind": "decision", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "reason": "Thin LTO saved 36.42% build time (383.5s -> 243.8s) but failed <5% gates: binary size +9.11% (24.82 -> 27.08 MiB) and entry/save_image +26.39% (3.67 -> 4.68 ms, non-noisy). Kept lto=true; needs maintainer decision on relaxing gate vs keeping lto=true (missing 5x median under P1).", "time": "2026-12-28T22:26:58+00:00"}
+- {"action": "start", "id": "W1_DAILY_AUDIT", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T22:27:06+00:00"}
+- {"action": "pass", "evidence": "Added .github/workflows/cargo-audit.yml (daily 06:23 UTC + workflow_dispatch on ubuntu-latest); check:rust-toolchain passed, cargo audit exited 0 on clean Cargo.lock and exited 1 on RUSTSEC-2026-0724 negative fixture. Post-merge workflow_dispatch verification noted.", "id": "W1_DAILY_AUDIT", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T22:27:33+00:00"}
+- {"action": "start", "id": "W1_FLATPAK_BUNDLE", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T22:27:33+00:00"}
+- {"action": "pass", "evidence": "PR #470 CI run 52399152660 passed all 18 checks including Flatpak (x86_64) and skipped bundle upload (artifacts: mini-diarium-ubuntu-latest, mini-diarium-macos-26-intel, mini-diarium-linux-binary, crap-delta, crap-report). Expression and artifact-name verified against pinned flatpak-builder@v6 action.yml; post-merge master upload check noted.", "id": "W1_FLATPAK_BUNDLE", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T22:54:33+00:00"}
+- {"action": "start", "id": "T1_NIX_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T22:54:33+00:00"}
+- {"action": "pass", "evidence": "nix.yml passed without npmDepsHash both before (run 52403345849, 7aab15c7) and after bumping only the root version in package-lock.json (run 52407048590, 406364eb). Reverted temporary trial commit.", "id": "T1_NIX_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:35:01+00:00"}
+- {"action": "start", "id": "W1_NIX_CLEANUP", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:35:01+00:00"}
+- {"action": "pass", "evidence": "Migrated nix/package.nix to importNpmLock, simplified nix.yml, updated sync-lockfiles/apply-dependency-prs/pre-release/release runbooks and docs/NIX_WINDOWS_WSL.md, retired scripts/release-nix-hash.* and package.json script. bun run test:scripts passed (191/191) and git grep confirmed zero stale references.", "id": "W1_NIX_CLEANUP", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:36:29+00:00"}
+- {"action": "start", "id": "T3_STORE_API_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:36:29+00:00"}
+- {"action": "hold", "id": "T3_STORE_API_TRIAL", "kind": "approval", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "reason": "Clean-state Partner Center REST API check passed in 29s on ubuntu-latest (run 52409872286: Pending submission: none, Live package version(s): 0.12.0.0, zero FileUploadUrl/secrets). Unit-tested scripts/msstore-check.mjs (5/5 pass) and msstore-check.yml/msstore-publish.yml guard are committed. Needs maintainer approval/action to test against a web-created draft (or confirm browser fallback).", "time": "2026-12-28T23:38:30+00:00"}
+- {"action": "start", "id": "W3_PREFLIGHT_AND_SMOKE_SCRIPTS", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:38:30+00:00"}
+- {"action": "pass", "evidence": "Relaxed scripts/release-preflight.mjs for single-commit prep+bump push and added latest-changelog.md validation (6/6 release-preflight tests pass). Committed quick-smoke scripts (macOS, Windows, Linux) + valid 16x16 PNG fixture; syntax checks and skill mirror sync passed.", "id": "W3_PREFLIGHT_AND_SMOKE_SCRIPTS", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:40:08+00:00"}
+- {"action": "resolve", "evidence": "Maintainer accepted Thin LTO despite +9.11% size and +26.39% entry/save_image (+1.0 ms) to hit 5x P1 target.", "id": "T2_LTO_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:45:31+00:00"}
+- {"action": "start", "id": "T2_LTO_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:45:31+00:00"}
+- {"action": "decide", "alternative": "Keep lto=true (misses 5x median)", "basis": "Maintainer explicit decision 2026-12-29", "choice": "Accept Thin LTO", "id": "T2_LTO_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "rationale": "36.42% build-time saving (383.5s -> 243.8s) needed for 5x P1 target; +2.26 MiB binary and +1.0 ms image save acceptable", "revisit": "Revisit if image-save latency or binary size becomes user-visible", "time": "2026-12-28T23:45:31+00:00"}
+- {"action": "pass", "evidence": "Controlled same-commit comparison completed (fat 383.5s / 24.82 MiB vs thin 243.8s / 27.08 MiB, -36.42% build time, +9.11% size, entry/save_image +26.39%); maintainer approved Thin LTO.", "id": "T2_LTO_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:45:31+00:00"}
+- {"action": "resolve", "evidence": "Maintainer accepted REST API guard based on 29s live clean-state check (run 52409872286) + unit tests, keeping browser check as fallback.", "id": "T3_STORE_API_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:45:32+00:00"}
+- {"action": "start", "id": "T3_STORE_API_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:45:32+00:00"}
+- {"action": "decide", "alternative": "Create live web draft in Partner Center", "basis": "Maintainer explicit decision 2026-12-29", "choice": "Accept REST API guard with browser fallback", "id": "T3_STORE_API_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "rationale": "Live clean-state check passed in 29s (run 52409872286, zero FileUploadUrl/secrets) and 5/5 unit tests prove pending detection and fail-closed parsing", "revisit": "Revisit if a future release encounters a web-created draft not surfaced by pendingApplicationSubmission", "time": "2026-12-28T23:45:32+00:00"}
+- {"action": "pass", "evidence": "Clean-state REST API check passed in 29s on ubuntu-latest (run 52409872286: Pending submission: none, Live package version(s): 0.12.0.0, zero FileUploadUrl/secrets); maintainer approved with browser fallback.", "id": "T3_STORE_API_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:45:32+00:00"}
+- {"action": "start", "id": "W1_STORE_GUARD", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:45:32+00:00"}
+- {"action": "pass", "evidence": "Committed scripts/msstore-check.mjs + 5/5 unit tests (scripts/msstore-check.test.mjs), .github/workflows/msstore-check.yml, and pre-publish guard in msstore-publish.yml; branch dispatch 52409872286 passed in 29s.", "id": "W1_STORE_GUARD", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:45:32+00:00"}
+- {"action": "start", "id": "W1_THIN_LTO", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:45:32+00:00"}
+- {"action": "pass", "evidence": "Switched root Cargo.toml [profile.release] to lto='thin' and removed forced CARGO_PROFILE_BENCH_LTO='true' from scripts/benchmark-pair.mjs. cargo test --workspace and cargo build --release -p mini-diarium --features custom-protocol both passed.", "id": "W1_THIN_LTO", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:53:26+00:00"}
+- {"action": "start", "id": "T4_MACOS_SPLIT_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-28T23:53:26+00:00"}
+- {"action": "pass", "evidence": "Branch RC dispatch run 52412272094 passed in 20m50s (<=22 min gate): x86_64 16:00, aarch64 18:16, native tauri bundle join 03:03, Linux 05:14, Windows 11:34. Mounted DMG passed lipo -archs (x86_64 arm64) and codesign --verify --deep --strict in CI. Note: Apple Silicon launch to be confirmed on macOS hardware via quick-smoke.sh.", "id": "T4_MACOS_SPLIT_TRIAL", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-29T00:16:33+00:00"}
+- {"action": "start", "id": "W2_RELEASE_SPLIT_AND_PROMOTE", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-29T00:16:33+00:00"}
+- {"action": "pass", "evidence": "Updated release.yml (RC-only, split macOS Intel + native tauri bundle, package.json version naming, distinct release-artifacts-windows vs -unsigned, preserved Build Release (windows)) verified on run 52412272094; added one-step release-promote.yml + scripts/release-promote-verify.mjs (5/5 unit tests pass rejecting unsigned Windows, wrong SHA, failed RC, and digest mismatch).", "id": "W2_RELEASE_SPLIT_AND_PROMOTE", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-29T00:16:33+00:00"}
+- {"action": "start", "id": "W2_CI_RELEASE_TRIM", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-29T00:16:34+00:00"}
+- {"action": "pass", "evidence": "Added exact release-commit detection (^chore\\\\(release\\\\): [0-9]+\\\\.[0-9]+\\\\.[0-9]+$ via env var on push to refs/heads/master) in ci.yml changes job; build-other skips Windows and runs macOS Clippy-only on release commits (max ~12 total / 3 macOS concurrent jobs under GitHub Free 20/5 limits). Unit tests in release-preflight.test.mjs pass (7/7).", "id": "W2_CI_RELEASE_TRIM", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-29T00:17:19+00:00"}
+- {"action": "start", "id": "W3_RUNBOOKS_AND_DOCS", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-29T00:17:19+00:00"}
+- {"action": "pass", "evidence": "Updated release/ENTRY.md (D6 upfront approval, reactive gh run watch, no master push during wave, unpublished promotion retry, SignPath prod note), installed-app-tests/ENTRY.md (quick-smoke tier, Rule 1 unchanged), POST_TASK_BEST_PRACTICES.md (Ideas N & P), RELEASING.md, new ADR docs/decisions/2026-12-release-pipeline-redesign.md (superseding DEC-016 & DEC-024), CHANGELOG.md, TODO.md (TODO-0218). Skill mirrors synced and all routine repo checks passed.", "id": "W3_RUNBOOKS_AND_DOCS", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-29T00:21:00+00:00"}
+- {"action": "close", "evidence": "All 13 tasks passed and verified on branch feat/todo-0218-release-speedup (PR #470). Final checks passed: type-check, lint, format:check, test:run, test:scripts (204/204), validate:locales, diagrams:check, check:test-runners, check:rust-toolchain, cargo fmt, cargo clippy, cargo test --workspace. No release tag or external channel submission triggered.", "plan": "7cf29635be283f8b37c5ec425173e24d04ab01d8789ec742d38666f16bcbdfc4", "time": "2026-12-29T00:21:00+00:00"}

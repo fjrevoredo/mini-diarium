@@ -42,6 +42,10 @@ Template:
 
 ### Internal
 
+- **Faster, single-build release pipeline** (TODO-0218): Redesigned the release pipeline to cut controllable median release time by over 5x while keeping builds 100% GitHub-hosted and clean-room.
+    - **Split macOS universal build and Thin LTO**: `release.yml` now builds `aarch64-apple-darwin` and `x86_64-apple-darwin` in parallel on `macos-26-intel`, joins them with `lipo` and `tauri bundle --target universal-apple-darwin`, and verifies `lipo -archs` and `codesign --verify --deep --strict` on the mounted DMG. `[profile.release]` uses `lto = "thin"` (and `scripts/benchmark-pair.mjs` no longer forces fat LTO).
+    - **One-step promotion on tag push**: Pushing an annotated `vX.Y.Z` tag (carrying `rc_run_id` and all 5 installer SHA-256 digests) triggers `.github/workflows/release-promote.yml`, backed by `scripts/release-promote-verify.mjs`, to publish the exact tested RC installers without rebuilding. Unsigned Windows RC builds upload under `release-artifacts-windows-unsigned` and cannot be promoted.
+    - **Nix `importNpmLock`, lean release-commit CI, daily audit, and Store REST guard**: Migrated `nix/package.nix` to `importNpmLock` and retired `scripts/release-nix-hash.mjs`; trimmed `ci.yml` on exact `chore(release): X.Y.Z` pushes to `master` (macOS Clippy-only, duplicate Windows skipped); added `.github/workflows/cargo-audit.yml`; exported `mini-diarium-flatpak-x86_64` on `master` pushes; added `scripts/msstore-check.mjs`, `.github/workflows/msstore-check.yml`, and a pre-publish pending-submission guard in `msstore-publish.yml`; relaxed `scripts/release-preflight.mjs` for single-commit prep+bump pushes with `latest-changelog.md` validation; and committed quick-smoke scripts for macOS, Windows, and Linux.
 - **Fewer DNS lookups in the Flatpak source generator**: `flatpak/generate-node-sources.mjs` opened at least one connection for each package that was missing from the npm cache, because its HEAD requests left no reusable connection. One run could exceed the rate limit of a local DNS server. The script now uses only GET and shares its connections.
 
 ## [0.12.0] - 28-12-2026

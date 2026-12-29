@@ -11,3 +11,4 @@ One file for each decision that a future developer might reopen. Name: `YYYY-MM-
 - [User backup folder](2026-12-user-backup-folder.md): external store ownership, catalog and outbox, offline rules, reduced manifest, and journal recovery.
 - [Imports and exports of any size](2026-12-imports-exports-any-size.md): one job at a time, cancel before lock, two-thread import, temporary export file, and all limits.
 - [Plugin catalog](2026-12-plugin-catalog.md): curated catalog on the website, no connection from the app, separate repository, and review of every version.
+- [Release pipeline redesign](2026-12-release-pipeline-redesign.md): 100% GitHub-hosted split macOS universal build with native `tauri bundle`, Thin LTO, one-step `release-promote.yml`, Nix `importNpmLock`, release-commit CI trim, and Partner Center REST API guard (supersedes DEC-016 and DEC-024).

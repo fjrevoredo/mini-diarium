@@ -5,10 +5,11 @@ description: Agent-driven tests of the real installers on macOS, Linux, and Wind
 
 # Installed-app tests
 
-An agent does the tests that look manual: it drives the app from the real installer. There are two uses:
+An agent does the tests that look manual: it drives the app from the real installer. There are three tiers:
 
+- **Quick release smoke (default for standard releases):** see [Quick release smoke](#quick-release-smoke). Runs the committed `quick-smoke` scripts on macOS, Windows, and Linux (using the CI Flatpak bundle artifact `mini-diarium-flatpak-x86_64`).
 - **One critical feature on every system:** see [Test one feature](#test-one-feature).
-- **The final commit of a release:** the full [procedure](#procedure).
+- **The final commit of a major/risky release:** the full [procedure](#procedure).
 
 - [checks.md](checks.md): what to test, and the result that is correct
 - [windows.md](windows.md), [macos.md](macos.md), and [linux.md](linux.md): how to do it accurately on each system
@@ -21,6 +22,14 @@ An agent does the tests that look manual: it drives the app from the real instal
 4. Test only: no code change, commit, tag, or issue. Report a fault with its steps.
 5. Do not change security settings, edit the macOS permission database, or type a password of the maintainer. A permission question is for the maintainer.
 6. Do not run the repeated `external_backups` tests (procedure, step 4) at the same time as the app tests. The load changes the timing.
+
+## Quick release smoke
+
+Fast (~1–6 min per OS) repeatable smoke tier using the committed scripts in `scripts/` and valid fixture image (`scripts/fixtures/valid-test-image.png`). Run all three platforms in parallel as soon as each RC artifact lands:
+
+1. **macOS (critical path):** Download `release-artifacts-macos` from the RC run, verify `checksums-macos.txt`, extract `Fenmark.app`, and run `scripts/macos/quick-smoke.sh` (verifies `lipo -archs` == `x86_64 arm64`, `codesign --verify --deep --strict`, launch with `MINI_DIARIUM_APP_DIR`, journal create, entry + valid PNG insert, lock/unlock, backup, statistics, screenshot).
+2. **Windows:** Download `release-artifacts-windows` (or `-unsigned` for non-release tests), verify `checksums-windows.txt`, unpack the MSI (`msiexec /a`, or 7-Zip fallback if `msiexec` returns 1618 — the binary inside is named `Path`), launch via `scripts/windows/start.ps1`, and run `node scripts/windows/quick-smoke.mjs 9333 <out-dir>`.
+3. **Linux / Flatpak:** Download the `mini-diarium-flatpak-x86_64` artifact from `ci.yml` on `master` (or `release-artifacts-linux` from the RC run), install/unpack it, start `scripts/linux/display.sh`, and run `python3 -B scripts/linux/quick-smoke.py <profile>`.
 
 ## Test one feature
 
