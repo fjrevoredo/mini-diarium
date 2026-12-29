@@ -11,9 +11,9 @@
 - TODO-0186 is done (2026-12-22): see the [decision record](../decisions/2026-12-plugin-catalog.md).
 - TODO-0187 is done (2026-12-23). F9 and the App design section describe the state before it.
 - TODO-0188 is done (2026-12-23).
-- TODO-0189 is done (2026-12-23): [fenmark-plugins](https://github.com/fjrevoredo/fenmark-plugins). The toolittle importer is not in it: see TODO-0191.
+- TODO-0189 is done (2026-12-23): [fenmark-plugins](https://github.com/fjrevoredo/fenmark-plugins). The toolittle importer followed on 2026-12-29 (TODO-0191).
 - TODO-0190 is done (2026-12-23): `/plugins/` on the website and the "Find more plugins" button. The website goes live with 0.11.0.
-- Next step: none for the catalog. TODO-0191 waits for the person who asked for the toolittle importer.
+- Next step: none.
 
 ## Summary
 
@@ -194,8 +194,9 @@ Each stage can be stopped without harm to the earlier ones. To go back on the ca
 
 ### Coordination
 
+- TODO-0183 and TODO-0191 are done (2026-12-29): the importer is in the catalog. The next four points are the state of 2026-12-22.
 - TODO-0183 is implemented, but not on `master` (2026-12-22). Merge `origin/feat/toolittle-tagebuch-import`: it has only the importer commit `88bad6e1`. The **local** branch with the same name has one more commit (`4e81845e`) with an older version of this document and of TODO-0184; do not merge that commit.
-- Clarification from the person who requested the importer (2026-12-22): the entry text on the correct calendar date is enough. Weather symbols and formatting are optional. So entry boundaries, dates, entry count and text decide if the importer is ready; the formatting that it already keeps is a bonus.
+- Entry boundaries, dates, entry count and text decide if the importer is ready. Formatting is a bonus.
 - Limit of the evidence: the only real sample was saved again with Word. Direct toolittle exports are not verified, and the catalog entry must say so.
 - The toolittle script becomes the first catalog entry. Its tests read the script from `docs/user-plugins/`, so a later move must include them.
 - TODO-0169 adds an `insert` plugin type. Agree on the header keys before either one ships.

@@ -36,6 +36,10 @@ Template:
 
 ## [Unreleased]
 
+### Added
+
+- **Import from toolittle Tagebuch** (TODO-0183, TODO-0191): The plugin catalog at [fenmark.app/plugins](https://fenmark.app/plugins/) has an import plugin for the German RTF export of the Windows diary toolittle Tagebuch. It needs Fenmark 0.11.0 or later. Pictures are not imported.
+
 ### Fixed
 
 - **Space above the export result**: In a small window, the error or success message in the export dialog touched the text above it. There is now always space between them.
