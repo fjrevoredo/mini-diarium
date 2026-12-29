@@ -70,7 +70,8 @@ test('parseSubmissionVersions extracts live versions and strips fileUploadUrl', 
     status: 'Published',
     liveVersions: ['0.12.0.0', '0.11.0.0'],
   });
-  assert.equal(JSON.stringify(parsed).includes('blob.core.windows.net'), false);
+  assert.equal(JSON.stringify(parsed).includes('https://'), false);
+  assert.equal(JSON.stringify(parsed).includes('sig='), false);
   assert.equal(JSON.stringify(parsed).includes('fileUploadUrl'), false);
 
   assert.throws(() => parseSubmissionVersions({ applicationPackages: [] }), /no package versions/);
@@ -148,7 +149,8 @@ test('checkPartnerCenter queries token, app, and published submission without le
   assert.equal(serialized.includes('tok-secret'), false);
   assert.equal(serialized.includes('secret-1'), false);
   assert.equal(serialized.includes('fileUploadUrl'), false);
-  assert.equal(serialized.includes('blob.core.windows.net'), false);
+  assert.equal(serialized.includes('https://'), false);
+  assert.equal(serialized.includes('sig='), false);
 });
 
 test('checkPartnerCenter rejects invalid IDs and hides malformed JSON bodies', async () => {

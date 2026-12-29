@@ -98,7 +98,7 @@ export function validateLatestChangelog(content, templateContent) {
   if (typeof templateContent !== 'string' || templateContent.length === 0) {
     throw new Error('latest-changelog.template.md is missing or empty');
   }
-  if (content.replace(/\r\n/g, '\n') === templateContent.replace(/\r\n/g, '\n')) {
+  if (content.replaceAll('\r\n', '\n') === templateContent.replaceAll('\r\n', '\n')) {
     throw new Error('latest-changelog.md still matches the untouched template');
   }
   if (content.includes('REPLACE BEFORE TAGGING')) {
