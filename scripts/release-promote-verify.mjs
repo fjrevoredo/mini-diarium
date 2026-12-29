@@ -1,0 +1,230 @@
+#!/usr/bin/env node
+/**
+ * Verifies RC provenance and SHA-256 digests before release-promote.yml publishes
+ * a GitHub Release from an annotated tag vX.Y.Z.
+ *
+ * Expected annotated tag message format:
+ *   rc_run_id: 12345678901
+ *   <64-hex>  Mini-Diarium-X.Y.Z-windows.exe
+ *   <64-hex>  Mini-Diarium-X.Y.Z-windows.msi
+ *   <64-hex>  Mini-Diarium-X.Y.Z-macos.dmg
+ *   <64-hex>  Mini-Diarium-X.Y.Z-linux.AppImage
+ *   <64-hex>  Mini-Diarium-X.Y.Z-linux.deb
+ *
+ * Usage:
+ *   node scripts/release-promote-verify.mjs --tag vX.Y.Z --tag-sha <40-hex> --tag-message-file <path> --out-dir <dir> --repo <owner/repo> [--github-output <path>]
+ */
+
+import { createHash } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { json, run } from './release-lib.mjs';
+
+export function expectedAssetNames(version) {
+  if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) {
+    throw new Error(`Invalid release version: ${version}`);
+  }
+  return [
+    `Mini-Diarium-${version}-windows.exe`,
+    `Mini-Diarium-${version}-windows.msi`,
+    `Mini-Diarium-${version}-macos.dmg`,
+    `Mini-Diarium-${version}-linux.AppImage`,
+    `Mini-Diarium-${version}-linux.deb`,
+  ];
+}
+
+/**
+ * Parses rc_run_id and the 5 expected SHA-256 digests from an annotated tag message.
+ */
+export function parseTagMetadata(tagMessage, version) {
+  if (typeof tagMessage !== 'string' || !tagMessage.trim()) {
+    throw new Error('Annotated tag message is empty; rc_run_id and 5 SHA-256 digests are required');
+  }
+  const runIdMatches = [...tagMessage.matchAll(/^\s*rc_run_id\s*[:=]\s*(\d+)\s*$/gm)];
+  if (runIdMatches.length !== 1) {
+    throw new Error(
+      `Annotated tag message must contain exactly one rc_run_id line (found ${runIdMatches.length})`,
+    );
+  }
+  const rcRunId = runIdMatches[0][1];
+
+  const expected = expectedAssetNames(version);
+  const expectedSet = new Set(expected);
+  const digests = new Map();
+
+  for (const line of tagMessage.split(/\r?\n/)) {
+    const match = line.match(/^\s*([a-f0-9]{64})\s+\*?(\S+)\s*$/i);
+    if (!match) continue;
+    const hash = match[1].toLowerCase();
+    const file = match[2];
+    if (!expectedSet.has(file)) continue;
+    if (digests.has(file)) {
+      throw new Error(`Duplicate SHA-256 entry in tag message for ${file}`);
+    }
+    digests.set(file, hash);
+  }
+
+  const missing = expected.filter((name) => !digests.has(name));
+  if (missing.length > 0) {
+    throw new Error(`Annotated tag message is missing SHA-256 digest(s) for: ${missing.join(', ')}`);
+  }
+
+  return { rcRunId, digests: Object.fromEntries(digests) };
+}
+
+/**
+ * Verifies the RC workflow run belongs to Release, ran on master, succeeded, and built tagSha.
+ */
+export function verifyRcRun(runInfo, expectedSha) {
+  if (!runInfo || typeof runInfo !== 'object') {
+    throw new Error('RC workflow run metadata is missing');
+  }
+  const workflowName = runInfo.workflowName ?? runInfo.name;
+  if (workflowName !== 'Release') {
+    throw new Error(`RC run belongs to workflow '${workflowName}', expected 'Release'`);
+  }
+  const branch = runInfo.headBranch ?? runInfo.head_branch;
+  if (branch !== 'master') {
+    throw new Error(`RC run executed on branch '${branch}', expected 'master'`);
+  }
+  if (runInfo.status !== 'completed' || runInfo.conclusion !== 'success') {
+    throw new Error(
+      `RC run is not green (status=${runInfo.status ?? 'unknown'}, conclusion=${runInfo.conclusion ?? 'unknown'})`,
+    );
+  }
+  const headSha = runInfo.headSha ?? runInfo.head_sha;
+  if (!headSha || headSha !== expectedSha) {
+    throw new Error(`RC run built commit ${headSha ?? 'unknown'}, but tag points to ${expectedSha}`);
+  }
+  return true;
+}
+
+/**
+ * Verifies the RC run uploaded all three promotable artifact bundles, explicitly
+ * rejecting unsigned Windows artifacts.
+ */
+export function verifyArtifactNames(names) {
+  if (!Array.isArray(names)) {
+    throw new Error('Artifact list is missing');
+  }
+  const set = new Set(names);
+  if (!set.has('release-artifacts-windows')) {
+    if (set.has('release-artifacts-windows-unsigned')) {
+      throw new Error(
+        'Refusing to promote unsigned Windows artifacts (found release-artifacts-windows-unsigned, missing signed release-artifacts-windows)',
+      );
+    }
+    throw new Error('Missing required signed artifact bundle: release-artifacts-windows');
+  }
+  for (const required of ['release-artifacts-linux', 'release-artifacts-macos']) {
+    if (!set.has(required)) {
+      throw new Error(`Missing required artifact bundle: ${required}`);
+    }
+  }
+  return true;
+}
+
+/**
+ * Verifies every expected installer exists and matches its tag-recorded SHA-256 digest.
+ */
+export function verifyDownloadedDigests(expectedDigests, actualDigests) {
+  for (const [file, expectedHash] of Object.entries(expectedDigests)) {
+    const actualHash = actualDigests[file];
+    if (!actualHash) {
+      throw new Error(`Downloaded RC artifacts are missing expected file: ${file}`);
+    }
+    if (actualHash.toLowerCase() !== expectedHash.toLowerCase()) {
+      throw new Error(
+        `SHA-256 mismatch for ${file}: tag recorded ${expectedHash}, downloaded artifact has ${actualHash}`,
+      );
+    }
+  }
+  return true;
+}
+
+function sha256File(filePath) {
+  const hash = createHash('sha256');
+  hash.update(readFileSync(filePath));
+  return hash.digest('hex');
+}
+
+function parseCliArgs(argv) {
+  const map = new Map();
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i].startsWith('--')) {
+      map.set(argv[i], argv[i + 1]);
+      i += 1;
+    }
+  }
+  return map;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const opts = parseCliArgs(process.argv.slice(2));
+  const tag = opts.get('--tag');
+  const tagSha = opts.get('--tag-sha');
+  const tagMessageFile = opts.get('--tag-message-file');
+  const outDir = opts.get('--out-dir');
+  const repo = opts.get('--repo');
+  const githubOutput = opts.get('--github-output');
+
+  if (!tag || !/^v\d+\.\d+\.\d+$/.test(tag)) {
+    throw new Error(`Valid release tag vX.Y.Z is required, got '${tag}'`);
+  }
+  if (!tagSha || !/^[a-f0-9]{40}$/i.test(tagSha)) {
+    throw new Error(`Full 40-char commit SHA is required, got '${tagSha}'`);
+  }
+  if (!tagMessageFile || !existsSync(tagMessageFile)) {
+    throw new Error(`Tag message file not found: ${tagMessageFile}`);
+  }
+  if (!outDir || !repo) {
+    throw new Error('--out-dir and --repo are required');
+  }
+
+  const version = tag.slice(1);
+  const tagMessage = readFileSync(tagMessageFile, 'utf8');
+  const { rcRunId, digests } = parseTagMetadata(tagMessage, version);
+
+  const runInfo = json('gh', [
+    'run',
+    'view',
+    rcRunId,
+    '--repo',
+    repo,
+    '--json',
+    'workflowName,headBranch,headSha,status,conclusion',
+  ]);
+  verifyRcRun(runInfo, tagSha);
+
+  const artifactsResp = json('gh', [
+    'api',
+    '--paginate',
+    `repos/${repo}/actions/runs/${rcRunId}/artifacts`,
+    '--slurp',
+  ]);
+  const artifactNames = artifactsResp
+    .flatMap((page) => page.artifacts ?? [])
+    .filter((a) => !a.expired)
+    .map((a) => a.name);
+  verifyArtifactNames(artifactNames);
+
+  mkdirSync(outDir, { recursive: true });
+  for (const name of ['release-artifacts-linux', 'release-artifacts-macos', 'release-artifacts-windows']) {
+    run('gh', ['run', 'download', rcRunId, '--repo', repo, '--name', name, '--dir', outDir]);
+  }
+
+  const actualDigests = {};
+  for (const entry of readdirSync(outDir)) {
+    const full = join(outDir, entry);
+    if (statSync(full).isFile()) {
+      actualDigests[entry] = sha256File(full);
+    }
+  }
+  verifyDownloadedDigests(digests, actualDigests);
+
+  console.log(`Verified RC run ${rcRunId} (${tagSha}) and all 5 installer SHA-256 digests for ${tag}.`);
+  if (githubOutput) {
+    appendFileSync(githubOutput, `rc_run_id=${rcRunId}\nversion=${version}\n`);
+  }
+}

@@ -1,0 +1,262 @@
+name: Promote Release
+
+# One-step release promotion from verified RC artifacts (no rebuild on tag push).
+# Triggered automatically when an annotated tag `vX.Y.Z` (containing `rc_run_id`
+# and all 5 installer SHA-256 digests) is pushed, or dispatched from `master` for
+# recovery while a release is still unpublished.
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Annotated release tag to promote (e.g. v0.13.0). Must be dispatched from master.'
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  LATEST_CHANGELOG_FILE: latest-changelog.md
+  LATEST_CHANGELOG_TEMPLATE: latest-changelog.template.md
+
+jobs:
+  promote-release:
+    name: Verify and Publish Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: write
+    steps:
+      - name: Resolve and validate tag
+        id: resolve
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ github.ref }}" != "refs/heads/master" ]; then
+              echo "::error::Manual recovery dispatch must run from refs/heads/master (got ${{ github.ref }})."
+              exit 1
+            fi
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid release tag '$TAG' (expected vX.Y.Z)."
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository with tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.resolve.outputs.tag }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24.23.0
+
+      - name: Validate latest changelog file
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const { validateLatestChangelog } = await import('./scripts/release-lib.mjs');
+            if (!fs.existsSync(process.env.LATEST_CHANGELOG_FILE)) {
+              throw new Error('Missing ' + process.env.LATEST_CHANGELOG_FILE + ' in tagged commit');
+            }
+            const template = fs.existsSync(process.env.LATEST_CHANGELOG_TEMPLATE)
+              ? fs.readFileSync(process.env.LATEST_CHANGELOG_TEMPLATE, 'utf8')
+              : '';
+            validateLatestChangelog(fs.readFileSync(process.env.LATEST_CHANGELOG_FILE, 'utf8'), template);
+            console.log('Validated ' + process.env.LATEST_CHANGELOG_FILE);
+          " --input-type=module
+
+      - name: Verify RC provenance and download verified installers
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          obj_type="$(git cat-file -t "refs/tags/${TAG}")"
+          if [ "$obj_type" != "tag" ]; then
+            echo "::error::${TAG} must be an annotated tag carrying rc_run_id and SHA-256 digests (found ${obj_type})."
+            exit 1
+          fi
+
+          tag_sha="$(git rev-parse "${TAG}^{commit}")"
+          msg_file="$(mktemp)"
+          git tag -l --format='%(contents)' "${TAG}" > "$msg_file"
+
+          node scripts/release-promote-verify.mjs \
+            --tag "$TAG" \
+            --tag-sha "$tag_sha" \
+            --tag-message-file "$msg_file" \
+            --out-dir promoted-artifacts \
+            --repo "${{ github.repository }}" \
+            --github-output "$GITHUB_OUTPUT"
+
+          rm -f "$msg_file"
+          ls -lh promoted-artifacts
+
+      - name: Create draft release with verified assets
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
+        with:
+          tag_name: ${{ steps.resolve.outputs.tag }}
+          name: ${{ steps.resolve.outputs.version }}
+          draft: true
+          prerelease: false
+          body_path: ${{ env.LATEST_CHANGELOG_FILE }}
+          files: promoted-artifacts/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify expected release assets exist on draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          assets="$(gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name')"
+          printf '%s\n' "$assets"
+
+          for expected in \
+            "Mini-Diarium-${VERSION}-windows.exe" \
+            "Mini-Diarium-${VERSION}-windows.msi" \
+            "Mini-Diarium-${VERSION}-macos.dmg" \
+            "Mini-Diarium-${VERSION}-linux.AppImage" \
+            "Mini-Diarium-${VERSION}-linux.deb"
+          do
+            if ! printf '%s\n' "$assets" | grep -Fxq "$expected"; then
+              echo "::error::Missing expected release asset: $expected"
+              exit 1
+            fi
+          done
+
+      - name: Publish draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          gh release edit "$TAG" --repo "${{ github.repository }}" --draft=false
+
+      - name: Trigger WinGet publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          gh workflow run winget-publish.yml \
+            --repo "${{ github.repository }}" \
+            --ref master \
+            --field tag="$TAG"
+
+      - name: Trigger Homebrew cask update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          gh workflow run homebrew-cask.yml \
+            --repo "${{ github.repository }}" \
+            --ref master \
+            --field tag="$TAG"
+
+      - name: Trigger Flathub publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          gh workflow run flathub-publish.yml \
+            --repo "${{ github.repository }}" \
+            --ref master \
+            --field tag="$TAG"
+
+      # Best-effort: this is the ONLY trigger for msstore-publish.yml. Passes the verified
+      # RC run ID so msstore-publish.yml packs the exact Windows executable without rebuilding.
+      - name: Trigger Microsoft Store publish
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          RC_RUN_ID: ${{ steps.verify.outputs.rc_run_id }}
+        run: |
+          gh workflow run msstore-publish.yml \
+            --repo "${{ github.repository }}" \
+            --ref master \
+            --field tag="$TAG" \
+            --field release_run_id="$RC_RUN_ID"
+
+      # Best-effort: download frontend-sizes from the verified RC run.
+      - name: Trigger benchmark snapshot
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          RC_RUN_ID: ${{ steps.verify.outputs.rc_run_id }}
+        run: |
+          sizes=()
+          if gh run download "$RC_RUN_ID" --repo "$GITHUB_REPOSITORY" --name frontend-sizes; then
+            sizes=(
+              --field "frontend_js_bytes=$(jq -r .js frontend-sizes.json)"
+              --field "frontend_css_bytes=$(jq -r .css frontend-sizes.json)"
+            )
+            rm -f frontend-sizes.json
+          fi
+          gh workflow run benchmark-release.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref master \
+            --field tag="$TAG" \
+            "${sizes[@]}"
+
+      - name: Check out master for changelog cleanup
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Create cleanup PR when latest changelog matches the tagged release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          tag_file="$(mktemp)"
+          git show "${TAG}:${LATEST_CHANGELOG_FILE}" > "$tag_file"
+
+          if [ ! -f "$LATEST_CHANGELOG_FILE" ]; then
+            echo "$LATEST_CHANGELOG_FILE is already absent on master; skipping cleanup PR."
+            exit 0
+          fi
+
+          if ! cmp -s "$LATEST_CHANGELOG_FILE" "$tag_file"; then
+            echo "$LATEST_CHANGELOG_FILE has changed on master since the tag was created; skipping cleanup PR."
+            exit 0
+          fi
+
+          cleanup_branch="automation/clear-latest-changelog-${TAG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$cleanup_branch"
+          git rm "$LATEST_CHANGELOG_FILE"
+          git commit -m "chore(release): clear latest changelog after ${TAG}"
+          git push --force-with-lease origin "HEAD:${cleanup_branch}"
+
+          existing_pr="$(gh pr list --head "$cleanup_branch" --base master --state open --json number --jq '.[0].number')"
+          if [ -n "$existing_pr" ] && [ "$existing_pr" != "null" ]; then
+            echo "Cleanup PR #${existing_pr} already exists."
+            exit 0
+          fi
+
+          gh pr create \
+            --base master \
+            --head "$cleanup_branch" \
+            --title "chore(release): clear latest changelog after ${TAG}" \
+            --body "Automated cleanup PR created after publishing ${TAG}. Removes ${LATEST_CHANGELOG_FILE} so the next release must create a fresh copy from ${LATEST_CHANGELOG_TEMPLATE}."
