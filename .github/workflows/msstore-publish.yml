@@ -13,13 +13,11 @@ name: Publish to Microsoft Store
 #   * Repo secrets: PARTNER_CENTER_TENANT_ID, PARTNER_CENTER_SELLER_ID,
 #     PARTNER_CENTER_CLIENT_ID, PARTNER_CENTER_CLIENT_SECRET, MSSTORE_PRODUCT_ID.
 
-permissions:
-  contents: read
-  actions: read   # reads the release run and downloads its artifact
+permissions: {}
 
-# Dispatched by release.yml for a tagged release (alongside WinGet/Homebrew/Flathub), or run
-# by hand. Deliberately NOT subscribed to `release: [published]` — release.yml already
-# dispatches this workflow with the tag, and both triggers firing would submit twice.
+# Dispatched by release-promote.yml for a tagged release (alongside WinGet/Homebrew/Flathub),
+# or run by hand. Deliberately NOT subscribed to `release: [published]` — release-promote.yml
+# already dispatches this workflow with the tag, and both triggers firing would submit twice.
 on:
   workflow_dispatch:
     inputs:
@@ -38,10 +36,50 @@ on:
         description: 'ID of the Release workflow run that built `tag`. Its Windows executable is packed instead of a new build (available for 7 days). Leave empty to build from source.'
         required: false
         default: ''
+      check_only:
+        description: 'Run only the read-only Partner Center REST status check on ubuntu-latest without building or submitting.'
+        type: boolean
+        default: false
 
 jobs:
+  check-store:
+    name: Check Partner Center status
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24.23.0
+
+      - name: Query Partner Center REST API
+        env:
+          PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+          MSSTORE_PRODUCT_ID: ${{ secrets.MSSTORE_PRODUCT_ID }}
+          CHECK_ONLY: ${{ inputs.check_only }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          args=()
+          if [ "$CHECK_ONLY" = "true" ]; then
+            echo "RELEASE_AUTOMATION_CHECK_ONLY=true"
+          else
+            echo "RELEASE_AUTOMATION_TAG=${INPUT_TAG}"
+            args+=(--fail-on-pending)
+          fi
+          node scripts/msstore-check.mjs "${args[@]}"
+
   publish-msstore:
+    needs: check-store
+    if: inputs.check_only != true
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read # reads the release run and downloads its artifact
 
     steps:
       - name: Checkout repository
@@ -193,6 +231,15 @@ jobs:
             --clientId "$env:CLIENT_ID" `
             --clientSecret "$env:CLIENT_SECRET"
           if ($LASTEXITCODE -ne 0) { Write-Error "msstore reconfigure failed"; exit 1 }
+
+      - name: Guard against pending Partner Center submission
+        shell: bash
+        env:
+          PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+          MSSTORE_PRODUCT_ID: ${{ secrets.MSSTORE_PRODUCT_ID }}
+        run: node scripts/msstore-check.mjs --fail-on-pending
 
       - name: Publish package update to the Store
         shell: pwsh

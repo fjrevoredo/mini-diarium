@@ -5,10 +5,11 @@ description: Agent-driven tests of the real installers on macOS, Linux, and Wind
 
 # Installed-app tests
 
-An agent does the tests that look manual: it drives the app from the real installer. There are two uses:
+An agent does the tests that look manual: it drives the app from the real installer. There are three tiers:
 
+- **Quick release smoke (default for standard releases):** see [Quick release smoke](#quick-release-smoke). Runs the committed `quick-smoke` scripts on macOS, Windows, and Linux (using the CI Flatpak bundle artifact `mini-diarium-flatpak-x86_64`).
 - **One critical feature on every system:** see [Test one feature](#test-one-feature).
-- **The final commit of a release:** the full [procedure](#procedure).
+- **The final commit of a major/risky release:** the full [procedure](#procedure).
 
 - [checks.md](checks.md): what to test, and the result that is correct
 - [windows.md](windows.md), [macos.md](macos.md), and [linux.md](linux.md): how to do it accurately on each system
@@ -22,6 +23,14 @@ An agent does the tests that look manual: it drives the app from the real instal
 5. Do not change security settings, edit the macOS permission database, or type a password of the maintainer. A permission question is for the maintainer.
 6. Do not run the repeated `external_backups` tests (procedure, step 4) at the same time as the app tests. The load changes the timing.
 
+## Quick release smoke
+
+Fast (~1–6 min per OS) repeatable smoke tier using the committed scripts in `scripts/` and valid fixture image (`scripts/fixtures/valid-test-image.png`). Run all three platforms in parallel as soon as each RC artifact lands:
+
+1. **macOS (critical path):** Download `release-artifacts-macos` from the RC run, verify `checksums-macos.txt`, extract `Fenmark.app`, and run `scripts/macos/quick-smoke.sh` (verifies `lipo -archs` == `x86_64 arm64`, `codesign --verify --deep --strict`, launch with `MINI_DIARIUM_APP_DIR`, journal create, entry + valid PNG insert, lock/unlock, backup, statistics, screenshot).
+2. **Windows:** Download `release-artifacts-windows` (or `-unsigned` for non-release tests), verify `checksums-windows.txt`, unpack the MSI (`msiexec /a`, or 7-Zip fallback if `msiexec` returns 1618 — the binary inside is named `Path`), launch via `scripts/windows/start.ps1`, and run `node scripts/windows/quick-smoke.mjs 9333 <out-dir>`.
+3. **Linux / Flatpak:** Download the `mini-diarium-flatpak-x86_64` artifact from `ci.yml` on `master` (or `release-artifacts-linux` from the RC run), install/unpack it, start `scripts/linux/display.sh`, and run `python3 -B scripts/linux/quick-smoke.py <profile>`.
+
 ## Test one feature
 
 1. Write the checks for the feature before you start an app: the user steps, the correct result, and what must happen on an error, a cancel, a lock during the work, and a restart. Add the checks from [checks.md](checks.md) that the feature touches.
@@ -34,8 +43,8 @@ An agent does the tests that look manual: it drives the app from the real instal
 ## Procedure
 
 1. **Get the installers.** The Release workflow builds test installers and publishes nothing:
-   `gh workflow run release.yml --ref master -f sign_windows=false`. Then
-   `gh run download <run> -n release-artifacts-macos` (or `-linux`, `-windows`), and check `checksums-*.txt`.
+   `gh workflow run release.yml --ref master -f sign_windows=false` (or `sign_windows=true` for signed RC builds). Then
+   `gh run download <run> -n release-artifacts-macos` (or `-linux`, `-windows` for signed RC builds, `-windows-unsigned` for unsigned test builds), and check `checksums-*.txt`.
 2. **Get the previous release** from GitHub. It is necessary for the upgrade test, and to find out if a fault is new.
 3. **Prepare the machine** as the platform file says. Check that the maintainer does not need the machine, and that no other agent updates it.
 4. **Run the automated tests** on the same commit on that machine: the routine checks in [Commands](../../../../../AGENTS.md#commands), without the commands that have side effects. On Windows and Linux, also run `bun run test:e2e` and `bun run test:e2e:stateful`. Then repeat the backup folder tests, four processes at a time (Bash or zsh):

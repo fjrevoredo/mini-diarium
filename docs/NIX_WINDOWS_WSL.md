@@ -28,19 +28,6 @@ Keep this shell open: the following commands use its `task_nix_dir` and
 `NP_LOCATION`. Nix downloads dependencies on first use; the temporary store can
 grow substantially.
 
-To refresh `npmDepsHash` after changing `package-lock.json`, run:
-
-```bash
-"$task_nix_dir/nix-portable" nix run \
-  --extra-experimental-features 'nix-command flakes' --option sandbox false \
-  nixpkgs#prefetch-npm-deps -- package-lock.json
-```
-
-Copy the printed `sha256-...` value to `npmDepsHash` in
-[`nix/package.nix`](../nix/package.nix). On 2026-12-02 the result also
-matched the prefetch tool from the Nixpkgs revision in `flake.lock`. Do not
-copy that old value for a different lockfile.
-
 To evaluate the full Linux package without building it:
 
 ```bash
@@ -66,7 +53,3 @@ case "$task_nix_dir" in
 esac
 unset NP_LOCATION NP_RUNTIME task_nix_dir
 ```
-
-If WSL or the portable runtime is unavailable, the Nix workflow can report a
-stale hash after an authorized push. It does not update the repository: copy
-the reported hash, commit the correction, and verify CI on the corrected commit.

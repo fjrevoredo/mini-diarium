@@ -99,13 +99,21 @@ async function build(version) {
   const { features } = lib.adapterFor(version.sourceVersion);
   const args = ['bench', '-p', 'fenmark-bench', '--no-run', '--message-format=json'];
   if (features.length) args.push('--features', features.join(','));
+  const rootToml = fs.existsSync(join(version.folder, 'Cargo.toml'))
+    ? fs.readFileSync(join(version.folder, 'Cargo.toml'), 'utf8')
+    : '';
+  const appToml = fs.existsSync(join(version.folder, 'src-tauri', 'Cargo.toml'))
+    ? fs.readFileSync(join(version.folder, 'src-tauri', 'Cargo.toml'), 'utf8')
+    : '';
+  const benchLto = lib.releaseLtoMode(rootToml, appToml);
   const { stdout } = await promisify(execFile)(rustTool('cargo'), args, {
     cwd: version.folder,
     maxBuffer: 256 * 1024 * 1024,
     env: {
       ...process.env,
-      // Older versions have a bench profile with thin LTO. The app is built with full LTO.
-      CARGO_PROFILE_BENCH_LTO: 'true',
+      // Older versions (such as anchor v0.11.0) have [profile.bench] lto = "thin" while
+      // shipping with [profile.release] lto = true. Derive per-version from its release profile.
+      CARGO_PROFILE_BENCH_LTO: benchLto,
       CARGO_TARGET_DIR: join(version.folder, 'target'),
     },
   });

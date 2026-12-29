@@ -147,6 +147,15 @@ test('lock file: only the benchmark crate may change', () => {
   assert.throws(() => lib.checkLockFile(old, `${block('a')}${block('b', '2')}`), /name = "b"/);
 });
 
+test('releaseLtoMode derives per-version LTO from [profile.release]', () => {
+  const fatAnchor = '[profile.release]\nopt-level = 3\nlto = true\n\n[profile.bench]\nlto = "thin"\n';
+  const thinCurrent = '[profile.release]\nopt-level = 3\nlto = "thin"\n';
+  assert.equal(lib.releaseLtoMode(fatAnchor), 'true');
+  assert.equal(lib.releaseLtoMode(thinCurrent), 'thin');
+  assert.equal(lib.releaseLtoMode('[workspace]\n', '[profile.release]\nlto = "fat"\n'), 'fat');
+  assert.equal(lib.releaseLtoMode('[workspace]\n', ''), 'true');
+});
+
 test('release snapshot and frontend sizes', () => {
   const result = { ...measurement([1, 1, 1], { subject: 'v0.12.0' }), previous: 'v0.11.0' };
   const snapshot = lib.releaseSnapshot(result, { js: 1, css: 2 });

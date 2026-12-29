@@ -19,6 +19,10 @@ export function runTag(log) {
   return tags.length && tags.every((tag) => tag === tags[0]) ? tags[0] : null;
 }
 
+export function isCheckOnlyRun(log) {
+  return /\bRELEASE_AUTOMATION_CHECK_ONLY=true\s*$/m.test(log);
+}
+
 export function runDetail(item) {
   if (item.status !== 'completed') return `submitted / awaiting external review run ${item.databaseId}`;
   return `${item.conclusion === 'success' ? 'completed' : 'failed'}: run ${item.databaseId}: ${item.conclusion}`;
@@ -44,7 +48,7 @@ async function main() {
         if (unresolved) throw new Error('a newer dispatch run could not be inspected; tag association is unknown');
         return { item, log };
       }
-      if (!observed) unresolved = true;
+      if (!observed && !isCheckOnlyRun(log)) unresolved = true;
     }
     if (unresolved) throw new Error('one or more dispatch runs could not be inspected; tag association is unknown');
     return null;

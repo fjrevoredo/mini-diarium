@@ -28,11 +28,12 @@ Anything not listed as Mandatory for your scope can be skipped. If the task cros
 
 **Website visual rule**: a task touching website scope above is not complete until a real screenshot from the local Docker preview has been taken *and reviewed* — automated tests do not cover visual regressions or layout placement, and reasoning from CSS values on paper is not a substitute (a naive guess at where an element lands has repeatedly been wrong). See [`website/AGENTS.md`](../../website/AGENTS.md) → "Screenshot-Verifying a Visual Change" for the mechanics (build, `docker compose up`, `agent-browser`/`claude-in-chrome`, breakpoints, teardown).
 
-**E2E rule**: `bun run test:e2e:local` builds the release binary (minutes) and runs the full WebdriverIO suite (about 20 s on a 16-thread computer). Run it locally when ANY of these apply:
-- Scope is full-stack or dependency update
-- Change touches cross-layer user flows: auth, entry save/load, search, import/export
-- Change touches window/viewport code
-- Change uses `#[cfg(windows)]` or `#[cfg(target_os = "macos")]` (CI E2E runs Linux/WebKitGTK only — see [e2e/AGENTS.md](../../e2e/AGENTS.md))
+- **E2E and feature smoke checks**: `bun run test:e2e:local` builds the release binary (minutes) and runs the full WebdriverIO suite (about 20 s on a 16-thread computer). Run it locally when ANY of these apply:
+  - Scope is full-stack or dependency update
+  - Change touches cross-layer user flows: auth, entry save/load, search, import/export
+  - Change touches window/viewport code
+  - Change uses `#[cfg(windows)]` or `#[cfg(target_os = "macos")]` (CI E2E runs Linux/WebKitGTK only — see [e2e/AGENTS.md](../../e2e/AGENTS.md))
+- **Feature smoke check (Idea N)**: When adding a user-facing feature that needs installed-app verification (native dialogs, OS integration, export/import formats), write its smoke check in the same task (or add a case to `.agents/skills/runbooks/skills/installed-app-tests/checks.md` / `scripts/*/quick-smoke.*`) instead of designing checks on release day.
 
 Otherwise, CI will run E2E on the PR; a green local E2E run is not required to report the task done.
 
@@ -62,7 +63,7 @@ Entry style: `- **Bold title** (TODO-XXXX): one-paragraph description.` Cross-li
 
 Selection and consolidation rules:
 
-- **Apply the audience test before picking a section.** A published section (`Added` / `Fixed` / `Changed` / `Removed`) is for content a user of the released app would act on. If only developers care, use `Internal`. Most changelog consumers do not publish `Internal`, so that is where developer-facing material belongs.
+- **Apply the audience test before picking a section (Idea P).** Write user-facing entries directly in plain user language as PRs land so release day only needs a quick check instead of rewriting developer prose. A published section (`Added` / `Fixed` / `Changed` / `Removed`) is for content a user of the released app would act on. If only developers care, use `Internal`. Most changelog consumers do not publish `Internal`, so that is where developer-facing material belongs.
 - **Pre-release findings are not standalone `Fixed` entries.** A defect found and fixed inside the current unreleased cycle never reached a released build. Fold it into the feature's own entry or an `Internal` hardening point that cites the review, keeping milestone or finding tags as compact suffixes.
 - **A dated version block is closed.** `## [X.Y.Z] - dd-mm-YYYY` is already released. If there is no `## [Unreleased]` block, add one above it.
 - **One subsystem, one point.** Related entries about the same subsystem merge into a single bold-titled point with sub-bullets. A shared explanation (root cause, mechanism) is written once, not repeated per bullet. Every fact survives: inline, or via a pointer to its durable record (archived plan, RCA doc, gotcha list).

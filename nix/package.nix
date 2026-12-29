@@ -1,6 +1,7 @@
 {
   lib,
   buildNpmPackage,
+  importNpmLock,
   rustPlatform,
   pkg-config,
   wrapGAppsHook3,
@@ -64,10 +65,12 @@ let
     pname = "mini-diarium-frontend";
     inherit version src;
 
-    # Refresh this whenever package-lock.json changes:
-    #   nix run nixpkgs#prefetch-npm-deps -- package-lock.json
-    # or copy the hash from the error annotation of the failing Nix CI run.
-    npmDepsHash = "sha256-aql+cgjo5lqX/nD9Yltz/+lpk7AWam9PLPGzwuAajL4=";
+    # Derive npm dependencies directly from package-lock.json integrity hashes
+    # so version-only bumps never require refreshing a fixed-output hash.
+    npmDeps = importNpmLock {
+      npmRoot = src;
+    };
+    npmConfigHook = importNpmLock.npmConfigHook;
 
     # The repo pins peer-dependency overrides; npm needs the legacy resolver.
     npmFlags = [ "--legacy-peer-deps" ];

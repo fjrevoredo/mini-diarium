@@ -79,10 +79,8 @@ Dependabot PRs), apply each procedure in order: npm → cargo → actions.
   Cargo (`src-tauri/Cargo.toml` + `crates/*/Cargo.toml` +
   repo-root `Cargo.lock`), and GitHub Actions (`.github/workflows/*.yml`).
 - **Out of scope for this skill:** direct edits to other ecosystem files
-  (e.g., `flake.nix`, `nix/package.nix`). The npm procedure includes an
-  `npmDepsHash` update in `nix/package.nix` (computed locally with
-  Linux Nix or WSL, or copied from a failing Nix CI run); that is
-  the only Nix change made from within this skill.
+  (e.g., `flake.nix`, `nix/package.nix`). `nix/package.nix` uses `importNpmLock`
+  to read `package-lock.json` directly, so npm updates require no Nix edits.
 - **E2E tests are out of scope** for dependency bumps. Running `test:e2e`
   is not required unless the bumped dependency is a Tauri API or plugin
   that could affect IPC behavior.
@@ -90,5 +88,4 @@ Dependabot PRs), apply each procedure in order: npm → cargo → actions.
 ## Reference
 
 - For full details on the dual-lockfile requirement and the Flatpak pipeline: `docs/FLATPAK_MAINTENANCE.md`
-- For the `npmDepsHash` refresh step: `docs/todo/TODO_EXTRA_ARCHIVE.md`, TODO-0050-01, Part 2 (referenced by `procedures/npm.md`)
 - For the original (pre-refactor) full procedure: see git history at the commit that introduced the `procedures/` sub-folder

@@ -27,7 +27,7 @@ Do no other work on the machine while it measures.
 
 The hosted runners use different processors, so a time from one run cannot be compared with a time from another run. Every comparison is therefore made in one job:
 
-1. Each version is built from its own source, with its own `Cargo.lock`, toolchain and full LTO. The current `crates/fenmark-bench` is copied into it.
+1. Each version is built from its own source, with its own `Cargo.lock`, toolchain, and shipped `[profile.release]` LTO setting (so older anchors such as `v0.11.0` keep full LTO while newer releases use thin LTO). The current `crates/fenmark-bench` is copied into it.
 2. For each benchmark, the versions run in turns, three passes, with a different order in each pass.
 3. The result is the median of the three ratios. A ratio above 1 means that the measured version is slower.
 4. When the passes differ by more than 10%, the benchmark runs again. If they still differ, the result is marked as noisy.

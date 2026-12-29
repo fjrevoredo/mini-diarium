@@ -8,14 +8,12 @@ description: |
   the PR-discovery workflow — this skill handles lockfile sync only.
 ---
 
-When `package.json` changes, two lockfiles and the Nix dependency hash must all be updated and
-committed together:
+When `package.json` changes, both lockfiles must be updated and committed together:
 
 | File | Used by |
 |------|---------|
 | `bun.lock` | Dev workflow |
-| `package-lock.json` | Flathub `flatpak-node-generator` (offline Linux build) |
-| `nix/package.nix` (`npmDepsHash`) | Nix build (`nix build .#default`, `.github/workflows/nix.yml`) |
+| `package-lock.json` | Flathub `flatpak-node-generator` (offline Linux build) and Nix `importNpmLock` (`nix/package.nix`) |
 
 ## Steps
 
@@ -30,16 +28,9 @@ committed together:
    ```
    In PowerShell, use `npm.cmd` if script execution is disabled.
 
-3. Refresh `npmDepsHash` in `nix/package.nix` (in the `frontend = buildNpmPackage { ... }` block):
-   - **Linux with Nix:** run `nix run nixpkgs#prefetch-npm-deps -- package-lock.json` and paste
-     the printed hash.
-   - **Windows with WSL:** follow [the rootless WSL procedure](../../../docs/NIX_WINDOWS_WSL.md)
-     to calculate the hash locally.
-   - **No working local Nix:** after an authorized push, obtain the hash from the Nix CI failure,
-     commit the correction, and verify CI on the follow-up commit.
-
-4. Commit `package.json`, `bun.lock`, `package-lock.json`, and `nix/package.nix` together when
-   the hash is available locally. If CI supplies it, the hash follows in the step 3 follow-up commit.
+3. Commit `package.json`, `bun.lock`, and `package-lock.json` together. `nix/package.nix` reads
+   integrity hashes directly from `package-lock.json` via `importNpmLock`, so no separate Nix
+   hash update is needed.
 
 ## Why `--legacy-peer-deps`
 
@@ -49,8 +40,5 @@ resolves this silently; npm does not. The flag is required or `npm install` erro
 ## Gotcha
 
 Never commit only one lockfile. `package-lock.json` is required by Flathub's
-`flatpak-node-generator` to resolve npm dependencies during the offline Flatpak build. A
-stale or missing `package-lock.json` causes the Flathub CI build to fail.
-
-A changed `package-lock.json` without a matching `npmDepsHash` breaks `nix build .#default`. The
-Nix CI workflow fails on it and prints the correct hash; it does not commit the fix by itself.
+`flatpak-node-generator` and Nix's `importNpmLock` to resolve npm dependencies offline. A
+stale or missing `package-lock.json` causes both the Flathub and Nix CI builds to fail.
