@@ -37,7 +37,22 @@ jobs:
       app: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.frontend == 'true' }}
       # The Linux binary and the E2E lanes that use it.
       e2e: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.e2e == 'true' }}
+      release_commit: ${{ steps.release-commit.outputs.match == 'true' }}
     steps:
+      - name: Detect exact release commit on master push
+        id: release-commit
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GIT_REF: ${{ github.ref }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          subject="$(printf '%s\n' "$COMMIT_MSG" | head -n 1 | tr -d '\r')"
+          if [ "$EVENT_NAME" = "push" ] && [ "$GIT_REF" = "refs/heads/master" ] && [[ "$subject" =~ ^chore\(release\):\ [0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "match=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "match=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         if: github.event_name == 'pull_request'
@@ -523,7 +538,9 @@ jobs:
         # GitHub has too few arm64 Macs until early 2027 and cancels jobs that wait 15 minutes.
         # Return to macos-latest when macos-capacity.yml passes for three weeks.
         # Background: github.com/orgs/community/discussions/211885
-        os: [macos-26-intel, windows-latest]
+        # On exact release commits pushed to master, release.yml builds Windows and macOS
+        # in parallel, so skip the duplicate CI Windows build and run macOS Clippy-only.
+        os: ${{ fromJSON(needs.changes.outputs.release_commit == 'true' && '["macos-26-intel"]' || '["macos-26-intel", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -565,15 +582,16 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Configure macOS DMG bundling for headless CI
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && needs.changes.outputs.release_commit != 'true'
         run: echo "JENKINS_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" >> "$GITHUB_ENV"
 
       - name: Build Tauri app
+        if: needs.changes.outputs.release_commit != 'true'
         uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # A pull request needs a fast build, not a fast app. master is nearer to release.yml,
-          # which uses full LTO and opt-level 3. 16 is the Cargo default for codegen-units.
+          # which uses thin LTO and opt-level 3. 16 is the Cargo default for codegen-units.
           CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'false' || 'thin' }}
           CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ github.event_name == 'pull_request' && '1' || '2' }}
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '256' || '16' }}
@@ -582,12 +600,13 @@ jobs:
           args: ${{ github.event_name == 'pull_request' && runner.os == 'Windows' && '--no-bundle' || '' }}
 
       - name: Debug macOS DMG bundling failure
-        if: failure() && runner.os == 'macOS'
+        if: failure() && runner.os == 'macOS' && needs.changes.outputs.release_commit != 'true'
         run: |
           echo "Dumping generated bundle_dmg.sh scripts (if any):"
           find target -name "bundle_dmg.sh" -print -exec sed -n '1,260p' {} \;
 
       - name: Upload artifacts
+        if: needs.changes.outputs.release_commit != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mini-diarium-${{ matrix.os }}

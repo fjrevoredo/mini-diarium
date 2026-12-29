@@ -104,3 +104,14 @@ export function validateLatestChangelog(content, templateContent) {
   }
   return 'valid release notes';
 }
+
+/**
+ * Mirrors ci.yml's exact release-commit detection: matches only a push to
+ * refs/heads/master whose commit subject is `chore(release): X.Y.Z`.
+ */
+export function isReleaseCommitPush({ eventName, ref, commitMessage }) {
+  if (eventName !== 'push' || ref !== 'refs/heads/master') return false;
+  if (typeof commitMessage !== 'string') return false;
+  const subject = commitMessage.split(/\r?\n/, 1)[0].trimEnd();
+  return /^chore\(release\): [0-9]+\.[0-9]+\.[0-9]+$/.test(subject);
+}

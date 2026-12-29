@@ -7,6 +7,7 @@ import {
   trustedExecutable,
   branchSyncState,
   validateLatestChangelog,
+  isReleaseCommitPush,
 } from './release-lib.mjs';
 
 test('uses the latest matching SHA and fails closed for incomplete runs', () => {
@@ -68,5 +69,48 @@ test('validateLatestChangelog accepts clean release notes and rejects template o
   assert.throws(
     () => validateLatestChangelog('## What\'s Changed\n<template>Notes</template>\n', template),
     /template markup/,
+  );
+});
+
+test('isReleaseCommitPush matches only exact release commits pushed to master', () => {
+  assert.equal(
+    isReleaseCommitPush({
+      eventName: 'push',
+      ref: 'refs/heads/master',
+      commitMessage: 'chore(release): 0.13.0',
+    }),
+    true,
+  );
+  assert.equal(
+    isReleaseCommitPush({
+      eventName: 'push',
+      ref: 'refs/heads/master',
+      commitMessage: 'chore(release): 0.13.0\n\nRelease notes summary',
+    }),
+    true,
+  );
+  assert.equal(
+    isReleaseCommitPush({
+      eventName: 'push',
+      ref: 'refs/heads/master',
+      commitMessage: 'chore(release): clear latest changelog after v0.12.0',
+    }),
+    false,
+  );
+  assert.equal(
+    isReleaseCommitPush({
+      eventName: 'pull_request',
+      ref: 'refs/heads/master',
+      commitMessage: 'chore(release): 0.13.0',
+    }),
+    false,
+  );
+  assert.equal(
+    isReleaseCommitPush({
+      eventName: 'push',
+      ref: 'refs/heads/feat/test',
+      commitMessage: 'chore(release): 0.13.0',
+    }),
+    false,
   );
 });
