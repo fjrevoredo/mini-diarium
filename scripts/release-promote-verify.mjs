@@ -51,20 +51,22 @@ export function parseTagMetadata(tagMessage, version) {
   if (typeof tagMessage !== 'string' || !tagMessage.trim()) {
     throw new Error('Annotated tag message is empty; rc_run_id and 5 SHA-256 digests are required');
   }
-  const runIdMatches = [...tagMessage.matchAll(/^\s*rc_run_id\s*[:=]\s*(\d+)\s*$/gm)];
-  if (runIdMatches.length !== 1) {
-    throw new Error(
-      `Annotated tag message must contain exactly one rc_run_id line (found ${runIdMatches.length})`,
-    );
-  }
-  const rcRunId = runIdMatches[0][1];
-
+  const runIdRe = /^rc_run_id\s*[:=]\s*(\d+)$/;
+  const digestRe = /^([a-f0-9]{64})\s+\*?(\S+)$/i;
+  const runIds = [];
   const expected = expectedAssetNames(version);
   const expectedSet = new Set(expected);
   const digests = new Map();
 
-  for (const line of tagMessage.split(/\r?\n/)) {
-    const match = line.match(/^\s*([a-f0-9]{64})\s+\*?(\S+)\s*$/i);
+  for (const rawLine of tagMessage.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const runMatch = runIdRe.exec(line);
+    if (runMatch) {
+      runIds.push(runMatch[1]);
+      continue;
+    }
+    const match = digestRe.exec(line);
     if (!match) continue;
     const hash = match[1].toLowerCase();
     const file = match[2];
@@ -74,6 +76,13 @@ export function parseTagMetadata(tagMessage, version) {
     }
     digests.set(file, hash);
   }
+
+  if (runIds.length !== 1) {
+    throw new Error(
+      `Annotated tag message must contain exactly one rc_run_id line (found ${runIds.length})`,
+    );
+  }
+  const rcRunId = runIds[0];
 
   const missing = expected.filter((name) => !digests.has(name));
   if (missing.length > 0) {
@@ -157,6 +166,31 @@ export function verifyArtifactNames(names) {
   return true;
 }
 
+function verifyChecksumFileContent(checksumName, content, expectedDigests, seenInChecksums) {
+  const checksumLineRe = /^([a-f0-9]{64})\s+\*?(\S+)$/i;
+  const lines = String(content)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) {
+    throw new Error(`Checksum file ${checksumName} is empty`);
+  }
+  for (const line of lines) {
+    const match = checksumLineRe.exec(line);
+    if (!match) {
+      throw new Error(`Malformed line in ${checksumName}: ${line}`);
+    }
+    const [, hash, file] = match;
+    if (!(file in expectedDigests)) {
+      throw new Error(`Unexpected file '${file}' listed in ${checksumName}`);
+    }
+    if (hash.toLowerCase() !== expectedDigests[file].toLowerCase()) {
+      throw new Error(`Checksum file ${checksumName} disagrees with tag digest for ${file}`);
+    }
+    seenInChecksums.add(file);
+  }
+}
+
 /**
  * Verifies that promoted-artifacts contains ONLY the 5 expected installers and 3
  * checksum files, that every installer matches its tag-recorded SHA-256 digest,
@@ -166,8 +200,7 @@ export function verifyPromotedDirectory({ expectedDigests, actualDigests, checks
   const expectedInstallers = Object.keys(expectedDigests);
   const allowed = new Set([...expectedInstallers, ...EXPECTED_CHECKSUM_FILES]);
 
-  const actualFiles = Object.keys(actualDigests);
-  const unexpected = actualFiles.filter((name) => !allowed.has(name));
+  const unexpected = Object.keys(actualDigests).filter((name) => !allowed.has(name));
   if (unexpected.length > 0) {
     throw new Error(`Refusing to publish unexpected file(s): ${unexpected.join(', ')}`);
   }
@@ -192,36 +225,12 @@ export function verifyPromotedDirectory({ expectedDigests, actualDigests, checks
 
   const seenInChecksums = new Set();
   for (const [checksumName, content] of Object.entries(checksumFiles)) {
-    const lines = String(content)
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) {
-      throw new Error(`Checksum file ${checksumName} is empty`);
-    }
-    for (const line of lines) {
-      const match = line.match(/^([a-f0-9]{64})\s+\*?(\S+)$/i);
-      if (!match) {
-        throw new Error(`Malformed line in ${checksumName}: ${line}`);
-      }
-      const [, hash, file] = match;
-      if (!(file in expectedDigests)) {
-        throw new Error(`Unexpected file '${file}' listed in ${checksumName}`);
-      }
-      if (hash.toLowerCase() !== expectedDigests[file].toLowerCase()) {
-        throw new Error(
-          `Checksum file ${checksumName} disagrees with tag digest for ${file}`,
-        );
-      }
-      seenInChecksums.add(file);
-    }
+    verifyChecksumFileContent(checksumName, content, expectedDigests, seenInChecksums);
   }
 
   const missingInChecksums = expectedInstallers.filter((file) => !seenInChecksums.has(file));
   if (missingInChecksums.length > 0) {
-    throw new Error(
-      `Checksum files are missing entry for: ${missingInChecksums.join(', ')}`,
-    );
+    throw new Error(`Checksum files are missing entry for: ${missingInChecksums.join(', ')}`);
   }
 
   return true;

@@ -13,9 +13,7 @@ name: Publish to Microsoft Store
 #   * Repo secrets: PARTNER_CENTER_TENANT_ID, PARTNER_CENTER_SELLER_ID,
 #     PARTNER_CENTER_CLIENT_ID, PARTNER_CENTER_CLIENT_SECRET, MSSTORE_PRODUCT_ID.
 
-permissions:
-  contents: read
-  actions: read   # reads the release run and downloads its artifact
+permissions: {}
 
 # Dispatched by release-promote.yml for a tagged release (alongside WinGet/Homebrew/Flathub),
 # or run by hand. Deliberately NOT subscribed to `release: [published]` — release-promote.yml
@@ -48,6 +46,8 @@ jobs:
     name: Check Partner Center status
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -77,6 +77,9 @@ jobs:
     needs: check-store
     if: inputs.check_only != true
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read # reads the release run and downloads its artifact
 
     steps:
       - name: Checkout repository

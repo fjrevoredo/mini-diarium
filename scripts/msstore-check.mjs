@@ -100,7 +100,7 @@ export function parseApplicationResponse(data, expectedProductId) {
  */
 export function parseSubmissionVersions(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    throw new Error('Partner Center submission response is not a JSON object');
+    throw new TypeError('Partner Center submission response is not a JSON object');
   }
   const packages = data.applicationPackages;
   if (!Array.isArray(packages)) {
@@ -135,12 +135,14 @@ export function formatSafeOutput(summary, asJson = false) {
     liveVersions: Array.isArray(summary.liveVersions) ? summary.liveVersions.map(String) : [],
   };
 
+  const pendingLabel = safe.hasPending ? `YES (id=${safe.pendingSubmissionId})` : 'none';
+  const versionsLabel = safe.liveVersions.length ? safe.liveVersions.join(', ') : 'none';
   const text = asJson
     ? JSON.stringify(safe)
     : [
         `Product ID: ${safe.productId}`,
-        `Pending submission: ${safe.hasPending ? `YES (id=${safe.pendingSubmissionId})` : 'none'}`,
-        `Live package version(s): ${safe.liveVersions.length ? safe.liveVersions.join(', ') : 'none'}`,
+        `Pending submission: ${pendingLabel}`,
+        `Live package version(s): ${versionsLabel}`,
       ].join('\n');
 
   if (/fileUploadUrl|blob\.core\.windows\.net|[?&]sig=/i.test(text)) {
@@ -239,14 +241,18 @@ export async function checkPartnerCenter({
   };
 }
 
+function sanitizeLogValue(value) {
+  return String(value).replace(/[\r\n]/g, ' ');
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2);
-  if (args.includes('--help')) {
+  const args = new Set(process.argv.slice(2));
+  if (args.has('--help')) {
     console.log('Usage: msstore-check.mjs [--fail-on-pending] [--json]');
     process.exit(0);
   }
-  const failOnPending = args.includes('--fail-on-pending');
-  const asJson = args.includes('--json');
+  const failOnPending = args.has('--fail-on-pending');
+  const asJson = args.has('--json');
 
   try {
     const summary = await checkPartnerCenter({
@@ -255,15 +261,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       clientSecret: process.env.PARTNER_CENTER_CLIENT_SECRET,
       productId: process.env.MSSTORE_PRODUCT_ID,
     });
-    console.log(formatSafeOutput(summary, asJson));
+    const outputLines = formatSafeOutput(summary, asJson).split('\n');
+    for (const line of outputLines) {
+      console.log(sanitizeLogValue(line));
+    }
     if (failOnPending && summary.hasPending) {
+      const pendingId = sanitizeLogValue(summary.pendingSubmissionId ?? 'unknown');
       console.error(
-        `::error::Pending Microsoft Store submission detected (id=${summary.pendingSubmissionId}). Resolve or delete it in Partner Center before publishing.`,
+        `::error::Pending Microsoft Store submission detected (id=${pendingId}). Resolve or delete it in Partner Center before publishing.`,
       );
       process.exitCode = 1;
     }
   } catch (error) {
-    console.error(`::error::${error instanceof Error ? error.message : String(error)}`);
+    const message = sanitizeLogValue(error instanceof Error ? error.message : String(error));
+    console.error(`::error::${message}`);
     process.exitCode = 1;
   }
 }

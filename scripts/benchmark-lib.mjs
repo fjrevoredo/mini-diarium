@@ -266,13 +266,21 @@ export function releaseSnapshot(measurement, frontend = null) {
  * is benchmarked with the exact LTO mode that version shipped.
  */
 export function releaseLtoMode(rootCargoToml, appCargoToml = '') {
+  const ltoLineRe = /^lto\s*=\s*(true|false|"(?:thin|fat|off)")(?:\s*(?:#.*)?)?$/;
   for (const text of [rootCargoToml, appCargoToml]) {
     if (typeof text !== 'string' || !text) continue;
-    const section = text.match(/^\s*\[profile\.release\]\s*$([\s\S]*?)(?=^\s*\[|(?![\s\S]))/m)?.[1];
-    if (!section) continue;
-    const match = section.match(/^\s*lto\s*=\s*(true|false|"(?:thin|fat|off)")\s*(?:#.*)?$/m);
-    if (match) {
-      return match[1].replace(/^"|"$/g, '');
+    let inReleaseProfile = false;
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (line.startsWith('[')) {
+        inReleaseProfile = line === '[profile.release]';
+        continue;
+      }
+      if (!inReleaseProfile) continue;
+      const match = ltoLineRe.exec(line);
+      if (match) {
+        return match[1].replaceAll('"', '');
+      }
     }
   }
   return 'true';
