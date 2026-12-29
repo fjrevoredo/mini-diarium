@@ -73,16 +73,6 @@ separate part of TODO-0193 (decision D3, finding F11 of the [exploration](../exp
 
 ---
 
-## TODO-0191-01: Publish the toolittle Tagebuch importer in the plugin repository
-
-Parent: [`TODO-0191: Publish the toolittle Tagebuch importer in the plugin repository`](TODO.md)
-
-**Status (2026-12-24)**: TODO-0183, the original request, has no entry in `TODO.md` or `TODO_ARCHIVE.md`. This item is its only record, so there is nothing to archive.
-
-blocked: the person who requested the importer (TODO-0183) must first agree to a public plugin. The script is on the branch `feat/toolittle-tagebuch-import`; the local branch `prep/toolittle-catalog` adds the complete header and `catalog/toolittle-tagebuch-rtf/` (README, invented samples). If the answer is yes: copy that folder and the script to `plugins/toolittle-tagebuch-rtf/` in [fenmark-plugins](https://github.com/fjrevoredo/fenmark-plugins), open a pull request, and archive TODO-0183. If the answer is no: delete the branch on GitHub too, because the script is public there. The check with the real sample passed on 2026-12-23: 3 entries, with the same dates and text as an independent extraction. That sample was saved again with Word; direct toolittle exports are not verified, and the README says so.
-
----
-
 ## TODO-0215-01: Find why search became about 20% slower in v0.7.5
 
 Parent: [`TODO-0215: Find why search became about 20% slower in v0.7.5`](TODO.md)

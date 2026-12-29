@@ -796,3 +796,14 @@ Parent: `TODO-0174`. Accepted by the maintainer on 2026-12-14.
 - **Manifest in a user folder**: reduced to dates, triggers and sizes. No entry counts and no date ranges.
 - **Flatpak**: real paths only. Document-portal paths are refused, because the grant can end after a restart.
 - **Slow or missing folder**: write and verify the snapshot locally, then copy it with a worker that holds no journal lock. A restore stages the file locally first.
+
+---
+
+## TODO-0191-01: Publish the toolittle Tagebuch importer in the plugin repository
+
+Parent: [`TODO-0191: Publish the toolittle Tagebuch importer in the plugin repository`](TODO_ARCHIVE.md)
+
+- The script, its README and its samples are in [fenmark-plugins](https://github.com/fjrevoredo/fenmark-plugins/tree/main/plugins/toolittle-tagebuch-rtf). That folder is the only copy: change the plugin there.
+- The Rust tests of the script did not come to `master`. The samples of the plugin replace them, and the checker of the plugin repository runs them with the loader of Fenmark 0.11.0.
+- Not covered by the samples: a sweep over many part sizes (one sample ends a part inside an escape) and a generated export of many days.
+- The samples that look like a real export use the markup of an export that Word saved again. The script also read a direct export of many years without an error.

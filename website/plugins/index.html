@@ -47,7 +47,7 @@
       "name": "Fenmark Plugins: More Import and Export Formats",
       "description": "Add file formats that Fenmark cannot import or export by itself. Each plugin is one open-source script that you can read before you install it.",
       "inLanguage": "en-US",
-      "dateModified": "2026-12-28",
+      "dateModified": "2026-12-29",
       "publisher": {
         "@type": "Organization",
         "name": "Fenmark",
@@ -56,6 +56,9 @@
       "hasPart": [
         {
           "@id": "https://fenmark.app/plugins/plain-text-timeline/#plugin"
+        },
+        {
+          "@id": "https://fenmark.app/plugins/toolittle-tagebuch-rtf/#plugin"
         }
       ]
     },
@@ -136,13 +139,14 @@
       </div>
       <fieldset class="plugin-types">
         <legend>Plugin type</legend>
-        <label><input type="radio" name="type" value="" checked /><span>All <span class="plugin-count">1</span></span></label>
-        <label><input type="radio" name="type" value="import" /><span>Import <span class="plugin-count">0</span></span></label>
+        <label><input type="radio" name="type" value="" checked /><span>All <span class="plugin-count">2</span></span></label>
+        <label><input type="radio" name="type" value="import" /><span>Import <span class="plugin-count">1</span></span></label>
         <label><input type="radio" name="type" value="export" /><span>Export <span class="plugin-count">1</span></span></label>
       </fieldset>
       <label class="plugin-select">File type
         <select name="format">
           <option value="">Any</option>
+          <option value="rtf">.rtf</option>
           <option value="txt">.txt</option>
         </select>
       </label>
@@ -154,7 +158,7 @@
       </label>
     </form>
     <div class="plugin-status">
-      <p id="plugin-status" role="status">1 plugin</p>
+      <p id="plugin-status" role="status">2 plugins</p>
       <button type="button" id="plugin-clear" hidden>Clear search and filters</button>
     </div>
     <ul class="plugin-grid" id="plugin-grid">
@@ -169,6 +173,18 @@
   <p class="plugin-description">Writes all entries to one text file, with a date and title line above each entry.</p>
   <p class="plugin-card-types"><span class="plugin-badge plugin-badge-export">Export</span> <span>.txt</span></p>
   <p class="plugin-card-meta"><span>Version 1.0.0</span> <span>Updated <time datetime="2026-12-23">December 23, 2026</time></span></p>
+</li>
+<li class="plugin-card" data-type="import" data-formats="rtf" data-updated="2026-12-29" data-search="toolittle Tagebuch (RTF) Francisco J. Revoredo Imports the German RTF export of the Windows diary toolittle Tagebuch. import .rtf">
+  <div class="plugin-card-head">
+    <span class="plugin-tile plugin-tile-import" aria-hidden="true"><span>.rtf</span></span>
+    <div>
+      <h2><a href="/plugins/toolittle-tagebuch-rtf/">toolittle Tagebuch (RTF)</a></h2>
+      <p class="plugin-author">by Francisco J. Revoredo</p>
+    </div>
+  </div>
+  <p class="plugin-description">Imports the German RTF export of the Windows diary toolittle Tagebuch.</p>
+  <p class="plugin-card-types"><span class="plugin-badge plugin-badge-import">Import</span> <span>.rtf</span></p>
+  <p class="plugin-card-meta"><span>Version 1.1.0</span> <span>Updated <time datetime="2026-12-29">December 29, 2026</time></span></p>
 </li>
       <li class="plugin-share" id="plugin-share">
         <h2><a href="https://github.com/fjrevoredo/fenmark-plugins/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Missing a format?</a></h2>

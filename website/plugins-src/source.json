@@ -1,11 +1,18 @@
 {
-  "commit": "28654f71977df8e5d8c1bccf6584681e23491b87",
+  "commit": "ec543d5c54bd70b04a39e6ca9b61f3cff97ec95a",
   "plugins": {
     "plain-text-timeline": {
       "updated": "2026-12-23",
       "files": {
         "plain-text-timeline.rhai": "1d6509de62c22a0741def35e72ff9fba7e7a5ecbe050cc642db04e872902fff3",
         "README.md": "99a34cc0bd970ac4ffb30e3455876401fd06e35f9b0f44fb44b122404b9db134"
+      }
+    },
+    "toolittle-tagebuch-rtf": {
+      "updated": "2026-12-29",
+      "files": {
+        "toolittle-tagebuch-rtf.rhai": "0974b9db1b67ba8749186ab7117714af0524b5a866d968fcc7f6976953702dab",
+        "README.md": "772c9c94cb218e9de2cba8ee166c09bc0d09e91a6033245c485fd79135daccbd"
       }
     }
   }
