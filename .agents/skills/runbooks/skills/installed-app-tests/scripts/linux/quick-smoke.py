@@ -28,7 +28,7 @@ def main():
         app.type(f"Linux quick smoke entry {run_id}")
         time.sleep(1.2)  # Wait for autosave.
 
-        app.click(test_id("lock-button"))
+        app.click(test_id("lock-journal-button"))
         app.wait(lambda: app.exists(test_id("password-unlock-input")), seconds=8)
         app.unlock(password)
 

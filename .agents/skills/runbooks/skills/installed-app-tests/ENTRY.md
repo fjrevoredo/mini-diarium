@@ -43,8 +43,8 @@ Fast (~1–6 min per OS) repeatable smoke tier using the committed scripts in `s
 ## Procedure
 
 1. **Get the installers.** The Release workflow builds test installers and publishes nothing:
-   `gh workflow run release.yml --ref master -f sign_windows=false`. Then
-   `gh run download <run> -n release-artifacts-macos` (or `-linux`, `-windows`), and check `checksums-*.txt`.
+   `gh workflow run release.yml --ref master -f sign_windows=false` (or `sign_windows=true` for signed RC builds). Then
+   `gh run download <run> -n release-artifacts-macos` (or `-linux`, `-windows` for signed RC builds, `-windows-unsigned` for unsigned test builds), and check `checksums-*.txt`.
 2. **Get the previous release** from GitHub. It is necessary for the upgrade test, and to find out if a fault is new.
 3. **Prepare the machine** as the platform file says. Check that the maintainer does not need the machine, and that no other agent updates it.
 4. **Run the automated tests** on the same commit on that machine: the routine checks in [Commands](../../../../../AGENTS.md#commands), without the commands that have side effects. On Windows and Linux, also run `bun run test:e2e` and `bun run test:e2e:stateful`. Then repeat the backup folder tests, four processes at a time (Bash or zsh):

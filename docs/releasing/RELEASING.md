@@ -42,26 +42,29 @@ Two equivalent paths lead to a published release. Both are trunk-based: the tag 
 
 ### Path A — Trunk-pure (preferred)
 
-Run the `pre-release` skill directly on `master`, commit the version bump to `master`, then push the tag.
+Run the `pre-release` skill directly on `master`, commit `chore(release): X.Y.Z`, push `master`, dispatch the signed RC build (`release.yml`), verify installers/checksums, then push the annotated tag carrying `rc_run_id` and all 5 SHA-256 digests so `release-promote.yml` publishes in ~1–2 min. See `.agents/skills/runbooks/skills/release/ENTRY.md` for the full procedure.
 
 Use this path when branch protection allows direct pushes to `master` (e.g., single-maintainer repository).
 
 ```bash
 # 1. Run `$runbooks pre-release` on master (canonical entry: `.agents/skills/runbooks/skills/pre-release/ENTRY.md`)
-# 2. Commit version bump
+# 2. Commit version bump (exact subject trims duplicate CI builds on master)
 # Candidate files (stage only those that changed and exist):
-# package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml Cargo.lock website/index.html website/encrypted-journal/index.html README.md data/linux/io.github.fjrevoredo.mini-diarium.metainfo.xml CHANGELOG.md latest-changelog.md public/notifications.json nix/package.nix docs/todo/TODO.md docs/todo/TODO_ARCHIVE.md website/sitemap.xml website/blog/ website/docs/
+# package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml Cargo.lock website/index.html website/encrypted-journal/index.html README.md data/linux/io.github.fjrevoredo.mini-diarium.metainfo.xml CHANGELOG.md latest-changelog.md public/notifications.json docs/todo/TODO.md docs/todo/TODO_ARCHIVE.md website/sitemap.xml website/blog/ website/docs/
 git add <reviewed-files>
-git commit -m "chore: bump version to X.Y.Z"
+git commit -m "chore(release): X.Y.Z"
 git push origin master
-# 3. Tag on master
-git tag -a vX.Y.Z -m "Release vX.Y.Z"
-git push origin vX.Y.Z
+# 3. Dispatch signed RC build on master in parallel with CI and Nix
+gh workflow run release.yml --ref master --field sign_windows=true
+# 4. After CI, Nix, RC build, smoke tests, and Partner Center check pass,
+#    create an annotated tag recording rc_run_id + all 5 SHA-256 digests and push it
+git tag -a "vX.Y.Z" <approved-sha> -m "$(printf 'Release vX.Y.Z\n\nrc_run_id: %s\n%s\n' "$RC_RUN_ID" "$ALL_FIVE_SHA256_LINES")"
+git push origin "refs/tags/vX.Y.Z"
 ```
 
 ### Path B — Short-lived release branch (when a PR is required)
 
-Create a `release-vX.Y.Z` branch from `master`, run the pre-release skill there, open a same-day PR, merge, then tag on `master`. The branch is deleted after merge.
+Create a `release-vX.Y.Z` branch from `master`, run the pre-release skill there, open a same-day PR, merge, dispatch the signed RC build on `master`, then push the annotated tag with `rc_run_id` and all 5 SHA-256 digests on `master`. The branch is deleted after merge.
 
 Use this path when branch protection requires a PR before merging to `master`.
 
@@ -72,8 +75,10 @@ git checkout -b release-vX.Y.Z
 git push origin release-vX.Y.Z
 # Open PR: release-vX.Y.Z → master; merge same day
 git checkout master && git pull
-git tag -a vX.Y.Z -m "Release vX.Y.Z"
-git push origin vX.Y.Z
+gh workflow run release.yml --ref master --field sign_windows=true
+# After CI, Nix, RC build, smoke tests, and Partner Center check pass:
+git tag -a "vX.Y.Z" <approved-sha> -m "$(printf 'Release vX.Y.Z\n\nrc_run_id: %s\n%s\n' "$RC_RUN_ID" "$ALL_FIVE_SHA256_LINES")"
+git push origin "refs/tags/vX.Y.Z"
 # Delete the release branch
 git push origin --delete release-vX.Y.Z
 ```
@@ -167,30 +172,34 @@ git push origin release-v0.1.1
 5. Add release notes in description
 6. Create and merge the PR
 
-### Step 6: Tag the Release (After PR Merged)
+### Step 6: Build Signed RC and Tag the Release (On `master`)
 
 ```bash
-# Switch to master and pull the merged changes
+# Switch to master and pull the release commit
 git checkout master
 git pull
 
-# Create and push tag
-git tag -a v0.1.1 -m "Release v0.1.1"
-git push origin v0.1.1
+# Dispatch signed RC build on master (builds Linux, signed Windows, split macOS universal)
+gh workflow run release.yml --ref master --field sign_windows=true
+
+# After CI, Nix, RC build, smoke tests, and Partner Center check pass,
+# create an annotated tag carrying rc_run_id and all 5 verified SHA-256 digests
+git tag -a "v0.1.1" "$(git rev-parse HEAD)" -m "$(printf 'Release v0.1.1\n\nrc_run_id: %s\n%s\n' "$RC_RUN_ID" "$ALL_FIVE_SHA256_LINES")"
+git push origin "refs/tags/v0.1.1"
 ```
 
-**⚠️ Important**: The tag MUST be created on `master` after the PR is merged, not on the release branch!
+**⚠️ Important**: The tag MUST be an annotated tag on `master` carrying `rc_run_id` and all 5 installer SHA-256 digests (`release-promote.yml` refuses bare tags or unsigned RC runs).
 
-### Step 7: Monitor Release Workflow
+### Step 7: Monitor Promotion Workflow
 
 1. Go to: https://github.com/fjrevoredo/mini-diarium/actions
-2. Wait for "Release" workflow to complete (~15-20 minutes)
+2. Wait for "Promote Release" (`release-promote.yml`) to complete (~1–2 minutes; no rebuild)
 3. Workflow will:
-   - Validate `latest-changelog.md`
+   - Validate `latest-changelog.md`, green `ci.yml`, RC run provenance (`master`, `workflow_dispatch`, `release.yml`, exact SHA), signed Windows artifact bundle, and all 5 SHA-256 digests
    - Create a draft GitHub release using `latest-changelog.md` as the release body
-   - Build for Linux, macOS, Windows
-   - Upload installers and checksums to the draft release
+   - Upload the 5 verified installers and 3 checksum files to the draft release
    - Publish the release automatically after all expected assets are present
+   - Dispatch WinGet, Homebrew, Flathub, Microsoft Store (using `rc_run_id`), and Benchmarks (using `frontend-sizes` from `rc_run_id`)
    - Open a cleanup PR removing `latest-changelog.md` if it still matches the tagged release copy
 
 ### Step 8: Verify the Published Release
@@ -262,7 +271,7 @@ Mini Diarium uses [Semantic Versioning](https://semver.org/):
 ### "Resource not accessible by integration"
 
 - **Cause**: Missing permissions in workflow
-- **Fix**: Ensure `.github/workflows/release.yml` has `permissions: contents: write`
+- **Fix**: Ensure `.github/workflows/release-promote.yml` has `permissions: contents: write`
 
 ### Release workflow fails on artifact upload
 
@@ -278,111 +287,37 @@ Mini Diarium uses [Semantic Versioning](https://semver.org/):
   missing, and confirm the artifact-configuration slugs in the SignPath dashboard exactly
   match `windows-msi` / `windows-exe` — see "Windows Code Signing (SignPath)" above
 
-### Tag already exists
+### Promotion fails before publishing (`draft` or no release yet)
 
-```bash
-# Delete local tag
-git tag -d v0.1.1
-
-# Delete remote tag
-git push origin :refs/tags/v0.1.1
-
-# Recreate tag
-git tag -a v0.1.1 -m "Release v0.1.1"
-git push origin v0.1.1
-```
-
-### Need to cancel/redo a release
-
-1. Delete the GitHub release on GitHub
-2. Delete the tag (see above)
-3. Fix any issues
-4. Start from Step 2 (commit changes if needed)
+- **Never alter, delete, or re-tag a published release.** Fix forward with a new patch version instead.
+- If `release-promote.yml` fails **before** `--draft=false` (release is absent or still a draft):
+  1. Fix the workflow or verifier bug on `master` (it checks out tooling from `master` on `workflow_dispatch`).
+  2. Optionally verify first with `gh workflow run release-promote.yml --ref master --field tag=vX.Y.Z --field verify_only=true`.
+  3. Retry promotion with `gh workflow run release-promote.yml --ref master --field tag=vX.Y.Z`.
+- If the annotated tag message itself was malformed before any release was published, consult the maintainer to either fix forward with the next patch version or explicitly authorize replacing the unpublished tag.
 
 ---
 
 ## Quick Reference
 
-**Full release workflow (Linux/macOS):**
-
-```bash
-# 1. Create release branch
-git checkout master && git pull && git checkout -b release-X.Y.Z
-
-# 2. Bump version
-./bump-version.sh X.Y.Z
-
-# 3. Create release notes from the template
-cp latest-changelog.template.md latest-changelog.md
-
-# 4. Commit and push branch
-# Candidate files (stage only those that changed and exist):
-# package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml Cargo.lock website/index.html website/encrypted-journal/index.html README.md data/linux/io.github.fjrevoredo.mini-diarium.metainfo.xml CHANGELOG.md latest-changelog.md public/notifications.json nix/package.nix docs/todo/TODO.md docs/todo/TODO_ARCHIVE.md website/sitemap.xml website/blog/ website/docs/
-git add <reviewed-files>
-git commit -m "chore: bump version to X.Y.Z"
-git push origin release-X.Y.Z
-
-# 5. Create PR on GitHub: release-X.Y.Z → master
-
-# 6. After PR merged, tag on master
-git checkout master && git pull
-git tag -a vX.Y.Z -m "Release vX.Y.Z"
-git push origin vX.Y.Z
-
-# 7. Wait for GitHub Actions → publish the release automatically
-```
-
-**Full release workflow (Windows PowerShell):**
-
-```powershell
-# 1. Create release branch
-git checkout master; git pull; git checkout -b release-X.Y.Z
-
-# 2. Bump version
-.\bump-version.ps1 X.Y.Z
-
-# 3. Create release notes from the template
-Copy-Item latest-changelog.template.md latest-changelog.md
-
-# 4. Commit and push branch
-# Candidate files (stage only those that changed and exist):
-# package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml Cargo.lock website/index.html website/encrypted-journal/index.html README.md data/linux/io.github.fjrevoredo.mini-diarium.metainfo.xml CHANGELOG.md latest-changelog.md public/notifications.json nix/package.nix docs/todo/TODO.md docs/todo/TODO_ARCHIVE.md website/sitemap.xml website/blog/ website/docs/
-git add <reviewed-files>
-git commit -m "chore: bump version to X.Y.Z"
-git push origin release-X.Y.Z
-
-# 5. Create PR on GitHub: release-X.Y.Z → master
-
-# 6. After PR merged, tag on master
-git checkout master; git pull
-git tag -a vX.Y.Z -m "Release vX.Y.Z"
-git push origin vX.Y.Z
-
-# 7. Wait for GitHub Actions → publish the release automatically
-```
+See `.agents/skills/runbooks/skills/release/ENTRY.md` for the full step-by-step release runbook (single-commit prep+bump, parallel CI/Nix/RC wave, quick-smoke scripts, Partner Center REST check, annotated tag creation, and promotion).
 
 ---
 
-## Automated by Release Workflow
+## Automated by Release & Promotion Workflows
 
-The following happens automatically when you push a tag:
+**RC Build (`release.yml`, dispatched on `master` with `sign_windows=true`):**
 
-✅ Build for all platforms (Linux x64, macOS universal, Windows x64)
-✅ Generate installers (.AppImage, .deb, .dmg, .msi, .exe)
-✅ Calculate SHA256 checksums for all artifacts
-✅ Create draft GitHub release from `latest-changelog.md`
-✅ Upload artifacts to the draft release
-✅ Publish the release automatically after artifact verification
+✅ Build Linux x64 (`.AppImage`, `.deb`), Windows x64 (`.msi`, `.exe`, MSIX payload), and split macOS universal (`.dmg`, verified with `lipo -archs` and `codesign --verify --deep --strict`)
+✅ Sign Windows `.msi`/`.exe` installers via SignPath (uploading `release-artifacts-windows`; unsigned runs upload `release-artifacts-windows-unsigned`)
+✅ Calculate SHA256 checksums for all artifacts and record `frontend-sizes.json`
+
+**Promotion (`release-promote.yml`, triggered by annotated tag `vX.Y.Z`):**
+
+✅ Verify `latest-changelog.md`, green `ci.yml`, RC provenance, signed Windows bundle, and all 5 SHA256 digests
+✅ Create draft GitHub release, upload verified assets, and flip to published
+✅ Dispatch WinGet, Homebrew, Flathub, Microsoft Store (reusing RC payload), and Benchmarks
 ✅ Open a cleanup PR removing `latest-changelog.md` when it is safe to do so
-✅ Dispatch WinGet, Homebrew, Flathub, and Microsoft Store publish workflows
-✅ Sign Windows `.msi`/`.exe` installers via SignPath (see "Windows Code Signing (SignPath)" below)
-
-You only need to:
-
-1. Bump version
-2. Create and commit `latest-changelog.md` from `latest-changelog.template.md`
-3. Push tag
-4. Verify the published release and merge the cleanup PR
 
 ---
 
@@ -561,20 +496,22 @@ gh workflow run msstore-publish.yml --ref master \
 > `release.yml` dispatches with `--field tag=vX.Y.Z` and **no** `dry_run_version` (it is
 > derived from the tag).
 
-This creates/updates a **draft** submission (`--noCommit`) without publishing; confirm
-with `msstore submission status <productId>`. Once the draft looks right, a real tagged
-release auto-dispatches the workflow and publishes the update.
+This creates a **draft** submission (`--noCommit`) without publishing; confirm with
+`gh workflow run msstore-check.yml --ref master` or `msstore submission status <productId>`.
+**Important:** `msstore-publish.yml` guards against pending submissions (`--fail-on-pending`)
+both before building and right before `msstore publish`, so you **must delete any draft left
+by a `dry_run=true` run or a failed publish in Partner Center** before dispatching a real
+release (or re-running a failed publish).
 
-> **Store listing edits and CI do not mix.** `msstore publish` deletes any pending
-> submission and creates a new one from the last *published* submission. A Partner Center
-> draft (for example, a listing text change) is lost when a release dispatches this
-> workflow. Submit and publish a listing-only change in the browser **before** the next
-> tagged release. After it is published, CI copies the listing forward.
+> **Store listing edits and CI do not mix.** The pending-submission guard stops CI whenever
+> a draft exists in Partner Center so a manual listing edit is never silently overwritten.
+> Submit and publish any listing-only change in the browser **before** the next tagged
+> release; after it is published, CI copies the listing forward.
 >
 > A package `DisplayName` must be a reserved app name (see `msix/README.md`), but the
 > listing product name does not follow it: change it under Store listings → Product
 > name in a separate submission. Browser "Retry" on a package that the API uploaded does
-> nothing; re-run the failed workflow job instead (`gh run rerun <run-id> --failed`).
+> nothing; delete the failed draft in Partner Center first, then re-run the workflow job.
 
 ---
 

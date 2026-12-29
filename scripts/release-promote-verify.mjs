@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Verifies RC provenance and SHA-256 digests before release-promote.yml publishes
- * a GitHub Release from an annotated tag vX.Y.Z.
+ * Verifies RC provenance, green CI, release notes, allowed files, and SHA-256
+ * digests before release-promote.yml publishes a GitHub Release from an
+ * annotated tag vX.Y.Z.
  *
  * Expected annotated tag message format:
  *   rc_run_id: 12345678901
@@ -12,14 +13,23 @@
  *   <64-hex>  Mini-Diarium-X.Y.Z-linux.deb
  *
  * Usage:
- *   node scripts/release-promote-verify.mjs --tag vX.Y.Z --tag-sha <40-hex> --tag-message-file <path> --out-dir <dir> --repo <owner/repo> [--github-output <path>]
+ *   node scripts/release-promote-verify.mjs \
+ *     --tag vX.Y.Z --tag-sha <40-hex> --tag-message-file <path> \
+ *     --notes-file <path> --template-file <path> \
+ *     --out-dir <dir> --repo <owner/repo> [--github-output <path>]
  */
 
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { json, run } from './release-lib.mjs';
+import { json, run, validateLatestChangelog, workflowState } from './release-lib.mjs';
+
+export const EXPECTED_CHECKSUM_FILES = [
+  'checksums-linux.txt',
+  'checksums-macos.txt',
+  'checksums-windows.txt',
+];
 
 export function expectedAssetNames(version) {
   if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) {
@@ -74,7 +84,8 @@ export function parseTagMetadata(tagMessage, version) {
 }
 
 /**
- * Verifies the RC workflow run belongs to Release, ran on master, succeeded, and built tagSha.
+ * Verifies the RC workflow run belongs to `.github/workflows/release.yml` (`Release`),
+ * ran via `workflow_dispatch` on `master`, succeeded, and built `expectedSha`.
  */
 export function verifyRcRun(runInfo, expectedSha) {
   if (!runInfo || typeof runInfo !== 'object') {
@@ -83,6 +94,16 @@ export function verifyRcRun(runInfo, expectedSha) {
   const workflowName = runInfo.workflowName ?? runInfo.name;
   if (workflowName !== 'Release') {
     throw new Error(`RC run belongs to workflow '${workflowName}', expected 'Release'`);
+  }
+  if (runInfo.path !== '.github/workflows/release.yml') {
+    throw new Error(
+      `RC run workflow path is '${runInfo.path ?? 'unknown'}', expected '.github/workflows/release.yml'`,
+    );
+  }
+  if (runInfo.event !== 'workflow_dispatch') {
+    throw new Error(
+      `RC run event is '${runInfo.event ?? 'unknown'}', expected 'workflow_dispatch'`,
+    );
   }
   const branch = runInfo.headBranch ?? runInfo.head_branch;
   if (branch !== 'master') {
@@ -96,6 +117,17 @@ export function verifyRcRun(runInfo, expectedSha) {
   const headSha = runInfo.headSha ?? runInfo.head_sha;
   if (!headSha || headSha !== expectedSha) {
     throw new Error(`RC run built commit ${headSha ?? 'unknown'}, but tag points to ${expectedSha}`);
+  }
+  return true;
+}
+
+/**
+ * Verifies that `ci.yml` succeeded on `expectedSha` (push to master).
+ */
+export function verifyCiGreen(ciRuns, expectedSha) {
+  const state = workflowState(ciRuns, expectedSha, false);
+  if (state !== 'green') {
+    throw new Error(`CI workflow (ci.yml) for ${expectedSha} is not green (state: ${state})`);
   }
   return true;
 }
@@ -126,9 +158,26 @@ export function verifyArtifactNames(names) {
 }
 
 /**
- * Verifies every expected installer exists and matches its tag-recorded SHA-256 digest.
+ * Verifies that promoted-artifacts contains ONLY the 5 expected installers and 3
+ * checksum files, that every installer matches its tag-recorded SHA-256 digest,
+ * and that every entry in the 3 checksum files agrees with the tag digests.
  */
-export function verifyDownloadedDigests(expectedDigests, actualDigests) {
+export function verifyPromotedDirectory({ expectedDigests, actualDigests, checksumFiles }) {
+  const expectedInstallers = Object.keys(expectedDigests);
+  const allowed = new Set([...expectedInstallers, ...EXPECTED_CHECKSUM_FILES]);
+
+  const actualFiles = Object.keys(actualDigests);
+  const unexpected = actualFiles.filter((name) => !allowed.has(name));
+  if (unexpected.length > 0) {
+    throw new Error(`Refusing to publish unexpected file(s): ${unexpected.join(', ')}`);
+  }
+
+  for (const checksumName of EXPECTED_CHECKSUM_FILES) {
+    if (!(checksumName in checksumFiles)) {
+      throw new Error(`Downloaded RC artifacts are missing checksum file: ${checksumName}`);
+    }
+  }
+
   for (const [file, expectedHash] of Object.entries(expectedDigests)) {
     const actualHash = actualDigests[file];
     if (!actualHash) {
@@ -140,6 +189,41 @@ export function verifyDownloadedDigests(expectedDigests, actualDigests) {
       );
     }
   }
+
+  const seenInChecksums = new Set();
+  for (const [checksumName, content] of Object.entries(checksumFiles)) {
+    const lines = String(content)
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) {
+      throw new Error(`Checksum file ${checksumName} is empty`);
+    }
+    for (const line of lines) {
+      const match = line.match(/^([a-f0-9]{64})\s+\*?(\S+)$/i);
+      if (!match) {
+        throw new Error(`Malformed line in ${checksumName}: ${line}`);
+      }
+      const [, hash, file] = match;
+      if (!(file in expectedDigests)) {
+        throw new Error(`Unexpected file '${file}' listed in ${checksumName}`);
+      }
+      if (hash.toLowerCase() !== expectedDigests[file].toLowerCase()) {
+        throw new Error(
+          `Checksum file ${checksumName} disagrees with tag digest for ${file}`,
+        );
+      }
+      seenInChecksums.add(file);
+    }
+  }
+
+  const missingInChecksums = expectedInstallers.filter((file) => !seenInChecksums.has(file));
+  if (missingInChecksums.length > 0) {
+    throw new Error(
+      `Checksum files are missing entry for: ${missingInChecksums.join(', ')}`,
+    );
+  }
+
   return true;
 }
 
@@ -165,6 +249,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const tag = opts.get('--tag');
   const tagSha = opts.get('--tag-sha');
   const tagMessageFile = opts.get('--tag-message-file');
+  const notesFile = opts.get('--notes-file');
+  const templateFile = opts.get('--template-file');
   const outDir = opts.get('--out-dir');
   const repo = opts.get('--repo');
   const githubOutput = opts.get('--github-output');
@@ -178,24 +264,42 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!tagMessageFile || !existsSync(tagMessageFile)) {
     throw new Error(`Tag message file not found: ${tagMessageFile}`);
   }
+  if (!notesFile || !existsSync(notesFile)) {
+    throw new Error(`Release notes file not found: ${notesFile}`);
+  }
+  if (!templateFile || !existsSync(templateFile)) {
+    throw new Error(`Release notes template file not found: ${templateFile}`);
+  }
   if (!outDir || !repo) {
     throw new Error('--out-dir and --repo are required');
   }
+
+  validateLatestChangelog(readFileSync(notesFile, 'utf8'), readFileSync(templateFile, 'utf8'));
 
   const version = tag.slice(1);
   const tagMessage = readFileSync(tagMessageFile, 'utf8');
   const { rcRunId, digests } = parseTagMetadata(tagMessage, version);
 
-  const runInfo = json('gh', [
+  const runInfo = json('gh', ['api', `repos/${repo}/actions/runs/${rcRunId}`]);
+  verifyRcRun(runInfo, tagSha);
+
+  const ciRuns = json('gh', [
     'run',
-    'view',
-    rcRunId,
+    'list',
     '--repo',
     repo,
+    '--workflow',
+    'ci.yml',
+    '--event',
+    'push',
+    '--commit',
+    tagSha,
+    '--limit',
+    '100',
     '--json',
-    'workflowName,headBranch,headSha,status,conclusion',
+    'headSha,status,conclusion,databaseId',
   ]);
-  verifyRcRun(runInfo, tagSha);
+  verifyCiGreen(ciRuns, tagSha);
 
   const artifactsResp = json('gh', [
     'api',
@@ -215,15 +319,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
 
   const actualDigests = {};
+  const checksumFiles = {};
   for (const entry of readdirSync(outDir)) {
     const full = join(outDir, entry);
-    if (statSync(full).isFile()) {
-      actualDigests[entry] = sha256File(full);
+    if (!statSync(full).isFile()) {
+      throw new Error(`Refusing to publish unexpected directory in RC artifacts: ${entry}`);
+    }
+    actualDigests[entry] = sha256File(full);
+    if (EXPECTED_CHECKSUM_FILES.includes(entry)) {
+      checksumFiles[entry] = readFileSync(full, 'utf8');
     }
   }
-  verifyDownloadedDigests(digests, actualDigests);
+  verifyPromotedDirectory({ expectedDigests: digests, actualDigests, checksumFiles });
 
-  console.log(`Verified RC run ${rcRunId} (${tagSha}) and all 5 installer SHA-256 digests for ${tag}.`);
+  console.log(
+    `Verified RC run ${rcRunId}, green CI, release notes, allowlisted files, and all 5 installer SHA-256 digests for ${tag} (${tagSha}).`,
+  );
   if (githubOutput) {
     appendFileSync(githubOutput, `rc_run_id=${rcRunId}\nversion=${version}\n`);
   }

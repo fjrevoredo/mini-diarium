@@ -4,7 +4,8 @@ import {
   expectedAssetNames,
   parseTagMetadata,
   verifyArtifactNames,
-  verifyDownloadedDigests,
+  verifyCiGreen,
+  verifyPromotedDirectory,
   verifyRcRun,
 } from './release-promote-verify.mjs';
 
@@ -15,6 +16,12 @@ const VALID_DIGESTS = {
   'Mini-Diarium-0.13.0-macos.dmg': 'c'.repeat(64),
   'Mini-Diarium-0.13.0-linux.AppImage': 'd'.repeat(64),
   'Mini-Diarium-0.13.0-linux.deb': 'e'.repeat(64),
+};
+
+const VALID_CHECKSUM_FILES = {
+  'checksums-windows.txt': `${'a'.repeat(64)}  Mini-Diarium-0.13.0-windows.exe\n${'b'.repeat(64)}  Mini-Diarium-0.13.0-windows.msi\n`,
+  'checksums-macos.txt': `${'c'.repeat(64)}  Mini-Diarium-0.13.0-macos.dmg\n`,
+  'checksums-linux.txt': `${'d'.repeat(64)}  Mini-Diarium-0.13.0-linux.AppImage\n${'e'.repeat(64)}  Mini-Diarium-0.13.0-linux.deb\n`,
 };
 
 const VALID_TAG_MSG = [
@@ -55,21 +62,35 @@ test('parseTagMetadata rejects missing rc_run_id, missing digest, or duplicate d
   );
 });
 
-test('verifyRcRun accepts green master Release run and rejects wrong SHA, branch, workflow, or status', () => {
+test('verifyRcRun enforces workflow path, event, branch, SHA, and green conclusion', () => {
   const sha = '1'.repeat(40);
   const good = {
-    workflowName: 'Release',
-    headBranch: 'master',
-    headSha: sha,
+    name: 'Release',
+    path: '.github/workflows/release.yml',
+    event: 'workflow_dispatch',
+    head_branch: 'master',
+    head_sha: sha,
     status: 'completed',
     conclusion: 'success',
   };
   assert.equal(verifyRcRun(good, sha), true);
-  assert.throws(() => verifyRcRun({ ...good, headSha: '2'.repeat(40) }, sha), /tag points to/);
-  assert.throws(() => verifyRcRun({ ...good, headBranch: 'feat/test' }, sha), /expected 'master'/);
-  assert.throws(() => verifyRcRun({ ...good, workflowName: 'CI' }, sha), /expected 'Release'/);
+  assert.throws(() => verifyRcRun({ ...good, head_sha: '2'.repeat(40) }, sha), /tag points to/);
+  assert.throws(() => verifyRcRun({ ...good, head_branch: 'feat/test' }, sha), /expected 'master'/);
+  assert.throws(() => verifyRcRun({ ...good, name: 'CI' }, sha), /expected 'Release'/);
+  assert.throws(() => verifyRcRun({ ...good, path: '.github/workflows/other.yml' }, sha), /workflow path/);
+  assert.throws(() => verifyRcRun({ ...good, event: 'push' }, sha), /workflow_dispatch/);
   assert.throws(() => verifyRcRun({ ...good, conclusion: 'failure' }, sha), /not green/);
   assert.throws(() => verifyRcRun({ ...good, status: 'in_progress', conclusion: null }, sha), /not green/);
+});
+
+test('verifyCiGreen requires green ci.yml on the tagged commit', () => {
+  const sha = '1'.repeat(40);
+  assert.equal(verifyCiGreen([{ headSha: sha, status: 'completed', conclusion: 'success' }], sha), true);
+  assert.throws(() => verifyCiGreen([], sha), /not green/);
+  assert.throws(
+    () => verifyCiGreen([{ headSha: sha, status: 'completed', conclusion: 'failure' }], sha),
+    /not green/,
+  );
 });
 
 test('verifyArtifactNames rejects unsigned Windows artifacts and missing bundles', () => {
@@ -96,17 +117,55 @@ test('verifyArtifactNames rejects unsigned Windows artifacts and missing bundles
   );
 });
 
-test('verifyDownloadedDigests accepts exact match and rejects missing or mismatched SHA-256', () => {
-  assert.equal(verifyDownloadedDigests(VALID_DIGESTS, { ...VALID_DIGESTS }), true);
+test('verifyPromotedDirectory enforces allowlist, installer digests, and checksum agreement', () => {
+  const actual = {
+    ...VALID_DIGESTS,
+    'checksums-windows.txt': '1'.repeat(64),
+    'checksums-macos.txt': '2'.repeat(64),
+    'checksums-linux.txt': '3'.repeat(64),
+  };
+  assert.equal(
+    verifyPromotedDirectory({
+      expectedDigests: VALID_DIGESTS,
+      actualDigests: actual,
+      checksumFiles: VALID_CHECKSUM_FILES,
+    }),
+    true,
+  );
+
+  // Unexpected extra file rejected
   assert.throws(
     () =>
-      verifyDownloadedDigests(VALID_DIGESTS, {
-        ...VALID_DIGESTS,
-        'Mini-Diarium-0.13.0-macos.dmg': 'f'.repeat(64),
+      verifyPromotedDirectory({
+        expectedDigests: VALID_DIGESTS,
+        actualDigests: { ...actual, 'extra.bin': '9'.repeat(64) },
+        checksumFiles: VALID_CHECKSUM_FILES,
+      }),
+    /unexpected file/,
+  );
+
+  // Installer digest mismatch rejected
+  assert.throws(
+    () =>
+      verifyPromotedDirectory({
+        expectedDigests: VALID_DIGESTS,
+        actualDigests: { ...actual, 'Mini-Diarium-0.13.0-macos.dmg': 'f'.repeat(64) },
+        checksumFiles: VALID_CHECKSUM_FILES,
       }),
     /SHA-256 mismatch/,
   );
-  const missingOne = { ...VALID_DIGESTS };
-  delete missingOne['Mini-Diarium-0.13.0-linux.deb'];
-  assert.throws(() => verifyDownloadedDigests(VALID_DIGESTS, missingOne), /missing expected file/);
+
+  // Checksum file disagreeing with tag digest rejected
+  assert.throws(
+    () =>
+      verifyPromotedDirectory({
+        expectedDigests: VALID_DIGESTS,
+        actualDigests: actual,
+        checksumFiles: {
+          ...VALID_CHECKSUM_FILES,
+          'checksums-macos.txt': `${'f'.repeat(64)}  Mini-Diarium-0.13.0-macos.dmg\n`,
+        },
+      }),
+    /disagrees with tag digest/,
+  );
 });

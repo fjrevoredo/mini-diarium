@@ -20,47 +20,43 @@ const port = Number(process.argv[2] ?? '9333');
 const outDir = process.argv[3] ?? '.';
 const password = process.env.FENMARK_PW ?? 'throwaway-Pass-1';
 const runId = `win-smoke-${Date.now()}`;
+const editor = '.ProseMirror';
 
 await mkdir(outDir, { recursive: true });
 const app = await connect(port);
 
 try {
   // Create the pre-registered journal (no native save dialog required).
-  await app.click(testId('create-journal-here-button'));
+  await app.click(testId('journal-missing-create-button'));
   await app.fill(testId('password-create-input'), password);
   await app.fill(testId('password-repeat-input'), password);
-  await app.click(testId('password-create-submit'));
-  await app.visible(testId('lock-button'));
+  await app.click(testId('create-journal-button'));
+  await app.visible(testId('title-input'));
 
-  // Dismiss the first-run tour if shown so it does not intercept header clicks.
-  await sleep(600);
-  const hasTour = await app.run(() => {
-    const btn = [...document.querySelectorAll('button')].find((b) =>
-      /skip|done|minimize tour/i.test(b.textContent ?? ''),
-    );
-    if (btn) {
-      btn.click();
-      return true;
-    }
-    return false;
+  // Dismiss the first-run tour as lock-check.mjs does so it cannot intercept clicks.
+  await app.run(() => {
+    for (let i = 0; i < 20; i++) document.querySelector('[data-testid=onboarding-next-btn]')?.click();
   });
-  if (hasTour) await sleep(400);
+  await sleep(400);
 
   // Type an entry and wait for autosave.
-  await app.click('.ProseMirror');
+  await app.click(editor);
   await app.type(`Windows quick smoke entry ${runId}`);
   await sleep(1200);
 
   // Lock and unlock to verify encryption round-trip and persistence.
-  await app.click(testId('lock-button'));
+  await app.click(testId('lock-journal-button'));
   await app.visible(testId('password-unlock-input'));
   await app.fill(testId('password-unlock-input'), password);
-  await app.click(testId('password-unlock-submit'));
-  await app.visible(testId('lock-button'));
+  await app.click(testId('unlock-journal-button'));
+  await app.visible(editor);
   await sleep(2000); // Wait for unlock animation to settle before screenshot.
 
-  const text = await app.run(() => document.querySelector('.ProseMirror')?.textContent ?? '');
-  if (!text.includes(runId)) {
+  const kept = await app
+    .wait((s, t) => document.querySelector(s)?.innerText.includes(t), editor, runId)
+    .catch(() => false);
+  if (!kept) {
+    const text = await app.run((s) => document.querySelector(s)?.innerText ?? '', editor);
     throw new Error(`Entry text did not survive lock/unlock: ${JSON.stringify(text)}`);
   }
 

@@ -60,23 +60,28 @@ export function adminBypass(rule, permission) {
 
 /**
  * Checks whether local master is safe to push in a single-commit prep+bump flow.
- * Allows local HEAD to equal origin/master OR be strictly ahead of origin/master,
- * while failing closed if origin/master has diverged or is ahead.
+ * Allows local HEAD to equal origin/master OR be at most 1 commit ahead of
+ * origin/master (with 0 commits behind), failing closed on divergence or >1 commit ahead.
  */
-export function branchSyncState(localHead, remoteHead, isRemoteAncestor) {
+export function branchSyncState(localHead, remoteHead, aheadCount, behindCount) {
   if (!localHead || !remoteHead) {
     throw new Error('HEAD or remote master SHA could not be resolved');
   }
-  if (localHead === remoteHead) {
+  if (behindCount > 0) {
+    throw new Error('remote master has diverged; pull or rebase before releasing');
+  }
+  if (localHead === remoteHead && aheadCount === 0) {
     return { status: 'in-sync', detail: localHead };
   }
-  if (isRemoteAncestor) {
+  if (aheadCount === 1) {
     return {
       status: 'ahead',
-      detail: `${localHead} (ahead of origin/master ${remoteHead}; single-commit prep+bump push ready)`,
+      detail: `${localHead} (1 local commit ahead of origin/master ${remoteHead}; single-commit prep+bump ready)`,
     };
   }
-  throw new Error('remote master has diverged; pull or rebase before releasing');
+  throw new Error(
+    `local master is ${aheadCount} commits ahead of origin/master; combine prep+bump into a single commit or push first`,
+  );
 }
 
 /**
@@ -105,13 +110,15 @@ export function validateLatestChangelog(content, templateContent) {
   return 'valid release notes';
 }
 
+export const RELEASE_COMMIT_SUBJECT_RE = /^chore\(release\): [0-9]+\.[0-9]+\.[0-9]+$/;
+
 /**
  * Mirrors ci.yml's exact release-commit detection: matches only a push to
- * refs/heads/master whose commit subject is `chore(release): X.Y.Z`.
+ * refs/heads/master whose commit subject is `chore(release): X.Y.Z` (no trailing space).
  */
 export function isReleaseCommitPush({ eventName, ref, commitMessage }) {
   if (eventName !== 'push' || ref !== 'refs/heads/master') return false;
   if (typeof commitMessage !== 'string') return false;
-  const subject = commitMessage.split(/\r?\n/, 1)[0].trimEnd();
-  return /^chore\(release\): [0-9]+\.[0-9]+\.[0-9]+$/.test(subject);
+  const subject = commitMessage.split(/\r?\n/, 1)[0].replace(/\r$/, '');
+  return RELEASE_COMMIT_SUBJECT_RE.test(subject);
 }

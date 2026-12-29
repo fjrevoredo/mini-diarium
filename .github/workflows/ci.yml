@@ -21,8 +21,9 @@ env:
     -o Dir::Etc::sourceparts=-
 
 jobs:
-  # Pull requests run only the jobs that their files can affect. A push to master always
-  # runs every job: release-preflight.mjs accepts a commit only if this workflow is green.
+  # Pull requests run only the jobs that their files can affect. A push to master runs
+  # every job except exact `chore(release): X.Y.Z` commits, which trim macOS to Clippy-only
+  # and skip the duplicate Windows build (release.yml builds both in parallel).
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
@@ -505,7 +506,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # A pull request needs a fast build, not a fast app. master is nearer to release.yml,
-          # which uses full LTO and opt-level 3. 16 is the Cargo default for codegen-units.
+          # which uses thin LTO and opt-level 3. 16 is the Cargo default for codegen-units.
           CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'false' || 'thin' }}
           CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ github.event_name == 'pull_request' && '1' || '2' }}
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '256' || '16' }}

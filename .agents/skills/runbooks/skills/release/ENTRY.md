@@ -19,7 +19,7 @@ Inspect local and remote state before choosing a phase. Verify the outputs of ev
 | Versions bumped, heading still Unreleased | P2 |
 | Heading stamped and release notes present, not pushed | P3 |
 | Pushed, CI or Nix not green | P3 wait / Nix loop |
-| CI green, no tag | P4 |
+| CI green, no tag | P4 (locate signed RC run via `gh run list --workflow release.yml --branch master --commit <sha>`, or dispatch `release.yml --ref master -f sign_windows=true` if absent) |
 | Tag pushed, release workflow running or finished | P5 |
 | Release published | P5 verification / P6 |
 
@@ -80,7 +80,7 @@ Record the tag SHA. Pushing the annotated tag triggers `release-promote.yml` (~1
 
 ## P5 — Promotion and website
 
-Watch `release-promote.yml` for `vX.Y.Z` with `gh run watch`. Inspect the actual release state, assets, channel dispatches, and cleanup PR even if the workflow fails. If the release is still **unpublished** (`draft` or absent) because `release-promote.yml` failed before `--draft=false`, fix the issue on `master` and retry promotion with `gh workflow run release-promote.yml --ref master --field tag=vX.Y.Z` (permitted while unpublished; do not delete the tag). If already published and a downstream dispatch is missing, first verify no run exists for that tag, then dispatch only the missing workflow with `--ref master --field tag=vX.Y.Z` (adding `--field release_run_id=$RC_RUN_ID` for `msstore-publish.yml`).
+Watch `release-promote.yml` for `vX.Y.Z` with `gh run watch`. Inspect the actual release state, assets, channel dispatches, and cleanup PR even if the workflow fails. If the release is still **unpublished** (`draft` or absent) because `release-promote.yml` failed before `--draft=false`, fix the issue on `master` (recovery checks out tooling from `master`), optionally dry-run with `gh workflow run release-promote.yml --ref master --field tag=vX.Y.Z --field verify_only=true`, and retry promotion with `gh workflow run release-promote.yml --ref master --field tag=vX.Y.Z` (permitted while unpublished; do not delete the tag). If the annotated tag message itself was malformed before publication, stop and ask the maintainer whether to bump a patch version or authorize replacing the unpublished tag. If already published and a downstream dispatch is missing, first verify no run exists for that tag, then dispatch only the missing workflow with `--ref master --field tag=vX.Y.Z` (adding `--field release_run_id=$RC_RUN_ID` for `msstore-publish.yml`).
 
 Check that the release workflow started `benchmark-release.yml` for this tag. If it did not, start it by hand ([how](../../../../../benchmarks/AGENTS.md#add-a-snapshot-by-hand)). The run takes about 15 minutes; do not wait for it here. In P6, check that it published `vX.Y.Z` on the [report page](https://fjrevoredo.github.io/mini-diarium/benchmarks/), and report every action that is more than 10% slower than in the previous release and is not marked as noisy. A slow result or a failed snapshot does not stop the release.
 

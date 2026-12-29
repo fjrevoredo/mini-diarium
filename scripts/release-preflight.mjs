@@ -39,12 +39,15 @@ check('branch', () => { requireValue(run('git', ['branch', '--show-current']) ==
 check('remote HEAD', () => {
   head = run('git', ['rev-parse', 'HEAD']);
   remoteHead = run('git', ['ls-remote', 'origin', 'refs/heads/master']).split(/\s+/)[0];
-  let isRemoteAncestor = false;
+  let aheadCount = 0;
+  let behindCount = 0;
   if (head !== remoteHead && remoteHead) {
-    const ancestor = spawnSync('git', ['merge-base', '--is-ancestor', remoteHead, head], { encoding: 'utf8' });
-    isRemoteAncestor = ancestor.status === 0;
+    const counts = run('git', ['rev-list', '--left-right', '--count', `${remoteHead}...${head}`]);
+    const [behindStr, aheadStr] = counts.split(/\s+/);
+    behindCount = Number(behindStr);
+    aheadCount = Number(aheadStr);
   }
-  const sync = branchSyncState(head, remoteHead, isRemoteAncestor);
+  const sync = branchSyncState(head, remoteHead, aheadCount, behindCount);
   syncStatus = sync.status;
   return sync.detail;
 });
@@ -63,14 +66,13 @@ check('tags', () => { const local = run('git', ['tag', '--list', `v${version}`])
 check('release', () => { const releases = json('gh', ['api', '--paginate', `repos/${repo}/releases`, '--slurp']).flat(); requireValue(!releases.some((r) => r.tag_name === `v${version}`), 'release already exists'); });
 for (const workflow of ['ci.yml', 'nix.yml']) {
   check(workflow, () => {
-    requireValue(head, 'HEAD could not be resolved');
-    if (syncStatus === 'ahead') {
-      return 'local prep commit(s) ahead of origin/master; CI/Nix will be verified on the single pushed release commit';
-    }
-    const runs = json('gh', ['run', 'list', '--workflow', workflow, '--event', 'push', '--commit', head, '--limit', '100', '--json', 'headSha,status,conclusion,databaseId']);
-    const state = workflowState(runs, head, workflow === 'nix.yml');
-    requireValue(state === 'green' || state === 'absent', 'latest run for HEAD is missing or not green');
-    return state === 'absent' ? 'no run for HEAD' : `run ${runs.find((r) => r.headSha === head).databaseId}`;
+    const targetSha = syncStatus === 'ahead' ? remoteHead : head;
+    requireValue(targetSha, 'commit SHA could not be resolved');
+    const runs = json('gh', ['run', 'list', '--workflow', workflow, '--event', 'push', '--commit', targetSha, '--limit', '100', '--json', 'headSha,status,conclusion,databaseId']);
+    const state = workflowState(runs, targetSha, workflow === 'nix.yml');
+    requireValue(state === 'green' || state === 'absent', `latest run for ${targetSha} is missing or not green`);
+    const suffix = syncStatus === 'ahead' ? ' (origin/master base; re-verify after push)' : '';
+    return (state === 'absent' ? 'no run' : `run ${runs.find((r) => r.headSha === targetSha).databaseId}`) + suffix;
   });
 }
 check('GitHub authentication', () => { gh('auth', 'status'); });

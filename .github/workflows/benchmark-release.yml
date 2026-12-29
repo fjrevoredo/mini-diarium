@@ -1,7 +1,7 @@
 name: Release Benchmark Snapshot
 
 # Measures one released version and stores the result permanently on the report page.
-# release.yml starts it. To add a missing snapshot by hand, see benchmarks/AGENTS.md.
+# release-promote.yml starts it. To add a missing snapshot by hand, see benchmarks/AGENTS.md.
 
 permissions:
   contents: read
@@ -14,11 +14,11 @@ on:
         required: true
         type: string
       frontend_js_bytes:
-        description: 'Size of the built JavaScript in bytes (release.yml fills this in)'
+        description: 'Size of the built JavaScript in bytes (release-promote.yml fills this in from RC)'
         required: false
         type: string
       frontend_css_bytes:
-        description: 'Size of the built CSS in bytes (release.yml fills this in)'
+        description: 'Size of the built CSS in bytes (release-promote.yml fills this in from RC)'
         required: false
         type: string
 

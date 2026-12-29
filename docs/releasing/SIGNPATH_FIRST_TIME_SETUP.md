@@ -119,15 +119,16 @@ references these four secret names and the two artifact-configuration slugs.
 
 ## 9. Verify
 
-Trigger the release workflow without tagging a real release:
+Trigger the release workflow with signing enabled without tagging a real release:
 
 ```bash
-gh workflow run release.yml --ref master
+gh workflow run release.yml --ref master --field sign_windows=true
 ```
 
 Watch the Windows leg's "Verify SignPath secrets are set" and "Submit MSI/EXE signing
 request (SignPath)" steps in the Actions tab. On success, download the
-`release-artifacts-windows` build artifact and check the signature on a Windows machine:
+`release-artifacts-windows` build artifact (unsigned runs upload under
+`release-artifacts-windows-unsigned`) and check the signature on a Windows machine:
 
 ```powershell
 Get-AuthenticodeSignature .\Mini-Diarium-*-windows.msi

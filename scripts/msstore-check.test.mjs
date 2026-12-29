@@ -115,11 +115,11 @@ test('checkPartnerCenter queries token, app, and published submission without le
         json: async () => ({
           id: '9PJFTX44ZS43',
           pendingApplicationSubmission: null,
-          lastPublishedApplicationSubmission: { id: 'sub-42' },
+          lastPublishedApplicationSubmission: { id: '1152921505699123456' },
         }),
       };
     }
-    if (url.endsWith('/applications/9PJFTX44ZS43/submissions/sub-42')) {
+    if (url.endsWith('/applications/9PJFTX44ZS43/submissions/1152921505699123456')) {
       return {
         ok: true,
         status: 200,
@@ -149,4 +149,42 @@ test('checkPartnerCenter queries token, app, and published submission without le
   assert.equal(serialized.includes('secret-1'), false);
   assert.equal(serialized.includes('fileUploadUrl'), false);
   assert.equal(serialized.includes('blob.core.windows.net'), false);
+});
+
+test('checkPartnerCenter rejects invalid IDs and hides malformed JSON bodies', async () => {
+  await assert.rejects(
+    () =>
+      checkPartnerCenter({
+        tenantId: 'tenant-1',
+        clientId: 'client-1',
+        clientSecret: 'secret-1',
+        productId: '../evil',
+        fetchImpl: async () => {
+          throw new Error('should not fetch');
+        },
+      }),
+    /Invalid MSSTORE_PRODUCT_ID format/,
+  );
+
+  await assert.rejects(
+    () =>
+      checkPartnerCenter({
+        tenantId: 'tenant-1',
+        clientId: 'client-1',
+        clientSecret: 'secret-1',
+        productId: '9PJFTX44ZS43',
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          json: async () => {
+            throw new SyntaxError('Unexpected token "eyJSECRET_TOKEN"');
+          },
+        }),
+      }),
+    (err) => {
+      assert.match(err.message, /non-JSON response/);
+      assert.equal(err.message.includes('SECRET_TOKEN'), false);
+      return true;
+    },
+  );
 });

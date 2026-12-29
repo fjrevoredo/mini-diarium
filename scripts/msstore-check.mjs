@@ -21,6 +21,25 @@ import { pathToFileURL } from 'node:url';
 
 const RESOURCE = 'https://manage.devcenter.microsoft.com';
 const API_BASE = `${RESOURCE}/v1.0/my/applications`;
+const TENANT_ID_RE = /^[0-9a-fA-F-]{36}$|^[A-Za-z0-9.-]{1,128}$/;
+const PRODUCT_ID_RE = /^[A-Za-z0-9]{8,24}$/;
+const SUBMISSION_ID_RE = /^\d{1,32}$/;
+
+function assertId(name, value, pattern) {
+  if (typeof value !== 'string' || !pattern.test(value)) {
+    throw new Error(`Invalid ${name} format`);
+  }
+  return value;
+}
+
+async function safeParseJson(res, label) {
+  try {
+    return await res.json();
+  } catch {
+    // Never include the raw response body in the error message (may contain tokens or URLs).
+    throw new Error(`${label} returned a non-JSON response (HTTP ${res.status})`);
+  }
+}
 
 /**
  * Pure parser for the GET /applications/{id} response.
@@ -131,7 +150,8 @@ export function formatSafeOutput(summary, asJson = false) {
 }
 
 export async function fetchAccessToken({ tenantId, clientId, clientSecret, fetchImpl = fetch }) {
-  const tokenUrl = `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/token`;
+  const safeTenantId = assertId('PARTNER_CENTER_TENANT_ID', tenantId, TENANT_ID_RE);
+  const tokenUrl = new URL(`/${safeTenantId}/oauth2/token`, 'https://login.microsoftonline.com');
   const body = new URLSearchParams({
     grant_type: 'client_credentials',
     client_id: clientId,
@@ -139,7 +159,7 @@ export async function fetchAccessToken({ tenantId, clientId, clientSecret, fetch
     resource: RESOURCE,
   });
 
-  const res = await fetchImpl(tokenUrl, {
+  const res = await fetchImpl(tokenUrl.toString(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: body.toString(),
@@ -149,7 +169,7 @@ export async function fetchAccessToken({ tenantId, clientId, clientSecret, fetch
   if (!res.ok) {
     throw new Error(`Azure AD token request failed with HTTP ${res.status}`);
   }
-  const json = await res.json();
+  const json = await safeParseJson(res, 'Azure AD token endpoint');
   if (typeof json?.access_token !== 'string' || !json.access_token) {
     throw new Error('Azure AD token response did not include an access_token');
   }
@@ -174,10 +194,12 @@ export async function checkPartnerCenter({
     }
   }
 
+  const safeProductId = assertId('MSSTORE_PRODUCT_ID', productId, PRODUCT_ID_RE);
   const token = await fetchAccessToken({ tenantId, clientId, clientSecret, fetchImpl });
   const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
 
-  const appRes = await fetchImpl(`${API_BASE}/${encodeURIComponent(productId)}`, {
+  const appUrl = new URL(`/v1.0/my/applications/${safeProductId}`, RESOURCE);
+  const appRes = await fetchImpl(appUrl.toString(), {
     method: 'GET',
     headers,
     redirect: 'error',
@@ -185,18 +207,29 @@ export async function checkPartnerCenter({
   if (!appRes.ok) {
     throw new Error(`Partner Center GET application failed with HTTP ${appRes.status}`);
   }
-  const appInfo = parseApplicationResponse(await appRes.json(), productId);
+  const appInfo = parseApplicationResponse(
+    await safeParseJson(appRes, 'Partner Center application endpoint'),
+    safeProductId,
+  );
 
   let liveVersions = [];
   if (appInfo.publishedSubmissionId) {
-    const subRes = await fetchImpl(
-      `${API_BASE}/${encodeURIComponent(productId)}/submissions/${encodeURIComponent(appInfo.publishedSubmissionId)}`,
-      { method: 'GET', headers, redirect: 'error' },
+    const safeSubId = assertId('publishedSubmissionId', appInfo.publishedSubmissionId, SUBMISSION_ID_RE);
+    const subUrl = new URL(
+      `/v1.0/my/applications/${safeProductId}/submissions/${safeSubId}`,
+      RESOURCE,
     );
+    const subRes = await fetchImpl(subUrl.toString(), {
+      method: 'GET',
+      headers,
+      redirect: 'error',
+    });
     if (!subRes.ok) {
       throw new Error(`Partner Center GET published submission failed with HTTP ${subRes.status}`);
     }
-    const parsedSub = parseSubmissionVersions(await subRes.json());
+    const parsedSub = parseSubmissionVersions(
+      await safeParseJson(subRes, 'Partner Center submission endpoint'),
+    );
     liveVersions = parsedSub.liveVersions;
   }
 

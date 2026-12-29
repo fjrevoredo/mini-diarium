@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -8,6 +9,7 @@ import {
   branchSyncState,
   validateLatestChangelog,
   isReleaseCommitPush,
+  RELEASE_COMMIT_SUBJECT_RE,
 } from './release-lib.mjs';
 
 test('uses the latest matching SHA and fails closed for incomplete runs', () => {
@@ -40,13 +42,15 @@ test('only accepts a trusted absolute executable, never PATH', () => {
   assert.throws(() => trustedExecutable(null, '/definitely/not/a/real/ssh'), /not found/);
 });
 
-test('branchSyncState accepts in-sync and single-commit ahead, rejects divergence', () => {
-  assert.deepEqual(branchSyncState('aaa', 'aaa', false), { status: 'in-sync', detail: 'aaa' });
-  const ahead = branchSyncState('bbb', 'aaa', true);
+test('branchSyncState accepts in-sync and 1-commit ahead, rejects >1 ahead or divergence', () => {
+  assert.deepEqual(branchSyncState('aaa', 'aaa', 0, 0), { status: 'in-sync', detail: 'aaa' });
+  const ahead = branchSyncState('bbb', 'aaa', 1, 0);
   assert.equal(ahead.status, 'ahead');
   assert.match(ahead.detail, /single-commit prep\+bump/);
-  assert.throws(() => branchSyncState('bbb', 'aaa', false), /diverged/);
-  assert.throws(() => branchSyncState('', 'aaa', false), /could not be resolved/);
+  assert.throws(() => branchSyncState('ccc', 'aaa', 2, 0), /2 commits ahead/);
+  assert.throws(() => branchSyncState('bbb', 'aaa', 0, 1), /diverged/);
+  assert.throws(() => branchSyncState('bbb', 'aaa', 1, 1), /diverged/);
+  assert.throws(() => branchSyncState('', 'aaa', 0, 0), /could not be resolved/);
 });
 
 test('validateLatestChangelog accepts clean release notes and rejects template or placeholders', () => {
@@ -108,9 +112,24 @@ test('isReleaseCommitPush matches only exact release commits pushed to master', 
   assert.equal(
     isReleaseCommitPush({
       eventName: 'push',
+      ref: 'refs/heads/master',
+      commitMessage: 'chore(release): 0.13.0 ',
+    }),
+    false,
+  );
+  assert.equal(
+    isReleaseCommitPush({
+      eventName: 'push',
       ref: 'refs/heads/feat/test',
       commitMessage: 'chore(release): 0.13.0',
     }),
     false,
   );
+  // Keep ci.yml's bash regex synchronized with RELEASE_COMMIT_SUBJECT_RE.
+  const ciYaml = readFileSync('.github/workflows/ci.yml', 'utf8');
+  assert.ok(
+    ciYaml.includes('^chore\\(release\\):\\ [0-9]+\\.[0-9]+\\.[0-9]+$'),
+    'ci.yml release-commit regex drifted from RELEASE_COMMIT_SUBJECT_RE',
+  );
+  assert.equal(RELEASE_COMMIT_SUBJECT_RE.source, '^chore\\(release\\): [0-9]+\\.[0-9]+\\.[0-9]+$');
 });

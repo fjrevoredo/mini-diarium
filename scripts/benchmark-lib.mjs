@@ -260,6 +260,24 @@ export function releaseSnapshot(measurement, frontend = null) {
   return { ...rest, version: subject, anchor: ANCHOR, previous: previous ?? null, frontend };
 }
 
+/**
+ * Extracts `[profile.release].lto` from a version's Cargo manifests so each version
+ * (including older anchors such as v0.11.0 whose `[profile.bench]` used thin LTO)
+ * is benchmarked with the exact LTO mode that version shipped.
+ */
+export function releaseLtoMode(rootCargoToml, appCargoToml = '') {
+  for (const text of [rootCargoToml, appCargoToml]) {
+    if (typeof text !== 'string' || !text) continue;
+    const section = text.match(/^\s*\[profile\.release\]\s*$([\s\S]*?)(?=^\s*\[|(?![\s\S]))/m)?.[1];
+    if (!section) continue;
+    const match = section.match(/^\s*lto\s*=\s*(true|false|"(?:thin|fat|off)")\s*(?:#.*)?$/m);
+    if (match) {
+      return match[1].replace(/^"|"$/g, '');
+    }
+  }
+  return 'true';
+}
+
 /** The new state of master.json with one more run. */
 export function addMasterRun(file, measurement, release) {
   const alerts = new Set(findAlerts(measurement, release).map(({ name }) => name));

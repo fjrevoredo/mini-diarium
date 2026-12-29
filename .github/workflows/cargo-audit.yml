@@ -24,11 +24,10 @@ jobs:
 
       - name: Cache cargo-audit binary
         id: cache-cargo-audit
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/cargo-audit
-          key: cargo-audit-Linux-v0.22
-          restore-keys: cargo-audit-Linux-
+          key: cargo-audit-Linux-0.22.2
 
       - name: Install Rust toolchain (for cargo-audit install only)
         if: steps.cache-cargo-audit.outputs.cache-hit != 'true'
@@ -38,7 +37,7 @@ jobs:
 
       - name: Install cargo-audit
         if: steps.cache-cargo-audit.outputs.cache-hit != 'true'
-        run: cargo install cargo-audit --locked
+        run: cargo install cargo-audit --version 0.22.2 --locked
 
       - name: Run cargo audit
         run: cargo audit
