@@ -24,7 +24,24 @@ Parent: [`TODO-0198: Make journals outside the Flatpak sandbox open reliably (#3
 - **IDs**: the branch calls this work TODO-0163 and TODO-0164. On `master` those IDs belong to other work. This item replaces them for the Flatpak work.
 - **Branch**: `handover/issue-370-flatpak-repro` has 17 commits that are not on `master`, the last one from 2026-11-04. They include an ADR for the permission, the corrected refusal text and the documentation. Compare them with the current `master` before a merge: `master` got its own portal and plugin sandbox changes later (TODO-0177, TODO-0184).
 - **Permission**: `--filesystem=home`, `/run/media`, `/media` and `/mnt` in the manifest. Neither our manifest nor the Flathub manifest has them.
-- **Unreachable journal**: this part does not depend on Flathub and is done (TODO-0202).
+- **Unreachable journal**: this part does not depend on Flathub and is done (TODO-0202, released in 0.11.0).
+
+**Status (2026-12-31)**:
+
+- No permission request was found at Flathub. The pull requests of the app there are version updates.
+- An existing app needs a manifest pull request and a permission review, not a new submission.
+- The first submission ([flathub#8283](https://github.com/flathub/flathub/pull/8283)) asked for `--filesystem=home`. Reviewers objected and pointed to the document portal and the FileChooser portal, and the line was removed. A new request must explain why the portal is not sufficient.
+- The Flathub linter removed a group of permission checks on 2026-10-23 (`1d036a85`). Run the current linter on the planned lines before a request.
+- Flathub does not accept AI-written manifest changes or pull request text. The maintainer writes both.
+- The reporter was last told on 2026-11-10 that a fix is prepared. They do not know that it is on hold.
+
+**Next steps**:
+
+- [ ] Test `flatpak override --user --filesystem=/run/media io.github.fjrevoredo.mini-diarium` on the current Flathub build with a journal on a vfat USB drive: open, write, unplug, connect again, restart the computer.
+- [ ] Update the reporter on #370: not submitted, no date, and the override if the test passes.
+- [ ] Decide: request all four paths, request only the removable drives (this does not cover the home folder), or keep the hold.
+- [ ] After a decision to continue: port the branch to the current `master`, and open the manifest pull request.
+- [ ] Record each Flathub answer here, with the date and the link.
 
 ---
 
@@ -99,6 +116,33 @@ Found in the code during [TODO-0212](TODO_EXTRA_ARCHIVE.md#todo-0212-01-tag-mana
 - `.footer-chips` in `editor.css` (`EntryTags.tsx` and `EntryAttachments.tsx`): `max-height: 10vh` and no space at the right edge. When the chips need more height, the scrollbar can cover the remove button of a chip at that edge, as in TODO-0212. Test this area first too.
 
 The rule and the two solutions are in [Frontend best practices](../best-practices/FRONTEND_BEST_PRACTICES.md#keep-controls-clear-of-the-overlay-scrollbar).
+
+---
+
+## TODO-0220-01: Finish the new save model and check it as a whole (#263)
+
+Parent: [`TODO-0220: Finish the new save model and check it as a whole (#263)`](TODO.md)
+
+**Source**: [discussion #263](https://github.com/fjrevoredo/mini-diarium/discussions/263) and the [design](../explorations/2026-10-12-save-model-redesign.md) (v5, all maintainer decisions made on 2026-10-13). This item is step K5 and the open parts of the visible save state.
+
+**Released in 0.10.0** (PR #421): no write when nothing changed, ordered writes, and saves on a change of entry, day or journal, on the timeline, lock, restore, close and quit. A failed save keeps the draft and offers a retry.
+
+**Left** (source read on 2026-12-31 at `fc9de13e`):
+
+- [ ] **Timers (C3)** — idle 10 s, max-wait 30 s, as internal constants. Today `useEntryPersistence.ts` uses a 500 ms debounce without a max-wait.
+- [ ] **Save when the window loses focus (C13)** — one save for the active entry, and none when nothing changed. It must also work when "Lock when the window loses focus" is off.
+- [ ] **Visible save state (C12)** — add "Saved" and "Unsaved changes" to "Saving..." and "Changes were not saved", in all locales. Release it together with the timers, because a crash after a pause can then lose about 10 s of text and not 0.5 s.
+- [ ] **Failed save on close or lock** — the plan in the discussion has "Keep editing", "Try again" and "Close without saving". Compare it with the current behavior and close the gap. A mandatory lock must not wait for the user.
+- [ ] **User guide** — describe when the app saves, and how much text a crash can lose.
+
+**Check of the complete feature** (after the parts above, in the real app):
+
+- [ ] Reading, moving between days, opening the timeline and locking without an edit write nothing, and "Updated" does not change.
+- [ ] Count the writes during continuous typing (about two each minute), after a pause (one) and while reading (none). Use a journal in a synced folder too.
+- [ ] Each save moment works with unsaved text: entry, day, timeline, lock (manual, idle, OS session, focus loss), journal change, restore, close and quit.
+- [ ] Windows: Win+L, app switch and sleep. macOS: lock, app switch and Quit. Linux: app switch and close. Record whether the window loses focus before the OS lock.
+- [ ] Slow and failed saves on each path keep the text, and a cleared entry does not start a loop.
+- [ ] Update discussion #263 after the release.
 
 ---
 

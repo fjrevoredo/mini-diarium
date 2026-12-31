@@ -569,5 +569,5 @@ Full report: `.agent-dev/save-model-review-r8.md` (gitignored). Verdict: **ready
 - [x] Confirmation round 7 (2 majors fixed)
 - [x] Confirmation round 8: converged
 - [x] Maintainer decisions (all 5 decided 2026-10-13)
-- [ ] Turn the increments into TODOs (`todo-manager`)
-- [ ] Draft a reply to paulkater on #263
+- [ ] Turn the increments into TODOs (`todo-manager`): K5 and the gaps in the save state are TODO-0220. The separate items S1–S9 are not checked
+- [x] Draft a reply to paulkater on #263 (posted 2026-10-12)
