@@ -556,7 +556,7 @@
     },
     "backups": {
       "title": "Sicherungen",
-      "hint": "Eine Sicherung ist eine vollständige, verschlüsselte Kopie dieses Tagebuchs. Sie wird automatisch vor riskanten Änderungen erstellt und bleibt ausschließlich auf diesem Gerät.",
+      "hint": "Eine Sicherung ist eine vollständige, verschlüsselte Kopie dieses Tagebuchs. Sie wird automatisch vor riskanten Änderungen erstellt und neben dem Tagebuch gespeichert.",
       "retentionPolicy": "Aufbewahrt werden: die {{ recent }} neuesten Sicherungen sowie eine pro Tag für {{ dailyDays }} Tage, eine pro Woche für {{ weeklyWeeks }} Wochen und eine pro Monat für {{ monthlyMonths }} Monate.",
       "loading": "Sicherungen werden geladen…",
       "loadError": "Der Sicherungsordner konnte nicht gelesen werden.",

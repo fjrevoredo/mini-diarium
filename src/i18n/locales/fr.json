@@ -556,7 +556,7 @@
     },
     "backups": {
       "title": "Sauvegardes",
-      "hint": "Une sauvegarde est une copie complète et chiffrée de ce journal, créée automatiquement avant toute opération risquée et conservée uniquement sur cet appareil.",
+      "hint": "Une sauvegarde est une copie complète et chiffrée de ce journal, créée automatiquement avant toute opération risquée et conservée à côté du journal.",
       "retentionPolicy": "Conservées : les {{ recent }} plus récentes, plus une par jour pendant {{ dailyDays }} jours, une par semaine pendant {{ weeklyWeeks }} semaines et une par mois pendant {{ monthlyMonths }} mois.",
       "loading": "Chargement des sauvegardes…",
       "loadError": "Impossible de lire le dossier des sauvegardes.",

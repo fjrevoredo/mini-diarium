@@ -666,7 +666,7 @@ const en = {
     },
     backups: {
       title: 'Backups',
-      hint: 'A backup is a complete, encrypted copy of this journal, taken automatically before anything risky and kept on this device only.',
+      hint: 'A backup is a complete, encrypted copy of this journal, taken automatically before anything risky and kept next to the journal.',
       retentionPolicy:
         'Kept: the {{ recent }} most recent, plus one per day for {{ dailyDays }} days, one per week for {{ weeklyWeeks }} weeks, and one per month for {{ monthlyMonths }} months.',
       folder: {

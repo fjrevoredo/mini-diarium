@@ -556,7 +556,7 @@
     },
     "backups": {
       "title": "Copias de seguridad",
-      "hint": "Una copia de seguridad es una copia completa y cifrada de este diario, creada automáticamente antes de cualquier operación arriesgada y guardada solo en este dispositivo.",
+      "hint": "Una copia de seguridad es una copia completa y cifrada de este diario, creada automáticamente antes de cualquier operación arriesgada y guardada junto al diario.",
       "retentionPolicy": "Se conservan: las {{ recent }} más recientes, además de una por día durante {{ dailyDays }} días, una por semana durante {{ weeklyWeeks }} semanas y una por mes durante {{ monthlyMonths }} meses.",
       "loading": "Cargando copias de seguridad…",
       "loadError": "No se pudo leer la carpeta de copias de seguridad.",
