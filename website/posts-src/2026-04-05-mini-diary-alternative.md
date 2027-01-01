@@ -4,7 +4,7 @@ seoTitle: "Mini Diary Alternative in 2026: Maintained and Encrypted"
 slug: mini-diary-alternative
 description: "Mini Diary is unmaintained. Fenmark (formerly Mini Diarium) is its successor, with AES-256-GCM encryption, key file unlock, and direct Mini Diary JSON import."
 date: 2026-04-05
-updated: 2026-12-15
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: mini diary alternative, offline journal, private diary app
 excerpt: Mini Diary was simple, local, and private. Mini Diarium is its maintained successor, with direct import from Mini Diary JSON and a stronger encryption model.
@@ -30,7 +30,7 @@ If you used Mini Diary and want something that covers the same ground, the requi
 
 - **Local storage you can locate.** You should know where the file is, be able to back it up manually, and never need to authenticate with a service to open it.
 - **Offline by default.** The journal should work with no network, not in a degraded mode, but as a fully working product.
-- **Encryption before storage.** Mini Diary stored entries as plaintext JSON. A stronger successor should encrypt entries before writing them to disk, not treat encryption as an optional add-on.
+- **Encryption before storage.** Mini Diary encrypted its diary file with AES-192-CBC. A stronger successor should also encrypt entries before writing them to the journal file, with an authenticated cipher such as AES-256-GCM that detects changed data.
 - **Import from Mini Diary.** You should not have to start from zero. If years of entries exist in Mini Diary's JSON format, a real replacement should bring them in.
 - **Export that stays legible.** The data path out should be as clear as the data path in.
 
@@ -40,11 +40,11 @@ Mini Diarium imports Mini Diary JSON directly. The process is one step: open Min
 
 There is no format conversion required and no third-party tooling. If you have a Mini Diary export, the migration is a single file open.
 
-After import, entries are re-encrypted at rest using AES-256-GCM. The plaintext that Mini Diary stored locally is not preserved in the new database. The encryption happens as part of the import, not as a later step.
+After import, entries are encrypted at rest using AES-256-GCM. The encryption happens as part of the import, not as a later step. The JSON export file itself is not encrypted, and Mini Diarium does not delete it, so delete it when you no longer need it.
 
 ## Where Mini Diarium fits
 
-[Mini Diarium](/) was built specifically because the Mini Diary gap was real. It runs on Windows, macOS, and Linux. Entries are stored in a local SQLite database, each one encrypted with AES-256-GCM before it is written to disk. There is no HTTP client, no telemetry, and no account requirement.
+[Mini Diarium](/) was built specifically because the Mini Diary gap was real. It runs on Windows, macOS, and Linux. Entries are stored in a local SQLite database, each one encrypted with AES-256-GCM before it is written to the journal file. There is no HTTP client, no telemetry, and no account requirement.
 
 The design is deliberately narrow. It is a journal, not a knowledge base or a general notes workspace. That is the same call Mini Diary made, and it is still the right one for this use case.
 

@@ -3,7 +3,7 @@ title: Can Your Journal App Be Subpoenaed?
 slug: can-your-journal-be-subpoenaed
 description: Cloud providers must comply with valid legal requests for user data. Here is what a subpoena can compel a journal app to hand over, and what it cannot reach.
 date: 2026-07-13
-updated: 2026-07-13
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: encrypted journal, journal app privacy, data requests, local-first journaling, private diary app
 excerpt: A subpoena can only reach what a company holds. If a journal app has nothing to hand over, the request has nowhere to land.
@@ -40,7 +40,7 @@ The trade-off is what you take on yourself. Cryptomator and VeraCrypt encrypt a 
 
 ## Where Mini Diarium fits
 
-[Mini Diarium](/) is a private offline desktop journal. It stores entries in an encrypted SQLite database on your machine, encrypting each entry with AES-256-GCM before it is written to disk. There is no vault to mount or dismount and no separate encryption tool to configure alongside a notes app. Opening the app and writing an entry is the entire workflow; each entry is encrypted on save, without a manual step to remember. There is no account and no server. The application contains no HTTP client, so it has no code capable of sending your entries anywhere. There is nothing on the publisher's infrastructure that a legal request could reach, because the publisher's infrastructure holds none of your data.
+[Mini Diarium](/) is a private offline desktop journal. It stores entries in an encrypted SQLite database on your machine, encrypting each entry with AES-256-GCM before it is written to the journal file. There is no vault to mount or dismount and no separate encryption tool to configure alongside a notes app. Opening the app and writing an entry is the entire workflow; each entry is encrypted on save, without a manual step to remember. There is no account and no server. The application contains no HTTP client, so it has no code capable of sending your entries anywhere. There is nothing on the publisher's infrastructure that a legal request could reach, because the publisher's infrastructure holds none of your data.
 
 This does not mean your entries are automatically safe from every kind of access. If your device itself is seized, or a court compels you personally to produce a decrypted copy, that is a different question with a different answer, and no encryption software resolves it by itself. What Mini Diarium's architecture removes is the specific risk of a third-party company receiving a legal request for your writing and having something to hand over.
 

@@ -8,8 +8,8 @@ Only the latest release is actively supported with security fixes.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.9.0   | Yes       |
-| < 0.9.0 | No        |
+| [Latest release](https://github.com/fjrevoredo/mini-diarium/releases/latest) | Yes |
+| Any older release | No |
 
 ## Reporting Vulnerabilities
 

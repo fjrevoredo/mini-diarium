@@ -25,7 +25,7 @@ When you open Fenmark, the app starts at the **Journal Picker**. From there you 
 
 The default location is a `Fenmark` folder inside your Documents folder (if a `Mini Diarium` folder from before the rename already exists there, the app keeps using it), or a folder inside the app's own data directory where Documents is not writable. On the Flathub build, where the app is sandboxed, a save dialog cannot reliably remember a folder outside the sandbox, so **+ Create New Journal** shows a form directly instead — with an editable Filename field plus **Browse…** and **Use default location** to choose where the file goes.
 
-If you create a new journal, you will be asked to create a password. This password encrypts your entire journal using AES-256-GCM encryption.
+If you create a new journal, you will be asked to create a password. This password protects the key that encrypts your entries with AES-256-GCM.
 
 **There is no password recovery.** If you forget your password, your entries cannot be recovered. Choose something memorable and keep it safe.
 

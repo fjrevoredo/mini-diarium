@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Fenmark privacy policy: the app has no telemetry, no cloud storage and no analytics. Your journal entries are encrypted and stay on your own device." />
+  <meta name="description" content="Fenmark privacy policy: the app has no telemetry, no cloud storage and no analytics. Your journal entries are encrypted and stored where you choose." />
   <meta name="robots" content="index,follow" />
   <meta name="theme-color" content="#0e0e0e" />
   <meta name="author" content="Francisco J. Revoredo" />
@@ -76,7 +76,7 @@
 <section class="blog-post-body">
   <div class="container">
     <div class="blog-post prose" aria-label="Privacy Policy" style="max-width: 720px; margin: 0 auto;">
-      <p><strong>Last updated: 2026-12-28</strong></p>
+      <p><strong>Last updated: 2027-01-01</strong></p>
 
       <p>This privacy policy explains how Fenmark (the "app") handles your information. Fenmark is a local-first, offline journaling application. It is developed and published by Francisco J. Revoredo (the "developer", "we", or "us"), who is the data controller for the limited purposes described below. In short: the app collects no personal information and sends nothing over the network.</p>
 
@@ -84,7 +84,7 @@
       <ul>
         <li>The app collects <strong>no</strong> personal information.</li>
         <li>The app has no network client and transmits <strong>no</strong> data to us or to any third party.</li>
-        <li>Your journal content is encrypted on your device and never leaves it unless you explicitly export it.</li>
+        <li>Your journal content is encrypted on your device. The app never sends it anywhere. Files leave your device only if you move or export them, or if you choose a network drive or a synced folder for your journal or backups.</li>
         <li>No account, sign-in, email address, or online registration is required to use the app.</li>
       </ul>
 
@@ -93,8 +93,8 @@
       <p>The app does not send analytics, telemetry, crash reports, usage statistics, advertising identifiers, or any other data to any server. It does not include third-party analytics, advertising, or tracking SDKs.</p>
 
       <h2>How your journal data is stored and secured</h2>
-      <p>When you create a journal, a local encrypted SQLite database is created in your user data directory on your device. All entries are encrypted with AES-256-GCM before they are written to the database, using a key derived from your password (Argon2id) or a key file that you control. The plaintext of your entries never reaches disk in unencrypted form.</p>
-      <p>The database and its automatic backups remain entirely on your device. The app does not sync, upload, or back up your data to any cloud service, and we never receive a copy of it. Because the app collects no data and holds nothing on our servers, there is nothing for us to retain, and there is no data on our side for you to access, correct, or delete.</p>
+      <p>When you create a journal, a local encrypted SQLite database is created in your user data directory on your device. All entries are encrypted with AES-256-GCM before they are written to the database, using a random master key. Your password (through Argon2id) or a key file that you control protects that master key. The app does not write the titles or text of your entries to the database in readable form. While a journal is unlocked, your operating system can write parts of the app's memory to disk, for example to a swap file, a hibernation file, or a crash dump. Those files can contain readable text. Full-disk encryption that also covers swap and hibernation protects them on a device that is powered off or hibernated.</p>
+      <p>The database and its automatic backups stay on your device, unless you choose a network drive or a synced folder for them. In that case, your operating system or your sync software sends the files over the network. The app does not sync, upload, or back up your data to any cloud service, and we never receive a copy of it. Because the app collects no data and holds nothing on our servers, there is nothing for us to retain, and there is no data on our side for you to access, correct, or delete.</p>
 
       <h2>What you control</h2>
       <p>You control your password or key file, your journal file location, backup frequency, and export destination. When you export entries (for example, as JSON, Markdown, or PDF), that file is stored wherever you choose, in unencrypted form; from that point its security is in your hands.</p>

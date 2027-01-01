@@ -3,7 +3,7 @@ title: "How to Choose a Private Journal App: 5 Checks That Matter"
 slug: private-journal-app-how-to-choose
 description: Not all private journal apps actually keep your writing private. Five checks reveal which ones encrypt at rest, work offline, and let you leave with your data.
 date: 2026-05-08
-updated: 2026-07-14
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: private journal app, encrypted diary, offline journal, local-first journaling
 excerpt: A practical checklist for evaluating private journal apps: encryption model, storage location, network dependency, export formats, and what actually matters for long-term ownership.
@@ -15,7 +15,7 @@ The right evaluation criteria reduce to a few structural questions about the app
 
 ## 1. Does it encrypt entries at rest?
 
-Encryption at rest means entries are encrypted before they are written to permanent storage. This is different from encrypting the connection to a server (TLS) or adding a password lock screen. If the database file on disk contains plaintext, the app is not encrypting at rest regardless of what the login screen looks like.
+Encryption at rest means entries are encrypted before they are written to the journal file. This is different from encrypting the connection to a server (TLS) or adding a password lock screen. If the database file on disk contains plaintext, the app is not encrypting at rest regardless of what the login screen looks like.
 
 Ask: if I copy the database file to another machine, can I read the entries without a password? If the answer is yes, the encryption model is cosmetic.
 
@@ -53,7 +53,7 @@ Open source also reduces the risk of abandonment. If the original maintainer sto
 
 When evaluating a private journal app, ask:
 
-- Does it encrypt entries before they are written to disk?
+- Does it encrypt entries before they are written to the journal file?
 - Is the primary copy stored on my device?
 - Does it work without a network connection?
 - Can I export to JSON and Markdown?

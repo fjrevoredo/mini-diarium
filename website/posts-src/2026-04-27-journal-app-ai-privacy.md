@@ -4,7 +4,7 @@ seoTitle: "Can AI Access Your Journal? The Case for Local Storage"
 slug: journal-app-ai-privacy
 description: "Cloud journal apps can expose entries to AI features, policy changes, and server-side analysis. See why an offline journal gives a guarantee no setting can."
 date: 2026-04-27
-updated: 2026-12-15
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: private diary app, encrypted journal, offline journal, AI privacy, local-first journaling
 excerpt: Cloud apps can change their AI policies without warning. A local-first encrypted journal gives you a structural guarantee, not a setting.
@@ -57,7 +57,7 @@ The most direct answer to the AI exposure question is not "good encryption on a 
 
 ## Where Mini Diarium fits
 
-[Mini Diarium](/) is a private offline desktop journal. Entries are stored in an encrypted SQLite database on your machine. Each entry is encrypted with AES-256-GCM before it is written to disk. The plaintext of your writing is never stored anywhere unencrypted.
+[Mini Diarium](/) is a private offline desktop journal. Entries are stored in an encrypted SQLite database on your machine. Each entry is encrypted with AES-256-GCM before it is written to the journal file.
 
 The app has no HTTP client. It cannot send entries to a server because it contains no code to do so. There is no sync service, no account requirement, no telemetry, and no cloud dependency of any kind. The protection is not a setting you configure. It is a property of how the software was built.
 

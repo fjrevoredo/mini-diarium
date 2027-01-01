@@ -109,7 +109,7 @@
         "softwareVersion": "0.12.0",
         "downloadUrl": "https://github.com/fjrevoredo/mini-diarium/releases",
         "installUrl": "https://github.com/fjrevoredo/mini-diarium/releases",
-        "dateModified": "2026-12-28",
+        "dateModified": "2027-01-01",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -150,7 +150,7 @@
         "publisher": {
           "@id": "https://fenmark.app/#organization"
         },
-        "dateModified": "2026-12-28"
+        "dateModified": "2027-01-01"
       },
       {
         "@type": "FAQPage",
@@ -161,7 +161,7 @@
             "name": "What is Fenmark?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Fenmark is a private offline journal app for Windows, macOS, and Linux. It stores entries locally and encrypts them before they are written to disk."
+              "text": "Fenmark is a private offline journal app for Windows, macOS, and Linux. It stores entries locally and encrypts them before they are written to the journal file."
             }
           },
           {
@@ -328,7 +328,7 @@
       </div>
       <div class="hero-fact">
         <strong>Encrypted at rest</strong>
-        <span>AES-256-GCM protects each entry before it reaches disk.</span>
+        <span>AES-256-GCM protects each entry in your journal file.</span>
       </div>
       <div class="hero-fact">
         <strong>Local-first storage</strong>
@@ -418,7 +418,7 @@
           Most apps encrypt at the app level while leaving the door open at the infrastructure level:
           iCloud, Google Drive, or a sync service owns your data and can read it.
           Fenmark encrypts every entry with a random master key using AES-256-GCM
-          <em>before it ever touches disk</em>. There is no cloud, no sync service, and no server to compromise.
+          <em>before it is written to your journal file</em>. There is no cloud, no sync service, and no server to compromise.
         </p>
         <p>
           Your password unlocks a wrapped copy of that master key, so changing the password
@@ -513,7 +513,7 @@
           </svg>
         </div>
         <h3>Your entries are yours forever</h3>
-        <p>Every entry is encrypted with AES-256-GCM before it touches disk. Plaintext never exists on your storage. The encryption key never leaves your machine.</p>
+        <p>Every entry is encrypted with AES-256-GCM before it is written to your journal file. The app never sends the encryption key anywhere.</p>
       </div>
 
       <div class="feature-card">
@@ -609,7 +609,7 @@
           </svg>
         </div>
         <h3>Writing statistics</h3>
-        <p>See your word count, writing streaks, most active days, and total entries, all calculated locally, all encrypted at rest. Track your habit without sharing it.</p>
+        <p>See your word count, writing streaks, most active days, and total entries, all calculated on your computer. Track your habit without sharing it.</p>
       </div>
 
     </div>
@@ -692,7 +692,7 @@
 
       <details class="faq-item">
         <summary>What is Fenmark?</summary>
-        <p>Fenmark is a private offline journal app for Windows, macOS, and Linux. It stores entries locally and encrypts them before they are written to disk.</p>
+        <p>Fenmark is a private offline journal app for Windows, macOS, and Linux. It stores entries locally and encrypts them before they are written to the journal file.</p>
       </details>
       <details class="faq-item">
         <summary>Does Fenmark work fully offline?</summary>
@@ -700,7 +700,7 @@
       </details>
       <details class="faq-item">
         <summary>How are journal entries encrypted?</summary>
-        <p>Each entry is encrypted with AES-256-GCM before it is written to disk. See the <a href="https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer">security model</a> for details.</p>
+        <p>Each entry is encrypted with AES-256-GCM before it is written to the journal file. See the <a href="https://github.com/fjrevoredo/mini-diarium/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer">security model</a> for details.</p>
       </details>
       <details class="faq-item">
         <summary>Which desktop platforms are supported?</summary>

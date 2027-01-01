@@ -3,7 +3,7 @@ title: Desktop Diary Apps: What to Look for in 2026
 slug: desktop-diary-app
 description: A desktop diary app should store entries locally, encrypt them at rest, and work without a network connection. Here is what matters and what to check.
 date: 2026-05-29
-updated: 2026-05-29
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: desktop diary app, local-first journaling, encrypted journal, offline journal, private diary app
 excerpt: What separates a desktop diary app from a cloud-connected notes tool, and why the storage model determines long-term ownership of your writing.
@@ -42,7 +42,7 @@ Encryption at rest means entries are encrypted before they are written to the da
 
 The practical check: copy the database file to another machine and try to open it in a database viewer. If you can read entry text, the app does not encrypt at rest. If the file contains only ciphertext, it does.
 
-For modern apps, AES-256-GCM is the standard cipher. An app that specifies neither the algorithm nor that encryption happens before disk writes is not making a useful claim about your data's security.
+For modern apps, AES-256-GCM is the standard cipher. An app that specifies neither the algorithm nor that it encrypts entries before it saves them is not making a useful claim about your data's security.
 
 ## Cross-platform support
 
@@ -60,7 +60,7 @@ If an app can export both, you can leave without losing anything. If export is u
 
 ## Where Mini Diarium fits
 
-[Mini Diarium](/) is a desktop diary app for Windows, macOS, and Linux. It stores entries in a local SQLite database, encrypts each entry with AES-256-GCM before writing to disk, and has no HTTP client. The absence of network code is a structural property, not a setting. The app cannot send your entries anywhere because there is no code to do it.
+[Mini Diarium](/) is a desktop diary app for Windows, macOS, and Linux. It stores entries in a local SQLite database, encrypts each entry with AES-256-GCM before writing it to that database, and has no HTTP client. The absence of network code is a structural property, not a setting. The app cannot send your entries anywhere because there is no code to do it.
 
 Exports are available in JSON and Markdown. If you are moving from another tool, Mini Diarium can import journals from Mini Diary, Day One, and jrnl directly.
 

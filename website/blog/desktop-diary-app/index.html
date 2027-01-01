@@ -25,7 +25,7 @@
   <meta name="twitter:description" content="A desktop diary app should store entries locally, encrypt them at rest, and work without a network connection. Here is what matters and what to check." />
   <meta name="twitter:image" content="https://fenmark.app/assets/og-cover.png" />
   <meta property="article:published_time" content="2026-05-29T00:00:00Z" />
-  <meta property="article:modified_time" content="2026-05-29T00:00:00Z" />
+  <meta property="article:modified_time" content="2027-01-01T00:00:00Z" />
   <meta property="article:author" content="Francisco J. Revoredo" />
   <meta property="article:section" content="Privacy & Security" />
   <meta property="article:tag" content="desktop diary app" />
@@ -54,7 +54,7 @@
       "headline": "Desktop Diary Apps: What to Look for in 2026",
       "description": "A desktop diary app should store entries locally, encrypt them at rest, and work without a network connection. Here is what matters and what to check.",
       "datePublished": "2026-05-29T00:00:00Z",
-      "dateModified": "2026-05-29T00:00:00Z",
+      "dateModified": "2027-01-01T00:00:00Z",
       "author": {
         "@type": "Person",
         "name": "Francisco J. Revoredo",
@@ -149,7 +149,7 @@
       <p class="hero-sub">A desktop diary app should store entries locally, encrypt them at rest, and work without a network connection. Here is what matters and what to check.</p>
       <div class="post-meta">
         <span>May 29, 2026</span>
-        <span>Updated May 29, 2026</span>
+        <span>Updated January 1, 2027</span>
         <span>By Francisco J. Revoredo</span>
       </div>
       <ul class="tag-list">
@@ -166,7 +166,7 @@
 <section class="blog-post-body">
   <div class="container blog-post-layout">
     <article class="blog-post prose" aria-label="Desktop Diary Apps: What to Look for in 2026">
-<p class="bluf"><strong>Short answer:</strong> A desktop diary app should store entries locally, encrypt them before writing to disk, work without a network connection, and export to JSON or Markdown. These four properties protect your writing regardless of what happens to the app or the company behind it.</p>
+<p class="bluf"><strong>Short answer:</strong> A desktop diary app should store entries locally, encrypt them before saving, work without a network connection, and export to JSON or Markdown. These four properties protect your writing regardless of what happens to the app or the company behind it.</p>
       <p>If you are looking for a desktop diary app specifically, you probably already know you do not want a web interface or a mobile-first product that happens to run on a desktop. The harder question is what to actually look for once you have ruled those out.</p>
       <p>Most comparisons of journaling apps focus on features: themes, tags, calendar views, word count statistics. Those matter for daily use. They do not tell you whether your writing will be accessible or safe five years from now. For a diary, that question matters more than it does for other categories of software.</p>
       <p>This article covers the structural properties that separate a solid desktop diary app from a cloud-connected notes tool, and what to check before committing years of writing to any of them.</p>
@@ -180,13 +180,13 @@
       <h2 id="encryption-at-rest-specifically">Encryption at rest, specifically</h2><p>A password lock screen is not the same as encryption. Many apps ask for a password when opening but store the underlying database as plaintext. Anyone with access to the file can read the entries without knowing the password.</p>
       <p>Encryption at rest means entries are encrypted before they are written to the database file on disk. The file contains ciphertext. Without the decryption key, the data is unreadable regardless of how the file is accessed.</p>
       <p>The practical check: copy the database file to another machine and try to open it in a database viewer. If you can read entry text, the app does not encrypt at rest. If the file contains only ciphertext, it does.</p>
-      <p>For modern apps, AES-256-GCM is the standard cipher. An app that specifies neither the algorithm nor that encryption happens before disk writes is not making a useful claim about your data&#39;s security.</p>
+      <p>For modern apps, AES-256-GCM is the standard cipher. An app that specifies neither the algorithm nor that it encrypts entries before it saves them is not making a useful claim about your data&#39;s security.</p>
       <h2 id="cross-platform-support">Cross-platform support</h2><p>If you ever change operating systems, platform coverage becomes a practical concern. A diary app that runs only on macOS creates a problem the day you move to a Windows or Linux machine. A Windows-only app does the same in reverse.</p>
       <p>The stronger default is an app that uses the same codebase and the same storage format on all major desktop platforms. That way, switching machines or operating systems is a file copy, not a migration project.</p>
       <h2 id="export-formats-and-the-exit-path">Export formats and the exit path</h2><p>Export capability is not a backup feature. It is the clearest signal that an app treats your writing as yours.</p>
       <p>JSON and Markdown are the two most portable output formats. JSON is machine-readable and preserves structure well enough to import into other tools. Markdown is human-readable and compatible with most text editors, static site generators, and knowledge management tools.</p>
       <p>If an app can export both, you can leave without losing anything. If export is unavailable, restricted to a proprietary format, or requires the app to remain installed to access your own data, you are betting years of writing on that app&#39;s continued existence.</p>
-      <h2 id="where-mini-diarium-fits">Where Mini Diarium fits</h2><p><a href="/">Mini Diarium</a> is a desktop diary app for Windows, macOS, and Linux. It stores entries in a local SQLite database, encrypts each entry with AES-256-GCM before writing to disk, and has no HTTP client. The absence of network code is a structural property, not a setting. The app cannot send your entries anywhere because there is no code to do it.</p>
+      <h2 id="where-mini-diarium-fits">Where Mini Diarium fits</h2><p><a href="/">Mini Diarium</a> is a desktop diary app for Windows, macOS, and Linux. It stores entries in a local SQLite database, encrypts each entry with AES-256-GCM before writing it to that database, and has no HTTP client. The absence of network code is a structural property, not a setting. The app cannot send your entries anywhere because there is no code to do it.</p>
       <p>Exports are available in JSON and Markdown. If you are moving from another tool, Mini Diarium can import journals from Mini Diary, Day One, and jrnl directly.</p>
       <p>For the complete overview of how the encryption model works, start with the <a href="/encrypted-journal/">encrypted journal guide</a>. If you are evaluating Mini Diarium against other apps, the <a href="/compare/">comparison page</a> covers Day One, Notion, Obsidian, Standard Notes, and Joplin on storage model, encryption, and cloud dependency.</p>
       <p>For the broader question of what encryption at rest actually means in practice, read <a href="/blog/what-is-an-encrypted-diary/">what is an encrypted diary</a>. For a direct comparison of local and cloud architectures for journaling, the post on <a href="/blog/encrypted-journal-vs-cloud-notes-app/">encrypted journal apps vs cloud notes apps</a> covers the structural differences in detail.</p>

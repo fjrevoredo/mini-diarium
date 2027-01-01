@@ -24,7 +24,7 @@ This, and all the documentation of the project, is public and we are not intend 
 - **Active voice by default.** "The app stores entries locally" not "entries are stored locally by the app." Passive is fine when the subject is genuinely unknown or unimportant.
 - **No exclamation points.** No marketing-copy energy.
 - **Vary sentence length.** Short declarative sentences alongside medium compound ones. Long sentences that pile clause on clause lose the reader.
-- **Concrete over abstract.** Name the specific thing. "Encrypts each entry with AES-256-GCM before writing to disk" not "prioritizes security."
+- **Concrete over abstract.** Name the specific thing. "Encrypts each entry with AES-256-GCM before writing it to the journal file" not "prioritizes security."
 - **Honest about trade-offs.** If something has a limitation, name it plainly.
 
 ## Punctuation

@@ -63,7 +63,7 @@ The custody ladder (Section 4) describes the tiers by *who holds what*. This sec
 Everything below already ships in the free desktop app and defines the journaling capability every tier must preserve. Grouped by area:
 
 **Writing and content**
-- Encrypted rich-text entries (TipTap editor), AES-256-GCM at rest; plaintext never touches disk.
+- Encrypted rich-text entries (TipTap editor), AES-256-GCM at rest; titles and text are encrypted before they are written to the journal file.
 - Multiple entries per date, each with a stable integer `id`.
 - Multiple journals, each an independent encrypted `.db`; switching journals auto-locks.
 - Embedded images with encrypted thumbnail metadata.

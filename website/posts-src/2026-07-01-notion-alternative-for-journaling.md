@@ -3,7 +3,7 @@ title: Notion Alternative for Private Journaling
 slug: notion-alternative-for-journaling
 description: Notion stores journal entries on its servers, where AI features can read them. Here is what changes moving journaling to an encrypted, local-only app instead.
 date: 2026-07-01
-updated: 2026-07-01
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: notion alternative, encrypted journal, private diary app, local-first journaling
 draft: false
@@ -31,7 +31,7 @@ If Notion AI is turned on for a workspace, journal content becomes input the ass
 
 A journal does not need multi-user sharing, real-time collaboration, or a server to make full-text search fast across a whole workspace. It needs one person's entries, organized by date, available even with no network connection, and unreadable to anyone without the password.
 
-An app built for that narrower job can make different trade-offs than a team workspace. Encryption keys never leave the local machine. There is no server component for content to pass through, so there is no server-side decryption step to reason about, no infrastructure to trust, and no AI feature that could ever see a plaintext entry, because there is no channel for the entry to reach one.
+An app built for that narrower job can make different trade-offs than a team workspace. The app never sends encryption keys anywhere. There is no server component for content to pass through, so there is no server-side decryption step to reason about, no infrastructure to trust, and no AI feature that could ever see a plaintext entry, because there is no channel for the entry to reach one.
 
 ## Where Mini Diarium fits
 
@@ -45,6 +45,6 @@ Mini Diarium is not a workspace tool. There is no database view, no team sharing
 
 ## The practical takeaway
 
-Notion and Mini Diarium solve different problems. Notion is a shared workspace where server-side access to content is the mechanism behind search, sync, and AI features. Mini Diarium is a single-user journal where entries are encrypted with a key that never leaves the device, and there is no server for content to reach in the first place.
+Notion and Mini Diarium solve different problems. Notion is a shared workspace where server-side access to content is the mechanism behind search, sync, and AI features. Mini Diarium is a single-user journal where entries are encrypted with a key that the app never sends anywhere, and there is no server for content to reach in the first place.
 
 If a journal needs to live inside a broader team workspace, Notion's model is a reasonable fit and the trade-off is a known one. If the goal is a private journal where no server, no staff access, and no AI feature can ever see a plaintext entry, Mini Diarium is built around that constraint from the start. The [encrypted diary explainer](/blog/what-is-an-encrypted-diary/) covers what encryption at rest actually guarantees compared to an account login, and the [how to choose a private journal app](/blog/private-journal-app-how-to-choose/) post has the broader checklist. The [comparison page](/compare/) has the full side-by-side feature breakdown.

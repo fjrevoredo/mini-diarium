@@ -3,7 +3,7 @@ title: Search
 slug: search
 description: Full-text search across every encrypted entry via the search overlay or Ctrl+F, with instant highlighted results, and how it stays fully encrypted and offline.
 order: 4
-updated: 2026-12-14
+updated: 2027-01-01
 tags: search, find, full-text, encrypted
 ---
 
@@ -25,7 +25,7 @@ Navigate results with your keyboard: **ArrowDown** and **ArrowUp** move between 
 
 Fenmark stores every entry encrypted at rest with AES-256-GCM. Search does **not** keep a separate plaintext index on disk, because that would expose your writing to anyone with access to the file.
 
-Instead, when you run a search Fenmark decrypts one entry at a time in memory. It counts every match and keeps previews for up to 200 results. Nothing searchable is ever written to disk, and the search never makes a network request. It is as private as reading the entries yourself.
+Instead, when you run a search Fenmark decrypts one entry at a time in memory. It counts every match and keeps previews for up to 200 results. Fenmark writes no searchable copy to disk, and the search never makes a network request. It is as private as reading the entries yourself.
 
 Search is case- and accent-insensitive: typing "cafe" will match "Café", and "RUST" will match "rust". Multiple words use AND semantics, so every word must appear in the title or body of an entry for it to match.
 

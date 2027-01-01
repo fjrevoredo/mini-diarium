@@ -36,7 +36,7 @@ const DESCRIPTION_MAP = {
   'day-one-alternative-for-private-offline-journaling':
     'Compares Fenmark to Day One for users who want local-only storage and no sync service.',
   'encrypted-journal-vs-cloud-notes-app':
-    'An encrypted journal stores entries locally and encrypts before disk. Cloud apps store plaintext on servers. Architecture decides who can read your writing.',
+    'An encrypted journal stores entries locally and encrypts them before saving. Cloud apps store plaintext on servers. Architecture decides who can read your writing.',
   'offline-journal-that-you-own':
     'Owning your journal means keeping entries local, exporting in open formats, and never depending on a service for access.',
   'private-diary-app-for-desktop':
@@ -48,13 +48,13 @@ const DESCRIPTION_MAP = {
   'why-mini-diarium-exists':
     'The origin story of Fenmark (formerly Mini Diarium): why an unmaintained predecessor led to building from scratch.',
   'what-is-an-encrypted-diary':
-    "An encrypted diary encrypts entries before they touch disk. It's an architectural guarantee, not a login screen. Here is what that means.",
+    "An encrypted diary encrypts entries before it saves them. It's an architectural guarantee, not a login screen. Here is what that means.",
   'private-journal-app-how-to-choose':
     'Five checks for evaluating a private journal app: encryption at rest, local storage, offline use, open exports, and open source.',
   'desktop-diary-app':
     'A desktop diary app should encrypt entries at rest, store the primary copy locally, work offline, and export to open formats. Storage model and exit path matter more than feature lists.',
   'standard-notes-alternative':
-    'Compares Fenmark to Standard Notes for users who want encrypted journal entries on their device only, with no sync service or server dependency.',
+    'Compares Fenmark to Standard Notes for users who want encrypted journal entries in a local file, with no sync service or server dependency.',
   'obsidian-alternative-for-journaling':
     'Compares Fenmark to Obsidian for journal writing: Obsidian stores vault files as unencrypted Markdown on disk; Fenmark encrypts each entry with AES-256-GCM at the storage layer.',
   'notion-alternative-for-journaling':
@@ -62,7 +62,7 @@ const DESCRIPTION_MAP = {
   'can-your-journal-be-subpoenaed':
     'A subpoena can only compel a company to hand over what it holds and can decrypt. A local-first journal with no server and no account has nothing to produce.',
   'password-protected-journal-app':
-    'A password on a journal app can mean a login screen or real encryption at rest. Fenmark encrypts the whole journal with AES-256-GCM behind one password or key file, with a per-entry lock that prevents accidental edits, not a second password.',
+    'A password on a journal app can mean a login screen or real encryption at rest. Fenmark encrypts every entry with AES-256-GCM behind one password or key file, with a per-entry lock that prevents accidental edits, not a second password.',
   'secure-journal-app':
     'A secure journal app encrypts entries on disk with a named algorithm, has no recovery backdoor, and keeps a small network surface. Fenmark uses AES-256-GCM, has no HTTP client, and is open source for Windows, macOS, and Linux.',
 };
@@ -83,11 +83,11 @@ const BLUF_MAP = {
   'day-one-alternative-for-private-offline-journaling':
     '<p class="bluf"><strong>Short answer:</strong> Mini Diarium and Day One both support rich text and calendar views, but Mini Diarium stores entries locally with AES-256-GCM encryption and has no sync service. Day One\'s cloud sync is optional but enabled by default.</p>',
   'encrypted-journal-vs-cloud-notes-app':
-    '<p class="bluf"><strong>Short answer:</strong> An encrypted journal app encrypts entries before they reach storage. A cloud notes app stores plaintext on a server and may share it with AI partners. The architecture, not a privacy setting, determines who can access your writing.</p>',
+    '<p class="bluf"><strong>Short answer:</strong> An encrypted journal app encrypts entries before it saves them. A cloud notes app stores plaintext on a server and may share it with AI partners. The architecture, not a privacy setting, determines who can access your writing.</p>',
   'offline-journal-that-you-own':
     '<p class="bluf"><strong>Short answer:</strong> Owning your journal means having a local copy in an open format that you can export anytime, with no cloud service involved in storage or sync. Portability and privacy are linked. You can\'t have one without the other.</p>',
   'private-diary-app-for-desktop':
-    '<p class="bluf"><strong>Short answer:</strong> A private diary app for desktop should encrypt entries before they reach disk, run fully offline, avoid telemetry, and export to open formats. These aren\'t optional features. They\'re the checklist for genuine ownership.</p>',
+    '<p class="bluf"><strong>Short answer:</strong> A private diary app for desktop should encrypt entries before it saves them, run fully offline, avoid telemetry, and export to open formats. These aren\'t optional features. They\'re the checklist for genuine ownership.</p>',
   'local-first-journaling-and-ownership':
     '<p class="bluf"><strong>Short answer:</strong> Local-first journaling keeps the primary copy on your own device. Ownership goes further. It means the export format is open, your backup is under your control, and no service can revoke access.</p>',
   'why-an-offline-journal-is-different':
@@ -95,23 +95,23 @@ const BLUF_MAP = {
   'why-mini-diarium-exists':
     '<p class="bluf"><strong>Short answer:</strong> Mini Diary was a clean, simple journal app that went unmaintained. Its dependencies aged and a fork was impractical. Mini Diarium was built from scratch keeping the same philosophy while adopting a modern stack with stronger security guarantees.</p>',
   'what-is-an-encrypted-diary':
-    '<p class="bluf"><strong>Short answer:</strong> An encrypted diary encrypts entries before they are written to disk using a key that only you control. It is not the same as a password-protected app. Encryption at rest means the data files contain ciphertext, not readable entries.</p>',
+    '<p class="bluf"><strong>Short answer:</strong> An encrypted diary encrypts entries before they are written to the journal file, using a key that only you control. It is not the same as a password-protected app. Encryption at rest means the data files contain ciphertext, not readable entries.</p>',
   'private-journal-app-how-to-choose':
     '<p class="bluf"><strong>Short answer:</strong> A private journal app should encrypt entries at rest, store the primary copy on your device, work offline, export to open formats, and have public source code. These five criteria protect your writing regardless of what happens to the app or its publisher.</p>',
   'desktop-diary-app':
-    '<p class="bluf"><strong>Short answer:</strong> A desktop diary app should store entries locally, encrypt them before writing to disk, work without a network connection, and export to JSON or Markdown. These four properties protect your writing regardless of what happens to the app or the company behind it.</p>',
+    '<p class="bluf"><strong>Short answer:</strong> A desktop diary app should store entries locally, encrypt them before saving, work without a network connection, and export to JSON or Markdown. These four properties protect your writing regardless of what happens to the app or the company behind it.</p>',
   'standard-notes-alternative':
-    '<p class="bluf"><strong>Short answer:</strong> Standard Notes encrypts entries and syncs the encrypted vault to a server. Mini Diarium encrypts entries and keeps them on your device only, with no sync service, no server, and no network code in the binary. If sync is not a requirement, the two apps make different architectural trade-offs for private journaling.</p>',
+    '<p class="bluf"><strong>Short answer:</strong> Standard Notes encrypts entries and syncs the encrypted vault to a server. Mini Diarium encrypts entries and keeps them in a local file, with no sync service, no server, and no network code in the binary. If sync is not a requirement, the two apps make different architectural trade-offs for private journaling.</p>',
   'obsidian-alternative-for-journaling':
     '<p class="bluf"><strong>Short answer:</strong> Obsidian stores vault files as plain Markdown on disk with no built-in encryption. Mini Diarium encrypts each entry with AES-256-GCM before writing to a local SQLite database and has no network client. If you journal in Obsidian and want encryption at the storage layer without relying on a community plugin, Mini Diarium is a purpose-built alternative for Windows, macOS, and Linux.</p>',
   'notion-alternative-for-journaling':
-    '<p class="bluf"><strong>Short answer:</strong> Notion is a collaborative, server-hosted workspace: entries live on Notion\'s servers, Notion holds the encryption keys, and Notion AI can process content when enabled. Mini Diarium is a single-user desktop app that encrypts each entry with AES-256-GCM before it touches disk, with no server, no account, and no AI processing.</p>',
+    '<p class="bluf"><strong>Short answer:</strong> Notion is a collaborative, server-hosted workspace: entries live on Notion\'s servers, Notion holds the encryption keys, and Notion AI can process content when enabled. Mini Diarium is a single-user desktop app that encrypts each entry with AES-256-GCM before it is written to the journal file, with no server, no account, and no AI processing.</p>',
   'can-your-journal-be-subpoenaed':
     '<p class="bluf"><strong>Short answer:</strong> A subpoena can only compel a company to produce what it holds and can access. If a journal app stores entries in a form it can decrypt, or keeps a password-recovery path, a valid legal request can reach that content. A local-first journal with no server and no account has no copy of your entries for any request to reach.</p>',
   'password-protected-journal-app':
-    '<p class="bluf"><strong>Short answer:</strong> A journal password is only meaningful if it unlocks encryption, not just a login screen. Mini Diarium encrypts the entire journal with AES-256-GCM behind one password or key file, so the database is unreadable when copied elsewhere. It has no per-entry passwords and no per-entry encryption; its per-entry lock only prevents accidental edits once the journal is already unlocked.</p>',
+    '<p class="bluf"><strong>Short answer:</strong> A journal password is only meaningful if it unlocks encryption, not just a login screen. Mini Diarium encrypts every entry with AES-256-GCM behind one password or key file, so nobody can read your writing from a copied file without it. It has no per-entry passwords and no separate key for each entry; its per-entry lock only prevents accidental edits once the journal is already unlocked.</p>',
   'secure-journal-app':
-    '<p class="bluf"><strong>Short answer:</strong> A secure journal app encrypts each entry on disk with a named algorithm, has no recovery backdoor, and keeps a minimal network surface. Mini Diarium encrypts entries with AES-256-GCM before they touch disk, has no HTTP client at all, and is open source under the MIT license for Windows, macOS, and Linux, so its security claims can be verified rather than trusted.</p>',
+    '<p class="bluf"><strong>Short answer:</strong> A secure journal app encrypts each entry on disk with a named algorithm, has no recovery backdoor, and keeps a minimal network surface. Mini Diarium encrypts entries with AES-256-GCM before they are written to the journal file, has no HTTP client at all, and is open source under the MIT license for Windows, macOS, and Linux, so its security claims can be verified rather than trusted.</p>',
 };
 
 const STATIC_PAGES = [
@@ -120,20 +120,20 @@ const STATIC_PAGES = [
     url: `${SITE_URL}/compare/`,
     summary:
       'Feature comparison of Fenmark vs. Day One, Notion, Obsidian, Standard Notes, and other journal apps.',
-    updated: '2026-11-01',
+    updated: '2027-01-01',
   },
   {
     title: 'Privacy Policy',
     url: `${SITE_URL}/privacy/`,
     summary: "Fenmark's privacy policy: the app has no telemetry, no cloud storage and no analytics.",
-    updated: '2026-12-28',
+    updated: '2027-01-01',
   },
   {
     title: 'Encrypted Journal App Guide',
     url: `${SITE_URL}/encrypted-journal/`,
     summary:
       'A direct overview of what an encrypted journal app should do, how Fenmark handles offline storage, and why local-first ownership matters.',
-    updated: '2026-11-01',
+    updated: '2027-01-01',
   },
   {
     title: 'Newsletter',
