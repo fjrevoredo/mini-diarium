@@ -556,7 +556,7 @@
     },
     "backups": {
       "title": "Backups",
-      "hint": "Um backup é uma cópia completa e criptografada deste diário, criada automaticamente antes de qualquer operação arriscada e guardada apenas neste dispositivo.",
+      "hint": "Um backup é uma cópia completa e criptografada deste diário, criada automaticamente antes de qualquer operação arriscada e guardada ao lado do diário.",
       "retentionPolicy": "São mantidos: os {{ recent }} mais recentes, além de um por dia durante {{ dailyDays }} dias, um por semana durante {{ weeklyWeeks }} semanas e um por mês durante {{ monthlyMonths }} meses.",
       "loading": "Carregando backups…",
       "loadError": "Não foi possível ler a pasta de backups.",

@@ -556,7 +556,7 @@
     },
     "backups": {
       "title": "Backup",
-      "hint": "Un backup è una copia completa e cifrata di questo diario, creata automaticamente prima di ogni operazione rischiosa e conservata solo su questo dispositivo.",
+      "hint": "Un backup è una copia completa e cifrata di questo diario, creata automaticamente prima di ogni operazione rischiosa e conservata accanto al diario.",
       "retentionPolicy": "Vengono conservati: i {{ recent }} più recenti, più uno al giorno per {{ dailyDays }} giorni, uno a settimana per {{ weeklyWeeks }} settimane e uno al mese per {{ monthlyMonths }} mesi.",
       "loading": "Caricamento dei backup…",
       "loadError": "Impossibile leggere la cartella dei backup.",

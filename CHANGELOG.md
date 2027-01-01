@@ -43,6 +43,7 @@ Template:
 ### Fixed
 
 - **Space above the export result**: In a small window, the error or success message in the export dialog touched the text above it. There is now always space between them.
+- **Location of backups in Preferences**: The text in **Preferences → Backups** said that backups are kept on this device only. This is not true when the journal is in a synced folder or on a network drive. It now says that backups are kept next to the journal, in all languages.
 
 ### Internal
 
