@@ -53,7 +53,7 @@ The header also shows an **About** button (ⓘ) and a **bell icon** for the noti
 
 To reach the developer, choose **⋮ → Send feedback**, or click **Send feedback** on the unlock screen if you have not unlocked a journal yet. The dialog has four choices: **Report a bug** and **Suggest a feature** open a prefilled GitHub issue form in your browser, **Send anonymous feedback** opens the [feedback page](https://fenmark.app/feedback/) with a form that needs no account and no email address, and **Email the developer** opens your mail client with a new message to minidiarium@gmail.com. The email subject includes only the app version. Nothing is sent from the app itself; you review and send the message yourself.
 
-As an alternative to your password, you can register a key file in **Preferences → Authentication Methods**. Once registered, use the "Key File" tab on the unlock screen and select your `.key` file to unlock without typing your password.
+As an alternative to your password, you can register a key file in **Preferences → Authentication Methods**. Once registered, use the "Key File" tab on the unlock screen and select your `.key` file to unlock without typing your password. Key files use an algorithm that is at risk, so we do not recommend new ones at this time. See [Are key files still safe to use?](https://fenmark.app/docs/faq/#are-key-files-still-safe-to-use)
 
 You can also enable **idle auto-lock** in **Preferences → Security → Auto-Lock**. When enabled, Fenmark locks automatically after the configured period of inactivity.
 

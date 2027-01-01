@@ -115,7 +115,7 @@ Read the full principles and how these translates to the architecture in [PHILOS
 
 ## Features
 
-- **Key file authentication**: unlock your journal with an X25519 private key file instead of (or alongside) your password, like SSH keys for your journal. See [docs/KEY_FILE_AUTHENTICATION.md](docs/KEY_FILE_AUTHENTICATION.md).
+- **Key file authentication**: unlock your journal with an X25519 private key file instead of (or alongside) your password, like SSH keys for your journal. X25519 is at risk, so read [docs/KEY_FILE_AUTHENTICATION.md](docs/KEY_FILE_AUTHENTICATION.md) before you add one.
 - **Local-only journals**: create journals that auto-unlock on your device (no password prompt) while still encrypting entries at rest.
 - **AES-256-GCM encryption**: all entries are encrypted with a random master key. Each auth method holds its own wrapped copy of that key, so adding or removing a method is O(1), with no re-encryption of your entries.
 - **Multiple journals**: keep separate journals for different purposes (personal, work, travel).

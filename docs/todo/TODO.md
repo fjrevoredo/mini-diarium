@@ -14,12 +14,13 @@ TODO entry format:
 - After creating a new TODO, update the `Latest TODO ID` marker to reflect the new highest ID
 - Use the `todo-manager` skill (`.agents/skills/todo-manager/`) for creation, tracking, archival, and validation
 
-**Latest TODO ID: TODO-0220** — next new TODO should be TODO-0221
+**Latest TODO ID: TODO-0221** — next new TODO should be TODO-0222
 
 ---
 
 ## High Priority
 
+- [ ] **TODO-0221: Replace X25519 key files with symmetric key files** — A break of X25519 opens every copy of a journal that has a key file (KI-29). Decided: a random 256-bit key with HKDF-SHA256 and AES-256-GCM, no new library. Acceptance: new key files use no public-key cryptography, the app guides users away from old ones, old backups still open, and an ADR records the design. [Detail](TODO_EXTRA.md#todo-0221-01-replace-x25519-key-files-with-symmetric-key-files)
 - [ ] **TODO-0109: Sign the Windows installers with the production certificate** — The released installers carry the SignPath **test** certificate, which Windows does not trust (checked on the v0.10.1 `.exe`). Blocked: SignPath must issue the production certificate. The maintainer asked; SignPath said that they check the approval, and then did not answer again. Next step: a reminder. Acceptance: a release build has a trusted signature, and `docs/releasing/RELEASING.md` records the change. [Detail](TODO_EXTRA.md#todo-0109-01-sign-the-windows-installers-with-the-production-certificate)
 - [ ] **TODO-0198: Make journals outside the Flatpak sandbox open reliably (#370)** — On Flathub, a journal in the home folder or on a USB drive must open again after a restart. On hold (maintainer): the permission is not submitted to Flathub, and the work stays on the branch `handover/issue-370-flatpak-repro`. Next: test the override on a USB drive, update the reporter, and decide on the request. [Status](TODO_EXTRA.md#todo-0198-01-make-journals-outside-the-flatpak-sandbox-open-reliably-370)
 - [ ] **TODO-0176: Keep backups and configuration consistent when a journal move fails** — A failed move now keeps the original backups, but two gaps are left: a rollback after the configuration is saved can register the wrong backups folder, and a `backups` link to a disconnected drive counts as "no backups". Acceptance: a failed move leaves the backups where the app looks for them, and an unreachable source is reported. [Detail](TODO_EXTRA.md#todo-0176-01-keep-backups-and-configuration-consistent-when-a-journal-move-fails)

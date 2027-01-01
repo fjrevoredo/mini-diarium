@@ -112,7 +112,7 @@ By default, your journal, its backups and its safety backups all stay in the app
 
 **If you remove Fenmark together with its data, the journal and all these backups are deleted.** Keep a copy in another place:
 
-1. If your journal has no password, first add a password or a key file in **Preferences → Security**, and keep the key file outside the app folder. Without this, nothing can open the copy after the app data is gone.
+1. If your journal has no password, first add a password in **Preferences → Security**. Without this, nothing can open the copy after the app data is gone.
 2. Open **Preferences → Backups** and click **Back up now**.
 3. Click **Open backups folder**. If this shows an error, open the path from [Backup Location](#backup-location) in your file manager.
 4. Copy the newest `backup-….db` file to another drive or folder.
@@ -217,7 +217,7 @@ Use this when the journal itself is gone: on a new computer, after a disk failur
 
 Fenmark makes a new journal from a copy. The backup file does not change, and an existing file is never replaced. The new journal starts with the default backup folder, so select your backup folder again if you want one.
 
-**A backup of a local-only journal needs the original installation.** Such a journal has no password. Its key is only in the settings of the Fenmark installation that made it, and only while the journal is in the journal list. On another computer, or after a reinstall that deleted the app data, nobody can open this backup. Add a password or a key file to the journal now, then make a new backup.
+**A backup of a local-only journal needs the original installation.** Such a journal has no password. Its key is only in the settings of the Fenmark installation that made it, and only while the journal is in the journal list. On another computer, or after a reinstall that deleted the app data, nobody can open this backup. Add a password to the journal now, then make a new backup.
 
 ## Custom Journal Locations
 
@@ -247,4 +247,4 @@ Three cases are different:
 
 **Removing an authentication method does not revoke it retroactively.** A key file you removed still unlocks every snapshot taken while it was registered. If you removed it because it was compromised, delete the snapshots that predate the removal too.
 
-**Local-only journals need this device.** A journal with no password is protected by a device-bound key stored in Fenmark's `config.json`, which lives in the app data directory and is **not** part of the backups folder. Copying the backups folder to another machine is not enough to restore it there. If that matters to you, add a password or a key file to the journal and take a new backup. Only backups taken after that are portable.
+**Local-only journals need this device.** A journal with no password is protected by a device-bound key stored in Fenmark's `config.json`, which lives in the app data directory and is **not** part of the backups folder. Copying the backups folder to another machine is not enough to restore it there. If that matters to you, add a password to the journal and take a new backup. Only backups taken after that are portable.

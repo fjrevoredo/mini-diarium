@@ -70,15 +70,23 @@ Changing your password does not do this. A password change only re-wraps the sam
 
 Yes. Fenmark supports multiple authentication slots. You can register a password and one or more key files. Each method independently wraps the same master key. You can add or remove methods in **Preferences → Authentication Methods** without re-encrypting your entries. At least one method must remain active.
 
-For stronger security, you can enable **Require All Authentication Methods** in **Preferences → Security**. When active, every registered method must be provided at unlock, for example both your password and your key file. This prevents access even if one credential is compromised.
+You can also enable **Require All Authentication Methods** in **Preferences → Security**. When active, every registered method must be provided at unlock, for example both your password and your key file. Somebody who has only one of them cannot open the journal in Fenmark. The app makes this check, and the encryption does not: each method can decrypt the journal on its own, so the setting does not protect a copied journal file.
 
 ## What is a key file?
 
 A key file is a private key stored as a file on disk (or a USB drive, or a password manager). It plays the same role as a password but is a file you present instead of something you type. Key files use X25519 ECDH internally. Generate one from **Preferences → Authentication Methods → Add Key File**, then keep the `.key` file somewhere safe.
 
+We do not recommend new key files at this time, because X25519 is at risk. See the next question.
+
+## Are key files still safe to use?
+
+They carry a risk that passwords do not. In December 2026, US agencies asked for a fast move away from a group of elliptic curves that includes the one that key files use. They have not published an attack. If somebody can break that algorithm, they need only a copy of your journal to read it, even if it also has a strong password. Journals that never had a key file are not affected. If you removed a key file earlier, older copies of the journal still carry the risk.
+
+To remove the risk, follow [Stop using a key file](/docs/preferences/#stop-using-a-key-file). We plan a new type of key file without this algorithm.
+
 ## What happens if I delete or lose my key file?
 
-If you have another authentication method (a password, or another key file) still registered, you can still unlock your journal. If the key file was your only method, the journal is permanently inaccessible. Always register at least two authentication methods if you rely on key files.
+If you have another authentication method (a password, or another key file) still registered, you can still unlock your journal. If the key file was your only method, the journal is permanently inaccessible. If you rely on key files, always register a password too.
 
 ## Is there a mobile app?
 
