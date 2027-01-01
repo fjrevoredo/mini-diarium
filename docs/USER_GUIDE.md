@@ -17,7 +17,7 @@ If you create a new journal, you'll be asked to create a password. This password
 
 Your journal is encrypted whenever it's locked. After selecting a journal, enter your password to unlock it. The journal locks when you close the app, and you can also lock it manually from the header.
 
-As an alternative to your password, you can register a key file in Preferences → Authentication Methods. Once registered, use the "Key File" tab on the unlock screen and select your `.key` file to unlock without typing your password.
+As an alternative to your password, you can register a key file in Preferences → Authentication Methods. Once registered, use the "Key File" tab on the unlock screen and select your `.key` file to unlock without typing your password. Key files use an algorithm that is at risk, so we do not recommend new ones at this time. See [KEY_FILE_AUTHENTICATION.md](KEY_FILE_AUTHENTICATION.md).
 
 You can also enable **idle auto-lock** in Preferences → Security → Auto-Lock. When enabled, Fenmark locks automatically after the configured period of inactivity.
 

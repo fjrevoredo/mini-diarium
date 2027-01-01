@@ -40,6 +40,10 @@ Template:
 
 - **Import from toolittle Tagebuch** (TODO-0183, TODO-0191): The plugin catalog at [fenmark.app/plugins](https://fenmark.app/plugins/) has an import plugin for the German RTF export of the Windows diary toolittle Tagebuch. It needs Fenmark 0.11.0 or later. Pictures are not imported.
 
+### Security
+
+- **Key files use an algorithm that is at risk** (TODO-0221): US agencies asked in December 2026 for a fast move away from the group of elliptic curves that includes X25519, which key files use. If X25519 is broken, a copy of a journal with a registered key file can be read without the key file or the password. No attack is published, and journals that never had a key file are not affected. The documentation now states this risk and explains how to [stop using a key file](https://fenmark.app/docs/preferences/#stop-using-a-key-file). A new type of key file is planned.
+
 ### Fixed
 
 - **Space above the export result**: In a small window, the error or success message in the export dialog touched the text above it. There is now always space between them.

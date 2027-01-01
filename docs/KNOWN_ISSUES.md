@@ -27,7 +27,14 @@ Open a journal in only one place at a time. Fenmark does not coordinate two app 
 
 If you lose every registered credential, nobody can open the journal. A recovery service would need a copy of your credentials, which would defeat the encryption.
 
-**Mitigation:** Register a key file and keep it in a different place from the journal. A registered key file can unlock the journal and set a new password, unless **Require All Authentication Methods** is on.
+**Mitigation:** Keep a copy of the password in a safe place, such as a password manager. A registered key file can also unlock the journal and set a new password, unless **Require All Authentication Methods** is on, but read KI-29 first.
+
+#### KI-29: Key files use an algorithm that is at risk
+**Status:** Open (TODO-0221)
+
+Key files use the elliptic curve X25519. In December 2026, US agencies [asked for a fast move](<https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/>) away from this group of algorithms. If somebody can break X25519, a copy of a journal or backup with a registered key file is enough to read it, even if the journal also has a strong password. No attack is published. Journals that never had a key file are not affected. If you removed a key file earlier, older copies still hold its slot and the same encryption key, so the workaround applies to you too.
+
+**Workaround:** [Stop using a key file](../website/docs-src/07-preferences.md#stop-using-a-key-file). The steps do not protect copies that somebody already has.
 
 #### KI-8: No minimum password length
 **Status:** By design
@@ -39,7 +46,7 @@ Fenmark accepts any password that is not empty. The strength indicator guides yo
 
 A journal without a password has its key only in the settings of the Fenmark installation that made it, and only while the journal is in the journal list. After you remove the list entry or lose the app data, nothing can open the journal or its backups. Since 0.11.0, the Remove dialog warns about this.
 
-**Workaround:** Add a password or a key file if you want to move the journal or keep its backups on another device.
+**Workaround:** Add a password if you want to move the journal or keep its backups on another device. A key file works too, but read KI-29 first.
 
 #### KI-13: Journals that share a folder show each other's filenames
 **Status:** By design

@@ -16,7 +16,7 @@ const DEFAULT_AUTHOR_URL = 'https://fjrevoredo.com';
 const INDEX_PATH = path.join(WEBSITE_DIR, 'index.html');
 // Manually bumped whenever the homepage's actual content changes — see
 // STATIC_PAGES for the same discipline on the other manual static pages.
-const HOMEPAGE_UPDATED = '2026-12-22';
+const HOMEPAGE_UPDATED = '2027-01-01';
 const SITEMAP_PATH = path.join(WEBSITE_DIR, 'sitemap.xml');
 const LLMS_PATH = path.join(WEBSITE_DIR, 'llms.txt');
 

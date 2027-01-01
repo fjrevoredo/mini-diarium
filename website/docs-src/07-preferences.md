@@ -3,7 +3,7 @@ title: Preferences
 slug: preferences
 description: Configure Fenmark from the Preferences panel: choose a theme, set auto-lock timeout, adjust editor font and size, manage authentication methods, and more.
 order: 8
-updated: 2026-12-28
+updated: 2027-01-01
 tags: preferences, settings, theme, auto-lock, configuration
 ---
 
@@ -108,6 +108,24 @@ Fenmark checks that the key file unlocks this journal before it changes anything
 The option shows only when the journal has a password and a registered key file, and **Require All Authentication Methods** is off. While that setting is on, you must know the current password to change it.
 
 Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See [Backups](/docs/backups/#snapshots-are-encrypted-and-what-that-costs-you).
+
+### Stop using a key file
+
+Key files use X25519, an elliptic-curve algorithm. In December 2026, US agencies [asked for a fast move away](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/) from a group of elliptic curves that includes X25519, because new mathematical findings put them at risk. They have not published an attack, so this is a precaution for writing that must stay private for many years. If somebody can break X25519, a copy of your journal or of a backup is enough to read it. They do not need your key file, and a strong password on the same journal does not stop them. Journals that never had a key file are not affected.
+
+We plan a new type of key file that does not use this algorithm. Until then, you can remove the risk from your journal:
+
+1. Make sure that the journal has a strong password. If it has only key files, add a password in **Preferences → Security**. If it has a weak password, change it.
+2. Store the password in a safe place, such as a password manager. After step 4 it can be your only way to open the journal, and nobody can recover it.
+3. Test the password. If **Require All Authentication Methods** is on, turn it off. Then lock the journal and unlock it with the password only.
+4. Remove every key file under **Authentication Methods**.
+5. [Replace the encryption key](#replace-the-encryption-key). Without this step, an older copy of the journal still holds the key that encrypts your entries.
+6. Open **Preferences → Backups**, click **Back up now**, and then click **Check** on the new backup. Continue only if the check succeeds.
+7. Delete every backup from before the replacement, in **Your backups** and in **Safety backups**. Also delete copies in cloud folders and on other devices. Fenmark takes a safety backup just before it removes a key file, and that backup still accepts the key file.
+
+**If you removed a key file earlier** and did not replace the encryption key after that, do steps 5 to 7. Older copies still accept the key file, and they hold the same encryption key as your current journal.
+
+These steps cannot protect a copy that somebody else already has.
 
 ### Replace the encryption key
 

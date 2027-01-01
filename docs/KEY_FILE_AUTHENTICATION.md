@@ -6,6 +6,8 @@ You can use a key file instead of your password, or register both as separate au
 
 For the full threat model and cryptographic details, see [SECURITY.md](../SECURITY.md).
 
+> **X25519 is at risk.** In December 2026, US agencies asked for a fast move away from a group of elliptic curves that includes X25519. No attack is published. If X25519 is broken, a copy of a journal with a registered key file can be read without the key file or the password. We do not recommend new key files until TODO-0221 replaces the algorithm. See [SECURITY.md](../SECURITY.md#not-protected-against) and [Stop using a key file](../website/docs-src/07-preferences.md#stop-using-a-key-file).
+
 ## Why use a key file?
 
 | Scenario                          | How a key file helps                                                                                                                                    |

@@ -407,7 +407,7 @@
         </p>
         <p>
           The result is lighter, faster, and more secure, with stronger encryption,
-          key file authentication, richer import support, and a codebase built to last.
+          richer import support, and a codebase built to last.
           It's the journal app I always wanted to use.
         </p>
       </div>
@@ -421,11 +421,10 @@
           <em>before it ever touches disk</em>. There is no cloud, no sync service, and no server to compromise.
         </p>
         <p>
-          You can also unlock your journal with a private key file, the same concept as SSH keys,
-          instead of (or alongside) a password.
-          Keep the file on a USB drive, in a password manager, or on a separate machine.
-          Each auth method holds its own wrapped copy of the master key; adding or removing
-          one never requires re-encrypting your entries.
+          Your password unlocks a wrapped copy of that master key, so changing the password
+          never requires re-encrypting your entries.
+          If an old copy of your journal gets into the wrong hands, you can
+          <a href="/docs/preferences/#replace-the-encryption-key">replace the encryption key</a> itself.
         </p>
       </div>
     </div>
@@ -520,11 +519,12 @@
       <div class="feature-card">
         <div class="feature-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
+            <circle cx="12" cy="12" r="10"/>
+            <polyline points="12 6 12 12 16 14"/>
           </svg>
         </div>
-        <h3>Unlock like you SSH</h3>
-        <p>Register an X25519 private key file as a second unlock method. Keep it on a USB drive, in your password manager, or anywhere you control. No app, no OTP, no phone required.</p>
+        <h3>Locks when you step away</h3>
+        <p>On Windows and macOS, your journal locks when the screen locks or the computer sleeps. On every platform, you can also lock it after a period of inactivity or when the window loses focus.</p>
       </div>
 
       <div class="feature-card">
@@ -629,11 +629,12 @@
         <p class="section-label">Under the hood</p>
         <h2 class="section-title">We don't trust us with your data.</h2>
         <p>
-          A random 256-bit master key is generated when you create the journal and never changes.
+          A random 256-bit master key is generated when you create the journal and stays the same until you replace it.
           Every entry is encrypted with AES-256-GCM using that key before it is written to SQLite.
           The master key itself is never stored in plaintext: each authentication method (password or key file)
           holds its own <em>wrapped</em> copy: password slots use Argon2id key derivation + AES-GCM wrapping;
           key file slots use X25519 ECIES (ephemeral DH + HKDF-SHA256 + AES-GCM).
+          X25519 is at risk, so <a href="/docs/preferences/#stop-using-a-key-file">we do not recommend new key files</a> at this time.
         </p>
         <p>
           Adding a new auth method is O(1): only the wrapped key is re-created, not your entries.

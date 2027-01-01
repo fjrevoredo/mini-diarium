@@ -345,7 +345,7 @@
       "@id": "https://fenmark.app/docs/preferences/#article",
       "headline": "Preferences",
       "description": "Configure Fenmark from the Preferences panel: choose a theme, set auto-lock timeout, adjust editor font and size, manage authentication methods, and more.",
-      "dateModified": "2026-12-28T00:00:00Z",
+      "dateModified": "2027-01-01T00:00:00Z",
       "keywords": "preferences, settings, theme, auto-lock, configuration",
       "publisher": {
         "@type": "Organization",
@@ -678,6 +678,19 @@
         <p>Fenmark checks that the key file unlocks this journal before it changes anything. The new password replaces the old one in the same password slot. Your entries are not re-encrypted, and the key file stays registered.</p>
         <p>The option shows only when the journal has a password and a registered key file, and <strong>Require All Authentication Methods</strong> is off. While that setting is on, you must know the current password to change it.</p>
         <p>Backups taken before the change keep the credentials they were taken with: they still open with the old password, or with a key file that was registered when they were taken. Backups taken after the change use the new password. See <a href="/docs/backups/#snapshots-are-encrypted-and-what-that-costs-you">Backups</a>.</p>
+        <h3 id="stop-using-a-key-file">Stop using a key file</h3><p>Key files use X25519, an elliptic-curve algorithm. In December 2026, US agencies <a href="https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/" target="_blank" rel="noopener noreferrer">asked for a fast move away</a> from a group of elliptic curves that includes X25519, because new mathematical findings put them at risk. They have not published an attack, so this is a precaution for writing that must stay private for many years. If somebody can break X25519, a copy of your journal or of a backup is enough to read it. They do not need your key file, and a strong password on the same journal does not stop them. Journals that never had a key file are not affected.</p>
+        <p>We plan a new type of key file that does not use this algorithm. Until then, you can remove the risk from your journal:</p>
+        <ol>
+        <li>Make sure that the journal has a strong password. If it has only key files, add a password in <strong>Preferences → Security</strong>. If it has a weak password, change it.</li>
+        <li>Store the password in a safe place, such as a password manager. After step 4 it can be your only way to open the journal, and nobody can recover it.</li>
+        <li>Test the password. If <strong>Require All Authentication Methods</strong> is on, turn it off. Then lock the journal and unlock it with the password only.</li>
+        <li>Remove every key file under <strong>Authentication Methods</strong>.</li>
+        <li><a href="#replace-the-encryption-key">Replace the encryption key</a>. Without this step, an older copy of the journal still holds the key that encrypts your entries.</li>
+        <li>Open <strong>Preferences → Backups</strong>, click <strong>Back up now</strong>, and then click <strong>Check</strong> on the new backup. Continue only if the check succeeds.</li>
+        <li>Delete every backup from before the replacement, in <strong>Your backups</strong> and in <strong>Safety backups</strong>. Also delete copies in cloud folders and on other devices. Fenmark takes a safety backup just before it removes a key file, and that backup still accepts the key file.</li>
+        </ol>
+        <p><strong>If you removed a key file earlier</strong> and did not replace the encryption key after that, do steps 5 to 7. Older copies still accept the key file, and they hold the same encryption key as your current journal.</p>
+        <p>These steps cannot protect a copy that somebody else already has.</p>
         <h3 id="replace-the-encryption-key">Replace the encryption key</h3><p>Every journal has one random encryption key that encrypts all of its entries. Your password and key files only unlock that key. <strong>Replace Encryption Key</strong> makes a new random key, encrypts every entry, tag, image, attached file, and daily heading again with it, and updates every authentication method to unlock the new key.</p>
         <p>Use it when an older copy of the journal file may be in the wrong hands, for example a copy on a lost laptop, an old cloud folder, or a shared drive. After the replacement, the current journal no longer uses the key that such a copy uses.</p>
         <ol>
@@ -860,6 +873,7 @@
           <li class="docs-toc-h3"><a href="#spell-check-on-linux">Spell check on Linux</a></li>
           <li class="docs-toc-h2"><a href="#security-settings">Security Settings</a></li>
           <li class="docs-toc-h3"><a href="#replace-a-forgotten-password-with-a-key-file">Replace a forgotten password with a key file</a></li>
+          <li class="docs-toc-h3"><a href="#stop-using-a-key-file">Stop using a key file</a></li>
           <li class="docs-toc-h3"><a href="#replace-the-encryption-key">Replace the encryption key</a></li>
           <li class="docs-toc-h2"><a href="#data-settings">Data Settings</a></li>
           <li class="docs-toc-h2"><a href="#plugins">Plugins</a></li>

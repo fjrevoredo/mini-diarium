@@ -4,6 +4,43 @@ Implementation detail and structured notes for specific TODO items in [`TODO.md`
 
 ---
 
+## TODO-0221-01: Replace X25519 key files with symmetric key files
+
+Parent: [`TODO-0221: Replace X25519 key files with symmetric key files`](TODO.md)
+
+**Decision (2027-01-01, maintainer)**: symmetric design.
+
+**Why**
+
+- The [joint statement of 2026-12-30](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/) asks for an accelerated move away from "Prime Field Elliptic Curves other than P-384 or P-521 (such as EC DH P-256, EC DSA P-256, or Ed25519)". It does not name X25519, but X25519 is in the group and uses the same underlying curve as Ed25519.
+- [NIST](<https://csrc.nist.gov/projects/crypto-transitions>) deprecates elliptic curves smaller than 384 bits now and disallows them for new protection after 2027-12-31. Its tables do not name X25519. Recomputing keys for data that is already protected stays allowed, which fits the plan to keep old slots readable. These rules do not bind this project.
+- No attack is published. The [statement of 2026-12-02](<https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/article/4662453/joint-statement-from-oncd-nsa-and-cisa-on-recent-advances-in-cryptographic-and/>) says that the advances "do not present an immediate and widespread threat".
+- `auth_slots` stores the recipient public key in `public_key` and the ephemeral public key in the first 32 bytes of `wrapped_key`. A copy of the journal is therefore enough for the attack, and the weakest slot decides.
+
+**Rejected alternative**: hybrid X25519 + ML-KEM-768. It keeps rotation as it is, but the `ml-kem` 0.3.8 and `x-wing` 0.1.1 crates state that they were never independently audited, X-Wing is still an Internet-Draft, and the crate implements an older draft.
+
+**Design constraints**
+
+- The key file holds 32 random bytes from the OS random source, in a format that the app can tell apart from the old hex file. Derive the wrapping key with HKDF-SHA256 and a new info string, and wrap with AES-256-GCM. Bind a versioned header as associated data, as the password slot v2 does.
+- Never reuse the private key of an X25519 key file as the symmetric key. An attacker who breaks X25519 can calculate it from the public key in an old copy. Each user needs a new key file.
+- The slot needs an identifier to find it for a key file, because there is no public key. The identifier must not reveal the key.
+- Old `keypair` slots stay readable, so that old journals and backups still open. The app must not create new ones.
+
+**Cost: rotation needs every key file.** `rewrap_slots` (`crates/mini-diarium-core/src/auth/rotate.rs`) re-wraps a `keypair` slot with the stored public key only. A symmetric slot needs its key file. The user must supply each registered key file, or remove its slot first. Do not store the wrapping key under the master key to avoid this: a person with the old master key could then open the new slot.
+
+**Step that can ship first**: the app still offers new X25519 key files without a warning, while the documentation advises against them. Add a warning to `AddKeypairForm.tsx`. Also correct `requireAllAuthHint`: it compares the setting to the combined-key mode of VeraCrypt, but the app enforces it and the encryption does not. Both need all locales.
+
+**Work**
+
+1. ADR in `docs/decisions/`. Decide the slot type name, the file format, the identifier, `SCHEMA_VERSION` and `min_reader_version` (older versions refuse an unknown slot type in rotation). Also decide two cases for old `keypair` slots: rotation (today `rewrap_slots` makes a new X25519 wrap, so refuse it or require the removal of the slot first), and a whole-journal restore that brings an old slot back.
+2. Crypto crate: the new method with round-trip, tamper and wrong-key tests.
+3. Core and app: every place that handles `keypair` slots, such as registration, unlock, combined unlock, rotation, `replace_password.rs`, backup inspection and journal recovery. Registration now needs the secret key, so generate and write the file in the backend if possible. That also removes the exposure in TODO-0017.
+4. Migration in the app for a journal with an old key file: register a new one, remove the old one, replace the encryption key, and warn about old backups.
+5. Coordinate with TODO-0166, which changes the authorization of the same commands.
+6. Documentation: `SECURITY.md`, KI-29, `KEY_FILE_AUTHENTICATION.md`, `PRIVACY.md`, the README, `USER_GUIDE.md`, `ARCHITECTURE.md`, the unlock diagrams, `src-tauri/AGENTS.md`, `API.md` of the crypto crate, the website docs, the homepage (`website/index.html`, which no longer promotes key files) and the `security-stance` skill. `PHILOSOPHY.md` names X25519 in two places. Propose the new text to the maintainer and wait.
+
+---
+
 ## TODO-0109-01: Sign the Windows installers with the production certificate
 
 Parent: [`TODO-0109: Sign the Windows installers with the production certificate`](TODO.md)
