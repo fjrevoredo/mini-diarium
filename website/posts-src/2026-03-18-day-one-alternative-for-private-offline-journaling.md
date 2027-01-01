@@ -34,7 +34,7 @@ If you are comparing options, start with the requirements that remain important 
 
 - **Clear local storage:** you should be able to explain where the entries live and who controls that storage.
 - **Offline usability:** the journal should still work when the network does not.
-- **Encryption before storage:** private writing should be protected before it is written to disk, not treated as plain local data by default.
+- **Encryption before storage:** private writing should be encrypted before it is written to the journal file, not treated as plain local data by default.
 - **Import support:** switching should not require starting from zero.
 - **Export support:** leaving later should still be possible without a rescue project.
 

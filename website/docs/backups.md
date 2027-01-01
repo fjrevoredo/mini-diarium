@@ -235,7 +235,7 @@ Keep in mind that Fenmark does not coordinate concurrent access. **Do not open t
 
 ## Snapshots Are Encrypted, and What That Costs You
 
-Snapshots are fully encrypted with the same key as your live journal. A snapshot without your credentials is unreadable. That is the point, and it has three consequences worth knowing before you need them.
+Your writing in a snapshot is encrypted with the same key as in your live journal. Without your credentials, nobody can read it. That is the point, and it has three consequences worth knowing before you need them.
 
 **A snapshot keeps the credentials it was taken with.** A snapshot preserves its authentication slots, so it accepts the credentials that were registered when it was taken. A new password, also one set with a [registered key file](https://fenmark.app/docs/preferences/#replace-a-forgotten-password-with-a-key-file), applies to the live journal and to snapshots taken after the change. Snapshots taken before the change still open with the **old** password, or with a key file that was registered at that time. Keep the old password somewhere safe, or take a fresh snapshot right after changing it.
 

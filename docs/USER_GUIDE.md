@@ -9,7 +9,7 @@
 
 When you open Fenmark, the app starts at the **Journal Picker**. From there you can create a new journal or open an existing `diary.db`.
 
-If you create a new journal, you'll be asked to create a password. This password encrypts your entire journal using AES-256-GCM encryption.
+If you create a new journal, you'll be asked to create a password. This password protects the key that encrypts your entries with AES-256-GCM.
 
 **There is no password recovery.** If you forget your password, your entries cannot be recovered. Choose something memorable and keep it safe.
 

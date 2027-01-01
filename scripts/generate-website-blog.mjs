@@ -62,7 +62,7 @@ const DESCRIPTION_MAP = {
   'can-your-journal-be-subpoenaed':
     'A subpoena can only compel a company to hand over what it holds and can decrypt. A local-first journal with no server and no account has nothing to produce.',
   'password-protected-journal-app':
-    'A password on a journal app can mean a login screen or real encryption at rest. Fenmark encrypts the whole journal with AES-256-GCM behind one password or key file, with a per-entry lock that prevents accidental edits, not a second password.',
+    'A password on a journal app can mean a login screen or real encryption at rest. Fenmark encrypts every entry with AES-256-GCM behind one password or key file, with a per-entry lock that prevents accidental edits, not a second password.',
   'secure-journal-app':
     'A secure journal app encrypts entries on disk with a named algorithm, has no recovery backdoor, and keeps a small network surface. Fenmark uses AES-256-GCM, has no HTTP client, and is open source for Windows, macOS, and Linux.',
 };
@@ -99,7 +99,7 @@ const BLUF_MAP = {
   'private-journal-app-how-to-choose':
     '<p class="bluf"><strong>Short answer:</strong> A private journal app should encrypt entries at rest, store the primary copy on your device, work offline, export to open formats, and have public source code. These five criteria protect your writing regardless of what happens to the app or its publisher.</p>',
   'desktop-diary-app':
-    '<p class="bluf"><strong>Short answer:</strong> A desktop diary app should store entries locally, encrypt them before writing to disk, work without a network connection, and export to JSON or Markdown. These four properties protect your writing regardless of what happens to the app or the company behind it.</p>',
+    '<p class="bluf"><strong>Short answer:</strong> A desktop diary app should store entries locally, encrypt them before saving, work without a network connection, and export to JSON or Markdown. These four properties protect your writing regardless of what happens to the app or the company behind it.</p>',
   'standard-notes-alternative':
     '<p class="bluf"><strong>Short answer:</strong> Standard Notes encrypts entries and syncs the encrypted vault to a server. Mini Diarium encrypts entries and keeps them on your device only, with no sync service, no server, and no network code in the binary. If sync is not a requirement, the two apps make different architectural trade-offs for private journaling.</p>',
   'obsidian-alternative-for-journaling':
@@ -109,7 +109,7 @@ const BLUF_MAP = {
   'can-your-journal-be-subpoenaed':
     '<p class="bluf"><strong>Short answer:</strong> A subpoena can only compel a company to produce what it holds and can access. If a journal app stores entries in a form it can decrypt, or keeps a password-recovery path, a valid legal request can reach that content. A local-first journal with no server and no account has no copy of your entries for any request to reach.</p>',
   'password-protected-journal-app':
-    '<p class="bluf"><strong>Short answer:</strong> A journal password is only meaningful if it unlocks encryption, not just a login screen. Mini Diarium encrypts the entire journal with AES-256-GCM behind one password or key file, so the database is unreadable when copied elsewhere. It has no per-entry passwords and no per-entry encryption; its per-entry lock only prevents accidental edits once the journal is already unlocked.</p>',
+    '<p class="bluf"><strong>Short answer:</strong> A journal password is only meaningful if it unlocks encryption, not just a login screen. Mini Diarium encrypts every entry with AES-256-GCM behind one password or key file, so nobody can read your writing from a copied file without it. It has no per-entry passwords and no separate key for each entry; its per-entry lock only prevents accidental edits once the journal is already unlocked.</p>',
   'secure-journal-app':
     '<p class="bluf"><strong>Short answer:</strong> A secure journal app encrypts each entry on disk with a named algorithm, has no recovery backdoor, and keeps a minimal network surface. Mini Diarium encrypts entries with AES-256-GCM before they are written to the journal file, has no HTTP client at all, and is open source under the MIT license for Windows, macOS, and Linux, so its security claims can be verified rather than trusted.</p>',
 };

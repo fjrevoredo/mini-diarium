@@ -27,7 +27,7 @@ Community plugins exist that encrypt individual notes symmetrically. They shift 
 
 Filesystem-level tools like VeraCrypt or BitLocker encrypt the entire volume, which protects files at rest when the disk is unmounted or locked. This is a real protection but a different one. It does not protect files while the OS is running and the volume is mounted, which covers most of the time your journal is accessible.
 
-Neither approach is the same as encrypting at the storage layer before writing. AES-256-GCM applied per entry, with the key derived from your password, means the database file is ciphertext. The app decrypts in memory to display an entry and does not write the plaintext to the database file.
+Neither approach is the same as encrypting at the storage layer before writing. AES-256-GCM applied per entry, with a random master key that your password or key file unlocks, means the titles and text in the database file are ciphertext. The app decrypts in memory to display an entry and does not write the plaintext to the database file.
 
 ## What a journal-first design changes
 

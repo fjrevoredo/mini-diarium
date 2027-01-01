@@ -17,7 +17,7 @@ This post breaks "secure" into the specific properties you can check, then expla
 
 Three properties do most of the work. Everything else is secondary.
 
-The first is encryption at rest. Entries should be encrypted before they are written to disk, using a named algorithm such as AES-256-GCM. The test is whether the file is readable when copied to another machine. If it is, the app is not secure at the storage layer no matter what the login screen looks like.
+The first is encryption at rest. Entries should be encrypted before they are written to the journal file, using a named algorithm such as AES-256-GCM. The test is whether the file is readable when copied to another machine. If it is, the app is not secure at the storage layer no matter what the login screen looks like.
 
 The second is no recovery backdoor. If the vendor can reset your password and still show you your entries, then the vendor holds a key to your writing, and so does anyone who can compel or breach the vendor. Real security means the app cannot read your entries either.
 

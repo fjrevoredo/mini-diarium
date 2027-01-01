@@ -19,7 +19,7 @@ That sounds simple, but many apps mix together diary use, note-taking, and cloud
 If you are evaluating a desktop diary app for private writing, start with these questions:
 
 - Does it work fully offline?
-- Are entries encrypted before they are written to disk?
+- Are entries encrypted before they are written to the journal file?
 - Is the storage local and understandable?
 - Can you export your data without friction?
 - Does it avoid unnecessary service dependence?

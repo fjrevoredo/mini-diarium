@@ -629,7 +629,7 @@
         <p class="section-label">Under the hood</p>
         <h2 class="section-title">We don't trust us with your data.</h2>
         <p>
-          A random 256-bit master key is generated when you create the journal and never changes.
+          A random 256-bit master key is generated when you create the journal. It stays the same until you replace it in Preferences.
           Every entry is encrypted with AES-256-GCM using that key before it is written to SQLite.
           The master key itself is never stored in plaintext: each authentication method (password or key file)
           holds its own <em>wrapped</em> copy: password slots use Argon2id key derivation + AES-GCM wrapping;

@@ -42,7 +42,7 @@ Encryption at rest means entries are encrypted before they are written to the da
 
 The practical check: copy the database file to another machine and try to open it in a database viewer. If you can read entry text, the app does not encrypt at rest. If the file contains only ciphertext, it does.
 
-For modern apps, AES-256-GCM is the standard cipher. An app that specifies neither the algorithm nor that encryption happens before disk writes is not making a useful claim about your data's security.
+For modern apps, AES-256-GCM is the standard cipher. An app that specifies neither the algorithm nor that it encrypts entries before it saves them is not making a useful claim about your data's security.
 
 ## Cross-platform support
 

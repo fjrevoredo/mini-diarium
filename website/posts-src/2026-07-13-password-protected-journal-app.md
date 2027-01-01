@@ -17,7 +17,7 @@ This post explains the difference, then answers the specific questions people as
 
 A password screen controls what the app shows you. It does not necessarily change what is written to disk. If the journal database still contains readable text, anyone who copies that file to another machine can open it without ever seeing your password. The login prompt only guards the front door of the app, not the data behind it.
 
-Encryption at rest is the real guarantee. It means each entry is turned into ciphertext with a key before it is written to permanent storage. Without the key, the file on disk is meaningless. The test is simple: if you copy the journal file to another computer, can you read the entries without the password? If yes, the password was cosmetic.
+Encryption at rest is the real guarantee. It means each entry is turned into ciphertext with a key before it is written to the journal file. Without the key, the entry text in that file is meaningless. The test is simple: if you copy the journal file to another computer, can you read the entries without the password? If yes, the password was cosmetic.
 
 So the useful question is not "does it have a password" but "does the password unlock a key that decrypts the entries, or does it just hide a readable file?"
 
@@ -25,7 +25,7 @@ So the useful question is not "does it have a password" but "does the password u
 
 A common follow-up question is whether you can put a separate password on individual entries. It helps to separate two different goals here.
 
-The first goal is confidentiality: keeping the entire journal unreadable to anyone without the credential. This is best handled by encrypting the whole journal behind one strong key. Every entry is protected by the same encryption, and you unlock the journal once per session.
+The first goal is confidentiality: keeping your writing unreadable to anyone without the credential. This is best handled by encrypting every entry behind one strong key. Every entry is protected by the same encryption, and you unlock the journal once per session.
 
 The second goal is often stated as "lock certain entries," but on inspection most people mean something narrower: they want to avoid accidentally editing or deleting a specific entry, not encrypt it under a second password. Those are different needs. A per-entry password implies per-entry encryption, which is complex and rarely what the situation calls for. An edit lock is a small flag that prevents accidental changes while the journal is already unlocked.
 
@@ -44,9 +44,9 @@ An app that answers these plainly is being honest about its security model. An a
 
 ## Where Mini Diarium fits
 
-Mini Diarium encrypts the entire journal with AES-256-GCM. The whole database is protected by a single master key, and every entry is encrypted before it is written to the local SQLite file. You unlock the journal once with either a password or a key file. Password unlock derives its key with Argon2id and uses it to unwrap the master key; the key-file option uses an X25519 key that works like an SSH private key. There is also a passwordless option for journals locked to one device with a device-bound key.
+Mini Diarium encrypts the title and text of every entry with AES-256-GCM before they are written to the local SQLite file. A single master key protects them all. Some details, such as entry dates and word counts, are not encrypted. You unlock the journal once with either a password or a key file. Password unlock derives its key with Argon2id and uses it to unwrap the master key; the key-file option uses an X25519 key that works like an SSH private key. There is also a passwordless option for journals locked to one device with a device-bound key.
 
-There is no per-entry password and no per-entry encryption, because the whole journal is already encrypted under one key. What Mini Diarium does offer at the entry level is a lock that protects an entry against accidental edits and deletion once the journal is open. That lock is a convenience flag, not a second encryption layer or a separate password. It is honest to describe it that way.
+There is no per-entry password and no separate key for each entry, because one key already encrypts every entry. What Mini Diarium does offer at the entry level is a lock that protects an entry against accidental edits and deletion once the journal is open. That lock is a convenience flag, not a second encryption layer or a separate password. It is honest to describe it that way.
 
 There is no recovery backdoor. If you lose both the password and the key file, the entries cannot be recovered, because Mini Diarium has no copy of your key. That is the trade-off of real encryption: the same property that keeps others out keeps you out if you lose the credential.
 

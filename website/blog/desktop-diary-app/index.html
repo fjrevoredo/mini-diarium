@@ -166,7 +166,7 @@
 <section class="blog-post-body">
   <div class="container blog-post-layout">
     <article class="blog-post prose" aria-label="Desktop Diary Apps: What to Look for in 2026">
-<p class="bluf"><strong>Short answer:</strong> A desktop diary app should store entries locally, encrypt them before writing to disk, work without a network connection, and export to JSON or Markdown. These four properties protect your writing regardless of what happens to the app or the company behind it.</p>
+<p class="bluf"><strong>Short answer:</strong> A desktop diary app should store entries locally, encrypt them before saving, work without a network connection, and export to JSON or Markdown. These four properties protect your writing regardless of what happens to the app or the company behind it.</p>
       <p>If you are looking for a desktop diary app specifically, you probably already know you do not want a web interface or a mobile-first product that happens to run on a desktop. The harder question is what to actually look for once you have ruled those out.</p>
       <p>Most comparisons of journaling apps focus on features: themes, tags, calendar views, word count statistics. Those matter for daily use. They do not tell you whether your writing will be accessible or safe five years from now. For a diary, that question matters more than it does for other categories of software.</p>
       <p>This article covers the structural properties that separate a solid desktop diary app from a cloud-connected notes tool, and what to check before committing years of writing to any of them.</p>
@@ -180,7 +180,7 @@
       <h2 id="encryption-at-rest-specifically">Encryption at rest, specifically</h2><p>A password lock screen is not the same as encryption. Many apps ask for a password when opening but store the underlying database as plaintext. Anyone with access to the file can read the entries without knowing the password.</p>
       <p>Encryption at rest means entries are encrypted before they are written to the database file on disk. The file contains ciphertext. Without the decryption key, the data is unreadable regardless of how the file is accessed.</p>
       <p>The practical check: copy the database file to another machine and try to open it in a database viewer. If you can read entry text, the app does not encrypt at rest. If the file contains only ciphertext, it does.</p>
-      <p>For modern apps, AES-256-GCM is the standard cipher. An app that specifies neither the algorithm nor that encryption happens before disk writes is not making a useful claim about your data&#39;s security.</p>
+      <p>For modern apps, AES-256-GCM is the standard cipher. An app that specifies neither the algorithm nor that it encrypts entries before it saves them is not making a useful claim about your data&#39;s security.</p>
       <h2 id="cross-platform-support">Cross-platform support</h2><p>If you ever change operating systems, platform coverage becomes a practical concern. A diary app that runs only on macOS creates a problem the day you move to a Windows or Linux machine. A Windows-only app does the same in reverse.</p>
       <p>The stronger default is an app that uses the same codebase and the same storage format on all major desktop platforms. That way, switching machines or operating systems is a file copy, not a migration project.</p>
       <h2 id="export-formats-and-the-exit-path">Export formats and the exit path</h2><p>Export capability is not a backup feature. It is the clearest signal that an app treats your writing as yours.</p>

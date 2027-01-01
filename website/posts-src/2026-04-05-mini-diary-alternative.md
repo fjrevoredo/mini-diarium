@@ -30,7 +30,7 @@ If you used Mini Diary and want something that covers the same ground, the requi
 
 - **Local storage you can locate.** You should know where the file is, be able to back it up manually, and never need to authenticate with a service to open it.
 - **Offline by default.** The journal should work with no network, not in a degraded mode, but as a fully working product.
-- **Encryption before storage.** Mini Diary stored entries as plaintext JSON. A stronger successor should encrypt entries before writing them to disk, not treat encryption as an optional add-on.
+- **Encryption before storage.** Mini Diary stored entries as plaintext JSON. A stronger successor should encrypt entries before writing them to the journal file, not treat encryption as an optional add-on.
 - **Import from Mini Diary.** You should not have to start from zero. If years of entries exist in Mini Diary's JSON format, a real replacement should bring them in.
 - **Export that stays legible.** The data path out should be as clear as the data path in.
 

@@ -33,7 +33,7 @@ Encryption at rest means the data is encrypted in storage regardless of how it g
 
 ## How Mini Diarium implements this
 
-Mini Diarium generates a random 256-bit master key when you create a journal. That key never changes and never leaves your device. Every entry is encrypted with AES-256-GCM using that master key before the bytes are written to the local SQLite database.
+Mini Diarium generates a random 256-bit master key when you create a journal. That key stays the same until you replace it in Preferences, and the app never sends it anywhere. Every entry is encrypted with AES-256-GCM using that master key before the bytes are written to the local SQLite database.
 
 The master key itself is not stored in plaintext either. Each authentication method, either a password or key file, holds its own wrapped copy of the master key. Password slots use Argon2id key derivation plus AES-GCM wrapping. Key file slots use X25519 ECIES. Adding or removing an auth method never requires re-encrypting the entries themselves. Only the wrapped key is recreated.
 

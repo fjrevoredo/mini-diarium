@@ -31,7 +31,7 @@ When you open Fenmark, the app starts at the **Journal Picker**. From there you 
 
 The default location is a `Fenmark` folder inside your Documents folder (if a `Mini Diarium` folder from before the rename already exists there, the app keeps using it), or a folder inside the app's own data directory where Documents is not writable. On the Flathub build, where the app is sandboxed, a save dialog cannot reliably remember a folder outside the sandbox, so **+ Create New Journal** shows a form directly instead — with an editable Filename field plus **Browse…** and **Use default location** to choose where the file goes.
 
-If you create a new journal, you will be asked to create a password. This password encrypts your entire journal using AES-256-GCM encryption.
+If you create a new journal, you will be asked to create a password. This password protects the key that encrypts your entries with AES-256-GCM.
 
 **There is no password recovery.** If you forget your password, your entries cannot be recovered. Choose something memorable and keep it safe.
 
@@ -1319,7 +1319,7 @@ Keep in mind that Fenmark does not coordinate concurrent access. **Do not open t
 
 ## Snapshots Are Encrypted, and What That Costs You
 
-Snapshots are fully encrypted with the same key as your live journal. A snapshot without your credentials is unreadable. That is the point, and it has three consequences worth knowing before you need them.
+Your writing in a snapshot is encrypted with the same key as in your live journal. Without your credentials, nobody can read it. That is the point, and it has three consequences worth knowing before you need them.
 
 **A snapshot keeps the credentials it was taken with.** A snapshot preserves its authentication slots, so it accepts the credentials that were registered when it was taken. A new password, also one set with a [registered key file](https://fenmark.app/docs/preferences/#replace-a-forgotten-password-with-a-key-file), applies to the live journal and to snapshots taken after the change. Snapshots taken before the change still open with the **old** password, or with a key file that was registered at that time. Keep the old password somewhere safe, or take a fresh snapshot right after changing it.
 
