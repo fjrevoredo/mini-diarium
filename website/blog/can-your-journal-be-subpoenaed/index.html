@@ -25,7 +25,7 @@
   <meta name="twitter:description" content="Cloud providers must comply with valid legal requests for user data. Here is what a subpoena can compel a journal app to hand over, and what it cannot reach." />
   <meta name="twitter:image" content="https://fenmark.app/assets/og-cover.png" />
   <meta property="article:published_time" content="2026-07-13T00:00:00Z" />
-  <meta property="article:modified_time" content="2026-07-13T00:00:00Z" />
+  <meta property="article:modified_time" content="2027-01-01T00:00:00Z" />
   <meta property="article:author" content="Francisco J. Revoredo" />
   <meta property="article:section" content="Privacy & Security" />
   <meta property="article:tag" content="encrypted journal" />
@@ -54,7 +54,7 @@
       "headline": "Can Your Journal App Be Subpoenaed?",
       "description": "Cloud providers must comply with valid legal requests for user data. Here is what a subpoena can compel a journal app to hand over, and what it cannot reach.",
       "datePublished": "2026-07-13T00:00:00Z",
-      "dateModified": "2026-07-13T00:00:00Z",
+      "dateModified": "2027-01-01T00:00:00Z",
       "author": {
         "@type": "Person",
         "name": "Francisco J. Revoredo",
@@ -149,7 +149,7 @@
       <p class="hero-sub">Cloud providers must comply with valid legal requests for user data. Here is what a subpoena can compel a journal app to hand over, and what it cannot reach.</p>
       <div class="post-meta">
         <span>July 13, 2026</span>
-        <span>Updated July 13, 2026</span>
+        <span>Updated January 1, 2027</span>
         <span>By Francisco J. Revoredo</span>
       </div>
       <ul class="tag-list">
@@ -177,7 +177,7 @@
       <p>A local-first journal app that stores entries only on your device has nothing to produce in response to a request directed at the company. There is no account database containing your entries, no backup copy on company infrastructure, and no recovery mechanism reaching into your files, because the company never held a copy to begin with. The question changes entirely, from what the company can be compelled to hand over, to what is on your own device, which is a question about your local security rather than the publisher&#39;s compliance obligations.</p>
       <h2 id="obsidian-and-cryptomator-or-a-veracrypt-container-get-you-there-too">Obsidian and Cryptomator, or a VeraCrypt container, get you there too</h2><p>You do not need Mini Diarium specifically to remove the server from this picture. Obsidian stores notes as plain Markdown files on disk, and pairing it with Cryptomator, or putting your notes folder inside a VeraCrypt container, reaches the same structural answer to a subpoena: no server holds the data, so there is nothing for a legal request served on a company to reach.</p>
       <p>The trade-off is what you take on yourself. Cryptomator and VeraCrypt encrypt a vault or a container, not individual entries. While the vault is mounted so you can write in it, the files inside sit as readable Markdown for as long as the mount stays open, which for most people is most of the working day. Locking the vault again is a manual step, and so is making sure the mount point never lands inside a synced folder like iCloud Drive, Dropbox, or OneDrive, since a sync client watching the wrong path will upload whatever plaintext it finds there. None of this is exotic. It is also not automatic, and the protection depends on doing it correctly every time, not once. The <a href="/blog/obsidian-alternative-for-journaling/">Obsidian alternative for journaling</a> post covers this trade-off in more detail for journal writing specifically.</p>
-      <h2 id="where-mini-diarium-fits">Where Mini Diarium fits</h2><p><a href="/">Mini Diarium</a> is a private offline desktop journal. It stores entries in an encrypted SQLite database on your machine, encrypting each entry with AES-256-GCM before it is written to disk. There is no vault to mount or dismount and no separate encryption tool to configure alongside a notes app. Opening the app and writing an entry is the entire workflow; each entry is encrypted on save, without a manual step to remember. There is no account and no server. The application contains no HTTP client, so it has no code capable of sending your entries anywhere. There is nothing on the publisher&#39;s infrastructure that a legal request could reach, because the publisher&#39;s infrastructure holds none of your data.</p>
+      <h2 id="where-mini-diarium-fits">Where Mini Diarium fits</h2><p><a href="/">Mini Diarium</a> is a private offline desktop journal. It stores entries in an encrypted SQLite database on your machine, encrypting each entry with AES-256-GCM before it is written to the journal file. There is no vault to mount or dismount and no separate encryption tool to configure alongside a notes app. Opening the app and writing an entry is the entire workflow; each entry is encrypted on save, without a manual step to remember. There is no account and no server. The application contains no HTTP client, so it has no code capable of sending your entries anywhere. There is nothing on the publisher&#39;s infrastructure that a legal request could reach, because the publisher&#39;s infrastructure holds none of your data.</p>
       <p>This does not mean your entries are automatically safe from every kind of access. If your device itself is seized, or a court compels you personally to produce a decrypted copy, that is a different question with a different answer, and no encryption software resolves it by itself. What Mini Diarium&#39;s architecture removes is the specific risk of a third-party company receiving a legal request for your writing and having something to hand over.</p>
       <p>For detail on how the encryption itself works, the <a href="/encrypted-journal/">encrypted journal guide</a> covers AES-256-GCM and key management. For the broader architectural comparison between local and cloud storage, <a href="/blog/encrypted-journal-vs-cloud-notes-app/">the post on encrypted journal apps vs cloud notes apps</a> covers the same distinction from a different angle.</p>
       <h2 id="the-practical-takeaway">The practical takeaway</h2><p>If a journal app can decrypt your entries, or holds a recovery path that could, a valid legal request can eventually reach your writing through the company, regardless of how the app is marketed. If a journal app has no server and no copy of your data anywhere but your device, that specific path does not exist.</p>

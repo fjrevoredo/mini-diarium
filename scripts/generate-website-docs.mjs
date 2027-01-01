@@ -364,7 +364,7 @@ const HOWTO_STEPS_MAP = {
     },
     {
       name: 'Write your first entry',
-      text: "Navigate to today's date using the calendar. Click the editor and start writing. Entries are auto-saved and encrypted with AES-256-GCM before they reach disk.",
+      text: "Navigate to today's date using the calendar. Click the editor and start writing. Entries are auto-saved and encrypted with AES-256-GCM before they are written to the journal file.",
     },
   ],
   import: [

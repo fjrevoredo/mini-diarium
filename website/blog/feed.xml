@@ -80,7 +80,7 @@
     <title>What Is an Encrypted Diary? Why Encryption at Rest Matters</title>
     <link>https://fenmark.app/blog/what-is-an-encrypted-diary/</link>
     <guid isPermaLink="true">https://fenmark.app/blog/what-is-an-encrypted-diary/</guid>
-    <description>An encrypted diary encrypts entries before they reach disk, which a password screen alone does not do. Learn what the term means and how to check an app.</description>
+    <description>An encrypted diary encrypts entries before it saves them, which a password screen alone does not do. Learn what the term means and how to check an app.</description>
     <pubDate>Fri, 08 May 2026 00:00:00 GMT</pubDate>
   </item>
   <item>
@@ -115,7 +115,7 @@
     <title>Encrypted Journal vs. Cloud Notes: Why Architecture Decides Who Owns Your Writing</title>
     <link>https://fenmark.app/blog/encrypted-journal-vs-cloud-notes-app/</link>
     <guid isPermaLink="true">https://fenmark.app/blog/encrypted-journal-vs-cloud-notes-app/</guid>
-    <description>An encrypted journal app encrypts entries before they reach disk. Most cloud notes apps can read what you store. See how architecture decides who has access.</description>
+    <description>An encrypted journal app encrypts entries before it saves them. Most cloud notes apps can read what you store. See how architecture decides who has access.</description>
     <pubDate>Thu, 12 Mar 2026 00:00:00 GMT</pubDate>
   </item>
   <item>

@@ -3,7 +3,7 @@ title: Why an Offline Journal Protects More Than Just Your Privacy
 slug: why-an-offline-journal-is-different
 description: "An offline journal cannot sync your entries to a server or share them with AI, because it has no network code. See why architecture outlasts privacy policies."
 date: 2026-03-06
-updated: 2026-12-15
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: offline journaling, privacy-first software, encrypted journal
 excerpt: An encrypted offline journal changes who controls your writing and your long-term ownership. Privacy-first journaling starts with architecture.
@@ -17,7 +17,7 @@ That difference matters more than any settings page or policy document. If the a
 
 In Mini Diarium, privacy is not a mode you turn on after setup. The app is designed around local ownership from the start:
 
-- entries are encrypted before they touch disk
+- entries are encrypted before they are written to the journal file
 - the app makes no network requests
 - there is no account system, subscription gate, or remote dependency for normal use
 - JSON and Markdown exports stay available so your data is not trapped inside one tool

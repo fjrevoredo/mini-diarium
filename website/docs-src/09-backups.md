@@ -3,7 +3,7 @@ title: Backups
 slug: backups
 description: Fenmark snapshots your journal before risky changes, restores the whole journal or specific entries in-app, and keeps tiered history going back a year.
 order: 10
-updated: 2026-12-26
+updated: 2027-01-01
 tags: backups, data safety, backup rotation, storage, snapshots
 ---
 
@@ -204,7 +204,7 @@ You can still use **Restore entries…** on both kinds, with a credential that t
 
 ![Restore individual entries dialog listing ten entries from a snapshot, each marked "Already in your journal"](/assets/docs/backups-02-inspect-dialog.webp "Browsing a snapshot's entries before restoring")
 
-Nothing decrypted is ever written to disk during either kind of restore.
+Fenmark writes no decrypted entries to disk during either kind of restore.
 
 **Do not point Fenmark at a snapshot where it sits.** A snapshot is a working database, so **+ Open Existing** would happily open one — and opening it as a journal writes to it, destroying the untouched restore point. The app refuses `backup-*.db` files and anything inside a `backups` folder for exactly that reason. Both restore paths above read snapshots safely; you never need to do this by hand.
 

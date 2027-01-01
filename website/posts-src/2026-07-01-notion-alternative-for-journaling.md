@@ -3,7 +3,7 @@ title: Notion Alternative for Private Journaling
 slug: notion-alternative-for-journaling
 description: Notion stores journal entries on its servers, where AI features can read them. Here is what changes moving journaling to an encrypted, local-only app instead.
 date: 2026-07-01
-updated: 2026-07-01
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: notion alternative, encrypted journal, private diary app, local-first journaling
 draft: false

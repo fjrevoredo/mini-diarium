@@ -3,7 +3,7 @@ title: "Secure Journal App: What Actually Makes One Secure"
 slug: secure-journal-app
 description: Plenty of apps call themselves secure. A journal app earns it by encrypting entries on disk, running fully offline, and holding no key it could hand over.
 date: 2026-07-13
-updated: 2026-07-13
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: secure journal app, encrypted journal, offline journal, private diary app
 draft: false
@@ -39,7 +39,7 @@ This is also where the word "offline" does real work. An offline diary for your 
 
 ## Where Mini Diarium fits
 
-Mini Diarium is a secure journal app for Windows, macOS, and Linux. Each entry is encrypted with AES-256-GCM before it is written to a local SQLite database, so plaintext never touches disk. There is no HTTP client in the binary, which means no cloud, no sync, no telemetry, and no account. The app cannot send your entries anywhere because it has no way to.
+Mini Diarium is a secure journal app for Windows, macOS, and Linux. Each entry is encrypted with AES-256-GCM before it is written to a local SQLite database. There is no HTTP client in the binary, which means no cloud, no sync, no telemetry, and no account. The app cannot send your entries anywhere because it has no way to.
 
 It is free and open source under the MIT license, so the encryption and the absence of network code can be checked rather than taken on faith. Unlock works with a password (its key is derived with Argon2id) or a key file that works like an SSH private key. There is no recovery backdoor: Mini Diarium keeps no copy of your key, so losing both the password and the key file means the entries cannot be recovered. That is the cost of security that actually holds.
 

@@ -3,7 +3,7 @@ title: Journal App Without Cloud: What Actually Matters
 slug: journal-app-without-cloud
 description: "A journal app without cloud should keep entries local, work offline, encrypt before storage, and export easily. Here is what to check before you choose one."
 date: 2026-03-25
-updated: 2026-12-15
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: journal app without cloud, offline journal, local-first journaling
 excerpt: What to look for in a journal app without cloud dependency if you want local storage, offline use, and a clearer ownership model.
@@ -47,7 +47,7 @@ Those questions are simple, but they cut through a lot of vague positioning.
 
 ## Where Mini Diarium fits
 
-[Mini Diarium](/) is built for people who want journaling software to stay local-first in concrete ways. It runs on Windows, macOS, and Linux, stores entries in a local encrypted SQLite database, and encrypts each entry with AES-256-GCM before it is written to disk.
+[Mini Diarium](/) is built for people who want journaling software to stay local-first in concrete ways. It runs on Windows, macOS, and Linux, stores entries in a local encrypted SQLite database, and encrypts each entry with AES-256-GCM before it is written to the journal file.
 
 The app works offline and does not send journal data to cloud services. It also supports imports from Mini Diary JSON, Day One JSON and TXT, and jrnl JSON. For export, it supports JSON and Markdown so the data path stays legible if your tooling changes later.
 

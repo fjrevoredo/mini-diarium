@@ -3,7 +3,7 @@ title: Obsidian Alternative for Journal Writing
 slug: obsidian-alternative-for-journaling
 description: Obsidian has no built-in encryption: vault files sit as plain Markdown on disk. For journal writing that needs encryption at rest, here is a direct comparison.
 date: 2026-06-28
-updated: 2026-06-28
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: obsidian alternative, encrypted journal, private diary app, local-first journaling, desktop diary app
 draft: false
@@ -27,7 +27,7 @@ Community plugins exist that encrypt individual notes symmetrically. They shift 
 
 Filesystem-level tools like VeraCrypt or BitLocker encrypt the entire volume, which protects files at rest when the disk is unmounted or locked. This is a real protection but a different one. It does not protect files while the OS is running and the volume is mounted, which covers most of the time your journal is accessible.
 
-Neither approach is the same as encrypting at the storage layer before writing. AES-256-GCM applied per entry, with the key derived from your password, means the database file is ciphertext. The app decrypts in memory to display an entry, and nothing plaintext ever reaches disk.
+Neither approach is the same as encrypting at the storage layer before writing. AES-256-GCM applied per entry, with the key derived from your password, means the database file is ciphertext. The app decrypts in memory to display an entry and does not write the plaintext to the database file.
 
 ## What a journal-first design changes
 
@@ -49,7 +49,7 @@ Mini Diarium is not a general notes tool. There is no plugin system, no linked g
 
 ## The practical takeaway
 
-Obsidian and Mini Diarium are both local-first. Neither sends your files to a remote server by default. The difference is that Obsidian stores vault files as readable Markdown on disk with no built-in encryption, while Mini Diarium encrypts each entry with AES-256-GCM at the storage layer before anything touches disk.
+Obsidian and Mini Diarium are both local-first. Neither sends your files to a remote server by default. The difference is that Obsidian stores vault files as readable Markdown on disk with no built-in encryption, while Mini Diarium encrypts each entry with AES-256-GCM before it is written to the local database.
 
 If you use Obsidian as a knowledge base and want journaling to stay in the same system, that is a reasonable workflow and the plugin ecosystem can support it. If the Markdown-on-disk model is the reason you are looking elsewhere, and you want a journal where every entry is ciphertext at rest without relying on a plugin or a volume encryptor, Mini Diarium is built around that constraint from the start.
 

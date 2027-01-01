@@ -198,7 +198,7 @@ For the full list of known limitations, deliberate tradeoffs, and technical debt
 
 - Concurrent access to the same journal file is not supported (by design)
 - No password recovery — losing all credentials is permanent (by design)
-- Full-text search runs as an in-memory scan over decrypted entries (added back after the v0.2.0 FTS removal); nothing searchable is written to disk
+- Full-text search runs as an in-memory scan over decrypted entries (added back after the v0.2.0 FTS removal); Fenmark writes no search index to disk
 - Importing the same file twice creates duplicate entries (no deduplication)
 
 ## Extending Fenmark

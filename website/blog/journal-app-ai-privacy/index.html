@@ -25,7 +25,7 @@
   <meta name="twitter:description" content="Cloud journal apps can expose entries to AI features, policy changes, and server-side analysis. See why an offline journal gives a guarantee no setting can." />
   <meta name="twitter:image" content="https://fenmark.app/assets/og-cover.png" />
   <meta property="article:published_time" content="2026-04-27T00:00:00Z" />
-  <meta property="article:modified_time" content="2026-12-15T00:00:00Z" />
+  <meta property="article:modified_time" content="2027-01-01T00:00:00Z" />
   <meta property="article:author" content="Francisco J. Revoredo" />
   <meta property="article:section" content="Privacy & Security" />
   <meta property="article:tag" content="private diary app" />
@@ -54,7 +54,7 @@
       "headline": "Can AI Access Your Journal? Cloud Storage and the Case for Local",
       "description": "Cloud journal apps can expose entries to AI features, policy changes, and server-side analysis. See why an offline journal gives a guarantee no setting can.",
       "datePublished": "2026-04-27T00:00:00Z",
-      "dateModified": "2026-12-15T00:00:00Z",
+      "dateModified": "2027-01-01T00:00:00Z",
       "author": {
         "@type": "Person",
         "name": "Francisco J. Revoredo",
@@ -149,7 +149,7 @@
       <p class="hero-sub">Cloud journal apps can expose entries to AI features, policy changes, and server-side analysis. See why an offline journal gives a guarantee no setting can.</p>
       <div class="post-meta">
         <span>April 27, 2026</span>
-        <span>Updated December 15, 2026</span>
+        <span>Updated January 1, 2027</span>
         <span>By Francisco J. Revoredo</span>
       </div>
       <ul class="tag-list">
@@ -185,7 +185,7 @@
       <p>The weaker version (encryption at rest on the server, or encryption in transit) does not protect entries from the server itself. The app still decrypts on the server to run features, and the entry content is visible to the infrastructure at that point.</p>
       <p>Even strong client-side encryption does not change the ownership question. The company still controls the server, the encryption key management, and the terms under which your data is kept or deleted. A future key escrow requirement or a forced upgrade to a new key management scheme can change the picture without you doing anything wrong.</p>
       <p>The most direct answer to the AI exposure question is not &quot;good encryption on a cloud server.&quot; It is &quot;entries that never reach a server in the first place.&quot;</p>
-      <h2 id="where-mini-diarium-fits">Where Mini Diarium fits</h2><p><a href="/">Mini Diarium</a> is a private offline desktop journal. Entries are stored in an encrypted SQLite database on your machine. Each entry is encrypted with AES-256-GCM before it is written to disk. The plaintext of your writing is never stored anywhere unencrypted.</p>
+      <h2 id="where-mini-diarium-fits">Where Mini Diarium fits</h2><p><a href="/">Mini Diarium</a> is a private offline desktop journal. Entries are stored in an encrypted SQLite database on your machine. Each entry is encrypted with AES-256-GCM before it is written to the journal file.</p>
       <p>The app has no HTTP client. It cannot send entries to a server because it contains no code to do so. There is no sync service, no account requirement, no telemetry, and no cloud dependency of any kind. The protection is not a setting you configure. It is a property of how the software was built.</p>
       <p>That means an AI policy change at a cloud company, a new terms of service update, or a new AI feature rollout does not affect entries stored in Mini Diarium. There is no server for those changes to reach.</p>
       <p>If you want to understand the encryption model in more detail, the <a href="/encrypted-journal/">encrypted journal guide</a> covers AES-256-GCM, how key management works, and what &quot;encrypted at rest&quot; means in practice. For a direct comparison of cloud and local architectures, the post on <a href="/blog/encrypted-journal-vs-cloud-notes-app/">encrypted journal apps vs cloud notes apps</a> covers the structural differences.</p>

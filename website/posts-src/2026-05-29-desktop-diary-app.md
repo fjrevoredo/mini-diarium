@@ -3,7 +3,7 @@ title: Desktop Diary Apps: What to Look for in 2026
 slug: desktop-diary-app
 description: A desktop diary app should store entries locally, encrypt them at rest, and work without a network connection. Here is what matters and what to check.
 date: 2026-05-29
-updated: 2026-05-29
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: desktop diary app, local-first journaling, encrypted journal, offline journal, private diary app
 excerpt: What separates a desktop diary app from a cloud-connected notes tool, and why the storage model determines long-term ownership of your writing.
@@ -60,7 +60,7 @@ If an app can export both, you can leave without losing anything. If export is u
 
 ## Where Mini Diarium fits
 
-[Mini Diarium](/) is a desktop diary app for Windows, macOS, and Linux. It stores entries in a local SQLite database, encrypts each entry with AES-256-GCM before writing to disk, and has no HTTP client. The absence of network code is a structural property, not a setting. The app cannot send your entries anywhere because there is no code to do it.
+[Mini Diarium](/) is a desktop diary app for Windows, macOS, and Linux. It stores entries in a local SQLite database, encrypts each entry with AES-256-GCM before writing it to that database, and has no HTTP client. The absence of network code is a structural property, not a setting. The app cannot send your entries anywhere because there is no code to do it.
 
 Exports are available in JSON and Markdown. If you are moving from another tool, Mini Diarium can import journals from Mini Diary, Day One, and jrnl directly.
 

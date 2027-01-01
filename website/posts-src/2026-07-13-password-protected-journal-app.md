@@ -3,7 +3,7 @@ title: "Password-Protected Journal App: What It Really Means"
 slug: password-protected-journal-app
 description: A password on a journal app can mean a login screen or real encryption. Here is how to tell the difference, and what locking one entry actually protects.
 date: 2026-07-13
-updated: 2026-07-13
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: password protected journal, encrypted journal, private diary app, offline journal
 draft: false
@@ -44,7 +44,7 @@ An app that answers these plainly is being honest about its security model. An a
 
 ## Where Mini Diarium fits
 
-Mini Diarium encrypts the entire journal with AES-256-GCM. The whole database is protected by a single master key, and every entry is encrypted before it is written to the local SQLite file. Plaintext never touches disk. You unlock the journal once with either a password or a key file. Password unlock derives its key with Argon2id and uses it to unwrap the master key; the key-file option uses an X25519 key that works like an SSH private key. There is also a passwordless option for journals locked to one device with a device-bound key.
+Mini Diarium encrypts the entire journal with AES-256-GCM. The whole database is protected by a single master key, and every entry is encrypted before it is written to the local SQLite file. You unlock the journal once with either a password or a key file. Password unlock derives its key with Argon2id and uses it to unwrap the master key; the key-file option uses an X25519 key that works like an SSH private key. There is also a passwordless option for journals locked to one device with a device-bound key.
 
 There is no per-entry password and no per-entry encryption, because the whole journal is already encrypted under one key. What Mini Diarium does offer at the entry level is a lock that protects an entry against accidental edits and deletion once the journal is open. That lock is a convenience flag, not a second encryption layer or a separate password. It is honest to describe it that way.
 

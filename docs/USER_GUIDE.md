@@ -391,7 +391,7 @@ If the journal still opens, restore from **Preferences → Backups**, in two for
 - **Restore** rolls the whole journal back to a snapshot. It names the date, warns that entries written since will be replaced, and takes a safety snapshot of the current state first — so it can be undone. No password is asked for; the master key never changes across a password change.
 - **Restore entries…** recovers specific entries from a snapshot without touching the rest of the journal. It flags entries missing from, or shorter in, the live journal, and never overwrites — a recovered entry is added alongside whatever the date already holds.
 
-Nothing decrypted is written to disk during either kind of restore.
+Fenmark writes no decrypted entries to disk during either kind of restore.
 
 ### Custom journal locations
 

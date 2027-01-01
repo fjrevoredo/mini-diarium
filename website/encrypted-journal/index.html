@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Keep a private journal that never leaves your device. Fenmark encrypts every entry with AES-256-GCM before it touches disk. No cloud, free." />
+  <meta name="description" content="Keep a private journal that never leaves your device. Fenmark encrypts the title and text of every entry in the journal file with AES-256-GCM. No cloud, free." />
   <meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1" />
   <meta name="theme-color" content="#0e0e0e" />
   <meta name="author" content="Francisco J. Revoredo" />
@@ -12,7 +12,7 @@
   <meta property="og:locale" content="en_US" />
   <meta property="og:url" content="https://fenmark.app/encrypted-journal/" />
   <meta property="og:title" content="Encrypted Journal &amp; Diary App, Fully Offline | Fenmark" />
-  <meta property="og:description" content="Keep a private journal that never leaves your device. Fenmark encrypts every entry with AES-256-GCM before it touches disk. No cloud, free." />
+  <meta property="og:description" content="Keep a private journal that never leaves your device. Fenmark encrypts the title and text of every entry in the journal file with AES-256-GCM. No cloud, free." />
   <meta property="og:image" content="https://fenmark.app/assets/og-cover.png" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
@@ -22,7 +22,7 @@
   <meta name="twitter:site" content="@MiniDiarium" />
   <meta name="twitter:creator" content="@MiniDiarium" />
   <meta name="twitter:title" content="Encrypted Journal &amp; Diary App, Fully Offline | Fenmark" />
-  <meta name="twitter:description" content="Keep a private journal that never leaves your device. Fenmark encrypts every entry with AES-256-GCM before it touches disk. No cloud, free." />
+  <meta name="twitter:description" content="Keep a private journal that never leaves your device. Fenmark encrypts the title and text of every entry in the journal file with AES-256-GCM. No cloud, free." />
   <meta name="twitter:image" content="https://fenmark.app/assets/og-cover.png" />
   <title>Encrypted Journal &amp; Diary App, Fully Offline | Fenmark</title>
   <link rel="canonical" href="https://fenmark.app/encrypted-journal/" />
@@ -47,7 +47,7 @@
       "isPartOf": {
         "@id": "https://fenmark.app/#website"
       },
-      "dateModified": "2026-12-28",
+      "dateModified": "2027-01-01",
       "inLanguage": "en-US"
     },
     {
@@ -106,7 +106,7 @@
           "name": "What should an encrypted journal app do?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "An encrypted journal app should store entries locally, encrypt them before they are written to disk, avoid unnecessary network dependencies, and let you export your writing when you want out."
+            "text": "An encrypted journal app should store entries locally, encrypt them before they are saved, avoid unnecessary network dependencies, and let you export your writing when you want out."
           }
         },
         {
@@ -192,7 +192,7 @@
     <h1>Encrypted journaling for desktop.<br><em>Offline by default.</em></h1>
     <p class="hero-sub">
       If you are looking for an encrypted journal app, the core requirement is simple:
-      your writing should stay on your device, protected before it ever touches disk.
+      your writing should stay on your device, encrypted before it is saved to your journal file.
       Fenmark is built around that model.
     </p>
     <div class="hero-actions">
@@ -211,7 +211,7 @@
         <h2 class="section-title">What an encrypted journal app should actually guarantee</h2>
         <p>
           An encrypted journal app should do more than add a password screen. It should keep entries local,
-          encrypt them before they are written to disk, avoid unnecessary network dependencies, and let you
+          encrypt them before they are saved, avoid unnecessary network dependencies, and let you
           export your writing when you want out. A password screen and real encryption are not the same
           guarantee, see
           <a href="/blog/password-protected-journal-app/">what a password-protected journal app actually means</a>.
@@ -235,7 +235,7 @@
         <h2 class="section-title">Built for local ownership, not service dependence</h2>
         <p>
           Fenmark stores journal entries in a local encrypted SQLite database and encrypts each entry with
-          AES-256-GCM before it touches disk. There is no cloud backend, no sync requirement, and no telemetry.
+          AES-256-GCM before it is written to that database. There is no cloud backend, no sync requirement, and no telemetry.
         </p>
         <p>
           You can import existing writing from Mini Diary, Day One, or jrnl, and export to JSON or Markdown at
@@ -262,7 +262,7 @@
             <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
           </svg>
         </div>
-        <h3>Encrypt before disk</h3>
+        <h3>Encrypt before saving</h3>
         <p>Entries are encrypted with AES-256-GCM before they are stored in the local database. Plaintext does not become the storage format.</p>
       </div>
 
@@ -369,7 +369,7 @@
 
       <details class="faq-item">
         <summary>What should an encrypted journal app do?</summary>
-        <p>An encrypted journal app should store entries locally, encrypt them before they are written to disk, avoid unnecessary network dependencies, and let you export your writing when you want out.</p>
+        <p>An encrypted journal app should store entries locally, encrypt them before they are saved, avoid unnecessary network dependencies, and let you export your writing when you want out.</p>
       </details>
       <details class="faq-item">
         <summary>Does Fenmark store journal entries in the cloud?</summary>

@@ -191,7 +191,7 @@ search strategy §1 and `facts/product.md` (marketing repository). Place every p
 3. "Where Fenmark fits" — factual product claims only (AES-256-GCM, no HTTP client, MIT license, key-file auth, etc.)
 4. "The practical takeaway" — one or two clear if/then recommendations plus 2–3 internal links
 
-**Prohibited patterns and voice:** Follow [`docs/best-practices/WRITING_STYLE.md`](../docs/best-practices/WRITING_STYLE.md) for all shared rules (em dashes, emojis, filler phrases, sentence rhythm, active voice). Blog posts add one further constraint: every claim about Fenmark must be backed by a specific technical fact. Write "encrypts each entry with AES-256-GCM before writing to disk", not "prioritizes security". If Fenmark lacks a feature the alternative has, say so plainly.
+**Prohibited patterns and voice:** Follow [`docs/best-practices/WRITING_STYLE.md`](../docs/best-practices/WRITING_STYLE.md) for all shared rules (em dashes, emojis, filler phrases, sentence rhythm, active voice). Blog posts add one further constraint: every claim about Fenmark must be backed by a specific technical fact. Write "encrypts each entry with AES-256-GCM before writing it to the journal file", not "prioritizes security". If Fenmark lacks a feature the alternative has, say so plainly.
 
 **GEO (BLUF) rule:**
 

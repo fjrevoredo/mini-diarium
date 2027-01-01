@@ -3,7 +3,7 @@ title: Mini Diarium Is Now Fenmark
 slug: mini-diarium-is-now-fenmark
 description: Mini Diarium has a new name: Fenmark. Why the name changed, why your journals and settings stay exactly where they are, and what moves over next.
 date: 2026-11-02
-updated: 2026-11-02
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: fenmark, mini diarium, announcement, encrypted journal
 excerpt: The app has a new name. Your journals, settings, and backups do not move, and you do not need to do anything.
@@ -12,7 +12,7 @@ draft: false
 
 Mini Diarium has a new name: **Fenmark**. The app, this website, and the documentation now use it, and the site lives at [fenmark.app](https://fenmark.app/). Old links to mini-diarium.com keep working and forward to the new address.
 
-Only the name changes. The app is the same [encrypted, offline journal](/encrypted-journal/) it was last week: every entry is encrypted with AES-256-GCM before it is written to disk, the app has no network access, and the code stays MIT-licensed. The [comparison with other journal apps](/compare/) still applies word for word.
+Only the name changes. The app is the same [encrypted, offline journal](/encrypted-journal/) it was last week: every entry is encrypted with AES-256-GCM before it is written to the journal file, the app has no network access, and the code stays MIT-licensed. The [comparison with other journal apps](/compare/) still applies word for word.
 
 ## Why the name changed
 

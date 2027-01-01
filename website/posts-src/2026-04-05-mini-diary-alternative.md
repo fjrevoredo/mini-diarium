@@ -4,7 +4,7 @@ seoTitle: "Mini Diary Alternative in 2026: Maintained and Encrypted"
 slug: mini-diary-alternative
 description: "Mini Diary is unmaintained. Fenmark (formerly Mini Diarium) is its successor, with AES-256-GCM encryption, key file unlock, and direct Mini Diary JSON import."
 date: 2026-04-05
-updated: 2026-12-15
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: mini diary alternative, offline journal, private diary app
 excerpt: Mini Diary was simple, local, and private. Mini Diarium is its maintained successor, with direct import from Mini Diary JSON and a stronger encryption model.
@@ -44,7 +44,7 @@ After import, entries are re-encrypted at rest using AES-256-GCM. The plaintext 
 
 ## Where Mini Diarium fits
 
-[Mini Diarium](/) was built specifically because the Mini Diary gap was real. It runs on Windows, macOS, and Linux. Entries are stored in a local SQLite database, each one encrypted with AES-256-GCM before it is written to disk. There is no HTTP client, no telemetry, and no account requirement.
+[Mini Diarium](/) was built specifically because the Mini Diary gap was real. It runs on Windows, macOS, and Linux. Entries are stored in a local SQLite database, each one encrypted with AES-256-GCM before it is written to the journal file. There is no HTTP client, no telemetry, and no account requirement.
 
 The design is deliberately narrow. It is a journal, not a knowledge base or a general notes workspace. That is the same call Mini Diary made, and it is still the right one for this use case.
 

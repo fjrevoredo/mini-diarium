@@ -25,7 +25,7 @@
   <meta name="twitter:description" content="Notion stores journal entries on its servers, where AI features can read them. Here is what changes moving journaling to an encrypted, local-only app instead." />
   <meta name="twitter:image" content="https://fenmark.app/assets/og-cover.png" />
   <meta property="article:published_time" content="2026-07-01T00:00:00Z" />
-  <meta property="article:modified_time" content="2026-07-01T00:00:00Z" />
+  <meta property="article:modified_time" content="2027-01-01T00:00:00Z" />
   <meta property="article:author" content="Francisco J. Revoredo" />
   <meta property="article:section" content="Privacy & Security" />
   <meta property="article:tag" content="notion alternative" />
@@ -53,7 +53,7 @@
       "headline": "Notion Alternative for Private Journaling",
       "description": "Notion stores journal entries on its servers, where AI features can read them. Here is what changes moving journaling to an encrypted, local-only app instead.",
       "datePublished": "2026-07-01T00:00:00Z",
-      "dateModified": "2026-07-01T00:00:00Z",
+      "dateModified": "2027-01-01T00:00:00Z",
       "author": {
         "@type": "Person",
         "name": "Francisco J. Revoredo",
@@ -148,7 +148,7 @@
       <p class="hero-sub">Notion stores journal entries on its servers, where AI features can read them. Here is what changes moving journaling to an encrypted, local-only app instead.</p>
       <div class="post-meta">
         <span>July 1, 2026</span>
-        <span>Updated July 1, 2026</span>
+        <span>Updated January 1, 2027</span>
         <span>By Francisco J. Revoredo</span>
       </div>
       <ul class="tag-list">
@@ -164,7 +164,7 @@
 <section class="blog-post-body">
   <div class="container blog-post-layout">
     <article class="blog-post prose" aria-label="Notion Alternative for Private Journaling">
-<p class="bluf"><strong>Short answer:</strong> Notion is a collaborative, server-hosted workspace: entries live on Notion's servers, Notion holds the encryption keys, and Notion AI can process content when enabled. Mini Diarium is a single-user desktop app that encrypts each entry with AES-256-GCM before it touches disk, with no server, no account, and no AI processing.</p>
+<p class="bluf"><strong>Short answer:</strong> Notion is a collaborative, server-hosted workspace: entries live on Notion's servers, Notion holds the encryption keys, and Notion AI can process content when enabled. Mini Diarium is a single-user desktop app that encrypts each entry with AES-256-GCM before it is written to the journal file, with no server, no account, and no AI processing.</p>
       <p>Many people write journal entries in Notion because it is already open for everything else: task lists, project notes, and a daily template that took five minutes to set up. Nothing new to install, nothing new to learn. The workspace is free to start and syncs across every device automatically. Notion&#39;s community has written extensively about the daily-notes template pattern.</p>
       <p>The concern that surfaces later is not about features. It is about where the words actually sit once they are typed: on Notion&#39;s servers, encrypted with a key Notion holds, and available as input to Notion AI if that feature is enabled on the workspace.</p>
       <p>This post covers what that architecture means for journal writing specifically, and what changes when the same habit moves to a single-user, local-only app.</p>

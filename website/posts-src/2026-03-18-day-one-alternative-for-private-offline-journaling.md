@@ -3,7 +3,7 @@ title: Day One Alternative for Private Offline Journaling
 slug: day-one-alternative-for-private-offline-journaling
 description: "Looking for a Day One alternative? Find out what to check: local entries, offline use, import and export, and clear long-term ownership of your writing."
 date: 2026-03-18
-updated: 2026-12-15
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: day one alternative, offline journal, private diary app
 excerpt: What to look for in a Day One alternative if you want private offline journaling, local ownership, and a cleaner exit path.
@@ -56,7 +56,7 @@ That is also why an [offline journal](/blog/offline-journal-that-you-own/) is a 
 
 ## Where Mini Diarium fits
 
-[Mini Diarium](/) is built as a private desktop journal for people who want local control to be part of the product, not an optional extra. It runs on Windows, macOS, and Linux, stores entries in a local encrypted SQLite database, and encrypts each entry with AES-256-GCM before it is written to disk.
+[Mini Diarium](/) is built as a private desktop journal for people who want local control to be part of the product, not an optional extra. It runs on Windows, macOS, and Linux, stores entries in a local encrypted SQLite database, and encrypts each entry with AES-256-GCM before it is written to the journal file.
 
 The app also works without a network and does not send journal data to cloud services. For migration, it supports imports from Mini Diary JSON, Day One JSON and TXT, and jrnl JSON. For portability, it exports to JSON and Markdown.
 
