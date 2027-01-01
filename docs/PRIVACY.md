@@ -22,7 +22,7 @@ Automatic database backups are stored in a local directory alongside the main da
 
 ## Password Handling
 
-Your password is never stored in plaintext. The master key is wrapped using a key derived from your password via Argon2id (a memory-hard key derivation function). At unlock time, the wrapping key is derived and used to recover the master key in memory only. There is no password recovery mechanism. This is intentional.
+Your password is never stored in plaintext. The master key is wrapped using a key derived from your password via Argon2id (a memory-hard key derivation function). At unlock time, the wrapping key is derived and used to recover the master key in memory. Fenmark never writes the unprotected master key to its files, but the operating system can write memory to a swap file, a hibernation file, or a crash dump. There is no password recovery mechanism. This is intentional.
 
 **Key file authentication:** If you register a key file, your private key is stored only in the `.key` file on your machine — Fenmark never stores or transmits it. The public key is registered in the journal and used to wrap the master key via X25519 ECIES. Keep your key file backed up and secure. Losing both your password and your key file means losing access to your journal.
 

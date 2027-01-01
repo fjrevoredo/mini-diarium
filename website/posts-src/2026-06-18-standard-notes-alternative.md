@@ -3,7 +3,7 @@ title: Standard Notes Alternative for Encrypted Journaling
 slug: standard-notes-alternative
 description: Looking for a Standard Notes alternative for private journaling? Mini Diarium stores everything locally with AES-256-GCM and no sync service or server dependency.
 date: 2026-06-18
-updated: 2026-06-18
+updated: 2027-01-01
 author: Francisco J. Revoredo
 tags: standard notes alternative, encrypted journal, private diary app, local-first journaling
 draft: false
@@ -27,7 +27,7 @@ Standard Notes encrypts your vault before sending it to their servers. The serve
 
 The encrypted files still live on a server, though. Your account and login activity generates metadata. Access depends on a working account and a running service. Whether those facts matter depends on your threat model. If the primary concern is a service reading your writing, Standard Notes addresses that. If the concern extends to server-side metadata, service continuity, or what happens if the pricing model changes, those questions are harder to answer when a server holds a copy of your vault.
 
-Mini Diarium is built around a different boundary. There is no HTTP client in the binary, no sync service, and no account to create. Journal entries are encrypted with AES-256-GCM before being written to a local SQLite database, and they go nowhere else. The [encrypted journal](/encrypted-journal/) is a file on your disk, accessible only with your key, and independent of any service staying online.
+Mini Diarium is built around a different boundary. There is no HTTP client in the binary, no sync service, and no account to create. Journal entries are encrypted with AES-256-GCM before being written to a local SQLite database, and the app never sends them anywhere. The [encrypted journal](/encrypted-journal/) is a file on your disk, accessible only with your key, and independent of any service staying online.
 
 That architecture is not the right fit for every use case. It means no cross-device sync and no managed remote backup. It is a deliberate trade-off that makes the privacy guarantee simpler to reason about over time.
 
@@ -51,8 +51,8 @@ The main limitation is that Mini Diarium is currently desktop-only. Standard Not
 
 ## The practical takeaway
 
-Standard Notes and Mini Diarium both use strong encryption and neither stores plaintext on a server. The difference is where entries live after encryption. Standard Notes keeps an encrypted copy on a server to enable sync. Mini Diarium keeps entries on your device only, with no server involved.
+Standard Notes and Mini Diarium both use strong encryption and neither stores plaintext on a server. The difference is where entries live after encryption. Standard Notes keeps an encrypted copy on a server to enable sync. Mini Diarium keeps entries in a local file and never sends them anywhere. They leave your device only if you copy or export them, or if you put the journal or its backups in a synced folder or on a network drive.
 
-If sync across devices is important, Standard Notes is a well-built option with a real privacy story. If sync is not a requirement and you want a private journal where entries stay on your machine, Mini Diarium is built around that constraint from the start.
+If sync across devices is important, Standard Notes is a well-built option with a real privacy story. If sync is not a requirement and you want a private journal that the app never uploads, Mini Diarium is built around that constraint from the start.
 
 For background on what [encryption at rest actually means](/blog/what-is-an-encrypted-diary/) compared to a password screen, that post covers the distinction clearly. If you want the broader checklist for evaluating local-only journal apps, the [journal app without cloud guide](/blog/journal-app-without-cloud/) is a practical place to start.

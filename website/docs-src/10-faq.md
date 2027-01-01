@@ -3,7 +3,7 @@ title: FAQ
 slug: faq
 description: Answers to common questions about Fenmark: password recovery, encryption model, cross-device sync, key files, authentication slots, and mobile support.
 order: 11
-updated: 2026-12-24
+updated: 2027-01-01
 tags: FAQ, troubleshooting, encryption, privacy, data
 ---
 
@@ -58,7 +58,7 @@ Yes. Export your journal from Mini Diary as JSON, then import it in Fenmark with
 
 ## How does the encryption work?
 
-Fenmark encrypts each journal entry using AES-256-GCM with a random master key. The master key is never stored in plaintext. It is wrapped (encrypted) by a key derived from your password using Argon2id and HKDF-SHA256, and only the wrapped version is saved to disk. When you unlock, your password re-derives the wrapping key, which decrypts the master key in memory. The master key is held only in RAM and discarded when you lock.
+Fenmark encrypts each journal entry using AES-256-GCM with a random master key. The master key is never stored in plaintext. It is wrapped (encrypted) by a key derived from your password using Argon2id and HKDF-SHA256, and only the wrapped version is saved to disk. When you unlock, your password re-derives the wrapping key, which decrypts the master key in memory. Fenmark never writes the unprotected master key to its files, and it overwrites the key in memory when you lock. If a backup starts at lock, the key stays in memory until that backup ends. Your operating system can still write memory to a swap file, a hibernation file, or a crash dump, so use full-disk encryption to protect those files.
 
 ## Should I replace the encryption key?
 

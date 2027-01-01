@@ -54,7 +54,7 @@ const DESCRIPTION_MAP = {
   'desktop-diary-app':
     'A desktop diary app should encrypt entries at rest, store the primary copy locally, work offline, and export to open formats. Storage model and exit path matter more than feature lists.',
   'standard-notes-alternative':
-    'Compares Fenmark to Standard Notes for users who want encrypted journal entries on their device only, with no sync service or server dependency.',
+    'Compares Fenmark to Standard Notes for users who want encrypted journal entries in a local file, with no sync service or server dependency.',
   'obsidian-alternative-for-journaling':
     'Compares Fenmark to Obsidian for journal writing: Obsidian stores vault files as unencrypted Markdown on disk; Fenmark encrypts each entry with AES-256-GCM at the storage layer.',
   'notion-alternative-for-journaling':
@@ -101,7 +101,7 @@ const BLUF_MAP = {
   'desktop-diary-app':
     '<p class="bluf"><strong>Short answer:</strong> A desktop diary app should store entries locally, encrypt them before saving, work without a network connection, and export to JSON or Markdown. These four properties protect your writing regardless of what happens to the app or the company behind it.</p>',
   'standard-notes-alternative':
-    '<p class="bluf"><strong>Short answer:</strong> Standard Notes encrypts entries and syncs the encrypted vault to a server. Mini Diarium encrypts entries and keeps them on your device only, with no sync service, no server, and no network code in the binary. If sync is not a requirement, the two apps make different architectural trade-offs for private journaling.</p>',
+    '<p class="bluf"><strong>Short answer:</strong> Standard Notes encrypts entries and syncs the encrypted vault to a server. Mini Diarium encrypts entries and keeps them in a local file, with no sync service, no server, and no network code in the binary. If sync is not a requirement, the two apps make different architectural trade-offs for private journaling.</p>',
   'obsidian-alternative-for-journaling':
     '<p class="bluf"><strong>Short answer:</strong> Obsidian stores vault files as plain Markdown on disk with no built-in encryption. Mini Diarium encrypts each entry with AES-256-GCM before writing to a local SQLite database and has no network client. If you journal in Obsidian and want encryption at the storage layer without relying on a community plugin, Mini Diarium is a purpose-built alternative for Windows, macOS, and Linux.</p>',
   'notion-alternative-for-journaling':
@@ -120,7 +120,7 @@ const STATIC_PAGES = [
     url: `${SITE_URL}/compare/`,
     summary:
       'Feature comparison of Fenmark vs. Day One, Notion, Obsidian, Standard Notes, and other journal apps.',
-    updated: '2026-11-01',
+    updated: '2027-01-01',
   },
   {
     title: 'Privacy Policy',

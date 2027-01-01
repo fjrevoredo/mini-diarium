@@ -173,13 +173,13 @@
       <ul>
       <li><strong>Local storage you can locate.</strong> You should know where the file is, be able to back it up manually, and never need to authenticate with a service to open it.</li>
       <li><strong>Offline by default.</strong> The journal should work with no network, not in a degraded mode, but as a fully working product.</li>
-      <li><strong>Encryption before storage.</strong> Mini Diary stored entries as plaintext JSON. A stronger successor should encrypt entries before writing them to the journal file, not treat encryption as an optional add-on.</li>
+      <li><strong>Encryption before storage.</strong> Mini Diary encrypted its diary file with AES-192-CBC. A stronger successor should also encrypt entries before writing them to the journal file, with an authenticated cipher such as AES-256-GCM that detects changed data.</li>
       <li><strong>Import from Mini Diary.</strong> You should not have to start from zero. If years of entries exist in Mini Diary&#39;s JSON format, a real replacement should bring them in.</li>
       <li><strong>Export that stays legible.</strong> The data path out should be as clear as the data path in.</li>
       </ul>
       <h2 id="the-migration-path-from-mini-diary">The migration path from Mini Diary</h2><p>Mini Diarium imports Mini Diary JSON directly. The process is one step: open Mini Diarium, go to the import menu, select the Mini Diary JSON export file, and the entries come in with their original dates.</p>
       <p>There is no format conversion required and no third-party tooling. If you have a Mini Diary export, the migration is a single file open.</p>
-      <p>After import, entries are re-encrypted at rest using AES-256-GCM. The plaintext that Mini Diary stored locally is not preserved in the new database. The encryption happens as part of the import, not as a later step.</p>
+      <p>After import, entries are encrypted at rest using AES-256-GCM. The encryption happens as part of the import, not as a later step. The JSON export file itself is not encrypted, and Mini Diarium does not delete it, so delete it when you no longer need it.</p>
       <h2 id="where-mini-diarium-fits">Where Mini Diarium fits</h2><p><a href="/">Mini Diarium</a> was built specifically because the Mini Diary gap was real. It runs on Windows, macOS, and Linux. Entries are stored in a local SQLite database, each one encrypted with AES-256-GCM before it is written to the journal file. There is no HTTP client, no telemetry, and no account requirement.</p>
       <p>The design is deliberately narrow. It is a journal, not a knowledge base or a general notes workspace. That is the same call Mini Diary made, and it is still the right one for this use case.</p>
       <p>Beyond Mini Diary imports, it also supports imports from Day One JSON, Day One TXT, and jrnl JSON, in case your writing history is spread across more than one tool. Export is available in JSON and Markdown, so the data path stays open regardless of what comes next.</p>
