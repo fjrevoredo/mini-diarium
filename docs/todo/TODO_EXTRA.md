@@ -74,9 +74,13 @@ Parent: [`TODO-0198: Make journals outside the Flatpak sandbox open reliably (#3
 
 **Next steps**:
 
-- [ ] Test `flatpak override --user --filesystem=/run/media io.github.fjrevoredo.mini-diarium` on the current Flathub build with a journal on a vfat USB drive: open, write, unplug, connect again, restart the computer.
-- [ ] Update the reporter on #370: not submitted, no date, and the override if the test passes.
-- [ ] Decide: request all four paths, request only the removable drives (this does not cover the home folder), or keep the hold.
+- [ ] Test `flatpak override --user --filesystem=/run/media io.github.fjrevoredo.mini-diarium` on the current Flathub build, with only one branch of the app installed and a test journal on a vfat USB drive:
+  - [ ] **+ Open Existing** accepts the journal on the drive, and the saved path starts with `/run/media`, not `/run/user`.
+  - [ ] A new entry is saved and is there after the app restarts. The app can create its `backups/` folder on the drive.
+  - [ ] With the drive removed, the app shows that the journal is not available. It does not offer to create a new journal in its place.
+  - [ ] The journal opens again after the drive is connected again, and after a restart of the computer, without a new file selection.
+- [ ] Decide on the request to Flathub after the test. **Expected decision (2027-01-02, not final): removable drives only** (`/run/media`, `/media` and `/mnt`), because it is a smaller request than the home folder, which reviewers refused before. Journals in the home folder keep the problem and the KI-10 workaround. If the test fails, this permission alone is not the solution: keep the hold and examine the cause.
+- [ ] Update the reporter on #370, but only after the decision.
 - [ ] After a decision to continue: port the branch to the current `master`, and open the manifest pull request.
 - [ ] Record each Flathub answer here, with the date and the link.
 
