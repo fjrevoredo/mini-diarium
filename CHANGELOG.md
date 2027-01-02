@@ -43,6 +43,7 @@ Template:
 ### Security
 
 - **Key files use an algorithm that is at risk** (TODO-0221): US agencies asked in December 2026 for a fast move away from the group of elliptic curves that includes X25519, which key files use. If X25519 is broken, a copy of a journal with a registered key file can be read without the key file or the password. No attack is published, and journals that never had a key file are not affected. The documentation now states this risk and explains how to [stop using a key file](https://fenmark.app/docs/preferences/#stop-using-a-key-file). A new type of key file is planned.
+- **Updated libraries with known faults**: A prepared import file with many nested CSS functions in a style could stop an import with an internal error (`ammonia`, RUSTSEC-2026-0756). On Linux, another program of the same user could disturb the request that opens a folder or use up memory (`zbus` and `zvariant`, RUSTSEC-2026-0740, RUSTSEC-2026-0741, RUSTSEC-2026-0752). Imported colors with transparency are kept as before. A style that uses a CSS variable is now left out of imported text, because the variable has no value in Fenmark.
 
 ### Fixed
 

@@ -84,6 +84,26 @@ const STYLE_PROPERTIES: &[&str] = &[
     "text-decoration-line",
 ];
 
+/// The CSS functions that can occur in [`STYLE_PROPERTIES`]. All of them must be in the list of
+/// ammonia: for an unknown function its CSS filter writes only the name and the bracket.
+const STYLE_FUNCTIONS: &[&str] = &[
+    "calc",
+    "clamp",
+    "color",
+    "color-mix",
+    "hsl",
+    "hwb",
+    "lab",
+    "lch",
+    "light-dark",
+    "max",
+    "min",
+    "oklab",
+    "oklch",
+    "rgb",
+    "url",
+];
+
 /// The image formats of the image store.
 const IMAGE_PREFIXES: &[&str] = &[
     "data:image/png;base64,",
@@ -163,11 +183,45 @@ fn allowed_style(style: &str) -> Option<String> {
         .filter_map(|declaration| {
             let (name, value) = declaration.split_once(':')?;
             let (name, value) = (name.trim().to_ascii_lowercase(), value.trim());
-            (!value.is_empty() && STYLE_PROPERTIES.contains(&name.as_str()))
-                .then(|| format!("{name}:{value}"))
+            if value.is_empty() || !STYLE_PROPERTIES.contains(&name.as_str()) {
+                return None;
+            }
+            supported_functions(value).map(|value| format!("{name}:{value}"))
         })
         .collect();
     (!kept.is_empty()).then(|| kept.join(";"))
+}
+
+/// The value with `rgba` and `hsla` written as `rgb` and `hsl`, which mean the same in CSS, or
+/// `None` when it has a function that is not in [`STYLE_FUNCTIONS`].
+fn supported_functions(value: &str) -> Option<String> {
+    let mut out = String::with_capacity(value.len());
+    let mut quote = None;
+    for c in value.chars() {
+        match (quote, c) {
+            (Some(q), _) if q == c => quote = None,
+            (Some(_), _) => (),
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '(') => {
+                let is_name = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | '\\');
+                let start = out.trim_end_matches(is_name).len();
+                let name = match out[start..].to_ascii_lowercase().as_str() {
+                    "rgba" => "rgb".to_string(),
+                    "hsla" => "hsl".to_string(),
+                    name => name.to_string(),
+                };
+                // A group without a function name has no meaning in these properties.
+                if !STYLE_FUNCTIONS.contains(&name.as_str()) {
+                    return None;
+                }
+                out.truncate(start);
+                out.push_str(&name);
+            }
+            _ => (),
+        }
+        out.push(c);
+    }
+    Some(out)
 }
 
 /// Removes everything from `html` that the editor cannot store: scripts, styles, event
@@ -281,6 +335,63 @@ mod tests {
         ] {
             assert_eq!(sanitize_entry_html(html), expected, "{html}");
         }
+    }
+
+    #[test]
+    fn keeps_colors_and_drops_unsupported_css_functions() {
+        for (style, expected) in [
+            ("color:rgba(1, 2, 3, 0.5)", "color:rgb(1, 2, 3, 0.5)"),
+            (
+                "background-color:RGBA(1,2,3,.5);color:red",
+                "background-color:rgb(1, 2, 3, 0.5);color:red",
+            ),
+            (
+                "color:hsla(10, 20%, 30%, 0.5)",
+                "color:hsl(10, 20%, 30%, 0.5)",
+            ),
+            (
+                "color:color-mix(in srgb, rgba(1, 2, 3, 0.5), red)",
+                "color:color-mix(in srgb, rgb(1, 2, 3, 0.5), red)",
+            ),
+            (
+                "font-family:'rgba(x) var(y)'",
+                "font-family:&quot;rgba(x) var(y)&quot;",
+            ),
+            ("color:var(--x);font-size:18px", "font-size:18px"),
+            (
+                "color:rgb(var(--x));font-size:calc(1px + 2px)",
+                "font-size:calc(1px + 2px)",
+            ),
+            ("color:(red);font-size:18px", "font-size:18px"),
+            (
+                "color:\u{e9}rgba(1, 2, 3, 0.5);font-size:18px",
+                "font-size:18px",
+            ),
+        ] {
+            let html = format!("<p style=\"{style}\">a</p>");
+            let clean = sanitize_entry_html(&html);
+            assert_eq!(clean, format!("<p style=\"{expected}\">a</p>"), "{style}");
+            assert_eq!(sanitize_entry_html(&clean), clean, "{style}");
+        }
+        assert_eq!(
+            sanitize_entry_html("<p style=\"color:var(--x)\">a</p>"),
+            "<p>a</p>"
+        );
+    }
+
+    #[test]
+    fn every_supported_css_function_survives_the_css_filter() {
+        for name in STYLE_FUNCTIONS.iter().filter(|name| **name != "url") {
+            let html = format!("<p style=\"color:{name}(1)\">a</p>");
+            assert_eq!(sanitize_entry_html(&html), html);
+        }
+    }
+
+    #[test]
+    fn deeply_nested_css_functions_do_not_panic() {
+        let style = format!("color:{}1{}", "calc(".repeat(200), ")".repeat(200));
+        let clean = sanitize_entry_html(&format!("<p style=\"{style}\">a</p>"));
+        assert!(clean.ends_with(">a</p>"), "{clean}");
     }
 
     #[test]
