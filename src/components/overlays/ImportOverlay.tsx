@@ -175,16 +175,16 @@ export default function ImportOverlay(props: ImportOverlayProps) {
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid="import-overlay"
-            class="w-full max-w-md rounded-lg bg-primary p-6 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 max-w-md w-full rounded-lg p-6 bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             onKeyDown={handleKeyDown}
           >
-            <div class="flex items-center justify-between mb-4">
+            <div class="mb-4 flex items-center justify-between">
               <Dialog.Title class="text-lg font-semibold text-primary">
                 {t('import.title')}
               </Dialog.Title>
               <Dialog.CloseButton
-                class="rounded-md p-1 hover:bg-hover transition-colors"
+                class="rounded-md p-1 transition-colors hover:bg-hover"
                 aria-label={t('import.closeAria')}
                 disabled={importing()}
               >
@@ -192,13 +192,13 @@ export default function ImportOverlay(props: ImportOverlayProps) {
               </Dialog.CloseButton>
             </div>
 
-            <Dialog.Description class="text-sm text-secondary mb-6">
+            <Dialog.Description class="mb-6 text-sm text-secondary">
               {t('import.description')}
             </Dialog.Description>
 
             {/* Format Selection */}
             <div class="mb-4">
-              <label for="format" class="block text-sm font-medium text-secondary mb-2">
+              <label for="format" class="mb-2 block text-sm font-medium text-secondary">
                 {t('import.formatLabel')}
               </label>
               <PluginSelect
@@ -216,17 +216,17 @@ export default function ImportOverlay(props: ImportOverlayProps) {
 
             {/* File Selection */}
             <div class="mb-6">
-              <label class="block text-sm font-medium text-secondary mb-2">
+              <label class="mb-2 block text-sm font-medium text-secondary">
                 {t('import.fileLabel')}
               </label>
               <div class="flex gap-2">
-                <div class="flex-1 px-3 py-2 border border-primary rounded-md bg-tertiary text-sm text-secondary truncate">
+                <div class="flex-1 truncate border rounded-md px-3 py-2 text-sm bg-tertiary text-secondary border-primary">
                   {selectedFile() ? getFileName(selectedFile()) : t('import.noFileSelected')}
                 </div>
                 <button
                   onClick={handleSelectFile}
                   disabled={importing()}
-                  class="px-4 py-2 bg-tertiary text-secondary rounded-md hover:bg-hover transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="rounded-md px-4 py-2 text-sm font-medium transition-colors bg-tertiary text-secondary disabled:cursor-not-allowed disabled:opacity-50 hover:bg-hover"
                 >
                   {t('common.browse')}
                 </button>
@@ -237,17 +237,17 @@ export default function ImportOverlay(props: ImportOverlayProps) {
             <Show when={error()}>
               <div
                 role="alert"
-                class="mb-4 bg-error border border-error rounded-md p-4 flex items-start gap-2"
+                class="mb-4 flex items-start gap-2 border rounded-md p-4 bg-error border-error"
               >
-                <AlertCircle size={20} class="text-error flex-shrink-0 mt-0.5" />
+                <AlertCircle size={20} class="mt-0.5 flex-shrink-0 text-error" />
                 <div class="flex-1">
                   <p class="text-sm font-medium text-error">{t('import.failedTitle')}</p>
-                  <p class="text-sm text-error mt-1">{error()}</p>
+                  <p class="mt-1 text-sm text-error">{error()}</p>
                   <Show when={canSkipPictures()}>
                     <button
                       data-testid="import-skip-pictures-button"
                       onClick={() => void handleImport(true)}
-                      class="mt-3 px-3 py-2 bg-tertiary text-secondary rounded-md hover:bg-hover transition-colors text-sm font-medium"
+                      class="mt-3 rounded-md px-3 py-2 text-sm font-medium transition-colors bg-tertiary text-secondary hover:bg-hover"
                     >
                       {t('jobs.skipPictures')}
                     </button>
@@ -258,12 +258,12 @@ export default function ImportOverlay(props: ImportOverlayProps) {
 
             {/* Success Display */}
             <Show when={result() && !error()}>
-              <div role="status" class="mb-4 bg-success border border-success rounded-md p-4">
-                <div class="flex items-start gap-2 mb-3">
-                  <CheckCircle size={20} class="text-success flex-shrink-0 mt-0.5" />
+              <div role="status" class="mb-4 border rounded-md p-4 bg-success border-success">
+                <div class="mb-3 flex items-start gap-2">
+                  <CheckCircle size={20} class="mt-0.5 flex-shrink-0 text-success" />
                   <p class="text-sm font-medium text-success">{t('import.successTitle')}</p>
                 </div>
-                <div class="space-y-2 text-sm text-success">
+                <div class="text-sm text-success space-y-2">
                   <div class="flex justify-between">
                     <span>{t('import.entriesImported')}</span>
                     <span class="font-semibold">{formatCount(result()!.entries_imported)}</span>
@@ -299,7 +299,7 @@ export default function ImportOverlay(props: ImportOverlayProps) {
             </Show>
 
             <Show when={cancelled()}>
-              <p role="status" class="mb-4 rounded-md bg-tertiary p-4 text-sm text-secondary">
+              <p role="status" class="mb-4 rounded-md p-4 text-sm bg-tertiary text-secondary">
                 {t('jobs.importCancelled')}
               </p>
             </Show>
@@ -317,7 +317,7 @@ export default function ImportOverlay(props: ImportOverlayProps) {
                 data-testid="import-cancel-button"
                 onClick={() => (importing() ? cancelJobByUser() : handleClose())}
                 disabled={importing() && jobState() !== 'running'}
-                class="px-4 py-2 text-sm font-medium text-secondary hover:bg-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                class="rounded-md px-4 py-2 text-sm font-medium transition-colors text-secondary disabled:cursor-not-allowed disabled:opacity-50 hover:bg-hover"
               >
                 {result() ? t('common.close') : t('common.cancel')}
               </button>
@@ -325,7 +325,7 @@ export default function ImportOverlay(props: ImportOverlayProps) {
                 <button
                   onClick={() => void handleImport(false)}
                   disabled={!selectedFile() || importing()}
-                  class="px-4 py-2 interactive-primary rounded-md transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                  class="interactive-primary flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <FileUp size={16} />
                   {t('import.startImport')}

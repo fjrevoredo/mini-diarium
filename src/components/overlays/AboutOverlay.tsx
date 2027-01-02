@@ -41,16 +41,16 @@ export default function AboutOverlay(props: AboutOverlayProps) {
         />
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
-            class="w-full max-w-sm rounded-lg bg-primary p-6 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 max-w-sm w-full rounded-lg p-6 bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
           >
             {/* Title row */}
-            <div class="flex items-center justify-between mb-6">
+            <div class="mb-6 flex items-center justify-between">
               <Dialog.Title class="text-lg font-semibold text-primary">
                 {t('about.title')}
               </Dialog.Title>
               <Dialog.CloseButton
-                class="rounded-md p-1 hover:bg-hover transition-colors"
+                class="rounded-md p-1 transition-colors hover:bg-hover"
                 aria-label={t('about.closeAria')}
               >
                 <X size={20} class="text-tertiary" />
@@ -58,7 +58,7 @@ export default function AboutOverlay(props: AboutOverlayProps) {
             </div>
 
             {/* Logo + name + version */}
-            <div class="flex flex-col items-center gap-3 mb-6">
+            <div class="mb-6 flex flex-col items-center gap-3">
               <img src="/logo-transparent.svg" alt="" class="h-16 w-16 rounded-xl" />
               <div class="text-center">
                 <p class="mb-1 flex justify-center text-primary">
@@ -72,29 +72,29 @@ export default function AboutOverlay(props: AboutOverlayProps) {
             </div>
 
             {/* Description */}
-            <p class="text-sm text-secondary text-center mb-6">{t('about.description')}</p>
+            <p class="mb-6 text-center text-sm text-secondary">{t('about.description')}</p>
 
             {/* Meta */}
-            <div class="space-y-1 text-sm text-secondary border-t border-primary pt-4 mb-4">
+            <div class="mb-4 border-t pt-4 text-sm text-secondary border-primary space-y-1">
               <p>{t('about.license')}</p>
               <p>{t('about.copyright')}</p>
             </div>
 
             {/* GitHub + Documentation links */}
-            <div class="flex flex-col items-center gap-2 mb-6">
+            <div class="mb-6 flex flex-col items-center gap-2">
               <div class="flex justify-center gap-3">
                 <button
                   onClick={() =>
                     openUrlSuppressingFocusLoss('https://github.com/fjrevoredo/mini-diarium')
                   }
-                  class="flex items-center gap-2 rounded-full border border-primary px-4 py-2 text-sm text-secondary hover:bg-hover hover:text-primary transition-colors"
+                  class="flex items-center gap-2 border rounded-full px-4 py-2 text-sm transition-colors text-secondary border-primary hover:bg-hover hover:text-primary"
                 >
                   <GitFork size={15} />
                   {t('about.githubLink')}
                 </button>
                 <button
                   onClick={() => openUrlSuppressingFocusLoss('https://fenmark.app/docs/')}
-                  class="flex items-center gap-2 rounded-full border border-primary px-4 py-2 text-sm text-secondary hover:bg-hover hover:text-primary transition-colors"
+                  class="flex items-center gap-2 border rounded-full px-4 py-2 text-sm transition-colors text-secondary border-primary hover:bg-hover hover:text-primary"
                 >
                   <BookOpen size={15} />
                   {t('about.docsLink')}
@@ -104,14 +104,14 @@ export default function AboutOverlay(props: AboutOverlayProps) {
             </div>
 
             {/* Support Fenmark */}
-            <div class="flex justify-center mb-6">
+            <div class="mb-6 flex justify-center">
               <button
                 onClick={() => {
                   setProjectSupportEntry('about');
                   setIsProjectSupportOpen(true);
                   props.onClose();
                 }}
-                class="flex items-center gap-2 rounded-full border border-primary px-4 py-2 text-sm text-secondary hover:bg-hover hover:text-primary transition-colors"
+                class="flex items-center gap-2 border rounded-full px-4 py-2 text-sm transition-colors text-secondary border-primary hover:bg-hover hover:text-primary"
               >
                 <Heart size={15} class="text-pink-500" />
                 {t('about.supportLink')}
@@ -125,14 +125,14 @@ export default function AboutOverlay(props: AboutOverlayProps) {
                   props.onClose();
                   replayOnboarding();
                 }}
-                class="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-secondary hover:bg-hover hover:text-primary transition-colors"
+                class="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors text-secondary hover:bg-hover hover:text-primary"
               >
                 <Compass size={15} />
                 {t('about.showTour')}
               </button>
               <button
                 onClick={() => props.onClose()}
-                class="rounded-md bg-tertiary px-4 py-2 text-sm font-medium text-secondary hover:bg-hover transition-colors"
+                class="rounded-md px-4 py-2 text-sm font-medium transition-colors bg-tertiary text-secondary hover:bg-hover"
               >
                 {t('common.close')}
               </button>

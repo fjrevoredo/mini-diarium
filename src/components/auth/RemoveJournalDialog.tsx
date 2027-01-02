@@ -100,11 +100,11 @@ export default function RemoveJournalDialog(props: {
           style={{ 'background-color': 'var(--overlay-bg)' }}
         />
         <div class="fixed inset-0 z-50 flex items-center justify-center">
-          <Dialog.Content class="max-h-full overflow-y-auto max-w-md bg-primary text-primary p-6 rounded-lg shadow-lg space-y-4">
+          <Dialog.Content class="max-h-full max-w-md overflow-y-auto rounded-lg p-6 shadow-lg bg-primary text-primary space-y-4">
             <Dialog.Title class="font-semibold">{t('auth.picker.confirmRemoveTitle')}</Dialog.Title>
             <Dialog.Description>{t('auth.picker.confirmRemoveMessage')}</Dialog.Description>
             <Show when={props.removal.hasLocalKey()}>
-              <div role="alert" class="rounded-md bg-error p-3 space-y-2 text-sm text-error">
+              <div role="alert" class="rounded-md p-3 text-sm bg-error text-error space-y-2">
                 <p>{t('auth.picker.localKeyLoss')}</p>
                 <label class="flex items-center gap-2 font-medium">
                   <input
@@ -117,7 +117,7 @@ export default function RemoveJournalDialog(props: {
               </div>
             </Show>
             <Show when={props.removal.places()?.user}>
-              <div class="space-y-1 text-sm">
+              <div class="text-sm space-y-1">
                 <p>{t('auth.picker.userBackupsStay')}</p>
                 <BackupPlace path={props.removal.places()?.user} />
               </div>
@@ -132,7 +132,7 @@ export default function RemoveJournalDialog(props: {
             </label>
             <BackupPlace path={props.removal.places()?.safety} />
             <Show when={props.removal.waiting() > 0}>
-              <div role="alert" class="rounded-md bg-error p-3 space-y-2 text-sm text-error">
+              <div role="alert" class="rounded-md p-3 text-sm bg-error text-error space-y-2">
                 <p>{t('auth.picker.waitingBackups', { count: props.removal.waiting() })}</p>
                 <BackupPlace path={props.removal.places()?.waiting?.path} />
                 <label class="flex items-center gap-2 font-medium">
@@ -151,7 +151,7 @@ export default function RemoveJournalDialog(props: {
               </button>
               <button
                 type="button"
-                class="text-error px-3 py-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                class="px-3 py-2 text-error disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!props.removal.canRemove()}
                 onClick={() => void props.removal.confirm()}
               >

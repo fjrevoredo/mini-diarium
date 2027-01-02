@@ -84,32 +84,32 @@ export function AddKeypairForm(props: AddKeypairFormProps) {
   };
 
   return (
-    <div class="mt-4 pt-4 border-t border-primary">
-      <h4 class="text-xs font-medium text-secondary mb-3">{t('prefs.security.addKeyTitle')}</h4>
+    <div class="mt-4 border-t pt-4 border-primary">
+      <h4 class="mb-3 text-xs font-medium text-secondary">{t('prefs.security.addKeyTitle')}</h4>
 
       <div class="mb-3">
-        <label class="block text-xs font-medium text-secondary mb-1">
+        <label class="mb-1 block text-xs font-medium text-secondary">
           {t('prefs.security.labelLabel')}
         </label>
         <input
           type="text"
           value={addKeypairLabel()}
           onInput={(e) => setAddKeypairLabel(e.currentTarget.value)}
-          class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          class="w-full border rounded-md px-3 py-2 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder={t('prefs.security.labelPlaceholder')}
         />
       </div>
 
       <Show when={hasPasswordSlot()}>
         <div class="mb-3">
-          <label class="block text-xs font-medium text-secondary mb-1">
+          <label class="mb-1 block text-xs font-medium text-secondary">
             {t('prefs.security.currentPasswordLabel')}
           </label>
           <input
             type="password"
             value={addKeypairPassword()}
             onInput={(e) => setAddKeypairPassword(e.currentTarget.value)}
-            class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            class="w-full border rounded-md px-3 py-2 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder={t('prefs.security.currentPasswordPlaceholder')}
           />
         </div>
@@ -125,11 +125,11 @@ export function AddKeypairForm(props: AddKeypairFormProps) {
       <button
         type="button"
         onClick={handleGenerateAndRegisterKeypair}
-        class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+        class="interactive-primary rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
       >
         {t('prefs.security.generateRegister')}
       </button>
-      <p class="mt-2 text-xs text-tertiary leading-relaxed">{t('prefs.security.generateHint')}</p>
+      <p class="mt-2 text-xs leading-relaxed text-tertiary">{t('prefs.security.generateHint')}</p>
     </div>
   );
 }

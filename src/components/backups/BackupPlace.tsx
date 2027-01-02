@@ -7,7 +7,7 @@ export default function BackupPlace(props: { path: string | null | undefined }) 
   return (
     <Show when={props.path}>
       <p class="text-xs text-secondary" data-testid="backup-place">
-        {t('prefs.backups.location')} <span class="break-all select-all">{props.path}</span>
+        {t('prefs.backups.location')} <span class="select-all break-all">{props.path}</span>
       </p>
     </Show>
   );

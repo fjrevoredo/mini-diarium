@@ -61,7 +61,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
       onClick={() => props.onAdd()}
       disabled={props.addDisabled}
       title={props.addTitle}
-      class="px-2 py-0.5 rounded hover:bg-hover text-tertiary disabled:opacity-30"
+      class="rounded px-2 py-0.5 text-tertiary disabled:opacity-30 hover:bg-hover"
       aria-label={props.addTitle ?? t('editor.addEntry')}
     >
       +
@@ -73,7 +73,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
       data-testid="entry-prev-button"
       onClick={() => props.onPrev()}
       disabled={props.index === 0}
-      class="px-2 py-0.5 rounded disabled:opacity-30 hover:bg-hover"
+      class="rounded px-2 py-0.5 disabled:opacity-30 hover:bg-hover"
       aria-label={t('editor.prevEntry')}
     >
       ←
@@ -85,7 +85,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
       data-testid="entry-next-button"
       onClick={() => props.onNext()}
       disabled={props.index === props.total - 1}
-      class="px-2 py-0.5 rounded disabled:opacity-30 hover:bg-hover"
+      class="rounded px-2 py-0.5 disabled:opacity-30 hover:bg-hover"
       aria-label={t('editor.nextEntry')}
     >
       →
@@ -108,7 +108,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
                       aria-current={i === props.index ? 'true' : undefined}
                       aria-label={t('editor.goToEntry', { number: i + 1 })}
                       onClick={() => props.onGoTo?.(i)}
-                      class={`px-1.5 py-0.5 rounded hover:bg-hover ${i === props.index ? 'font-bold text-primary' : 'text-tertiary'}`}
+                      class={`rounded px-1.5 py-0.5 hover:bg-hover ${i === props.index ? 'font-bold text-primary' : 'text-tertiary'}`}
                     >
                       {i + 1}
                     </button>
@@ -124,8 +124,8 @@ export function EntryNavBar(props: EntryNavBarProps) {
     >
       {(host) => (
         <Portal mount={host()}>
-          <div class="border-t border-primary pt-4" inert={props.busy}>
-            <div class="flex items-center gap-1 mb-2 text-sm">
+          <div class="border-t pt-4 border-primary" inert={props.busy}>
+            <div class="mb-2 flex items-center gap-1 text-sm">
               <strong class="mr-auto">{props.date}</strong>
               <Show when={props.total >= 2}>
                 {prevButton()}
@@ -161,7 +161,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
                       </Show>
                     </span>
                     <Show when={title() && excerpt()}>
-                      <span class="block truncate text-xs text-secondary mt-1">{excerpt()}</span>
+                      <span class="mt-1 block truncate text-xs text-secondary">{excerpt()}</span>
                     </Show>
                   </button>
                 );
@@ -187,7 +187,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
             disabled={props.lockDisabled}
             title={props.lockTitle}
             aria-pressed={props.locked ? 'true' : 'false'}
-            class="px-2 py-0.5 rounded hover:bg-hover text-tertiary disabled:opacity-30"
+            class="rounded px-2 py-0.5 text-tertiary disabled:opacity-30 hover:bg-hover"
             aria-label={
               props.lockTitle ?? (props.locked ? t('editor.unlockEntry') : t('editor.lockEntry'))
             }
@@ -202,7 +202,7 @@ export function EntryNavBar(props: EntryNavBarProps) {
             onClick={() => props.onDelete!()}
             disabled={props.deleteDisabled}
             title={props.deleteTitle}
-            class="px-2 py-0.5 rounded hover:bg-hover text-tertiary disabled:opacity-30"
+            class="rounded px-2 py-0.5 text-tertiary disabled:opacity-30 hover:bg-hover"
             aria-label={props.deleteTitle ?? t('editor.deleteEntry')}
           >
             −

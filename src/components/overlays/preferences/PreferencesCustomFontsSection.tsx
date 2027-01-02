@@ -110,14 +110,14 @@ export default function PreferencesCustomFontsSection(props: PreferencesCustomFo
 
   return (
     <div>
-      <h3 class="block text-sm font-medium text-secondary mb-2">
+      <h3 class="mb-2 block text-sm font-medium text-secondary">
         {t('prefs.writing.customFontsLabel')}
       </h3>
-      <p class="text-xs text-tertiary leading-relaxed mb-3">{t('prefs.writing.customFontsHint')}</p>
+      <p class="mb-3 text-xs leading-relaxed text-tertiary">{t('prefs.writing.customFontsHint')}</p>
 
       <For each={customFonts.value() ?? []}>
         {(font) => (
-          <div class="flex items-center justify-between py-2 border-b border-primary last:border-b-0">
+          <div class="flex items-center justify-between border-b py-2 border-primary last:border-b-0">
             <div class="flex flex-col gap-0.5">
               <span class="text-sm text-primary">{font.family}</span>
               {!font.has_bold && (
@@ -133,7 +133,7 @@ export default function PreferencesCustomFontsSection(props: PreferencesCustomFo
               type="button"
               onClick={() => handleDeleteFont(font.family)}
               aria-label={t('prefs.writing.customFontDeleteAriaLabel', { family: font.family })}
-              class="text-xs text-destructive ml-4 shrink-0"
+              class="text-destructive ml-4 shrink-0 text-xs"
             >
               {t('prefs.writing.customFontDeleteButton')}
             </button>
@@ -142,48 +142,48 @@ export default function PreferencesCustomFontsSection(props: PreferencesCustomFo
       </For>
 
       <div class="mt-4 space-y-3">
-        <p class="text-xs text-tertiary leading-relaxed">
+        <p class="text-xs leading-relaxed text-tertiary">
           {t('prefs.writing.customFontBoldPairHint')}
         </p>
 
         <div class="flex items-center gap-2">
-          <span class="text-xs text-secondary w-48 shrink-0">
+          <span class="w-48 shrink-0 text-xs text-secondary">
             {t('prefs.writing.customFontRegularLabel')}
           </span>
           <button
             type="button"
             onClick={pickRegular}
-            class="text-xs px-2 py-1 border border-primary rounded bg-secondary text-primary hover:bg-hover"
+            class="border rounded px-2 py-1 text-xs bg-secondary text-primary border-primary hover:bg-hover"
           >
             {t('prefs.writing.customFontChooseFile')}
           </button>
           {uploadRegularPath() && (
-            <span class="text-xs text-tertiary truncate max-w-[160px]" title={uploadRegularPath()}>
+            <span class="max-w-[160px] truncate text-xs text-tertiary" title={uploadRegularPath()}>
               {uploadRegularPath().split(/[\\/]/).pop()}
             </span>
           )}
         </div>
 
         <div class="flex items-center gap-2">
-          <span class="text-xs text-secondary w-48 shrink-0">
+          <span class="w-48 shrink-0 text-xs text-secondary">
             {t('prefs.writing.customFontBoldLabel')}
           </span>
           <button
             type="button"
             onClick={pickBold}
-            class="text-xs px-2 py-1 border border-primary rounded bg-secondary text-primary hover:bg-hover"
+            class="border rounded px-2 py-1 text-xs bg-secondary text-primary border-primary hover:bg-hover"
           >
             {t('prefs.writing.customFontChooseFile')}
           </button>
           {uploadBoldPath() && (
-            <span class="text-xs text-tertiary truncate max-w-[160px]" title={uploadBoldPath()}>
+            <span class="max-w-[160px] truncate text-xs text-tertiary" title={uploadBoldPath()}>
               {uploadBoldPath().split(/[\\/]/).pop()}
             </span>
           )}
         </div>
 
         <div class="flex items-center gap-2">
-          <label for="custom-font-family-name" class="text-xs text-secondary w-48 shrink-0">
+          <label for="custom-font-family-name" class="w-48 shrink-0 text-xs text-secondary">
             {t('prefs.writing.customFontFamilyLabel')}
           </label>
           <input
@@ -191,7 +191,7 @@ export default function PreferencesCustomFontsSection(props: PreferencesCustomFo
             type="text"
             value={uploadFamily()}
             onInput={(e) => setUploadFamily(e.currentTarget.value)}
-            class="flex-1 px-2 py-1 border border-primary bg-primary text-primary text-xs rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+            class="flex-1 border rounded px-2 py-1 text-xs bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
             data-testid="custom-font-family-input"
           />
         </div>
@@ -206,7 +206,7 @@ export default function PreferencesCustomFontsSection(props: PreferencesCustomFo
           type="button"
           onClick={handleAddFont}
           disabled={isUploading()}
-          class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
           data-testid="custom-font-add-button"
         >
           {t('prefs.writing.customFontAddButton')}

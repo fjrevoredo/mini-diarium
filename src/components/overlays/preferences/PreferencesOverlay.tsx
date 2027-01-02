@@ -95,22 +95,22 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid="preferences-overlay"
-            class="relative w-full max-w-2xl sm:max-w-3xl lg:max-w-4xl rounded-lg bg-primary p-8 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 relative max-w-2xl w-full rounded-lg p-8 bg-primary lg:max-w-4xl sm:max-w-3xl"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             onKeyDown={handleKeyDown}
           >
-            <Dialog.Title class="text-lg font-semibold text-primary mb-6">
+            <Dialog.Title class="mb-6 text-lg font-semibold text-primary">
               {t('prefs.title')}
             </Dialog.Title>
             <Dialog.Description class="sr-only">{t('prefs.srDescription')}</Dialog.Description>
             {/* Main content: sidebar tabs + pane */}
-            <div class="flex flex-row min-h-0 pb-6">
+            <div class="min-h-0 flex flex-row pb-6">
               {/* Tab sidebar */}
               <nav
                 role="tablist"
                 aria-label={t('prefs.sectionsAria')}
                 aria-orientation="vertical"
-                class="w-36 shrink-0 border-r border-primary pr-2 space-y-1"
+                class="w-36 shrink-0 border-r pr-2 border-primary space-y-1"
                 onKeyDown={handleTabListKeyDown}
               >
                 <button
@@ -137,7 +137,7 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                       aria-selected="false"
                       aria-controls="pref-panel-writing"
                       tabindex={-1}
-                      class="w-full text-left px-3 py-2 text-sm font-medium rounded-md text-tertiary cursor-not-allowed select-none opacity-50"
+                      class="w-full cursor-not-allowed select-none rounded-md px-3 py-2 text-left text-sm font-medium opacity-50 text-tertiary"
                     >
                       {t('prefs.tabWriting')}
                     </button>
@@ -168,7 +168,7 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                       aria-selected="false"
                       aria-controls="pref-panel-security"
                       tabindex={-1}
-                      class="w-full text-left px-3 py-2 text-sm font-medium rounded-md text-tertiary cursor-not-allowed select-none opacity-50"
+                      class="w-full cursor-not-allowed select-none rounded-md px-3 py-2 text-left text-sm font-medium opacity-50 text-tertiary"
                     >
                       {t('prefs.tabSecurity')}
                     </button>
@@ -245,7 +245,7 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
                 </Show>
               </nav>
 
-              <div class="flex-1 overflow-y-auto max-h-[55vh] sm:max-h-[65vh] md:max-h-[70vh] lg:max-h-[75vh] px-6">
+              <div class="max-h-[55vh] flex-1 overflow-y-auto px-6 lg:max-h-[75vh] md:max-h-[70vh] sm:max-h-[65vh]">
                 <div hidden={activeTab() !== 'general'}>
                   <PreferencesGeneralTab isOpen={isOpenAccessor} onClose={props.onClose} />
                 </div>
@@ -288,7 +288,7 @@ export default function PreferencesOverlay(props: PreferencesOverlayProps) {
               </div>
             </div>
 
-            <Dialog.CloseButton class="absolute top-5 right-5 rounded-md p-1 text-tertiary hover:bg-hover hover:text-secondary focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500 transition-colors">
+            <Dialog.CloseButton class="absolute right-5 top-5 rounded-md p-1 transition-colors text-tertiary focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset hover:bg-hover hover:text-secondary">
               <span class="sr-only">{t('common.close')}</span>
               <X size={20} />
             </Dialog.CloseButton>

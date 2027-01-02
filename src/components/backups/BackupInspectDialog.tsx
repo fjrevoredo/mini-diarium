@@ -314,20 +314,20 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid="backup-inspect-dialog"
-            class="relative w-full max-w-xl rounded-lg bg-primary p-8 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 relative max-w-xl w-full rounded-lg p-8 bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             onKeyDown={(e: KeyboardEvent) => {
               if (e.key === 'Escape') handleClose();
             }}
           >
-            <Dialog.Title class="text-lg font-semibold text-primary mb-2">
+            <Dialog.Title class="mb-2 text-lg font-semibold text-primary">
               {t('prefs.backups.restoreEntriesTitle')}
             </Dialog.Title>
-            <Dialog.Description class="text-xs text-tertiary mb-4">
+            <Dialog.Description class="mb-4 text-xs text-tertiary">
               {t('prefs.backups.restoreEntriesDescription')}
             </Dialog.Description>
 
-            <div class="-mx-8 -my-1 px-8 py-1 overflow-y-auto max-h-[65vh] space-y-4">
+            <div class="max-h-[65vh] overflow-y-auto px-8 py-1 -mx-8 -my-1 space-y-4">
               <Show when={phase() === 'credential' && props.autoProtected}>
                 {/* Local-only journal: no password, no key file — a single click reaches
                     `SnapshotCredential::AutoKey` on the backend (this device's key). */}
@@ -344,7 +344,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                   onClick={handleOpenAutoProtected}
                   disabled={isOpeningSnapshot()}
                   data-testid="backup-inspect-open-button"
-                  class="w-full rounded-md interactive-primary px-4 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="interactive-primary w-full rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isOpeningSnapshot()
                     ? t('auth.prompt.unlocking')
@@ -357,16 +357,16 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
 
                 <Show when={credentialDiffers()}>
                   <div
-                    class="rounded-md border border-primary bg-tertiary p-3"
+                    class="border rounded-md p-3 bg-tertiary border-primary"
                     data-testid="backup-inspect-credential-differs"
                   >
-                    <p class="text-xs text-secondary leading-relaxed">
+                    <p class="text-xs leading-relaxed text-secondary">
                       {t('prefs.backups.credentialDiffersNotice')}
                     </p>
                   </div>
                 </Show>
 
-                <div class="flex rounded-md border border-primary overflow-hidden" role="group">
+                <div class="flex overflow-hidden border rounded-md border-primary" role="group">
                   <button
                     type="button"
                     onClick={() => setMode('password')}
@@ -403,7 +403,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                       autofocus
                       placeholder={t('auth.prompt.passwordPlaceholder')}
                       autocomplete="current-password"
-                      class="w-full rounded-md border border-primary bg-primary px-4 py-2 text-primary focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
+                      class="w-full border rounded-md px-4 py-2 bg-primary text-primary border-primary focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
                     />
                   </Show>
                   <Show when={mode() === 'keyfile'}>
@@ -412,7 +412,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                         type="text"
                         value={keyFilePath()}
                         readonly
-                        class="flex-1 rounded-md border border-primary px-4 py-2 text-primary bg-tertiary text-sm"
+                        class="flex-1 border rounded-md px-4 py-2 text-sm bg-tertiary text-primary border-primary"
                         placeholder={t('auth.prompt.keyFilePlaceholder')}
                       />
                       <button
@@ -420,7 +420,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                         onClick={handlePickKeyFile}
                         disabled={isOpeningSnapshot()}
                         aria-label={t('auth.prompt.keyFileBrowseAria')}
-                        class="rounded-md border border-primary px-3 py-2 text-sm font-medium text-secondary hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                        class="border rounded-md px-3 py-2 text-sm font-medium text-secondary border-primary disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-hover"
                       >
                         {t('common.browse')}
                       </button>
@@ -437,7 +437,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                     type="submit"
                     disabled={isOpeningSnapshot()}
                     data-testid="backup-inspect-open-button"
-                    class="w-full rounded-md interactive-primary px-4 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="interactive-primary w-full rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isOpeningSnapshot()
                       ? t('auth.prompt.unlocking')
@@ -489,7 +489,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                       type="button"
                       onClick={selectAllMissing}
                       data-testid="backup-inspect-select-all"
-                      class="text-xs text-secondary underline hover:text-primary focus:outline-none"
+                      class="text-xs underline text-secondary focus:outline-none hover:text-primary"
                     >
                       {t('prefs.backups.selectAllMissing')}
                     </button>
@@ -498,7 +498,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                       <For each={entries()}>
                         {(entry) => (
                           <li
-                            class="flex items-start gap-2 rounded-md border border-primary p-2"
+                            class="flex items-start gap-2 border rounded-md p-2 border-primary"
                             data-testid="backup-inspect-entry-item"
                           >
                             <input
@@ -509,14 +509,14 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                               aria-label={entry.title || entry.date}
                               class="mt-1"
                             />
-                            <div class="flex-1 min-w-0">
+                            <div class="min-w-0 flex-1">
                               <div class="flex flex-wrap items-baseline justify-between gap-2">
-                                <span class="text-sm font-medium text-primary truncate">
+                                <span class="truncate text-sm font-medium text-primary">
                                   {entry.title || entry.date}
                                 </span>
                                 <span class="text-xs text-tertiary">{entry.date}</span>
                               </div>
-                              <p class="text-xs text-secondary truncate">{entry.preview}</p>
+                              <p class="truncate text-xs text-secondary">{entry.preview}</p>
                               <span
                                 class={
                                   entry.status === 'present'
@@ -566,7 +566,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
                   onClick={handleRestore}
                   disabled={isRestoring() || selected().size === 0}
                   data-testid="backup-inspect-restore-button"
-                  class="w-full rounded-md interactive-primary px-4 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="interactive-primary w-full rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isRestoring()
                     ? t('prefs.backups.restoringEntries')
@@ -575,7 +575,7 @@ export default function BackupInspectDialog(props: BackupInspectDialogProps) {
               </Show>
             </div>
 
-            <Dialog.CloseButton class="absolute top-5 right-5 rounded-md p-1 text-tertiary hover:bg-hover hover:text-secondary focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500 transition-colors">
+            <Dialog.CloseButton class="absolute right-5 top-5 rounded-md p-1 transition-colors text-tertiary focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset hover:bg-hover hover:text-secondary">
               <span class="sr-only">{t('common.close')}</span>
               <X size={20} />
             </Dialog.CloseButton>

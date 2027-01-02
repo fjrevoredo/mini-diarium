@@ -30,19 +30,19 @@ export default function PanelOverlay(props: PanelOverlayProps) {
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid={props.testId}
-            class="relative w-full max-w-2xl rounded-lg bg-primary p-8 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 relative max-w-2xl w-full rounded-lg p-8 bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             onKeyDown={(e: KeyboardEvent) => {
               if (e.key === 'Escape') props.onClose();
             }}
           >
-            <Dialog.Title class="text-lg font-semibold text-primary mb-4">
+            <Dialog.Title class="mb-4 text-lg font-semibold text-primary">
               {props.title}
             </Dialog.Title>
 
-            <div class="-mx-8 px-8 overflow-y-auto max-h-[65vh]">{props.children}</div>
+            <div class="max-h-[65vh] overflow-y-auto px-8 -mx-8">{props.children}</div>
 
-            <Dialog.CloseButton class="absolute top-5 right-5 rounded-md p-1 text-tertiary hover:bg-hover hover:text-secondary focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500 transition-colors">
+            <Dialog.CloseButton class="absolute right-5 top-5 rounded-md p-1 transition-colors text-tertiary focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset hover:bg-hover hover:text-secondary">
               <span class="sr-only">{t('common.close')}</span>
               <X size={20} />
             </Dialog.CloseButton>

@@ -195,12 +195,12 @@ export default function BackupFolderSection(props: BackupFolderSectionProps) {
           </Show>
         </div>
         <Show when={props.external}>
-          <p class="text-xs text-tertiary leading-relaxed">
+          <p class="text-xs leading-relaxed text-tertiary">
             {t('prefs.backups.folder.visibleNote')}
           </p>
         </Show>
         <Show when={isFlatpak()}>
-          <p class="text-xs text-tertiary leading-relaxed" data-testid="backup-folder-flatpak">
+          <p class="text-xs leading-relaxed text-tertiary" data-testid="backup-folder-flatpak">
             {t('prefs.backups.folder.flatpakHint')}
           </p>
         </Show>
@@ -212,7 +212,7 @@ export default function BackupFolderSection(props: BackupFolderSectionProps) {
         <Show when={notices().length > 0}>
           <div
             role="status"
-            class="rounded-md border border-primary bg-tertiary p-3 space-y-1 text-sm text-primary"
+            class="border rounded-md p-3 text-sm bg-tertiary text-primary border-primary space-y-1"
             data-testid="backup-folder-notices"
           >
             <For each={notices()}>
@@ -232,7 +232,7 @@ export default function BackupFolderSection(props: BackupFolderSectionProps) {
           <div class="space-y-1">
             <Show when={waiting()}>
               <div
-                class="rounded-md border border-primary bg-tertiary p-3 space-y-1"
+                class="border rounded-md p-3 bg-tertiary border-primary space-y-1"
                 data-testid="backup-folder-waiting"
               >
                 <p class="text-sm font-medium text-primary">
@@ -340,7 +340,7 @@ function ChoiceDialog(props: ChoiceDialogProps) {
                 props.onCancel();
               }
             }}
-            class="max-h-full overflow-y-auto max-w-md bg-primary text-primary p-6 rounded-lg shadow-lg space-y-4"
+            class="max-h-full max-w-md overflow-y-auto rounded-lg p-6 shadow-lg bg-primary text-primary space-y-4"
           >
             <Dialog.Title class="font-semibold">{props.title}</Dialog.Title>
             <Dialog.Description class="text-sm">{props.message}</Dialog.Description>
@@ -353,7 +353,7 @@ function ChoiceDialog(props: ChoiceDialogProps) {
                     class={
                       index() === 0
                         ? 'interactive-primary rounded-md px-3 py-2 text-sm'
-                        : 'border border-primary rounded-md px-3 py-2 text-sm hover:bg-hover'
+                        : 'border rounded-md px-3 py-2 text-sm border-primary hover:bg-hover'
                     }
                     data-testid={choice.testId}
                     onClick={() => choice.onSelect()}

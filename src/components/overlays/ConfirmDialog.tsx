@@ -27,17 +27,17 @@ export default function ConfirmDialog() {
         />
         <div class="fixed inset-0 z-50 flex items-center justify-center">
           <Dialog.Content
-            class="w-full max-w-md rounded-lg bg-primary p-6 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 max-w-md w-full rounded-lg p-6 bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             data-testid="confirm-dialog"
             onEscapeKeyDown={(e) => e.preventDefault()}
             onPointerDownOutside={(e) => e.preventDefault()}
           >
-            <Dialog.Title class="text-lg font-semibold text-primary mb-4">
+            <Dialog.Title class="mb-4 text-lg font-semibold text-primary">
               {confirmDialogTitle()}
             </Dialog.Title>
 
-            <Dialog.Description class="text-sm text-secondary mb-6">
+            <Dialog.Description class="mb-6 text-sm text-secondary">
               {confirmDialogMessage()}
             </Dialog.Description>
 
@@ -46,7 +46,7 @@ export default function ConfirmDialog() {
                 type="button"
                 data-testid="confirm-dialog-cancel-button"
                 onClick={() => respondToConfirm(false)}
-                class="px-4 py-2 text-sm font-medium text-secondary bg-primary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                class="border rounded-md px-4 py-2 text-sm font-medium bg-primary text-secondary border-primary focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 hover:bg-hover"
               >
                 {t('common.cancel')}
               </button>
@@ -54,7 +54,7 @@ export default function ConfirmDialog() {
                 type="button"
                 data-testid="confirm-dialog-confirm-button"
                 onClick={() => respondToConfirm(true)}
-                class="px-4 py-2 text-sm font-medium interactive-destructive rounded-md focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+                class="interactive-destructive rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
               >
                 {confirmDialogConfirmLabel() || t('editor.deleteEntry')}
               </button>

@@ -58,7 +58,7 @@ export default function Timeline() {
 
   return (
     <div class="h-full overflow-y-auto px-6 pb-6">
-      <div class="pt-6 mx-auto w-full max-w-3xl xl:max-w-5xl 2xl:max-w-6xl">
+      <div class="mx-auto max-w-3xl w-full pt-6 2xl:max-w-6xl xl:max-w-5xl">
         <h2 class="mb-4 text-xl font-bold text-primary">{t('timeline.title')}</h2>
 
         {/* At lg and up the Sidebar is always visible and shows its own filter banner.
@@ -67,7 +67,7 @@ export default function Timeline() {
           {(tag) => (
             <div
               data-testid="timeline-tag-filter-banner"
-              class="mb-4 flex items-center gap-2 rounded-md border border-primary bg-tertiary px-3 py-1.5 text-xs text-accent lg:hidden"
+              class="text-accent mb-4 flex items-center gap-2 border rounded-md px-3 py-1.5 text-xs bg-tertiary border-primary lg:hidden"
             >
               <span class="flex-1 truncate">
                 {t('tags.filterActiveLabel')} {tag().name}
@@ -87,7 +87,7 @@ export default function Timeline() {
         {/* A failed refresh keeps the last list visible below this message. */}
         <Show when={entries.error()}>
           {(error) => (
-            <div role="alert" class="mb-4 rounded-md bg-error p-3">
+            <div role="alert" class="mb-4 rounded-md p-3 bg-error">
               <p class="text-sm text-error">{mapTauriError(error(), t)}</p>
             </div>
           )}
@@ -113,7 +113,7 @@ export default function Timeline() {
                 </p>
               }
             >
-              <ul class="divide-y divide-primary rounded-lg border border-primary bg-primary shadow-sm">
+              <ul class="divide-primary border rounded-lg shadow-sm bg-primary border-primary divide-y">
                 <For each={visibleEntries()}>
                   {(entry) => (
                     <li class="relative">
@@ -122,7 +122,7 @@ export default function Timeline() {
                       <button
                         type="button"
                         onClick={() => void openEntry(entry)}
-                        class="flex w-full gap-4 px-4 py-3 text-left hover:bg-hover"
+                        class="w-full flex gap-4 px-4 py-3 text-left hover:bg-hover"
                         aria-label={t('timeline.openEntry', {
                           date: formatDate(entry.date, preferences().language),
                         })}
@@ -154,7 +154,7 @@ export default function Timeline() {
                                 type="button"
                                 data-testid="timeline-tag-chip"
                                 onClick={() => handleTagChipClick(tag)}
-                                class={`rounded-full border px-2 py-0.5 transition-colors hover:opacity-75 ${activeTagFilter()?.id === tag.id ? 'bg-tertiary text-accent border-accent' : 'bg-tertiary text-secondary border-primary'}`}
+                                class={`border rounded-full px-2 py-0.5 transition-colors hover:opacity-75 ${activeTagFilter()?.id === tag.id ? 'text-accent border-accent bg-tertiary' : 'bg-tertiary text-secondary border-primary'}`}
                                 title={
                                   activeTagFilter()?.id === tag.id
                                     ? t('tags.clearFilter')

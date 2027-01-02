@@ -23,7 +23,7 @@ export default function PreAuthTools() {
   return (
     <>
       <div
-        class="mt-6 flex justify-center gap-4 border-t border-primary pt-4"
+        class="mt-6 flex justify-center gap-4 border-t pt-4 border-primary"
         role="group"
         aria-label={t('auth.prompt.toolsAria')}
         data-testid="pre-auth-tools"
@@ -32,7 +32,7 @@ export default function PreAuthTools() {
           type="button"
           onClick={() => setIsBackupsOpen(true)}
           data-testid="pre-auth-backups-button"
-          class="text-sm text-tertiary hover:text-secondary underline focus:outline-none"
+          class="text-sm underline text-tertiary focus:outline-none hover:text-secondary"
         >
           {t('auth.prompt.viewBackups')}
         </button>
@@ -40,7 +40,7 @@ export default function PreAuthTools() {
           type="button"
           onClick={() => setIsPluginsOpen(true)}
           data-testid="pre-auth-plugins-button"
-          class="text-sm text-tertiary hover:text-secondary underline focus:outline-none"
+          class="text-sm underline text-tertiary focus:outline-none hover:text-secondary"
         >
           {t('auth.prompt.managePlugins')}
         </button>
@@ -49,7 +49,7 @@ export default function PreAuthTools() {
           type="button"
           onClick={() => setIsFeedbackOpen(true)}
           data-testid="pre-auth-feedback-button"
-          class="text-sm text-tertiary hover:text-secondary underline focus:outline-none"
+          class="text-sm underline text-tertiary focus:outline-none hover:text-secondary"
         >
           {t('auth.prompt.sendFeedback')}
         </button>

@@ -30,22 +30,22 @@ export default function NotificationDetailDialog(props: NotificationDetailDialog
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid="notification-detail-dialog"
-            class="w-full max-w-xl rounded-lg bg-primary p-8 relative data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 relative max-w-xl w-full rounded-lg p-8 bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
           >
             {/* Header */}
-            <div class="flex items-center justify-between mb-4">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="rounded-full bg-tertiary px-2 py-0.5 text-xs font-medium text-secondary shrink-0">
+            <div class="mb-4 flex items-center justify-between">
+              <div class="min-w-0 flex items-center gap-2">
+                <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium bg-tertiary text-secondary">
                   {typeBadgeLabel(t, props.entry.type)}
                 </span>
-                <Dialog.Title class="text-lg font-semibold text-primary truncate">
+                <Dialog.Title class="truncate text-lg font-semibold text-primary">
                   {props.entry.title}
                 </Dialog.Title>
               </div>
               <button
                 onClick={() => props.onClose()}
-                class="rounded-md p-1 hover:bg-hover transition-colors shrink-0"
+                class="shrink-0 rounded-md p-1 transition-colors hover:bg-hover"
                 aria-label={t('notifications.detailCloseAria')}
               >
                 <X size={20} class="text-tertiary" />
@@ -53,20 +53,20 @@ export default function NotificationDetailDialog(props: NotificationDetailDialog
             </div>
 
             {/* Body */}
-            <div class="-mx-8 -my-1 px-8 py-1 overflow-y-auto max-h-[65vh] space-y-4">
+            <div class="max-h-[65vh] overflow-y-auto px-8 py-1 -mx-8 -my-1 space-y-4">
               <div
-                class="text-sm text-secondary [&_a]:text-interactive [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-4 [&_li]:mb-0.5 [&_p]:mb-1 [&_p:last-child]:mb-0 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:text-primary [&_h1]:mb-1 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-primary [&_h2]:mb-1 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-primary [&_h3]:mb-1"
+                class="[&_a]:text-interactive text-sm text-secondary [&_h1]:mb-1 [&_h2]:mb-1 [&_h3]:mb-1 [&_li]:mb-0.5 [&_p:last-child]:mb-0 [&_p]:mb-1 [&_ul]:list-disc [&_ul]:pl-4 [&_h1]:text-base [&_h2]:text-base [&_h3]:text-sm [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_strong]:font-semibold [&_h1]:text-primary [&_h2]:text-primary [&_h3]:text-primary"
                 // eslint-disable-next-line solid/no-innerhtml
                 innerHTML={parseMarkdownToHtml(props.entry.body!)}
               />
             </div>
 
             {/* Footer */}
-            <div class="flex items-center justify-between mt-4 pt-4 border-t border-primary">
+            <div class="mt-4 flex items-center justify-between border-t pt-4 border-primary">
               <Show when={props.entry.linkUrl && props.entry.linkLabel} fallback={<span />}>
                 <button
                   onClick={() => openUrlSuppressingFocusLoss(props.entry.linkUrl!)}
-                  class="flex items-center gap-1 text-xs text-interactive hover:underline"
+                  class="text-interactive flex items-center gap-1 text-xs hover:underline"
                   data-testid="notification-detail-link"
                 >
                   {props.entry.linkLabel}
@@ -75,7 +75,7 @@ export default function NotificationDetailDialog(props: NotificationDetailDialog
               </Show>
               <button
                 onClick={() => props.onClose()}
-                class="rounded-md bg-tertiary px-4 py-2 text-sm font-medium text-secondary hover:bg-hover transition-colors"
+                class="rounded-md px-4 py-2 text-sm font-medium transition-colors bg-tertiary text-secondary hover:bg-hover"
                 data-testid="notification-detail-close-button"
               >
                 {t('common.close')}

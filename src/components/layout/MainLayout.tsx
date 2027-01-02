@@ -119,7 +119,7 @@ export default function MainLayout() {
   };
 
   return (
-    <div class="flex h-full overflow-hidden bg-secondary">
+    <div class="h-full flex overflow-hidden bg-secondary">
       {/* Backdrop that fades out on mount — creates the blur-dissolve unlock animation */}
       <div class="unlock-backdrop" aria-hidden="true" />
 
@@ -131,7 +131,7 @@ export default function MainLayout() {
       />
 
       {/* Main content area */}
-      <div class="flex min-w-0 flex-1 flex-col">
+      <div class="min-w-0 flex flex-1 flex-col">
         {/* Header */}
         <Header showMenu onMenuClick={() => setIsSidebarCollapsed(!isSidebarCollapsed())} />
 

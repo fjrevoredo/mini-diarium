@@ -298,7 +298,7 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
 
   return (
     <div
-      class="writing-panel flex h-full flex-col bg-primary"
+      class="writing-panel h-full flex flex-col bg-primary"
       inert={moves() > 0 || lifecycle.isLoadInFlight()}
     >
       <EntryNavBar
@@ -337,7 +337,7 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
         lockTitle={currentLocked() ? t('editor.unlockEntry') : t('editor.lockEntry')}
       />
       <div class="flex-1 overflow-y-auto px-6 pb-6">
-        <div class="pt-4 mx-auto w-full max-w-3xl flex flex-col min-h-full">
+        <div class="mx-auto max-w-3xl min-h-full w-full flex flex-col pt-4">
           <div class="writing-column flex-1 space-y-4">
             <Show when={!preferences().hideTitles}>
               <TitleEditor
@@ -405,11 +405,11 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
       {/* Import markdown error banner */}
       <Show when={importError()}>
         <div class="px-6 pt-2">
-          <div role="alert" class="rounded-md bg-error p-3 flex items-center justify-between gap-2">
+          <div role="alert" class="flex items-center justify-between gap-2 rounded-md p-3 bg-error">
             <p class="text-sm text-error">{importError()}</p>
             <button
               onClick={() => setImportError(null)}
-              class="text-sm text-error hover:opacity-75 flex-shrink-0"
+              class="flex-shrink-0 text-sm text-error hover:opacity-75"
               aria-label={t('common.close')}
             >
               ×
@@ -420,7 +420,7 @@ export default function EditorPanel(props: { entryHost?: HTMLDivElement } = {}) 
 
       {/* Footer with word count and save status */}
       <div class="px-6">
-        <div class="writing-footer mx-auto w-full max-w-3xl border-t border-primary flex flex-wrap items-center gap-x-5 gap-y-2 py-2">
+        <div class="writing-footer mx-auto max-w-3xl w-full flex flex-wrap items-center gap-x-5 gap-y-2 border-t py-2 border-primary">
           <Show when={pendingEntryId() !== null}>
             <EntryTags
               entryId={pendingEntryId()!}

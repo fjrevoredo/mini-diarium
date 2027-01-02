@@ -178,9 +178,9 @@ export default function PasswordPrompt() {
   };
 
   return (
-    <div class="flex flex-col h-full items-center bg-tertiary px-4 py-6">
-      <div class="my-auto w-full max-w-md">
-        <div class="rounded-lg bg-primary px-8 py-8 shadow-lg">
+    <div class="h-full flex flex-col items-center px-4 py-6 bg-tertiary">
+      <div class="my-auto max-w-md w-full">
+        <div class="rounded-lg px-8 py-8 shadow-lg bg-primary">
           <div class="mb-3 flex justify-center">
             <img src="/logo-transparent.svg" alt="" class="h-16 w-16 rounded-xl" />
           </div>
@@ -206,20 +206,20 @@ export default function PasswordPrompt() {
               type="button"
               onClick={() => goToJournalPicker()}
               disabled={isUnlocking()}
-              class="text-sm text-tertiary hover:text-secondary underline focus:outline-none disabled:opacity-50"
+              class="text-sm underline text-tertiary disabled:opacity-50 focus:outline-none hover:text-secondary"
             >
               {t('auth.prompt.backToJournals')}
             </button>
           </div>
 
           <Show when={lockNotice() === 'save-unconfirmed'}>
-            <output class="block mb-4 rounded-md bg-warning p-3 text-sm text-warning">
+            <output class="mb-4 block rounded-md p-3 text-sm bg-warning text-warning">
               {t('errors.saveUnconfirmed')}
             </output>
           </Show>
 
           <Show when={lockNotice() === 'background-task-failed'}>
-            <output class="block mb-4 rounded-md bg-warning p-3 text-sm text-warning">
+            <output class="mb-4 block rounded-md p-3 text-sm bg-warning text-warning">
               {t('errors.backgroundTaskFailed')}
             </output>
           </Show>
@@ -228,7 +228,7 @@ export default function PasswordPrompt() {
             {(kind) => (
               <output
                 data-testid="interrupted-job-notice"
-                class="block mb-4 rounded-md bg-warning p-3 text-sm text-warning"
+                class="mb-4 block rounded-md p-3 text-sm bg-warning text-warning"
               >
                 {kind() === 'import' ? t('jobs.importInterrupted') : t('jobs.exportInterrupted')}
               </output>
@@ -239,7 +239,7 @@ export default function PasswordPrompt() {
           <Show when={isAutoProtected()}>
             <div class="space-y-4">
               <Show when={error()}>
-                <div role="alert" class="rounded-md bg-error p-3">
+                <div role="alert" class="rounded-md p-3 bg-error">
                   <p class="text-sm text-error">{error()}</p>
                 </div>
               </Show>
@@ -248,7 +248,7 @@ export default function PasswordPrompt() {
                 data-testid="unlock-journal-button"
                 disabled={isUnlocking()}
                 onClick={handleAutoUnlock}
-                class="w-full rounded-md interactive-primary px-4 py-3 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                class="interactive-primary w-full rounded-md px-4 py-3 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
               >
                 {isUnlocking() ? t('auth.prompt.unlocking') : t('auth.prompt.unlockButton')}
               </button>
@@ -258,18 +258,18 @@ export default function PasswordPrompt() {
           {/* Multi-auth combined form — slot-driven */}
           <Show when={requiresAllAuth() && !isAutoProtected()}>
             <Show when={isLoadingSlots()}>
-              <p class="text-sm text-secondary text-center py-4">{t('auth.prompt.unlocking')}</p>
+              <p class="py-4 text-center text-sm text-secondary">{t('auth.prompt.unlocking')}</p>
             </Show>
 
             <Show when={!isLoadingSlots() && multiAuthSlots().length === 0}>
-              <div role="alert" class="rounded-md bg-error p-3">
+              <div role="alert" class="rounded-md p-3 bg-error">
                 <p class="text-sm text-error">{t('auth.prompt.multiAuthLoadError')}</p>
               </div>
             </Show>
 
             <Show when={!isLoadingSlots() && multiAuthSlots().length > 0}>
               <form onSubmit={handleMultiAuthSubmit} class="space-y-6">
-                <p class="text-sm text-secondary text-center">{t('auth.prompt.multiAuthNote')}</p>
+                <p class="text-center text-sm text-secondary">{t('auth.prompt.multiAuthNote')}</p>
 
                 <For each={multiAuthSlots()}>
                   {(slot) => (
@@ -289,7 +289,7 @@ export default function PasswordPrompt() {
                           onInput={(e) => setPassword(e.currentTarget.value)}
                           disabled={isUnlocking()}
                           autofocus
-                          class="w-full rounded-md border border-primary bg-primary px-4 py-2 text-primary focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
+                          class="w-full border rounded-md px-4 py-2 bg-primary text-primary border-primary focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
                           placeholder={t('auth.prompt.passwordPlaceholder')}
                           autocomplete="current-password"
                         />
@@ -304,7 +304,7 @@ export default function PasswordPrompt() {
                             type="text"
                             value={keypairPaths()[slot.id] ?? ''}
                             readonly
-                            class="flex-1 rounded-md border border-primary px-4 py-2 text-primary bg-tertiary text-sm"
+                            class="flex-1 border rounded-md px-4 py-2 text-sm bg-tertiary text-primary border-primary"
                             placeholder={t('auth.prompt.keyFilePlaceholder')}
                           />
                           <button
@@ -312,7 +312,7 @@ export default function PasswordPrompt() {
                             onClick={() => handlePickKeyFileForSlot(slot.id)}
                             disabled={isUnlocking()}
                             aria-label={t('auth.prompt.keyFileBrowseAria')}
-                            class="rounded-md border border-primary px-3 py-2 text-sm font-medium text-secondary hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                            class="border rounded-md px-3 py-2 text-sm font-medium text-secondary border-primary disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-hover"
                           >
                             {t('common.browse')}
                           </button>
@@ -323,7 +323,7 @@ export default function PasswordPrompt() {
                 </For>
 
                 <Show when={error()}>
-                  <div role="alert" class="rounded-md bg-error p-3">
+                  <div role="alert" class="rounded-md p-3 bg-error">
                     <p class="text-sm text-error">{error()}</p>
                   </div>
                 </Show>
@@ -332,7 +332,7 @@ export default function PasswordPrompt() {
                   type="submit"
                   data-testid="unlock-journal-button"
                   disabled={isUnlocking() || !allMultiAuthFilled()}
-                  class="w-full rounded-md interactive-primary px-4 py-3 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="interactive-primary w-full rounded-md px-4 py-3 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
                 >
                   {isUnlocking() ? t('auth.prompt.unlocking') : t('auth.prompt.unlockButton')}
                 </button>
@@ -343,7 +343,7 @@ export default function PasswordPrompt() {
           {/* Password / key-file journal: mode toggle + form */}
           <Show when={!requiresAllAuth() && !isAutoProtected()}>
             <div
-              class="mb-6 flex rounded-md border border-primary overflow-hidden"
+              class="mb-6 flex overflow-hidden border rounded-md border-primary"
               role="group"
               aria-label={t('auth.prompt.unlockMethodAria')}
             >
@@ -394,14 +394,14 @@ export default function PasswordPrompt() {
                     onInput={(e) => setPassword(e.currentTarget.value)}
                     disabled={isUnlocking()}
                     autofocus
-                    class="w-full rounded-md border border-primary bg-primary px-4 py-2 text-primary focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
+                    class="w-full border rounded-md px-4 py-2 bg-primary text-primary border-primary focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
                     placeholder={t('auth.prompt.passwordPlaceholder')}
                     autocomplete="current-password"
                   />
                 </div>
 
                 <Show when={error()}>
-                  <div role="alert" class="rounded-md bg-error p-3">
+                  <div role="alert" class="rounded-md p-3 bg-error">
                     <p class="text-sm text-error">{error()}</p>
                   </div>
                 </Show>
@@ -410,7 +410,7 @@ export default function PasswordPrompt() {
                   type="submit"
                   data-testid="unlock-journal-button"
                   disabled={isUnlocking()}
-                  class="w-full rounded-md interactive-primary px-4 py-3 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="interactive-primary w-full rounded-md px-4 py-3 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
                 >
                   {isUnlocking() ? t('auth.prompt.unlocking') : t('auth.prompt.unlockButton')}
                 </button>
@@ -429,7 +429,7 @@ export default function PasswordPrompt() {
                       type="text"
                       value={keyFilePath()}
                       readonly
-                      class="flex-1 rounded-md border border-primary px-4 py-2 text-primary bg-tertiary text-sm"
+                      class="flex-1 border rounded-md px-4 py-2 text-sm bg-tertiary text-primary border-primary"
                       placeholder={t('auth.prompt.keyFilePlaceholder')}
                     />
                     <button
@@ -437,7 +437,7 @@ export default function PasswordPrompt() {
                       onClick={handlePickKeyFile}
                       disabled={isUnlocking()}
                       aria-label={t('auth.prompt.keyFileBrowseAria')}
-                      class="rounded-md border border-primary px-3 py-2 text-sm font-medium text-secondary hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                      class="border rounded-md px-3 py-2 text-sm font-medium text-secondary border-primary disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-hover"
                     >
                       {t('common.browse')}
                     </button>
@@ -446,7 +446,7 @@ export default function PasswordPrompt() {
                 </div>
 
                 <Show when={error()}>
-                  <div role="alert" class="rounded-md bg-error p-3">
+                  <div role="alert" class="rounded-md p-3 bg-error">
                     <p class="text-sm text-error">{error()}</p>
                   </div>
                 </Show>
@@ -454,7 +454,7 @@ export default function PasswordPrompt() {
                 <button
                   type="submit"
                   disabled={isUnlocking() || !keyFilePath()}
-                  class="w-full rounded-md interactive-primary px-4 py-3 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="interactive-primary w-full rounded-md px-4 py-3 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
                 >
                   {isUnlocking() ? t('auth.prompt.unlocking') : t('auth.prompt.unlockWithKeyFile')}
                 </button>

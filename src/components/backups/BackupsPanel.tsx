@@ -480,7 +480,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                         setDeleteOffer(null);
                       }
                     }}
-                    class="max-h-full overflow-y-auto max-w-md bg-primary text-primary p-6 rounded-lg shadow-lg space-y-4"
+                    class="max-h-full max-w-md overflow-y-auto rounded-lg p-6 shadow-lg bg-primary text-primary space-y-4"
                   >
                     <Dialog.Title class="font-semibold">{t('prefs.backups.off')}</Dialog.Title>
                     <Dialog.Description>
@@ -509,7 +509,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                     >
                       {t('prefs.backups.keep')}
                     </button>
-                    <button type="button" class="text-error px-3 py-1" onClick={clearUser}>
+                    <button type="button" class="px-3 py-1 text-error" onClick={clearUser}>
                       {t('prefs.backups.deleteAll')}
                     </button>
                   </Dialog.Content>
@@ -520,12 +520,12 @@ export default function BackupsPanel(props: BackupsPanelProps) {
         </Show>
         <Show when={!safety && !off()}>
           <div>
-            <p class="text-xs text-tertiary leading-relaxed">
+            <p class="text-xs leading-relaxed text-tertiary">
               {external() ? t('prefs.backups.folder.hint') : t('prefs.backups.hint')}
             </p>
             <Show when={health()}>
               {(state) => (
-                <p class="text-xs text-tertiary leading-relaxed mt-1">
+                <p class="mt-1 text-xs leading-relaxed text-tertiary">
                   {t('prefs.backups.retentionPolicy', {
                     recent: state().recent,
                     dailyDays: state().daily_days,
@@ -540,11 +540,11 @@ export default function BackupsPanel(props: BackupsPanelProps) {
         {/* Local-only journals (UX-7): the backups are real, but they are not portable. */}
         <Show when={!safety && isAutoProtected()}>
           <div
-            class="rounded-md border border-primary bg-tertiary p-3"
+            class="border rounded-md p-3 bg-tertiary border-primary"
             data-testid="backups-local-only-notice"
           >
             <p class="text-sm font-medium text-primary">{t('prefs.backups.localOnlyTitle')}</p>
-            <p class="text-xs text-secondary mt-1 leading-relaxed">
+            <p class="mt-1 text-xs leading-relaxed text-secondary">
               {t('prefs.backups.localOnlyNotice')}
             </p>
           </div>
@@ -569,7 +569,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
 
         {/* Health */}
         <div>
-          <h3 class="text-sm font-medium text-primary mb-2">{t('prefs.backups.statusTitle')}</h3>
+          <h3 class="mb-2 text-sm font-medium text-primary">{t('prefs.backups.statusTitle')}</h3>
           <Show
             when={
               overview()?.[store]?.error && health()?.directory_accessible !== false
@@ -607,7 +607,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
           </Show>
           <Show when={health()}>
             {(state) => (
-              <div class="text-xs text-tertiary mt-1 space-y-0.5">
+              <div class="mt-1 text-xs text-tertiary space-y-0.5">
                 <p>
                   {state().newest_created_at
                     ? t('prefs.backups.lastBackup', {
@@ -640,7 +640,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
               onClick={handleBackUpNow}
               disabled={actionsDisabled() || panelBusy()}
               data-testid="backups-create-button"
-              class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
             >
               {busyAction() === 'backup'
                 ? t('prefs.backups.backingUp')
@@ -651,7 +651,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
             type="button"
             onClick={() => handleReveal(store)}
             data-testid="backups-reveal-button"
-            class="px-4 py-2 text-sm font-medium text-secondary bg-primary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            class="border rounded-md px-4 py-2 text-sm font-medium bg-primary text-secondary border-primary focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 hover:bg-hover"
           >
             {t('prefs.backups.revealFolder')}
           </button>
@@ -681,14 +681,14 @@ export default function BackupsPanel(props: BackupsPanelProps) {
             <ul class="space-y-2" aria-label={t('prefs.backups.listAria')}>
               <For each={snapshots()}>
                 {(snapshot) => (
-                  <li class="rounded-md border border-primary p-3" data-testid="backups-list-item">
+                  <li class="border rounded-md p-3 border-primary" data-testid="backups-list-item">
                     <div class="flex flex-wrap items-baseline justify-between gap-2">
                       <span class="text-sm font-medium text-primary">
                         {formatInstant(snapshot.created_at)}
                       </span>
                       <span class="text-xs text-tertiary">{formatAge(snapshot.created_at)}</span>
                     </div>
-                    <p class="text-xs text-secondary mt-1">
+                    <p class="mt-1 text-xs text-secondary">
                       {describeTrigger(snapshot.trigger, t)}
                       <Show when={!props.reduced}>
                         {' · '}
@@ -706,7 +706,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                     </p>
                     <Show when={!props.reduced && snapshot.entry_date_range}>
                       {(range) => (
-                        <p class="text-xs text-tertiary mt-0.5">
+                        <p class="mt-0.5 text-xs text-tertiary">
                           {t('prefs.backups.dateRange', { from: range()[0], to: range()[1] })}
                         </p>
                       )}
@@ -718,7 +718,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                     >
                       {(hint) => (
                         <p
-                          class="text-xs text-tertiary mt-0.5"
+                          class="mt-0.5 text-xs text-tertiary"
                           data-testid="backups-required-credential"
                         >
                           {hint()}
@@ -729,8 +729,8 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                       <p
                         class={
                           snapshot.damaged
-                            ? 'text-xs text-error mt-0.5'
-                            : 'text-xs text-secondary mt-0.5'
+                            ? 'mt-0.5 text-xs text-error'
+                            : 'mt-0.5 text-xs text-secondary'
                         }
                         data-testid={
                           snapshot.damaged ? 'backups-item-damaged' : 'backups-item-pending'
@@ -741,7 +741,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                           : t('prefs.backups.folder.rowPending')}
                       </p>
                     </Show>
-                    <div class="flex flex-wrap items-center gap-2 mt-2">
+                    <div class="mt-2 flex flex-wrap items-center gap-2">
                       <span
                         class={snapshot.verified ? 'text-xs text-success' : 'text-xs text-tertiary'}
                         title={snapshot.verified ? undefined : t('prefs.backups.unverifiedHint')}
@@ -757,7 +757,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                         type="button"
                         onClick={() => handleVerify(ref(snapshot))}
                         disabled={actionsDisabled() || panelBusy()}
-                        class="px-2 py-1 text-xs font-medium text-secondary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                        class="border rounded-md px-2 py-1 text-xs font-medium text-secondary border-primary disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-hover"
                       >
                         {busyAction() === 'verify' &&
                         busyFile()?.store === store &&
@@ -770,7 +770,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                         onClick={() => handleRestore(snapshot, ref(snapshot))}
                         disabled={actionsDisabled() || panelBusy()}
                         data-testid="backups-restore-button"
-                        class="px-2 py-1 text-xs font-medium text-secondary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                        class="border rounded-md px-2 py-1 text-xs font-medium text-secondary border-primary disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-hover"
                       >
                         {busyAction() === 'restore' &&
                         busyFile()?.store === store &&
@@ -782,7 +782,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                         type="button"
                         onClick={() => handleDelete(ref(snapshot))}
                         disabled={actionsDisabled() || panelBusy()}
-                        class="px-2 py-1 text-xs font-medium text-destructive border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                        class="text-destructive border rounded-md px-2 py-1 text-xs font-medium border-primary disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-hover"
                       >
                         {t('prefs.backups.delete')}
                       </button>
@@ -800,7 +800,7 @@ export default function BackupsPanel(props: BackupsPanelProps) {
                           }}
                           disabled={panelBusy()}
                           data-testid="backups-restore-entries-button"
-                          class="px-2 py-1 text-xs font-medium text-secondary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                          class="border rounded-md px-2 py-1 text-xs font-medium text-secondary border-primary disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-hover"
                         >
                           {t('prefs.backups.restoreEntriesButton')}
                         </button>
