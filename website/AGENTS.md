@@ -275,7 +275,7 @@ HTTP→HTTPS redirect is handled by Coolify, not the local `website/nginx.conf`.
 
 `js/main.js` sends one `POST /count/<button>/<source>` for each click on a download link, and `nginx.conf` writes the time, button and source to `/var/log/fenmark/clicks.log`. No IP address, cookie or identifier goes in that file.
 
-- **Channel addresses:** `/yt`, `/tt`, `/ig`, `/pin` and `/x` open the homepage with `?from=<channel>`. The source is lost when the visitor opens another page, and is then `direct`.
+- **Channel addresses:** `/yt`, `/tt`, `/ig`, `/pin`, `/x` and `/fb` open the homepage with `?from=<channel>`. The source is lost when the visitor opens another page, and is then `direct`.
 - **Names:** the buttons and sources are in both files. `scripts/website-click-count.test.mjs` compares them, and checks that each download link on the homepage has a name.
 - **Storage:** mount a persistent folder at `/var/log/fenmark` in Coolify. Without it, a deploy deletes the counts.
 - **Privacy page:** it describes this count and the server log. Change it before you record anything more.
