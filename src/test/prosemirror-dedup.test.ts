@@ -27,8 +27,13 @@ import { describe, it, expect } from 'vitest';
 // entry in package.json's "overrides" block. A component-level test cannot catch this:
 // Vitest resolves a single hoisted prosemirror-model from node_modules regardless of what
 // bun's own tree looks like, so this walks the installed tree directly instead.
+//
+// A nested copy of prosemirror-view or dompurify is a security risk: it puts an old version with
+// known faults into the app bundle, and Dependabot reads only package-lock.json, where the copy
+// does not exist.
+const SINGLE_COPY_PACKAGES = ['prosemirror-model', 'prosemirror-view', 'dompurify'];
 
-function findProsemirrorModelCopies(root: string): string[] {
+function findPackageCopies(root: string, name: string): string[] {
   const found = new Set<string>();
   const visited = new Set<string>();
 
@@ -62,7 +67,7 @@ function findProsemirrorModelCopies(root: string): string[] {
       else if (kind === 'modules' && entry.name.startsWith('@')) visit(child, 'scope');
       else if (kind === 'modules' && entry.name.startsWith('.')) visit(child, 'store');
       else {
-        if (kind === 'modules' && entry.name === 'prosemirror-model') {
+        if (kind === 'modules' && entry.name === name) {
           found.add(realpathSync(child));
         }
         visit(join(child, 'node_modules'), 'modules');
@@ -74,12 +79,12 @@ function findProsemirrorModelCopies(root: string): string[] {
   return [...found];
 }
 
-describe('prosemirror-model install dedup guard', () => {
+describe('package install dedup guard', () => {
   it('finds distinct nested installs and follows linked packages without looping', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pm-dedup-'));
     try {
       const root = join(dir, 'node_modules');
-      expect(findProsemirrorModelCopies(root)).toEqual([]);
+      expect(findPackageCopies(root, 'prosemirror-model')).toEqual([]);
       const paths = [
         join(root, 'prosemirror-model'),
         join(root, '@scope/pkg/node_modules/prosemirror-model'),
@@ -93,7 +98,7 @@ describe('prosemirror-model install dedup guard', () => {
       symlinkSync(join(dir, 'workspace/node_modules'), join(root, '.store-link'), 'junction');
       const metadata = join(dir, 'metadata');
       writeFileSync(metadata, '');
-      expect(findProsemirrorModelCopies(metadata)).toEqual([]);
+      expect(findPackageCopies(metadata, 'prosemirror-model')).toEqual([]);
       try {
         symlinkSync(metadata, join(root, '.modules.yaml'), 'file');
       } catch (error) {
@@ -105,7 +110,7 @@ describe('prosemirror-model install dedup guard', () => {
       const alias = join(root, 'another/node_modules');
       mkdirSync(alias, { recursive: true });
       symlinkSync(paths[0], join(alias, 'prosemirror-model'), 'junction');
-      expect(findProsemirrorModelCopies(root).sort()).toEqual(
+      expect(findPackageCopies(root, 'prosemirror-model').sort()).toEqual(
         paths.map((path) => realpathSync(path)).sort(),
       );
     } finally {
@@ -113,8 +118,8 @@ describe('prosemirror-model install dedup guard', () => {
     }
   });
 
-  it('resolves to exactly one installed copy', () => {
-    const copies = findProsemirrorModelCopies('node_modules');
+  it.each(SINGLE_COPY_PACKAGES)('resolves %s to exactly one installed copy', (name) => {
+    const copies = findPackageCopies('node_modules', name);
 
     if (copies.length > 1) {
       const versions = copies.map((path) => {
@@ -126,8 +131,8 @@ describe('prosemirror-model install dedup guard', () => {
         }
       });
       throw new Error(
-        `Found ${copies.length} copies of prosemirror-model:\n${versions.join('\n')}\n` +
-          `Add/fix "prosemirror-model" in package.json's "overrides" block, then re-run the sync-lockfiles skill.`,
+        `Found ${copies.length} copies of ${name}:\n${versions.join('\n')}\n` +
+          `Remove the old nested entries from bun.lock, or add/fix "${name}" in package.json's "overrides" block, then re-run the sync-lockfiles skill.`,
       );
     }
 
