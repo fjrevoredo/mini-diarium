@@ -53,6 +53,7 @@
         "happy-dom": "^21.0.1",
         "jsdom": "^31.3.0",
         "prettier": "^3.10.3",
+        "prettier-plugin-unocss": "^1.1.0",
         "typescript": "~6.0.3",
         "typescript-eslint": "^8.75.0",
         "undici": "^8.14.0",
@@ -1548,6 +1549,8 @@
     "prelude-ls": ["prelude-ls@1.2.1", "", {}, "sha512-vkcDPrRZo1QZLbn5RLGPpg/WmIQ65qoWWhcGKf/b5eplkkarX0m9z8ppCat4mlOqUsWpyNuYgO3VRyrYHSzX5g=="],
 
     "prettier": ["prettier@3.10.3", "", { "bin": { "prettier": "bin/prettier.cjs" } }, "sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA=="],
+
+    "prettier-plugin-unocss": ["prettier-plugin-unocss@1.1.0", "", { "dependencies": { "@unocss/config": "^66.13.0", "@unocss/core": "^66.13.0", "unconfig": "^7.5.0" }, "peerDependencies": { "prettier": "^3.0.0" } }, "sha512-c9OgjfjKzl9JvQwI7QogBNQ6Tmy9Iks+FVeEwmainzc+j35+BygQ4Zk64Tdz3n0n53sXCH37KxYonK72WHFf+w=="],
 
     "pretty-format": ["pretty-format@27.5.1", "", { "dependencies": { "ansi-regex": "^5.0.1", "ansi-styles": "^5.0.0", "react-is": "^17.0.1" } }, "sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ=="],
 
