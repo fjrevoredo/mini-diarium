@@ -13,7 +13,7 @@ Read the guide of an area before you change that area:
 - [website/](website/AGENTS.md): generated pages, blog, user docs, SEO
 - [docs/best-practices/](docs/best-practices/README.md): durable rules for frontend, Rust, Tauri, CI and context files
 - [docs/decisions/](docs/decisions/README.md): decision records. Read the matching record before you change auth, settings storage, schema, feature flags, backups, imports or exports, or plugin distribution
-- [docs/todo/TODO.md](docs/todo/TODO.md): backlog
+- [docs/todo/TODO.md](docs/todo/TODO.md): backlog. `Case: MD-CASE-*` names a case in a private archive: read it before you work on the item, if you have access. Never copy its content into this public repository
 
 ## Security Rules
 

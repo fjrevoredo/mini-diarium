@@ -40,6 +40,7 @@ docs/todo/
 - TODO_EXTRA.md items: `## TODO-XXXX-YY: Title` linking back to parent `TODO-XXXX`
 - Completed items in TODO.md: `- [x] **TODO-XXXX: Title** — description`
 - When archived: `- [x] **TODO-XXXX: Title** (YYYY-MM-DD) — description`
+- Case ID: if user feedback led to the item, end the `TODO.md` entry with `Case: MD-CASE-0000`, or `Cases:` and a list. Write only the ID, because the case archive is private and this repository is public
 - IDs are **never reused** — scan `TODO.md` and `TODO_ARCHIVE.md` for the highest ID and increment
 
 ---
@@ -54,8 +55,9 @@ Add a brand-new TODO item to the correct priority section with an auto-assigned 
 2. **Scan** for the highest `TODO-XXXX` ID in both files — the new ID is that number + 1, zero-padded to 4 digits.
 3. **Format** the new item: `- [ ] **TODO-XXXX: Title** — description` (use em-dash `—` between title and description).
 4. **Insert** into the appropriate priority section (High, Medium, Website, or Low), maintaining alphabetical or logical order within the section.
-5. **Do NOT** add IDs to new indented sub-items — they stay as `- [ ] **Title** — description`.
-6. **Update** the plan milestone or status marker if this TODO references a plan file.
+5. **Add the case ID** at the end of the entry if the item comes from user feedback. Use the ID from the task or the archive. Never invent one.
+6. **Do NOT** add IDs to new indented sub-items — they stay as `- [ ] **Title** — description`.
+7. **Update** the plan milestone or status marker if this TODO references a plan file.
 
 ### Example
 
