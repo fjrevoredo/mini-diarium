@@ -52,6 +52,7 @@ Template:
 
 ### Internal
 
+- **Website address for Facebook**: `/fb` opens the homepage and names the channel, like `/yt` and the other channel addresses.
 - **Faster, single-build release pipeline** (TODO-0218): Redesigned the release pipeline to cut controllable median release time by over 5x while keeping builds 100% GitHub-hosted and clean-room.
     - **Split macOS universal build and Thin LTO**: `release.yml` now builds `aarch64-apple-darwin` and `x86_64-apple-darwin` in parallel on `macos-26-intel`, joins them with `lipo` and `tauri bundle --target universal-apple-darwin`, and verifies `lipo -archs` and `codesign --verify --deep --strict` on the mounted DMG. `[profile.release]` uses `lto = "thin"` (and `scripts/benchmark-pair.mjs` no longer forces fat LTO).
     - **One-step promotion on tag push**: Pushing an annotated `vX.Y.Z` tag (carrying `rc_run_id` and all 5 installer SHA-256 digests) triggers `.github/workflows/release-promote.yml`, backed by `scripts/release-promote-verify.mjs`, to publish the exact tested RC installers without rebuilding. Unsigned Windows RC builds upload under `release-artifacts-windows-unsigned` and cannot be promoted.
