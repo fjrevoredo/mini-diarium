@@ -81,13 +81,13 @@ export default function TagManager(props: TagManagerProps) {
     <Dialog open={props.isOpen} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay class="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content class="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-primary bg-secondary p-6 shadow-xl">
+        <Dialog.Content class="fixed left-1/2 top-1/2 z-50 max-w-md w-full border rounded-lg p-6 shadow-xl bg-secondary border-primary -translate-x-1/2 -translate-y-1/2">
           <div class="mb-4 flex items-center justify-between">
             <Dialog.Title class="text-lg font-semibold text-primary">
               {t('tags.tagManager')}
             </Dialog.Title>
             <Dialog.CloseButton
-              class="rounded p-1 text-tertiary hover:text-primary hover:bg-tertiary"
+              class="rounded p-1 text-tertiary hover:bg-tertiary hover:text-primary"
               aria-label={t('common.close')}
             >
               <X size={18} />
@@ -95,16 +95,16 @@ export default function TagManager(props: TagManagerProps) {
           </div>
 
           <Show when={error()}>
-            <p class="mb-3 rounded bg-error px-3 py-2 text-sm text-error">{error()}</p>
+            <p class="mb-3 rounded px-3 py-2 text-sm bg-error text-error">{error()}</p>
           </Show>
 
           <Show
             when={allTags().length > 0}
-            fallback={<p class="text-sm text-tertiary py-4 text-center">{t('tags.noTags')}</p>}
+            fallback={<p class="py-4 text-center text-sm text-tertiary">{t('tags.noTags')}</p>}
           >
             {/* The overlay scrollbar of WebKitGTK takes the clicks in the last 21 px. The negative
                 margin moves it into the padding of the dialog, away from the buttons. */}
-            <ul class="-mr-6 pr-8 divide-y divide-primary max-h-80 overflow-y-auto">
+            <ul class="divide-primary max-h-80 overflow-y-auto pr-8 -mr-6 divide-y">
               <For each={allTags()}>
                 {(tag) => (
                   <li class="flex items-center gap-2 py-2">
@@ -139,7 +139,7 @@ export default function TagManager(props: TagManagerProps) {
                         value={editName()}
                         onInput={(e) => setEditName(e.currentTarget.value)}
                         onKeyDown={(e) => handleRenameKeyDown(e, tag.id)}
-                        class="min-w-0 flex-1 rounded border border-primary bg-primary px-2 py-0.5 text-sm text-primary focus:outline-none focus:border-secondary"
+                        class="min-w-0 flex-1 border rounded px-2 py-0.5 text-sm bg-primary text-primary border-primary focus:outline-none focus:border-secondary"
                         autofocus
                       />
                       <button

@@ -221,7 +221,7 @@ export default function EntryAttachments(props: EntryAttachmentsProps) {
               const Icon = iconFor(attachment.mime_type);
               return (
                 <span
-                  class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 border border-primary bg-tertiary text-secondary"
+                  class="inline-flex items-center gap-1 border rounded-md px-2 py-0.5 bg-tertiary text-secondary border-primary"
                   role="group"
                   aria-label={t('attachments.actionsAria', { name: attachment.name })}
                   data-testid="entry-attachment-chip"

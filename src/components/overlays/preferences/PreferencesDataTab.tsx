@@ -138,10 +138,10 @@ export default function PreferencesDataTab(props: TabProps) {
     >
       {/* Current Path */}
       <div>
-        <label class="block text-sm font-medium text-secondary mb-2">
+        <label class="mb-2 block text-sm font-medium text-secondary">
           {t('prefs.data.currentLocationLabel')}
         </label>
-        <div class="px-3 py-3 bg-tertiary border border-primary rounded-md text-sm text-secondary font-mono break-all">
+        <div class="break-all border rounded-md px-3 py-3 text-sm font-mono bg-tertiary text-secondary border-primary">
           {journalPath() || t('layout.loading')}
         </div>
       </div>
@@ -152,7 +152,7 @@ export default function PreferencesDataTab(props: TabProps) {
           type="button"
           onClick={handleChangeJournalDirectory}
           disabled={isChangingDir()}
-          class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
         >
           {isChangingDir() ? t('prefs.data.moving') : t('prefs.data.changeLocation')}
         </button>
@@ -163,15 +163,15 @@ export default function PreferencesDataTab(props: TabProps) {
       </div>
 
       {/* Reset Journal */}
-      <div class="space-y-2 border-t border-primary pt-4 mt-2">
+      <div class="mt-2 border-t pt-4 border-primary space-y-2">
         <button
           type="button"
           onClick={handleResetJournal}
-          class="px-4 py-2 text-sm font-medium interactive-destructive rounded-md focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+          class="interactive-destructive rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
         >
           {t('prefs.data.resetJournal')}
         </button>
-        <p class="text-xs text-tertiary leading-relaxed">{t('prefs.data.resetJournalHint')}</p>
+        <p class="text-xs leading-relaxed text-tertiary">{t('prefs.data.resetJournalHint')}</p>
       </div>
     </div>
   );

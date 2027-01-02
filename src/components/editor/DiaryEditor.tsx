@@ -533,7 +533,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
 
   return (
     <div
-      class={`writing-surface bg-primary transition-colors duration-150 ${isDragOver() ? 'editor-drag-over' : ''}`}
+      class={`writing-surface transition-colors duration-150 bg-primary ${isDragOver() ? 'editor-drag-over' : ''}`}
       style={{
         '--editor-font-size': `${props.entryMetadata?.fontSize ?? preferences().editorFontSize}px`,
         '--editor-font-family':
@@ -599,7 +599,7 @@ export default function DiaryEditor(props: DiaryEditorProps) {
       <Show when={linkTooltip()}>
         {(tooltip) => (
           <FloatingTooltip x={tooltip().x} y={tooltip().y}>
-            <div class="font-mono text-primary break-all max-w-xs">{tooltip().href}</div>
+            <div class="max-w-xs break-all font-mono text-primary">{tooltip().href}</div>
             <div class="text-tertiary">
               {t('link.tooltipOpen', { shortcut: getLinkOpenShortcutLabel() })}
             </div>
@@ -607,11 +607,11 @@ export default function DiaryEditor(props: DiaryEditorProps) {
         )}
       </Show>
       <Show when={dropHint()}>
-        <div class="mx-4 mb-3 rounded-md border border-primary bg-secondary p-2.5 flex items-start justify-between gap-2">
+        <div class="mx-4 mb-3 flex items-start justify-between gap-2 border rounded-md p-2.5 bg-secondary border-primary">
           <p class="text-xs text-secondary">{t('editor.dropRejectedWebImage')}</p>
           <button
             onClick={() => setDropHint(false)}
-            class="text-xs text-tertiary hover:text-primary flex-shrink-0 leading-none"
+            class="flex-shrink-0 text-xs leading-none text-tertiary hover:text-primary"
             aria-label="Dismiss"
           >
             ×

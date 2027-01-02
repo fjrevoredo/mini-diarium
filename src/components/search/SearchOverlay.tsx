@@ -44,7 +44,7 @@ export default function SearchOverlay() {
         <div class="fixed inset-0 z-50 flex items-start justify-center px-4 pt-24">
           <Dialog.Content
             data-testid="search-overlay"
-            class="w-full max-w-lg rounded-lg bg-primary p-4 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 max-w-lg w-full rounded-lg p-4 bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
           >
             <Dialog.Title class="sr-only">{t('search.title')}</Dialog.Title>

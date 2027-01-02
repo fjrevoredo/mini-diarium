@@ -122,14 +122,14 @@ export default function PreferencesAdvancedTab(props: TabProps) {
     >
       {/* Theme Overrides */}
       <div>
-        <h3 class="text-sm font-medium text-primary mb-3">
+        <h3 class="mb-3 text-sm font-medium text-primary">
           {t('prefs.advanced.themeOverridesTitle')}
         </h3>
-        <p class="text-xs text-tertiary mb-3 leading-relaxed">
+        <p class="mb-3 text-xs leading-relaxed text-tertiary">
           {t('prefs.advanced.themeOverridesHint')}{' '}
           <button
             type="button"
-            class="underline text-xs text-tertiary hover:text-primary focus:outline-none"
+            class="text-xs underline text-tertiary focus:outline-none hover:text-primary"
             onClick={() => openUrlSuppressingFocusLoss('https://fenmark.app/docs/preferences/')}
           >
             {t('prefs.advanced.seeUserGuide')}
@@ -137,29 +137,29 @@ export default function PreferencesAdvancedTab(props: TabProps) {
         </p>
         <textarea
           rows="6"
-          class="w-full text-xs font-mono bg-tertiary text-primary border border-primary rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-y"
+          class="w-full resize-y border rounded-md p-2 text-xs font-mono bg-tertiary text-primary border-primary focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
           value={localOverridesJson()}
           onInput={(e) => handleOverridesInput(e.currentTarget.value)}
           spellcheck={false}
         />
         <Show when={overridesParseError() !== null}>
-          <p class="text-xs text-error mt-1">{overridesParseError()}</p>
+          <p class="mt-1 text-xs text-error">{overridesParseError()}</p>
         </Show>
-        <div class="flex gap-2 mt-2">
+        <div class="mt-2 flex gap-2">
           <button
             type="button"
             onClick={handleResetOverrides}
-            class="px-3 py-1.5 text-sm font-medium interactive-destructive rounded-md focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+            class="interactive-destructive rounded-md px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
           >
             {t('prefs.advanced.resetToDefault')}
           </button>
         </div>
       </div>
-      <div class="border-t border-primary pt-4 mt-4">
-        <h3 class="text-sm font-medium text-primary mb-3">
+      <div class="mt-4 border-t pt-4 border-primary">
+        <h3 class="mb-3 text-sm font-medium text-primary">
           {t('prefs.advanced.diagnosticsTitle')}
         </h3>
-        <p class="text-xs text-tertiary mb-3 leading-relaxed">
+        <p class="mb-3 text-xs leading-relaxed text-tertiary">
           {t('prefs.advanced.diagnosticsHint')}
         </p>
         <div class="space-y-2">
@@ -167,7 +167,7 @@ export default function PreferencesAdvancedTab(props: TabProps) {
             type="button"
             onClick={handleGenerateDebugDump}
             disabled={dumpGenerating()}
-            class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
           >
             {dumpGenerating() ? t('prefs.advanced.generating') : t('prefs.advanced.generateDump')}
           </button>
@@ -179,11 +179,11 @@ export default function PreferencesAdvancedTab(props: TabProps) {
           </Show>
         </div>
       </div>
-      <div class="border-t border-primary pt-4 mt-4">
-        <h3 class="text-sm font-medium text-primary mb-3">
+      <div class="mt-4 border-t pt-4 border-primary">
+        <h3 class="mb-3 text-sm font-medium text-primary">
           {t('prefs.advanced.recalculateTitle')}
         </h3>
-        <p class="text-xs text-tertiary mb-3 leading-relaxed">
+        <p class="mb-3 text-xs leading-relaxed text-tertiary">
           {t('prefs.advanced.recalculateHint')}
         </p>
         <div class="space-y-2">
@@ -191,7 +191,7 @@ export default function PreferencesAdvancedTab(props: TabProps) {
             type="button"
             onClick={handleRecalculateWordCounts}
             disabled={recalcRunning()}
-            class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
           >
             {recalcRunning()
               ? t('prefs.advanced.recalculating')
@@ -221,18 +221,18 @@ export default function PreferencesAdvancedTab(props: TabProps) {
           </Show>
         </div>
       </div>
-      <div class="border-t border-primary pt-4 mt-4">
+      <div class="mt-4 border-t pt-4 border-primary">
         <PreferencesCustomFontsSection />
       </div>
       {/* Experimental features — rendered from the FEATURE_FLAGS registry, and hidden
           entirely while that registry is empty (the state since `inAppMenu` graduated
           in TODO-0065) so users never see an empty group. */}
       <Show when={FEATURE_FLAGS.length > 0}>
-        <div class="border-t border-primary pt-4 mt-4">
-          <h3 class="text-sm font-medium text-primary mb-3">
+        <div class="mt-4 border-t pt-4 border-primary">
+          <h3 class="mb-3 text-sm font-medium text-primary">
             {t('prefs.advanced.experimentalTitle')}
           </h3>
-          <p class="text-xs text-tertiary mb-3 leading-relaxed">
+          <p class="mb-3 text-xs leading-relaxed text-tertiary">
             {t('prefs.advanced.experimentalHint')}
           </p>
           <div class="space-y-2">
@@ -243,7 +243,7 @@ export default function PreferencesAdvancedTab(props: TabProps) {
                     type="checkbox"
                     checked={isFeatureEnabled(def.flag)}
                     onChange={(e) => setFeatureFlag(def.flag, e.currentTarget.checked)}
-                    class="h-4 w-4 rounded border-primary text-blue-600 focus:ring-blue-500"
+                    class="h-4 w-4 rounded text-blue-600 border-primary focus:ring-blue-500"
                   />
                   <span class="text-sm text-secondary">{t(def.labelKey)}</span>
                 </label>

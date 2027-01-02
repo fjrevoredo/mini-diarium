@@ -142,7 +142,7 @@ export default function ImagePickerOverlay(props: ImagePickerOverlayProps) {
   );
 
   const libraryPanel = () => (
-    <section class="min-h-[18rem] min-w-0 rounded-md border border-primary p-3 sm:min-h-[24rem] lg:min-h-0 lg:overflow-y-auto">
+    <section class="min-h-[18rem] min-w-0 border rounded-md p-3 border-primary lg:min-h-0 sm:min-h-[24rem] lg:overflow-y-auto">
       <ImagePickerGrid
         hasMore={hasMore()}
         inserting={inserting()}
@@ -159,7 +159,7 @@ export default function ImagePickerOverlay(props: ImagePickerOverlayProps) {
   );
 
   const previewPanel = () => (
-    <aside class="min-w-0 rounded-md border border-primary p-3 lg:overflow-y-auto">
+    <aside class="min-w-0 border rounded-md p-3 border-primary lg:overflow-y-auto">
       <ImagePickerPreview image={selectedImage()} t={t} />
     </aside>
   );
@@ -173,21 +173,21 @@ export default function ImagePickerOverlay(props: ImagePickerOverlayProps) {
         />
         <div class="fixed inset-0 z-50 flex items-stretch justify-center p-0 sm:items-center sm:p-4">
           <Dialog.Content
-            class="flex h-full w-full flex-col overflow-hidden bg-primary p-4 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 sm:max-h-[calc(100dvh-2rem)] sm:max-w-6xl sm:rounded-lg sm:p-6"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 h-full w-full flex flex-col overflow-hidden p-4 bg-primary sm:max-h-[calc(100dvh-2rem)] sm:max-w-6xl sm:rounded-lg sm:p-6"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             onKeyDown={handleKeyDown}
           >
-            <div class="flex items-start justify-between gap-4 mb-4">
+            <div class="mb-4 flex items-start justify-between gap-4">
               <div>
                 <Dialog.Title class="text-lg font-semibold text-primary">
                   {t('editor.imagePicker.title')}
                 </Dialog.Title>
-                <Dialog.Description class="text-sm text-secondary mt-1">
+                <Dialog.Description class="mt-1 text-sm text-secondary">
                   {t('editor.imagePicker.description')}
                 </Dialog.Description>
               </div>
               <Dialog.CloseButton
-                class="rounded-md p-1 hover:bg-hover transition-colors disabled:opacity-60"
+                class="rounded-md p-1 transition-colors disabled:opacity-60 hover:bg-hover"
                 aria-label={t('common.close')}
                 disabled={inserting()}
               >
@@ -195,14 +195,14 @@ export default function ImagePickerOverlay(props: ImagePickerOverlayProps) {
               </Dialog.CloseButton>
             </div>
 
-            <div class="flex flex-col gap-3 mb-4 sm:flex-row sm:items-end sm:justify-between">
+            <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <label class="flex flex-col gap-1 text-sm text-secondary">
                   <span>{t('editor.imagePicker.sortLabel')}</span>
                   <select
                     value={sort()}
                     onChange={(event) => setSort(event.currentTarget.value as ImageSummarySort)}
-                    class="min-w-40 rounded-md border border-primary bg-primary px-3 py-2 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    class="min-w-40 border rounded-md px-3 py-2 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="newest">{t('editor.imagePicker.sortNewest')}</option>
                     <option value="oldest">{t('editor.imagePicker.sortOldest')}</option>
@@ -216,7 +216,7 @@ export default function ImagePickerOverlay(props: ImagePickerOverlayProps) {
                     type="month"
                     value={month()}
                     onInput={(event) => setMonth(event.currentTarget.value)}
-                    class="min-w-40 rounded-md border border-primary bg-primary px-3 py-2 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    class="min-w-40 border rounded-md px-3 py-2 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </label>
               </div>
@@ -224,7 +224,7 @@ export default function ImagePickerOverlay(props: ImagePickerOverlayProps) {
 
             <Show when={loadError() || insertError()}>
               <div
-                class="mb-4 rounded-md border border-error bg-error px-3 py-2 text-sm text-error"
+                class="mb-4 border rounded-md px-3 py-2 text-sm bg-error border-error text-error"
                 role="alert"
               >
                 {loadError() ?? insertError()}
@@ -235,17 +235,17 @@ export default function ImagePickerOverlay(props: ImagePickerOverlayProps) {
               when={isDesktopLayout()}
               fallback={
                 <>
-                  <div class="mb-4 grid grid-cols-2 gap-2">
+                  <div class="grid grid-cols-2 mb-4 gap-2">
                     <button
                       type="button"
-                      class={`rounded-md border px-3 py-2 text-sm font-medium transition-colors ${mobilePanel() === 'library' ? 'border-blue-500 bg-secondary text-primary' : 'border-primary text-secondary hover:bg-hover'}`}
+                      class={`border rounded-md px-3 py-2 text-sm font-medium transition-colors ${mobilePanel() === 'library' ? 'border-blue-500 bg-secondary text-primary' : 'text-secondary border-primary hover:bg-hover'}`}
                       onClick={() => setMobilePanel('library')}
                     >
                       {t('editor.imagePicker.libraryTab')}
                     </button>
                     <button
                       type="button"
-                      class={`rounded-md border px-3 py-2 text-sm font-medium transition-colors disabled:opacity-60 ${mobilePanel() === 'preview' ? 'border-blue-500 bg-secondary text-primary' : 'border-primary text-secondary hover:bg-hover'}`}
+                      class={`border rounded-md px-3 py-2 text-sm font-medium transition-colors disabled:opacity-60 ${mobilePanel() === 'preview' ? 'border-blue-500 bg-secondary text-primary' : 'text-secondary border-primary hover:bg-hover'}`}
                       onClick={() => setMobilePanel('preview')}
                       disabled={selectedId() === null && items().length === 0}
                     >
@@ -253,7 +253,7 @@ export default function ImagePickerOverlay(props: ImagePickerOverlayProps) {
                     </button>
                   </div>
 
-                  <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                  <div class="min-h-0 flex flex-1 flex-col overflow-y-auto">
                     <Show when={mobilePanel() === 'library'} fallback={previewPanel()}>
                       {libraryPanel()}
                     </Show>
@@ -267,16 +267,16 @@ export default function ImagePickerOverlay(props: ImagePickerOverlayProps) {
               </div>
             </Show>
 
-            <div class="mt-4 flex shrink-0 items-center justify-end gap-3 border-t border-primary pt-4">
+            <div class="mt-4 flex shrink-0 items-center justify-end gap-3 border-t pt-4 border-primary">
               <Dialog.CloseButton
-                class="rounded-md border border-primary px-3 py-2 text-sm text-primary hover:bg-hover disabled:opacity-60"
+                class="border rounded-md px-3 py-2 text-sm text-primary border-primary disabled:opacity-60 hover:bg-hover"
                 disabled={inserting()}
               >
                 {t('common.close')}
               </Dialog.CloseButton>
               <button
                 type="button"
-                class="inline-flex items-center gap-2 rounded-md bg-secondary px-3 py-2 text-sm font-medium text-primary hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60"
+                class="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium bg-secondary text-primary disabled:cursor-not-allowed disabled:opacity-60 hover:bg-hover"
                 onClick={() => void handleInsert()}
                 disabled={selectedId() === null || inserting()}
               >

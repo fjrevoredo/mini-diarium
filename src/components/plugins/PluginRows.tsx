@@ -30,9 +30,9 @@ export function PluginRow(props: PluginRowProps) {
   return (
     <li class={rowClass} data-testid="plugins-item">
       <div class="min-w-0 space-y-1">
-        <p class="text-sm font-medium text-primary break-words">
+        <p class="break-words text-sm font-medium text-primary">
           {visibleText(props.plugin.name)}{' '}
-          <span class="rounded bg-tertiary px-1.5 py-0.5 text-xs font-normal text-secondary">
+          <span class="rounded px-1.5 py-0.5 text-xs font-normal bg-tertiary text-secondary">
             {props.plugin.type === 'export' ? t('plugins.typeExport') : t('plugins.typeImport')}
           </span>
         </p>
@@ -68,10 +68,10 @@ export function FailureRow(props: FailureRowProps) {
   return (
     <li class={rowClass} data-testid="plugins-failure">
       <div class="min-w-0 space-y-1">
-        <p class="text-sm font-medium text-primary break-words">
+        <p class="break-words text-sm font-medium text-primary">
           {visibleText(props.failure.file_name)}
         </p>
-        <p class="text-xs text-error break-words">
+        <p class="break-words text-xs text-error">
           {describePluginFailure(props.failure.reason, t)}
         </p>
       </div>
@@ -89,7 +89,7 @@ function RemoveButton(props: { name: string; disabled?: boolean; onRemove: () =>
   return (
     <button
       type="button"
-      class="shrink-0 text-sm text-destructive hover:underline focus:outline-none focus:ring-2 focus:ring-red-500 aria-[disabled=true]:opacity-50 aria-[disabled=true]:cursor-not-allowed"
+      class="text-destructive shrink-0 text-sm aria-[disabled=true]:cursor-not-allowed hover:underline aria-[disabled=true]:opacity-50 focus:outline-none focus:ring-2 focus:ring-red-500"
       aria-label={t('plugins.removeAria', { name: visibleText(props.name) })}
       aria-disabled={props.disabled ? 'true' : undefined}
       onClick={() => props.onRemove()}

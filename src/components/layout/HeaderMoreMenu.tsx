@@ -26,7 +26,7 @@ export default function HeaderMoreMenu() {
       <DropdownMenu.Trigger
         data-testid="header-more-menu-trigger"
         data-tour-target="import"
-        class="rounded p-2 hover:bg-hover text-tertiary transition-colors"
+        class="rounded p-2 transition-colors text-tertiary hover:bg-hover"
         aria-label={t('layout.header.moreOptions')}
       >
         <EllipsisVertical size={20} />
@@ -35,12 +35,12 @@ export default function HeaderMoreMenu() {
         <DropdownMenu.Content
           data-testid="header-more-menu-content"
           ref={keepFocusOutside}
-          class="z-50 min-w-[10rem] rounded-lg bg-primary p-1 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+          class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 z-50 min-w-[10rem] rounded-lg p-1 bg-primary"
           style={{ 'box-shadow': 'var(--shadow-lg)' }}
         >
           <DropdownMenu.Item
             data-testid="header-more-menu-preferences-item"
-            class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-primary hover:bg-hover cursor-pointer outline-none"
+            class="w-full flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-left text-sm outline-none text-primary hover:bg-hover"
             onSelect={() => setIsPreferencesOpen(true)}
           >
             <Settings size={16} />
@@ -48,7 +48,7 @@ export default function HeaderMoreMenu() {
           </DropdownMenu.Item>
           <DropdownMenu.Item
             data-testid="header-more-menu-statistics-item"
-            class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-primary hover:bg-hover cursor-pointer outline-none"
+            class="w-full flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-left text-sm outline-none text-primary hover:bg-hover"
             onSelect={() => setIsStatsOpen(true)}
           >
             <ChartColumn size={16} />
@@ -56,7 +56,7 @@ export default function HeaderMoreMenu() {
           </DropdownMenu.Item>
           <DropdownMenu.Item
             data-testid="header-more-menu-import-item"
-            class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-primary hover:bg-hover cursor-pointer outline-none"
+            class="w-full flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-left text-sm outline-none text-primary hover:bg-hover"
             onSelect={() => setIsImportOpen(true)}
           >
             <FileUp size={16} />
@@ -64,7 +64,7 @@ export default function HeaderMoreMenu() {
           </DropdownMenu.Item>
           <DropdownMenu.Item
             data-testid="header-more-menu-export-item"
-            class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-primary hover:bg-hover cursor-pointer outline-none"
+            class="w-full flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-left text-sm outline-none text-primary hover:bg-hover"
             onSelect={() => setIsExportOpen(true)}
           >
             <FileDown size={16} />
@@ -72,7 +72,7 @@ export default function HeaderMoreMenu() {
           </DropdownMenu.Item>
           <DropdownMenu.Item
             data-testid="header-more-menu-feedback-item"
-            class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-primary hover:bg-hover cursor-pointer outline-none"
+            class="w-full flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-left text-sm outline-none text-primary hover:bg-hover"
             onSelect={() => setIsFeedbackOpen(true)}
           >
             <MessageSquare size={16} />

@@ -169,7 +169,7 @@ export default function PluginsPanel(props: { isVisible: Accessor<boolean> }) {
         <div class="flex flex-wrap gap-2">
           <button
             type="button"
-            class="px-3 py-1.5 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 aria-[disabled=true]:opacity-50 aria-[disabled=true]:cursor-not-allowed"
+            class="interactive-primary rounded-md px-3 py-1.5 text-sm font-medium aria-[disabled=true]:cursor-not-allowed aria-[disabled=true]:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
             aria-disabled={busy() ? 'true' : undefined}
             onClick={() => void handleSelectFile()}
             data-testid="plugins-install"
@@ -211,12 +211,12 @@ export default function PluginsPanel(props: { isVisible: Accessor<boolean> }) {
           </p>
         </Show>
         <Show when={error()}>
-          <p class="text-xs text-error break-words" role="alert" data-testid="plugins-error">
+          <p class="break-words text-xs text-error" role="alert" data-testid="plugins-error">
             {error()}
           </p>
         </Show>
         <Show when={notice()}>
-          <p class="text-xs text-success break-words" role="status" data-testid="plugins-notice">
+          <p class="break-words text-xs text-success" role="status" data-testid="plugins-notice">
             {notice()}
           </p>
         </Show>
@@ -225,7 +225,7 @@ export default function PluginsPanel(props: { isVisible: Accessor<boolean> }) {
       <Show when={overview()}>
         <Show when={failures().length > 0}>
           <section>
-            <h3 class="text-sm font-medium text-primary mb-3">{t('plugins.failedTitle')}</h3>
+            <h3 class="mb-3 text-sm font-medium text-primary">{t('plugins.failedTitle')}</h3>
             <ul class="space-y-2">
               <For each={failures()}>
                 {(failure) => (
@@ -240,7 +240,7 @@ export default function PluginsPanel(props: { isVisible: Accessor<boolean> }) {
           </section>
         </Show>
         <section>
-          <h3 class="text-sm font-medium text-primary mb-3">{t('plugins.installedTitle')}</h3>
+          <h3 class="mb-3 text-sm font-medium text-primary">{t('plugins.installedTitle')}</h3>
           <Show
             when={installed().length > 0}
             fallback={<p class="text-sm text-secondary">{t('plugins.noneInstalled')}</p>}
@@ -259,7 +259,7 @@ export default function PluginsPanel(props: { isVisible: Accessor<boolean> }) {
           </Show>
         </section>
         <section>
-          <h3 class="text-sm font-medium text-primary mb-3">{t('plugins.builtInTitle')}</h3>
+          <h3 class="mb-3 text-sm font-medium text-primary">{t('plugins.builtInTitle')}</h3>
           <ul class="space-y-2">
             <For each={builtIn()}>{(plugin) => <PluginRow plugin={plugin} />}</For>
           </ul>

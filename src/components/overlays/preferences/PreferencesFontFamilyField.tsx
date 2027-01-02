@@ -19,7 +19,7 @@ export default function PreferencesFontFamilyField(props: PreferencesFontFamilyF
 
   return (
     <div>
-      <label for="editor-font-family" class="block text-sm font-medium text-secondary mb-2">
+      <label for="editor-font-family" class="mb-2 block text-sm font-medium text-secondary">
         {t('prefs.writing.fontFamilyLabel')}
       </label>
       <select
@@ -27,7 +27,7 @@ export default function PreferencesFontFamilyField(props: PreferencesFontFamilyF
         data-testid="editor-font-family-select"
         onChange={(e) => props.onChange(e.currentTarget.value)}
         disabled={bundledFonts.loading() || customFonts.loading()}
-        class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+        class="w-full border rounded-md px-3 py-2 bg-primary text-primary border-primary focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
       >
         <option value="" selected={props.value === ''}>
           {t('prefs.writing.fontFamilySystemDefault')}
@@ -51,8 +51,8 @@ export default function PreferencesFontFamilyField(props: PreferencesFontFamilyF
           </optgroup>
         </Show>
       </select>
-      <p class="mt-1 text-xs text-tertiary leading-relaxed">{t('prefs.writing.fontFamilyHint')}</p>
-      <p class="mt-1 text-xs text-tertiary leading-relaxed">
+      <p class="mt-1 text-xs leading-relaxed text-tertiary">{t('prefs.writing.fontFamilyHint')}</p>
+      <p class="mt-1 text-xs leading-relaxed text-tertiary">
         {t('prefs.writing.fontFamilyCustomFontsNote')}
       </p>
     </div>

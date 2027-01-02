@@ -66,7 +66,7 @@ export default function SearchResults() {
       <Show
         when={!isSearching() && meetsMinQueryLength(searchQuery()) && searchResults().length === 0}
       >
-        <div class="rounded-md bg-warning p-4 text-sm text-warning">
+        <div class="rounded-md p-4 text-sm bg-warning text-warning">
           {t('search.noResults', { query: searchQuery() })}
         </div>
       </Show>
@@ -116,7 +116,7 @@ export default function SearchResults() {
                       {/* Safe: snippet comes from our own backend search with controlled <mark>
                           tags and HTML-escaped surrounding text (see escape_html in search.rs). */}
                       <div
-                        class="mt-2 text-sm text-secondary search-snippet"
+                        class="search-snippet mt-2 text-sm text-secondary"
                         // eslint-disable-next-line solid/no-innerhtml
                         innerHTML={result.snippet}
                       />

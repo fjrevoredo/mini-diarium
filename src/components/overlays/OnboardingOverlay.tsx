@@ -202,13 +202,13 @@ export default function OnboardingTour() {
           when={spotlightRect() !== null}
           fallback={
             <div
-              class="fixed inset-0 z-50 pointer-events-none"
+              class="pointer-events-none fixed inset-0 z-50"
               style={{ 'background-color': 'var(--tour-overlay-bg)' }}
             />
           }
         >
           <div
-            class="fixed z-50 pointer-events-none"
+            class="pointer-events-none fixed z-50"
             style={{
               top: `${spotlightRect()!.top}px`,
               left: `${spotlightRect()!.left}px`,
@@ -223,7 +223,7 @@ export default function OnboardingTour() {
 
         {/* Card — positioned via inline top/left */}
         <div
-          class="fixed z-50 w-80 rounded-lg bg-primary p-5"
+          class="fixed z-50 w-80 rounded-lg p-5 bg-primary"
           style={{
             top: `${cardPos().top}px`,
             left: `${cardPos().left}px`,
@@ -233,23 +233,23 @@ export default function OnboardingTour() {
           <Show when={spotlightRect() !== null}>
             <Arrow side={cardPos().arrowSide} percent={cardPos().arrowPercent} />
           </Show>
-          <div class="flex items-center justify-between mb-3">
+          <div class="mb-3 flex items-center justify-between">
             <span class="text-xs font-medium text-tertiary">
               {onboardingStep() + 1} / {total}
             </span>
             <button
               onClick={minimizeOnboarding}
-              class="rounded p-1 hover:bg-hover transition-colors"
+              class="rounded p-1 transition-colors hover:bg-hover"
               aria-label={t('onboarding.minimize')}
             >
               <Minimize2 size={14} class="text-tertiary" />
             </button>
           </div>
-          <p class="text-sm font-semibold text-primary mb-1">{t(step().titleKey)}</p>
-          <p class="text-sm text-secondary mb-3">{t(step().bodyKey)}</p>
+          <p class="mb-1 text-sm font-semibold text-primary">{t(step().titleKey)}</p>
+          <p class="mb-3 text-sm text-secondary">{t(step().bodyKey)}</p>
           <button
             onClick={() => step().onAction()}
-            class="text-xs font-medium text-interactive hover:underline mb-4 block"
+            class="text-interactive mb-4 block text-xs font-medium hover:underline"
           >
             {t(step().actionKey)}
           </button>
@@ -257,14 +257,14 @@ export default function OnboardingTour() {
             <button
               onClick={prevStep}
               disabled={onboardingStep() === 0}
-              class="text-xs text-secondary hover:text-primary disabled:opacity-40 transition-colors"
+              class="text-xs transition-colors text-secondary disabled:opacity-40 hover:text-primary"
             >
               {t('onboarding.back')}
             </button>
             <button
               data-testid="onboarding-next-btn"
               onClick={() => nextStep(total)}
-              class="rounded-md interactive-primary px-3 py-1.5 text-xs font-medium"
+              class="interactive-primary rounded-md px-3 py-1.5 text-xs font-medium"
             >
               {isLast() ? t('onboarding.done') : t('onboarding.next')}
             </button>
@@ -277,24 +277,24 @@ export default function OnboardingTour() {
         <div class="fixed bottom-4 right-4 z-50">
           <Show when={popoverOpen()}>
             <div
-              class="absolute bottom-14 right-0 w-64 rounded-lg bg-primary p-4"
+              class="absolute bottom-14 right-0 w-64 rounded-lg p-4 bg-primary"
               style={{ 'box-shadow': 'var(--shadow-lg)' }}
             >
-              <p class="text-sm font-semibold text-primary mb-1">{t('onboarding.title')}</p>
-              <p class="text-xs text-secondary mb-3">{t('onboarding.popoverHint')}</p>
+              <p class="mb-1 text-sm font-semibold text-primary">{t('onboarding.title')}</p>
+              <p class="mb-3 text-xs text-secondary">{t('onboarding.popoverHint')}</p>
               <div class="flex gap-2">
                 <button
                   onClick={() => {
                     setPopoverOpen(false);
                     expandOnboarding();
                   }}
-                  class="flex-1 rounded text-xs font-medium py-1.5 bg-tertiary text-secondary hover:bg-hover transition-colors"
+                  class="flex-1 rounded py-1.5 text-xs font-medium transition-colors bg-tertiary text-secondary hover:bg-hover"
                 >
                   {t('onboarding.resumeTour')}
                 </button>
                 <button
                   onClick={dismissOnboarding}
-                  class="flex-1 rounded text-xs font-medium py-1.5 interactive-primary"
+                  class="interactive-primary flex-1 rounded py-1.5 text-xs font-medium"
                 >
                   {t('onboarding.dismiss')}
                 </button>
@@ -303,7 +303,7 @@ export default function OnboardingTour() {
           </Show>
           <button
             onClick={() => setPopoverOpen((p) => !p)}
-            class="w-10 h-10 rounded-full interactive-primary flex items-center justify-center shadow-lg"
+            class="interactive-primary h-10 w-10 flex items-center justify-center rounded-full shadow-lg"
             aria-label={t('onboarding.helpAria')}
           >
             <HelpCircle size={20} />
@@ -325,5 +325,5 @@ function Arrow(props: { side: ArrowSide; percent: number }) {
     };
     return map[props.side];
   });
-  return <div class="absolute w-4 h-4 bg-primary rounded-sm" style={pos()} />;
+  return <div class="absolute h-4 w-4 rounded-sm bg-primary" style={pos()} />;
 }

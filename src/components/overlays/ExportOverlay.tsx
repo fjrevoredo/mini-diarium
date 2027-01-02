@@ -369,16 +369,16 @@ export default function ExportOverlay(props: ExportOverlayProps) {
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid="export-overlay"
-            class="flex w-full max-w-lg max-h-full flex-col rounded-lg bg-primary p-6 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 max-h-full max-w-lg w-full flex flex-col rounded-lg p-6 bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             onKeyDown={handleKeyDown}
           >
-            <div class="flex items-center justify-between mb-4">
+            <div class="mb-4 flex items-center justify-between">
               <Dialog.Title class="text-lg font-semibold text-primary">
                 {t('export.title')}
               </Dialog.Title>
               <Dialog.CloseButton
-                class="rounded-md p-1 hover:bg-hover transition-colors"
+                class="rounded-md p-1 transition-colors hover:bg-hover"
                 aria-label={t('export.closeAria')}
                 disabled={exporting()}
               >
@@ -391,14 +391,14 @@ export default function ExportOverlay(props: ExportOverlayProps) {
                 padding keeps the focus outline of the last field complete. */}
             <div
               data-testid="export-fields"
-              class="-mx-6 mb-3 min-h-0 flex-1 overflow-y-auto px-6 pb-1"
+              class="mb-3 min-h-0 flex-1 overflow-y-auto px-6 pb-1 -mx-6"
             >
-              <Dialog.Description class="text-sm text-secondary mb-6">
+              <Dialog.Description class="mb-6 text-sm text-secondary">
                 {t('export.description')}
               </Dialog.Description>
 
               {/* Security Warning */}
-              <div class="mb-4 rounded-md bg-amber-50 border border-amber-200 p-3 dark:bg-amber-900/20 dark:border-amber-800">
+              <div class="mb-4 border border-amber-200 rounded-md bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-900/20">
                 <p class="text-sm text-amber-800 dark:text-amber-200">
                   {t('export.securityWarning')}
                 </p>
@@ -406,7 +406,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
 
               {/* Format Selection */}
               <div class="mb-4">
-                <label for="export-format" class="block text-sm font-medium text-secondary mb-2">
+                <label for="export-format" class="mb-2 block text-sm font-medium text-secondary">
                   {t('export.formatLabel')}
                 </label>
                 <PluginSelect
@@ -428,9 +428,9 @@ export default function ExportOverlay(props: ExportOverlayProps) {
             <Show when={error()}>
               <div
                 role="alert"
-                class="mb-4 bg-error border border-error rounded-md p-4 flex items-start gap-2"
+                class="mb-4 flex items-start gap-2 border rounded-md p-4 bg-error border-error"
               >
-                <AlertCircle size={20} class="text-error flex-shrink-0 mt-0.5" />
+                <AlertCircle size={20} class="mt-0.5 flex-shrink-0 text-error" />
                 <div class="flex-1">
                   <p class="text-sm font-medium text-error">{t('export.failedTitle')}</p>
                   <p class="mt-1 max-h-32 overflow-y-auto break-words text-sm text-error">
@@ -442,19 +442,19 @@ export default function ExportOverlay(props: ExportOverlayProps) {
 
             {/* Success Display */}
             <Show when={result() && !error()}>
-              <div role="status" class="mb-4 bg-success border border-success rounded-md p-4">
-                <div class="flex items-start gap-2 mb-3">
-                  <CheckCircle size={20} class="text-success flex-shrink-0 mt-0.5" />
+              <div role="status" class="mb-4 border rounded-md p-4 bg-success border-success">
+                <div class="mb-3 flex items-start gap-2">
+                  <CheckCircle size={20} class="mt-0.5 flex-shrink-0 text-success" />
                   <p class="text-sm font-medium text-success">{t('export.successTitle')}</p>
                 </div>
-                <div class="space-y-2 text-sm text-success">
+                <div class="text-sm text-success space-y-2">
                   <div class="flex justify-between">
                     <span>{t('export.entriesExported')}</span>
                     <span class="font-semibold">{formatCount(result()!.entries_exported)}</span>
                   </div>
                   <div class="flex justify-between">
                     <span>{t('export.savedTo')}</span>
-                    <span class="font-semibold truncate ml-2">
+                    <span class="ml-2 truncate font-semibold">
                       {getFileName(result()!.file_path)}
                     </span>
                   </div>
@@ -463,7 +463,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
             </Show>
 
             <Show when={cancelled()}>
-              <p role="status" class="mb-4 rounded-md bg-tertiary p-4 text-sm text-secondary">
+              <p role="status" class="mb-4 rounded-md p-4 text-sm bg-tertiary text-secondary">
                 {t('jobs.exportCancelled')}
               </p>
             </Show>
@@ -475,7 +475,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
                 fallback={
                   <div class="mb-4 flex items-center justify-center py-4" aria-busy="true">
                     <div
-                      class="animate-spin rounded-full h-8 w-8 border-b-2 spinner-border"
+                      class="spinner-border h-8 w-8 animate-spin border-b-2 rounded-full"
                       aria-hidden="true"
                     />
                     <span class="ml-3 text-sm text-secondary" role="status">
@@ -505,7 +505,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
                   }
                 }}
                 disabled={exporting() && jobState() !== 'running'}
-                class="px-4 py-2 text-sm font-medium text-secondary hover:bg-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                class="rounded-md px-4 py-2 text-sm font-medium transition-colors text-secondary disabled:cursor-not-allowed disabled:opacity-50 hover:bg-hover"
               >
                 {result() ? t('common.close') : t('common.cancel')}
               </button>
@@ -514,7 +514,7 @@ export default function ExportOverlay(props: ExportOverlayProps) {
                   ref={(el) => (startButton = el)}
                   onClick={() => (isPrint() ? handlePrint() : handleExport())}
                   disabled={isExportDisabled()}
-                  class="px-4 py-2 interactive-primary rounded-md transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                  class="interactive-primary flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Show when={isPrint()} fallback={<FileDown size={16} />}>
                     <Printer size={16} />

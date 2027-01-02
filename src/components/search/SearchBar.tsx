@@ -99,12 +99,12 @@ export default function SearchBar() {
           onInput={handleInput}
           onKeyDown={handleKeyDown}
           placeholder={t('search.placeholder')}
-          class="w-full rounded-md border border-primary bg-primary text-primary px-3 py-2 pr-8 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder-tertiary"
+          class="placeholder-tertiary w-full border rounded-md px-3 py-2 pr-8 text-sm bg-primary text-primary border-primary focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
         {searchQuery() && (
           <button
             onClick={handleClear}
-            class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-tertiary hover:bg-hover hover:text-secondary"
+            class="absolute right-2 top-1/2 rounded p-1 text-tertiary -translate-y-1/2 hover:bg-hover hover:text-secondary"
             aria-label={t('search.clearAria')}
           >
             <X size={16} />

@@ -251,10 +251,10 @@ export default function JournalPicker() {
   return (
     <div
       data-testid="journal-picker"
-      class="flex flex-col min-h-full items-center bg-tertiary px-4 py-6"
+      class="min-h-full flex flex-col items-center px-4 py-6 bg-tertiary"
     >
-      <div class="my-auto w-full max-w-md">
-        <div class="rounded-lg bg-primary px-8 py-8 shadow-lg">
+      <div class="my-auto max-w-md w-full">
+        <div class="rounded-lg px-8 py-8 shadow-lg bg-primary">
           <RemoveJournalDialog removal={removal} />
           {/* Header */}
           <div class="mb-3 flex justify-center">
@@ -266,38 +266,38 @@ export default function JournalPicker() {
 
           {/* Error banner */}
           <Show when={displayError()}>
-            <div role="alert" class="mb-4 rounded-md bg-error p-3">
+            <div role="alert" class="mb-4 rounded-md p-3 bg-error">
               <p class="text-sm text-error">{displayError()}</p>
             </div>
           </Show>
 
           {/* Journal list */}
           <Show when={journals().length > 0}>
-            <h2 class="mb-3 text-sm font-semibold text-secondary uppercase tracking-wide">
+            <h2 class="mb-3 text-sm font-semibold tracking-wide uppercase text-secondary">
               {t('auth.picker.yourJournals')}
             </h2>
             <ul
               aria-label={t('auth.picker.yourJournalsAria')}
-              class="-mr-8 pr-8 space-y-2 mb-6 max-h-96 overflow-y-auto"
+              class="mb-6 max-h-96 overflow-y-auto pr-8 -mr-8 space-y-2"
             >
               <For each={journals()}>
                 {(journal) => (
-                  <li class="rounded-md border border-primary bg-tertiary p-3">
+                  <li class="border rounded-md p-3 bg-tertiary border-primary">
                     <div class="flex items-start justify-between gap-2">
-                      <div class="flex-1 min-w-0">
+                      <div class="min-w-0 flex-1">
                         <Show
                           when={renamingId() === journal.id}
                           fallback={
                             <button
                               type="button"
-                              class="text-sm font-medium text-primary cursor-pointer hover:text-blue-600 text-left w-full focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
+                              class="w-full cursor-pointer rounded text-left text-sm font-medium text-primary hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
                               title={t('auth.picker.renameAria', { name: journal.name })}
                               aria-label={t('auth.picker.renameAria', { name: journal.name })}
                               onClick={() => handleStartRename(journal.id, journal.name)}
                             >
                               {journal.name}
                               <Show when={activeJournalId() === journal.id}>
-                                <span class="ml-2 inline-block px-2 py-0.5 text-xs rounded-full btn-active">
+                                <span class="btn-active ml-2 inline-block rounded-full px-2 py-0.5 text-xs">
                                   {t('auth.picker.lastUsed')}
                                 </span>
                               </Show>
@@ -314,23 +314,23 @@ export default function JournalPicker() {
                               if (e.key === 'Escape') setRenamingId(null);
                             }}
                             autofocus
-                            class="w-full px-2 py-1 text-sm border border-primary bg-primary text-primary rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            class="w-full border rounded px-2 py-1 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
                           />
                         </Show>
                         <p
-                          class="text-xs text-tertiary font-mono truncate mt-1"
+                          class="mt-1 truncate text-xs font-mono text-tertiary"
                           title={journal.path}
                         >
                           {journal.path}
                         </p>
                       </div>
-                      <div class="flex items-center gap-2 shrink-0">
+                      <div class="flex shrink-0 items-center gap-2">
                         <button
                           type="button"
                           data-testid="journal-open-button"
                           onClick={() => handleOpen(journal.id)}
                           disabled={isWorking()}
-                          class="rounded-md interactive-primary px-3 py-1.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                          class="interactive-primary rounded-md px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
                         >
                           {t('auth.picker.openButton')}
                         </button>
@@ -338,7 +338,7 @@ export default function JournalPicker() {
                           type="button"
                           onClick={() => removal.ask(journal.id)}
                           disabled={isWorking()}
-                          class="rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-destructive hover:bg-hover focus:outline-none focus:ring-2 focus:ring-red-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                          class="text-destructive border rounded-md px-3 py-1.5 text-xs font-medium border-primary disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-red-400 hover:bg-hover"
                         >
                           {t('auth.picker.removeButton')}
                         </button>
@@ -356,14 +356,14 @@ export default function JournalPicker() {
           </Show>
 
           {/* Add Journal section */}
-          <div class="border-t border-primary pt-5">
+          <div class="border-t pt-5 border-primary">
             <Show when={addMode() === null}>
               <div class="flex gap-3">
                 <button
                   type="button"
                   onClick={() => handleStartCreate()}
                   disabled={isWorking()}
-                  class="flex-1 rounded-md interactive-primary px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="interactive-primary flex-1 rounded-md px-4 py-2.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   {t('auth.picker.createNew')}
                 </button>
@@ -371,7 +371,7 @@ export default function JournalPicker() {
                   type="button"
                   onClick={() => handleBrowseOpen()}
                   disabled={isWorking()}
-                  class="flex-1 rounded-md border border-primary px-4 py-2.5 text-sm font-medium text-secondary hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="flex-1 border rounded-md px-4 py-2.5 text-sm font-medium text-secondary border-primary disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-secondary"
                 >
                   {t('auth.picker.openExisting')}
                 </button>
@@ -380,7 +380,7 @@ export default function JournalPicker() {
                 type="button"
                 onClick={() => void handleStartRecover()}
                 disabled={isWorking()}
-                class="mt-3 w-full text-center text-xs text-tertiary hover:text-secondary underline focus:outline-none focus:ring-2 focus:ring-blue-500 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                class="mt-3 w-full rounded text-center text-xs underline text-tertiary disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:text-secondary"
                 data-testid="recover-journal-button"
               >
                 {t('auth.picker.recoverFromBackup')}
@@ -396,7 +396,7 @@ export default function JournalPicker() {
               <div class="space-y-3">
                 <p class="text-xs font-medium text-secondary">{t('auth.picker.createFormTitle')}</p>
                 <div>
-                  <label class="block text-xs font-medium text-secondary mb-1">
+                  <label class="mb-1 block text-xs font-medium text-secondary">
                     {t('auth.picker.nameLabel')}
                   </label>
                   <input
@@ -407,7 +407,7 @@ export default function JournalPicker() {
                       if (e.key === 'Enter') void handleConfirmCreate();
                     }}
                     autofocus
-                    class="w-full rounded-md border border-primary px-3 py-2 text-sm text-primary bg-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    class="w-full border rounded-md px-3 py-2 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder={t('auth.picker.namePlaceholder')}
                   />
                 </div>
@@ -416,7 +416,7 @@ export default function JournalPicker() {
                     still editable here (KI-10). */}
                 <Show when={isFlatpak()}>
                   <div>
-                    <label class="block text-xs font-medium text-secondary mb-1">
+                    <label class="mb-1 block text-xs font-medium text-secondary">
                       {t('auth.picker.filenameLabel')}
                     </label>
                     <input
@@ -426,30 +426,30 @@ export default function JournalPicker() {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') void handleConfirmCreate();
                       }}
-                      class="w-full rounded-md border border-primary px-3 py-2 text-sm text-primary bg-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      class="w-full border rounded-md px-3 py-2 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
                   <div>
-                    <label class="block text-xs font-medium text-secondary mb-1">
+                    <label class="mb-1 block text-xs font-medium text-secondary">
                       {t('auth.picker.locationLabel')}
                     </label>
-                    <div class="flex gap-2 items-center">
+                    <div class="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => handleBrowseCreateFolder()}
-                        class="rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-secondary hover:bg-hover focus:outline-none"
+                        class="border rounded-md px-3 py-1.5 text-xs font-medium text-secondary border-primary focus:outline-none hover:bg-hover"
                       >
                         {t('common.browseDotDotDot')}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleUseDefaultLocation()}
-                        class="rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-secondary hover:bg-hover focus:outline-none"
+                        class="border rounded-md px-3 py-1.5 text-xs font-medium text-secondary border-primary focus:outline-none hover:bg-hover"
                       >
                         {t('auth.picker.useDefaultLocation')}
                       </button>
                       <Show when={newDir()}>
-                        <p class="text-xs text-tertiary font-mono truncate" title={newDir()}>
+                        <p class="truncate text-xs font-mono text-tertiary" title={newDir()}>
                           {newDir()}
                         </p>
                       </Show>
@@ -463,7 +463,7 @@ export default function JournalPicker() {
                     existence guard refuses it, this is the only way back to a different one —
                     there is no inline Filename field to edit instead. */}
                 <Show when={!isFlatpak() && newDir()}>
-                  <p class="mt-1 text-xs text-tertiary font-mono break-all">{newDir()}</p>
+                  <p class="mt-1 break-all text-xs font-mono text-tertiary">{newDir()}</p>
                   <Show when={pathConflict()}>
                     <button
                       type="button"
@@ -473,7 +473,7 @@ export default function JournalPicker() {
                         setNewName('');
                         void handleStartCreate();
                       }}
-                      class="text-xs text-tertiary hover:text-secondary underline focus:outline-none"
+                      class="text-xs underline text-tertiary focus:outline-none hover:text-secondary"
                     >
                       {t('auth.picker.chooseAnotherLocation')}
                     </button>
@@ -485,14 +485,14 @@ export default function JournalPicker() {
                     type="button"
                     onClick={() => handleConfirmCreate()}
                     disabled={isWorking() || !newDir()}
-                    class="rounded-md interactive-primary px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     {isWorking() ? t('auth.picker.creating') : t('common.add')}
                   </button>
                   <button
                     type="button"
                     onClick={cancelAdd}
-                    class="rounded-md border border-primary px-4 py-2 text-sm font-medium text-secondary hover:bg-hover focus:outline-none"
+                    class="border rounded-md px-4 py-2 text-sm font-medium text-secondary border-primary focus:outline-none hover:bg-hover"
                   >
                     {t('common.cancel')}
                   </button>
@@ -508,17 +508,17 @@ export default function JournalPicker() {
                   <button
                     type="button"
                     onClick={() => handleBrowseOpen()}
-                    class="rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-secondary hover:bg-hover focus:outline-none"
+                    class="border rounded-md px-3 py-1.5 text-xs font-medium text-secondary border-primary focus:outline-none hover:bg-hover"
                   >
                     {t('common.browseDotDotDot')}
                   </button>
                   <Show when={newDir()}>
-                    <p class="mt-1 text-xs text-tertiary font-mono break-all">{newDir()}</p>
+                    <p class="mt-1 break-all text-xs font-mono text-tertiary">{newDir()}</p>
                   </Show>
                 </div>
                 <Show when={newDir()}>
                   <div>
-                    <label class="block text-xs font-medium text-secondary mb-1">
+                    <label class="mb-1 block text-xs font-medium text-secondary">
                       {t('auth.picker.nameLabel')}
                     </label>
                     <input
@@ -529,7 +529,7 @@ export default function JournalPicker() {
                         if (e.key === 'Enter') void handleConfirmOpen();
                       }}
                       autofocus
-                      class="w-full rounded-md border border-primary px-3 py-2 text-sm text-primary bg-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      class="w-full border rounded-md px-3 py-2 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
                       placeholder={t('auth.picker.journalNamePlaceholder')}
                     />
                   </div>
@@ -538,14 +538,14 @@ export default function JournalPicker() {
                       type="button"
                       onClick={() => handleConfirmOpen()}
                       disabled={isWorking()}
-                      class="rounded-md interactive-primary px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                      class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       {isWorking() ? t('auth.picker.opening') : t('common.open')}
                     </button>
                     <button
                       type="button"
                       onClick={cancelAdd}
-                      class="rounded-md border border-primary px-4 py-2 text-sm font-medium text-secondary hover:bg-hover focus:outline-none"
+                      class="border rounded-md px-4 py-2 text-sm font-medium text-secondary border-primary focus:outline-none hover:bg-hover"
                     >
                       {t('common.cancel')}
                     </button>
@@ -555,7 +555,7 @@ export default function JournalPicker() {
                   <button
                     type="button"
                     onClick={cancelAdd}
-                    class="text-xs text-tertiary hover:text-secondary underline focus:outline-none"
+                    class="text-xs underline text-tertiary focus:outline-none hover:text-secondary"
                   >
                     {t('common.cancel')}
                   </button>

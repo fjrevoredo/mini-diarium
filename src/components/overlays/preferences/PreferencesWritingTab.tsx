@@ -128,7 +128,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
     >
       {/* First Day of Week */}
       <div>
-        <label for="pref-first-day" class="block text-sm font-medium text-secondary mb-2">
+        <label for="pref-first-day" class="mb-2 block text-sm font-medium text-secondary">
           {t('prefs.writing.firstDayLabel')}
         </label>
         <select
@@ -142,7 +142,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
                 e.currentTarget.value === 'null' ? null : Number(e.currentTarget.value),
             })
           }
-          class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          class="w-full border rounded-md px-3 py-2 bg-primary text-primary border-primary focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <For each={FIRST_DAY_OPTIONS()}>
             {(option) => <option value={option.value}>{option.label}</option>}
@@ -158,13 +158,13 @@ export default function PreferencesWritingTab(_props: TabProps) {
             id="allow-future"
             checked={preferences().allowFutureEntries}
             onChange={(e) => setPreferences({ allowFutureEntries: e.currentTarget.checked })}
-            class="h-4 w-4 rounded border-primary text-blue-600 focus:ring-blue-500"
+            class="h-4 w-4 rounded text-blue-600 border-primary focus:ring-blue-500"
           />
           <label for="allow-future" class="ml-3 text-sm text-secondary">
             {t('prefs.writing.allowFutureLabel')}
           </label>
         </div>
-        <p class="ml-7 text-xs text-tertiary leading-relaxed">
+        <p class="ml-7 text-xs leading-relaxed text-tertiary">
           {t('prefs.writing.allowFutureHint')}
         </p>
       </div>
@@ -177,13 +177,13 @@ export default function PreferencesWritingTab(_props: TabProps) {
             id="hide-titles"
             checked={preferences().hideTitles}
             onChange={(e) => setPreferences({ hideTitles: e.currentTarget.checked })}
-            class="h-4 w-4 rounded border-primary text-blue-600 focus:ring-blue-500"
+            class="h-4 w-4 rounded text-blue-600 border-primary focus:ring-blue-500"
           />
           <label for="hide-titles" class="ml-3 text-sm text-secondary">
             {t('prefs.writing.hideTitlesLabel')}
           </label>
         </div>
-        <p class="ml-7 text-xs text-tertiary leading-relaxed">
+        <p class="ml-7 text-xs leading-relaxed text-tertiary">
           {t('prefs.writing.hideTitlesHint')}
         </p>
       </div>
@@ -196,13 +196,13 @@ export default function PreferencesWritingTab(_props: TabProps) {
             id="show-timestamps"
             checked={preferences().showEntryTimestamps}
             onChange={(e) => setPreferences({ showEntryTimestamps: e.currentTarget.checked })}
-            class="h-4 w-4 rounded border-primary text-blue-600 focus:ring-blue-500"
+            class="h-4 w-4 rounded text-blue-600 border-primary focus:ring-blue-500"
           />
           <label for="show-timestamps" class="ml-3 text-sm text-secondary">
             {t('prefs.writing.showTimestampsLabel')}
           </label>
         </div>
-        <p class="ml-7 text-xs text-tertiary leading-relaxed">
+        <p class="ml-7 text-xs leading-relaxed text-tertiary">
           {t('prefs.writing.showTimestampsHint')}
         </p>
       </div>
@@ -215,13 +215,13 @@ export default function PreferencesWritingTab(_props: TabProps) {
             id="enable-spellcheck"
             checked={preferences().enableSpellcheck}
             onChange={(e) => setPreferences({ enableSpellcheck: e.currentTarget.checked })}
-            class="h-4 w-4 rounded border-primary text-blue-600 focus:ring-blue-500"
+            class="h-4 w-4 rounded text-blue-600 border-primary focus:ring-blue-500"
           />
           <label for="enable-spellcheck" class="ml-3 text-sm text-secondary">
             {t('prefs.writing.spellcheckLabel')}
           </label>
         </div>
-        <p class="ml-7 text-xs text-tertiary leading-relaxed">
+        <p class="ml-7 text-xs leading-relaxed text-tertiary">
           {t('prefs.writing.spellcheckHint')}
         </p>
         <Show
@@ -230,7 +230,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
             spellcheckStatus.value()?.dictionaryAvailable === false
           }
         >
-          <p class="ml-7 text-xs text-amber-600 dark:text-amber-400 leading-relaxed" role="alert">
+          <p class="ml-7 text-xs text-amber-600 leading-relaxed dark:text-amber-400" role="alert">
             {t(spellcheckWarningKey())}
           </p>
           <button
@@ -245,7 +245,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
 
       {/* Toolbar Items */}
       <div>
-        <div class="flex items-center justify-between mb-1">
+        <div class="mb-1 flex items-center justify-between">
           <label class="block text-sm font-medium text-secondary">
             {t('prefs.writing.toolbarItemsLabel')}
           </label>
@@ -262,10 +262,10 @@ export default function PreferencesWritingTab(_props: TabProps) {
             </button>
           </div>
         </div>
-        <p class="text-xs text-tertiary leading-relaxed mb-3">
+        <p class="mb-3 text-xs leading-relaxed text-tertiary">
           {t('prefs.writing.toolbarItemsHint')}
         </p>
-        <div class="border border-primary rounded-md divide-y divide-primary">
+        <div class="divide-primary border rounded-md border-primary divide-y">
           <For each={toolbarItems()}>
             {(item, index) => (
               <div class="flex items-center gap-2 px-3 py-2">
@@ -274,7 +274,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
                     type="button"
                     disabled={index() === 0}
                     onClick={() => moveUp(index())}
-                    class="p-0.5 text-tertiary hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed"
+                    class="p-0.5 text-tertiary disabled:cursor-not-allowed disabled:opacity-30 hover:text-primary"
                     aria-label={t('prefs.writing.toolbarItemMoveUp')}
                   >
                     <ChevronUp size={12} />
@@ -283,7 +283,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
                     type="button"
                     disabled={index() === toolbarItems().length - 1}
                     onClick={() => moveDown(index())}
-                    class="p-0.5 text-tertiary hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed"
+                    class="p-0.5 text-tertiary disabled:cursor-not-allowed disabled:opacity-30 hover:text-primary"
                     aria-label={t('prefs.writing.toolbarItemMoveDown')}
                   >
                     <ChevronDown size={12} />
@@ -294,11 +294,11 @@ export default function PreferencesWritingTab(_props: TabProps) {
                   id={`toolbar-item-${item.key}`}
                   checked={item.enabled}
                   onChange={(e) => toggleItem(index(), e.currentTarget.checked)}
-                  class="h-4 w-4 rounded border-primary text-blue-600 focus:ring-blue-500"
+                  class="h-4 w-4 rounded text-blue-600 border-primary focus:ring-blue-500"
                 />
                 <label
                   for={`toolbar-item-${item.key}`}
-                  class="ml-1 text-sm text-secondary cursor-pointer flex-1"
+                  class="ml-1 flex-1 cursor-pointer text-sm text-secondary"
                 >
                   {ITEM_LABELS()[item.key]}
                 </label>
@@ -312,7 +312,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
 
       {/* Editor Font Size */}
       <div>
-        <div class="flex items-center justify-between mb-2">
+        <div class="mb-2 flex items-center justify-between">
           <label for="editor-font-size" class="text-sm font-medium text-secondary">
             {t('prefs.writing.fontSizeLabel')}
           </label>
@@ -334,7 +334,7 @@ export default function PreferencesWritingTab(_props: TabProps) {
           }
           class="w-full accent-blue-500"
         />
-        <div class="flex justify-between mt-1">
+        <div class="mt-1 flex justify-between">
           <span class="text-xs text-tertiary">{t('prefs.writing.fontSizeMin')}</span>
           <span class="text-xs text-tertiary">{t('prefs.writing.fontSizeMax')}</span>
         </div>
@@ -347,11 +347,11 @@ export default function PreferencesWritingTab(_props: TabProps) {
 
       {/* Timeline */}
       <div>
-        <h3 class="text-sm font-medium text-primary mb-3">{t('prefs.writing.timelineTitle')}</h3>
+        <h3 class="mb-3 text-sm font-medium text-primary">{t('prefs.writing.timelineTitle')}</h3>
 
         <label
           for="pref-timeline-date-format"
-          class="block text-sm font-medium text-secondary mb-2"
+          class="mb-2 block text-sm font-medium text-secondary"
         >
           {t('prefs.writing.timelineDateFormatLabel')}
         </label>
@@ -361,48 +361,48 @@ export default function PreferencesWritingTab(_props: TabProps) {
           onChange={(e) =>
             setPreferences({ timelineDateFormat: e.currentTarget.value as DateFormatStyle })
           }
-          class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          class="w-full border rounded-md px-3 py-2 bg-primary text-primary border-primary focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <For each={DATE_FORMAT_OPTIONS()}>
             {(option) => <option value={option.value}>{option.label}</option>}
           </For>
         </select>
-        <p class="mt-2 text-xs text-tertiary leading-relaxed">
+        <p class="mt-2 text-xs leading-relaxed text-tertiary">
           {t('prefs.writing.timelineDateFormatHint')}
         </p>
 
-        <div class="space-y-2 mt-6">
+        <div class="mt-6 space-y-2">
           <div class="flex items-center">
             <input
               type="checkbox"
               id="show-timeline-preview"
               checked={preferences().showTimelinePreview}
               onChange={(e) => setPreferences({ showTimelinePreview: e.currentTarget.checked })}
-              class="h-4 w-4 rounded border-primary text-blue-600 focus:ring-blue-500"
+              class="h-4 w-4 rounded text-blue-600 border-primary focus:ring-blue-500"
             />
             <label for="show-timeline-preview" class="ml-3 text-sm text-secondary">
               {t('prefs.writing.timelinePreviewLabel')}
             </label>
           </div>
-          <p class="ml-7 text-xs text-tertiary leading-relaxed">
+          <p class="ml-7 text-xs leading-relaxed text-tertiary">
             {t('prefs.writing.timelinePreviewHint')}
           </p>
         </div>
 
-        <div class="space-y-2 mt-4">
+        <div class="mt-4 space-y-2">
           <div class="flex items-center">
             <input
               type="checkbox"
               id="show-timeline-tags"
               checked={preferences().showTimelineTags}
               onChange={(e) => setPreferences({ showTimelineTags: e.currentTarget.checked })}
-              class="h-4 w-4 rounded border-primary text-blue-600 focus:ring-blue-500"
+              class="h-4 w-4 rounded text-blue-600 border-primary focus:ring-blue-500"
             />
             <label for="show-timeline-tags" class="ml-3 text-sm text-secondary">
               {t('prefs.writing.timelineTagsLabel')}
             </label>
           </div>
-          <p class="ml-7 text-xs text-tertiary leading-relaxed">
+          <p class="ml-7 text-xs leading-relaxed text-tertiary">
             {t('prefs.writing.timelineTagsHint')}
           </p>
         </div>

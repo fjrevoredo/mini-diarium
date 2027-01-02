@@ -12,7 +12,7 @@ interface FloatingTooltipProps extends ParentProps {
 export function FloatingTooltip(props: FloatingTooltipProps): JSX.Element {
   return (
     <div
-      class={`fixed z-50 pointer-events-none rounded-md border border-primary bg-secondary shadow-sm px-2 py-1 text-xs ${props.class ?? ''}`}
+      class={`pointer-events-none fixed z-50 border rounded-md px-2 py-1 text-xs shadow-sm bg-secondary border-primary ${props.class ?? ''}`}
       style={{ left: `${props.x}px`, top: `${props.y + (props.offset ?? 4)}px` }}
     >
       {props.children}

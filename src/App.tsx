@@ -155,9 +155,9 @@ function App() {
     <>
       <Switch>
         <Match when={authState() === 'checking'}>
-          <div class="flex h-full items-center justify-center bg-secondary">
+          <div class="h-full flex items-center justify-center bg-secondary">
             <div class="text-center">
-              <div class="mb-4 h-12 w-12 animate-spin rounded-full border-4 spinner-border border-t-transparent mx-auto" />
+              <div class="spinner-border mx-auto mb-4 h-12 w-12 animate-spin border-4 border-t-transparent rounded-full" />
               <p class="text-secondary">{t('layout.loading')}</p>
             </div>
           </div>
@@ -180,10 +180,10 @@ function App() {
         </Match>
 
         <Match when={authState() === 'lock-failed'}>
-          <div class="flex h-screen flex-col items-center justify-center gap-3">
+          <div class="h-screen flex flex-col items-center justify-center gap-3">
             <button
               type="button"
-              class="rounded-md interactive-primary px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
               disabled={retryingLock()}
               aria-busy={retryingLock() ? 'true' : undefined}
               aria-describedby={lockRetryError() ? 'lock-retry-error' : undefined}

@@ -179,17 +179,17 @@ export default function LinkOverlay(props: LinkOverlayProps) {
         />
         <div class="fixed inset-0 z-50 flex items-center justify-center">
           <Dialog.Content
-            class="w-full max-w-sm rounded-lg bg-primary p-6 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 max-w-sm w-full rounded-lg p-6 bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             onKeyDown={handleKeyDown}
           >
-            <Dialog.Title class="text-lg font-semibold text-primary mb-4">
+            <Dialog.Title class="mb-4 text-lg font-semibold text-primary">
               {titleText()}
             </Dialog.Title>
 
             <div class="space-y-4">
               <div>
-                <label for="link-url-input" class="block text-sm font-medium text-secondary mb-2">
+                <label for="link-url-input" class="mb-2 block text-sm font-medium text-secondary">
                   {t('link.urlLabel')}
                 </label>
                 <input
@@ -199,7 +199,7 @@ export default function LinkOverlay(props: LinkOverlayProps) {
                   value={urlInput()}
                   onInput={(e) => setUrlInput(e.currentTarget.value)}
                   placeholder={t('link.urlPlaceholder')}
-                  class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  class="w-full border rounded-md px-3 py-2 bg-primary text-primary border-primary focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
                   autofocus
                   data-testid="link-url-input"
                   aria-invalid={touched() && !urlIsValid() ? 'true' : 'false'}
@@ -212,7 +212,7 @@ export default function LinkOverlay(props: LinkOverlayProps) {
               </div>
 
               <div>
-                <label for="link-label-input" class="block text-sm font-medium text-secondary mb-2">
+                <label for="link-label-input" class="mb-2 block text-sm font-medium text-secondary">
                   {t('link.labelLabel')}
                 </label>
                 <input
@@ -221,7 +221,7 @@ export default function LinkOverlay(props: LinkOverlayProps) {
                   value={labelInput()}
                   onInput={(e) => setLabelInput(e.currentTarget.value)}
                   placeholder={t('link.labelPlaceholder')}
-                  class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  class="w-full border rounded-md px-3 py-2 bg-primary text-primary border-primary focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
                   data-testid="link-label-input"
                 />
                 <p class="mt-1 text-xs text-tertiary">{t('link.labelHint')}</p>
@@ -234,7 +234,7 @@ export default function LinkOverlay(props: LinkOverlayProps) {
                   <button
                     type="button"
                     onClick={handleRemove}
-                    class="mr-auto px-4 py-2 text-sm font-medium text-destructive bg-primary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                    class="text-destructive mr-auto border rounded-md px-4 py-2 text-sm font-medium bg-primary border-primary focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 hover:bg-hover"
                     data-testid="link-remove-button"
                   >
                     {t('link.remove')}
@@ -243,7 +243,7 @@ export default function LinkOverlay(props: LinkOverlayProps) {
                 <button
                   type="button"
                   onClick={() => props.onClose()}
-                  class="px-4 py-2 text-sm font-medium text-secondary bg-primary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                  class="border rounded-md px-4 py-2 text-sm font-medium bg-primary text-secondary border-primary focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 hover:bg-hover"
                 >
                   {t('common.cancel')}
                 </button>
@@ -251,7 +251,7 @@ export default function LinkOverlay(props: LinkOverlayProps) {
                   type="button"
                   onClick={applyLink}
                   disabled={!props.editor || !urlIsValid()}
-                  class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
                   data-testid="link-confirm-button"
                 >
                   {confirmLabel()}
@@ -259,7 +259,7 @@ export default function LinkOverlay(props: LinkOverlayProps) {
               </div>
             </div>
 
-            <Dialog.CloseButton class="absolute top-4 right-4 inline-flex items-center justify-center rounded-md p-1 text-tertiary hover:text-secondary hover:bg-hover focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500">
+            <Dialog.CloseButton class="absolute right-4 top-4 inline-flex items-center justify-center rounded-md p-1 text-tertiary focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset hover:bg-hover hover:text-secondary">
               <span class="sr-only">{t('common.close')}</span>
               <svg
                 class="h-5 w-5"

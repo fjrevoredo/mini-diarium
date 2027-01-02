@@ -244,7 +244,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
                   .run();
               }
             }}
-            class="h-8 rounded border border-primary bg-primary px-2 text-sm text-primary transition-colors hover:bg-tertiary focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)]"
+            class="h-8 border rounded px-2 text-sm transition-colors bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)] hover:bg-tertiary"
           >
             <option value="0">{t('editor.toolbar.normal')}</option>
             <option value="1">{t('editor.toolbar.heading1')}</option>
@@ -510,7 +510,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
                   props.editor?.chain().focus().unsetFontFamily().run();
                 }
               }}
-              class="h-8 rounded border border-primary bg-primary px-2 text-sm text-primary transition-colors hover:bg-tertiary focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)]"
+              class="h-8 border rounded px-2 text-sm transition-colors bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)] hover:bg-tertiary"
               disabled={bundledFonts.loading() || customFonts.loading()}
             >
               <option value="" selected={!activeFontFamily()}>
@@ -543,7 +543,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
                   const size = sizeStr ? parseInt(sizeStr) : preferences().editorFontSize;
                   props.onEntryMetadataChange?.({ fontFamily: family, fontSize: size });
                 }}
-                class="h-8 rounded border border-primary bg-primary px-2 text-xs text-primary transition-colors hover:bg-tertiary focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)]"
+                class="h-8 border rounded px-2 text-xs transition-colors bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)] hover:bg-tertiary"
                 title={t('editor.toolbar.setEntryFontDefault')}
                 aria-label={t('editor.toolbar.setEntryFontDefault')}
               >
@@ -552,7 +552,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
               <Show when={props.entryMetadata}>
                 <button
                   onClick={() => props.onEntryMetadataChange?.(null)}
-                  class="h-8 rounded border border-primary bg-primary px-2 text-xs text-primary transition-colors hover:bg-tertiary focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)]"
+                  class="h-8 border rounded px-2 text-xs transition-colors bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)] hover:bg-tertiary"
                   title={t('editor.toolbar.clearEntryFontDefault')}
                   aria-label={t('editor.toolbar.clearEntryFontDefault')}
                 >
@@ -575,7 +575,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
                 props.editor?.chain().focus().unsetFontSize().run();
               }
             }}
-            class="h-8 rounded border border-primary bg-primary px-2 text-sm text-primary transition-colors hover:bg-tertiary focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)]"
+            class="h-8 border rounded px-2 text-sm transition-colors bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-[var(--border-focus)] hover:bg-tertiary"
           >
             <option value="" selected={!activeFontSizeStr()}>
               {t('prefs.writing.fontFamilySystemDefault')}
@@ -593,7 +593,7 @@ export default function EditorToolbar(props: EditorToolbarProps) {
         data-tour-target="toolbar"
         aria-label={t('editor.toolbar.aria')}
         aria-disabled={props.locked ? 'true' : undefined}
-        class={`flex items-start gap-1 border-y border-primary bg-primary py-2 sticky top-0 z-10 ${props.locked ? 'pointer-events-none opacity-50' : ''}`}
+        class={`sticky top-0 z-10 flex items-start gap-1 border-y py-2 bg-primary border-primary ${props.locked ? 'pointer-events-none opacity-50' : ''}`}
       >
         {/* Hidden inputs — always rendered so refs are valid for click triggers */}
         <input

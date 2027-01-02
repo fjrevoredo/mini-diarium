@@ -174,24 +174,24 @@ export function ChangePasswordForm(props: ChangePasswordFormProps) {
 
   return (
     <div>
-      <h3 class="text-sm font-medium text-primary mb-3">
+      <h3 class="mb-3 text-sm font-medium text-primary">
         {t('prefs.security.changePasswordTitle')}
       </h3>
 
       {/* Persistent, not the auto-dismissing success toast below — a disclosure about your
           existing backups needs to actually be read, not flash for three seconds. */}
       <div
-        class="mb-4 rounded-md border border-primary bg-tertiary p-3"
+        class="mb-4 border rounded-md p-3 bg-tertiary border-primary"
         data-testid="change-password-snapshot-warning"
       >
-        <p class="text-xs text-secondary leading-relaxed">
+        <p class="text-xs leading-relaxed text-secondary">
           {t('prefs.security.changePasswordSnapshotWarning')}
         </p>
       </div>
 
       <Show when={canUseKeyFile()}>
         <fieldset class="mb-4" data-testid="change-password-proof-method">
-          <legend class="block text-sm font-medium text-secondary mb-2">
+          <legend class="mb-2 block text-sm font-medium text-secondary">
             {t('prefs.security.proofMethodLabel')}
           </legend>
           <div class="flex flex-wrap gap-4">
@@ -223,21 +223,21 @@ export function ChangePasswordForm(props: ChangePasswordFormProps) {
         when={proofMethod() === 'keyFile'}
         fallback={
           <div class="mb-4">
-            <label class="block text-sm font-medium text-secondary mb-2">
+            <label class="mb-2 block text-sm font-medium text-secondary">
               {t('prefs.security.currentPasswordLabel2')}
             </label>
             <input
               type="password"
               value={oldPassword()}
               onInput={(e) => setOldPassword(e.currentTarget.value)}
-              class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              class="w-full border rounded-md px-3 py-2 bg-primary text-primary border-primary focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
               placeholder={t('prefs.security.currentPasswordPlaceholder2')}
             />
           </div>
         }
       >
         <div class="mb-4">
-          <p class="text-xs text-tertiary mb-2 leading-relaxed">
+          <p class="mb-2 text-xs leading-relaxed text-tertiary">
             {t('prefs.security.keyFileProofHint')}
           </p>
           <div class="flex items-center gap-2">
@@ -245,11 +245,11 @@ export function ChangePasswordForm(props: ChangePasswordFormProps) {
               type="button"
               onClick={handleBrowseKeyFile}
               disabled={isSubmitting() || !keyFileUsable()}
-              class="px-3 py-2 text-sm font-medium border border-primary rounded-md text-primary bg-primary hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+              class="border rounded-md px-3 py-2 text-sm font-medium bg-primary text-primary border-primary disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-hover"
             >
               {t('prefs.security.keyFileProofBrowse')}
             </button>
-            <span class="text-sm text-secondary truncate" data-testid="change-password-key-file">
+            <span class="truncate text-sm text-secondary" data-testid="change-password-key-file">
               {keyFileName() ?? t('prefs.security.keyFileProofNone')}
             </span>
           </div>
@@ -266,32 +266,32 @@ export function ChangePasswordForm(props: ChangePasswordFormProps) {
           type="password"
           value={newPassword()}
           onInput={(e) => setNewPassword(e.currentTarget.value)}
-          class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          class="w-full border rounded-md px-3 py-2 bg-primary text-primary border-primary focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder={t('prefs.security.newPasswordPlaceholder')}
         />
         <PasswordStrengthIndicator password={newPassword()} />
       </div>
 
       <div class="mb-4">
-        <label class="block text-sm font-medium text-secondary mb-2">
+        <label class="mb-2 block text-sm font-medium text-secondary">
           {t('prefs.security.confirmNewPasswordLabel')}
         </label>
         <input
           type="password"
           value={confirmPassword()}
           onInput={(e) => setConfirmPassword(e.currentTarget.value)}
-          class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          class="w-full border rounded-md px-3 py-2 bg-primary text-primary border-primary focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder={t('prefs.security.confirmNewPasswordPlaceholder')}
         />
       </div>
 
       <Show when={passwordError()}>
-        <div class="mb-4 p-2 bg-error border border-error rounded-md">
+        <div class="mb-4 border rounded-md p-2 bg-error border-error">
           <p class="text-sm text-error">{passwordError()}</p>
         </div>
       </Show>
       <Show when={passwordSuccess()}>
-        <div class="mb-4 p-2 bg-success border border-success rounded-md">
+        <div class="mb-4 border rounded-md p-2 bg-success border-success">
           <p class="text-sm text-success">{t('prefs.security.changePasswordSuccess')}</p>
         </div>
       </Show>
@@ -300,7 +300,7 @@ export function ChangePasswordForm(props: ChangePasswordFormProps) {
         type="button"
         onClick={handlePasswordChange}
         disabled={isSubmitting() || (proofMethod() === 'keyFile' && !canUseKeyFile())}
-        class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
+        class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
       >
         {t('prefs.security.changePasswordButton')}
       </button>

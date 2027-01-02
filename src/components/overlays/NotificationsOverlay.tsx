@@ -44,11 +44,11 @@ export default function NotificationsOverlay() {
           />
           <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
             <Dialog.Content
-              class="w-full max-w-md rounded-lg bg-primary data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+              class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 max-w-md w-full rounded-lg bg-primary"
               style={{ 'box-shadow': 'var(--shadow-lg)' }}
             >
               {/* Header */}
-              <div class="flex items-center justify-between border-b border-primary px-6 py-4">
+              <div class="flex items-center justify-between border-b px-6 py-4 border-primary">
                 <div class="flex items-center gap-2">
                   <Bell size={18} class="text-tertiary" />
                   <Dialog.Title class="text-lg font-semibold text-primary">
@@ -56,7 +56,7 @@ export default function NotificationsOverlay() {
                   </Dialog.Title>
                 </div>
                 <Dialog.CloseButton
-                  class="rounded-md p-1 hover:bg-hover transition-colors"
+                  class="rounded-md p-1 transition-colors hover:bg-hover"
                   aria-label={t('notifications.closeAria')}
                 >
                   <X size={20} class="text-tertiary" />
@@ -64,7 +64,7 @@ export default function NotificationsOverlay() {
               </div>
 
               {/* Feed */}
-              <div class="overflow-y-auto max-h-[60vh]">
+              <div class="max-h-[60vh] overflow-y-auto">
                 <Show
                   when={allNotifications().length > 0}
                   fallback={
@@ -78,13 +78,13 @@ export default function NotificationsOverlay() {
                       const read = () => isRead(entry.id);
                       return (
                         <div
-                          class={`flex gap-3 border-b border-primary px-6 py-4 last:border-b-0 ${read() ? 'bg-primary' : 'bg-secondary'}`}
+                          class={`flex gap-3 border-b px-6 py-4 border-primary last:border-b-0 ${read() ? 'bg-primary' : 'bg-secondary'}`}
                         >
                           {/* Unread dot */}
-                          <div class="mt-1.5 shrink-0 w-2 h-2">
+                          <div class="mt-1.5 h-2 w-2 shrink-0">
                             <Show when={!read()}>
                               <span
-                                class="block h-2 w-2 rounded-full bg-interactive"
+                                class="bg-interactive block h-2 w-2 rounded-full"
                                 aria-hidden="true"
                                 data-testid={`unread-dot-${entry.id}`}
                               />
@@ -92,31 +92,31 @@ export default function NotificationsOverlay() {
                           </div>
 
                           {/* Content */}
-                          <div class="flex-1 min-w-0">
+                          <div class="min-w-0 flex-1">
                             {/* Type badge + title */}
-                            <div class="flex items-center gap-2 mb-1">
-                              <span class="rounded-full bg-tertiary px-2 py-0.5 text-xs font-medium text-secondary">
+                            <div class="mb-1 flex items-center gap-2">
+                              <span class="rounded-full px-2 py-0.5 text-xs font-medium bg-tertiary text-secondary">
                                 {typeBadgeLabel(t, entry.type)}
                               </span>
-                              <p class="text-sm font-semibold text-primary truncate">
+                              <p class="truncate text-sm font-semibold text-primary">
                                 {entry.title}
                               </p>
                             </div>
 
                             {/* Summary */}
                             <div
-                              class="text-sm text-secondary mb-2 line-clamp-3 [&_a]:text-interactive [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-4 [&_li]:mb-0.5 [&_p]:mb-1 [&_p:last-child]:mb-0"
+                              class="[&_a]:text-interactive line-clamp-3 mb-2 text-sm text-secondary [&_li]:mb-0.5 [&_p:last-child]:mb-0 [&_p]:mb-1 [&_ul]:list-disc [&_ul]:pl-4 [&_strong]:font-semibold"
                               // eslint-disable-next-line solid/no-innerhtml
                               innerHTML={parseMarkdownToHtml(entry.summary)}
                             />
 
                             {/* Footer row */}
-                            <div class="flex items-center gap-3 flex-wrap">
+                            <div class="flex flex-wrap items-center gap-3">
                               <span class="text-xs text-tertiary">{entry.date}</span>
                               <Show when={entry.linkUrl && entry.linkLabel}>
                                 <button
                                   onClick={() => openUrlSuppressingFocusLoss(entry.linkUrl!)}
-                                  class="flex items-center gap-1 text-xs text-interactive hover:underline"
+                                  class="text-interactive flex items-center gap-1 text-xs hover:underline"
                                   data-testid={`link-${entry.id}`}
                                 >
                                   {entry.linkLabel}
@@ -126,7 +126,7 @@ export default function NotificationsOverlay() {
                               <Show when={entry.body}>
                                 <button
                                   onClick={() => setDetailEntry(entry)}
-                                  class="flex items-center gap-1 rounded-full interactive-primary px-2.5 py-1 text-xs font-medium leading-none transition-colors"
+                                  class="interactive-primary flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium leading-none transition-colors"
                                   aria-label={t('notifications.readMoreAria', {
                                     title: entry.title,
                                   })}
@@ -139,7 +139,7 @@ export default function NotificationsOverlay() {
                               <Show when={!read()}>
                                 <button
                                   onClick={() => markAsRead(entry.id)}
-                                  class="ml-auto text-xs text-tertiary hover:text-primary transition-colors"
+                                  class="ml-auto text-xs transition-colors text-tertiary hover:text-primary"
                                   aria-label={t('notifications.markReadAria')}
                                   data-testid={`mark-read-${entry.id}`}
                                 >
@@ -156,17 +156,17 @@ export default function NotificationsOverlay() {
               </div>
 
               {/* Footer */}
-              <div class="flex items-center justify-between border-t border-primary px-6 py-4">
+              <div class="flex items-center justify-between border-t px-6 py-4 border-primary">
                 <button
                   onClick={handleMarkAllRead}
-                  class="text-sm text-tertiary hover:text-primary transition-colors"
+                  class="text-sm transition-colors text-tertiary hover:text-primary"
                   data-testid="mark-all-read-button"
                 >
                   {t('notifications.dismissAll')}
                 </button>
                 <button
                   onClick={() => setIsNotificationsOpen(false)}
-                  class="rounded-md bg-tertiary px-4 py-2 text-sm font-medium text-secondary hover:bg-hover transition-colors"
+                  class="rounded-md px-4 py-2 text-sm font-medium transition-colors bg-tertiary text-secondary hover:bg-hover"
                   data-testid="notifications-close-button"
                 >
                   {t('common.close')}

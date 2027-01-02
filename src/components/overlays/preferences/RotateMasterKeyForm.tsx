@@ -115,12 +115,12 @@ export function RotateMasterKeyForm(props: RotateMasterKeyFormProps) {
 
   return (
     <div>
-      <h3 class="text-sm font-medium text-primary mb-3">{t('prefs.security.rotateKeyTitle')}</h3>
-      <p class="text-xs text-tertiary mb-4 leading-relaxed">{t('prefs.security.rotateKeyHint')}</p>
+      <h3 class="mb-3 text-sm font-medium text-primary">{t('prefs.security.rotateKeyTitle')}</h3>
+      <p class="mb-4 text-xs leading-relaxed text-tertiary">{t('prefs.security.rotateKeyHint')}</p>
 
       <Show when={proof() === 'password'}>
         <div class="mb-4">
-          <label for="rotateKeyPassword" class="block text-sm font-medium text-secondary mb-2">
+          <label for="rotateKeyPassword" class="mb-2 block text-sm font-medium text-secondary">
             {t('prefs.security.rotateKeyPasswordLabel')}
           </label>
           <input
@@ -129,7 +129,7 @@ export function RotateMasterKeyForm(props: RotateMasterKeyFormProps) {
             value={password()}
             disabled={isSubmitting()}
             onInput={(e) => setPassword(e.currentTarget.value)}
-            class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            class="w-full border rounded-md px-3 py-2 bg-primary text-primary border-primary focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder={t('prefs.security.rotateKeyPasswordPlaceholder')}
           />
         </div>
@@ -137,7 +137,7 @@ export function RotateMasterKeyForm(props: RotateMasterKeyFormProps) {
 
       <Show when={proof() === 'keyFile'}>
         <div class="mb-4">
-          <p class="text-xs text-tertiary mb-2 leading-relaxed">
+          <p class="mb-2 text-xs leading-relaxed text-tertiary">
             {t('prefs.security.rotateKeyKeyFileHint')}
           </p>
           <div class="flex items-center gap-2">
@@ -145,11 +145,11 @@ export function RotateMasterKeyForm(props: RotateMasterKeyFormProps) {
               type="button"
               onClick={handleBrowseKeyFile}
               disabled={isSubmitting()}
-              class="px-3 py-2 text-sm font-medium border border-primary rounded-md text-primary bg-primary hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+              class="border rounded-md px-3 py-2 text-sm font-medium bg-primary text-primary border-primary disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-hover"
             >
               {t('prefs.security.keyFileProofBrowse')}
             </button>
-            <span class="text-sm text-secondary truncate" data-testid="rotate-key-key-file">
+            <span class="truncate text-sm text-secondary" data-testid="rotate-key-key-file">
               {keyFileName() ?? t('prefs.security.keyFileProofNone')}
             </span>
           </div>
@@ -157,23 +157,23 @@ export function RotateMasterKeyForm(props: RotateMasterKeyFormProps) {
       </Show>
 
       <Show when={proof() === 'none'}>
-        <p class="text-xs text-tertiary mb-4 leading-relaxed">
+        <p class="mb-4 text-xs leading-relaxed text-tertiary">
           {t('prefs.security.rotateKeyAutoHint')}
         </p>
       </Show>
 
       <Show when={error()}>
-        <div class="mb-4 p-2 bg-error border border-error rounded-md" role="alert">
+        <div class="mb-4 border rounded-md p-2 bg-error border-error" role="alert">
           <p class="text-sm text-error">{error()}</p>
         </div>
       </Show>
       {/* Persistent: the advice about older copies must stay readable, not flash and go. */}
       <Show when={success()}>
         <div
-          class="mb-4 p-3 bg-success border border-success rounded-md"
+          class="mb-4 border rounded-md p-3 bg-success border-success"
           data-testid="rotate-key-success"
         >
-          <p class="text-sm text-success leading-relaxed">{t('prefs.security.rotateKeySuccess')}</p>
+          <p class="text-sm leading-relaxed text-success">{t('prefs.security.rotateKeySuccess')}</p>
         </div>
       </Show>
 
@@ -181,7 +181,7 @@ export function RotateMasterKeyForm(props: RotateMasterKeyFormProps) {
         type="button"
         onClick={handleRotate}
         disabled={isSubmitting()}
-        class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
+        class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
       >
         {isSubmitting() ? t('prefs.security.rotateKeyBusy') : t('prefs.security.rotateKeyButton')}
       </button>

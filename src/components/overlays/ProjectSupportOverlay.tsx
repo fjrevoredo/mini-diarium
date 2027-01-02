@@ -141,15 +141,15 @@ export default function ProjectSupportOverlay() {
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid="project-support-overlay"
-            class="w-full max-w-md rounded-lg bg-primary data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 max-w-md w-full rounded-lg bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
           >
-            <div class="flex items-center justify-between border-b border-primary px-6 py-4">
+            <div class="flex items-center justify-between border-b px-6 py-4 border-primary">
               <Dialog.Title class="text-lg font-semibold text-primary">
                 {t('support.title')}
               </Dialog.Title>
               <Dialog.CloseButton
-                class="rounded-md p-1 hover:bg-hover transition-colors"
+                class="rounded-md p-1 transition-colors hover:bg-hover"
                 aria-label={t('support.closeAria')}
               >
                 <X size={20} class="text-tertiary" />
@@ -157,7 +157,7 @@ export default function ProjectSupportOverlay() {
             </div>
 
             <div class="px-6 py-4">
-              <p class="text-sm text-secondary mb-4">{openingLine()}</p>
+              <p class="mb-4 text-sm text-secondary">{openingLine()}</p>
 
               <ul class="space-y-2">
                 <For each={CHECKLIST_ROWS}>
@@ -173,7 +173,7 @@ export default function ProjectSupportOverlay() {
                           <button
                             onClick={() => handleAction(row.item)}
                             data-testid={`support-item-${row.item}`}
-                            class="flex items-center gap-1.5 rounded-full border border-primary px-3 py-1 text-xs text-secondary hover:bg-hover hover:text-primary transition-colors"
+                            class="flex items-center gap-1.5 border rounded-full px-3 py-1 text-xs transition-colors text-secondary border-primary hover:bg-hover hover:text-primary"
                           >
                             <Dynamic
                               component={row.icon}
@@ -188,7 +188,7 @@ export default function ProjectSupportOverlay() {
                         <button
                           onClick={() => void handleShare()}
                           data-testid="support-item-share"
-                          class="flex items-center gap-1.5 rounded-full border border-primary px-3 py-1 text-xs text-secondary hover:bg-hover hover:text-primary transition-colors"
+                          class="flex items-center gap-1.5 border rounded-full px-3 py-1 text-xs transition-colors text-secondary border-primary hover:bg-hover hover:text-primary"
                         >
                           <Dynamic
                             component={row.icon}
@@ -211,7 +211,7 @@ export default function ProjectSupportOverlay() {
               </Show>
             </div>
 
-            <div class="flex items-center justify-between border-t border-primary px-6 py-4">
+            <div class="flex items-center justify-between border-t px-6 py-4 border-primary">
               <p class="text-xs text-tertiary">
                 {checklistDoneCount() === 0
                   ? t('support.footerDefault')
@@ -219,7 +219,7 @@ export default function ProjectSupportOverlay() {
               </p>
               <button
                 onClick={() => handleClose()}
-                class="rounded-md bg-tertiary px-4 py-2 text-sm font-medium text-secondary hover:bg-hover transition-colors"
+                class="rounded-md px-4 py-2 text-sm font-medium transition-colors bg-tertiary text-secondary hover:bg-hover"
               >
                 {t('common.close')}
               </button>

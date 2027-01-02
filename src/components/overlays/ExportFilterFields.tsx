@@ -41,7 +41,7 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
     ref?: (el: HTMLInputElement) => void;
   }) => (
     <div class="flex-1">
-      <label for={field.id} class="block text-sm font-medium text-secondary mb-1">
+      <label for={field.id} class="mb-1 block text-sm font-medium text-secondary">
         {field.label}
       </label>
       <input
@@ -62,7 +62,7 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
   return (
     <>
       <div>
-        <label for="export-filter" class="block text-sm font-medium text-secondary mb-2">
+        <label for="export-filter" class="mb-2 block text-sm font-medium text-secondary">
           {t('export.filterModeLabel')}
         </label>
         <select
@@ -70,7 +70,7 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
           value={props.filter.mode()}
           onChange={(e) => props.filter.setMode(e.currentTarget.value as DateMode)}
           disabled={props.disabled}
-          class="w-full rounded-md border border-primary px-3 py-2 text-sm text-primary bg-primary focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-tertiary disabled:cursor-not-allowed"
+          class="w-full border rounded-md px-3 py-2 text-sm bg-primary text-primary border-primary disabled:cursor-not-allowed focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
         >
           <option value="all">{t('export.filterAll')}</option>
           <option value="range">{t('export.filterDateRange')}</option>
@@ -79,7 +79,7 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
         </select>
 
         <Show when={props.filter.mode() === 'range'}>
-          <div class="flex gap-3 mt-3">
+          <div class="mt-3 flex gap-3">
             {input({
               id: 'export-date-from',
               type: 'date',
@@ -98,7 +98,7 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
         </Show>
 
         <Show when={props.filter.mode() === 'month'}>
-          <div class="flex mt-3">
+          <div class="mt-3 flex">
             {input({
               id: 'export-month',
               type: 'month',
@@ -110,7 +110,7 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
         </Show>
 
         <Show when={props.filter.mode() === 'dates'}>
-          <div class="flex items-end gap-3 mt-3">
+          <div class="mt-3 flex items-end gap-3">
             {input({
               id: 'export-date',
               type: 'date',
@@ -125,7 +125,7 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
               data-testid="export-add-date-button"
               onClick={addDate}
               disabled={props.disabled || !props.filter.canAddDate()}
-              class="px-3 py-2 text-sm font-medium border border-primary text-secondary hover:bg-hover rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              class="border rounded-md px-3 py-2 text-sm font-medium transition-colors text-secondary border-primary disabled:cursor-not-allowed disabled:opacity-50 hover:bg-hover"
             >
               {t('export.addDate')}
             </button>
@@ -139,18 +139,18 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
             <ul
               data-testid="export-dates"
               aria-label={t('export.filterDates')}
-              class="flex flex-wrap gap-2 mt-3"
+              class="mt-3 flex flex-wrap gap-2"
             >
               <For each={props.filter.listedDates()}>
                 {(date) => (
-                  <li class="inline-flex items-center gap-1 rounded-full border border-primary bg-tertiary pl-3 pr-1 py-0.5 text-sm text-secondary">
+                  <li class="inline-flex items-center gap-1 border rounded-full py-0.5 pl-3 pr-1 text-sm bg-tertiary text-secondary border-primary">
                     {showDate(date)}
                     <button
                       type="button"
                       onClick={(e) => removeDate(date, e.currentTarget)}
                       disabled={props.disabled}
                       aria-label={t('export.removeDateAria', { date: showDate(date) })}
-                      class="rounded-full p-1 hover:bg-hover disabled:cursor-not-allowed"
+                      class="rounded-full p-1 disabled:cursor-not-allowed hover:bg-hover"
                     >
                       <X size={14} aria-hidden="true" />
                     </button>
@@ -169,11 +169,11 @@ export default function ExportFilterFields(props: ExportFilterFieldsProps) {
           aria-describedby="export-tags-hint"
           disabled={props.disabled}
         >
-          <legend class="block text-sm font-medium text-secondary mb-2">
+          <legend class="mb-2 block text-sm font-medium text-secondary">
             {t('export.tagsLabel')}
           </legend>
           {/* The negative margin keeps the overlay scrollbar of WebKitGTK off the tag names. */}
-          <ul class="-mr-6 pr-8 max-h-32 overflow-y-auto">
+          <ul class="max-h-32 overflow-y-auto pr-8 -mr-6">
             <For each={allTags()}>
               {(tag) => (
                 <li>

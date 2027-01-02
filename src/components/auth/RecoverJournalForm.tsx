@@ -158,7 +158,7 @@ export default function RecoverJournalForm(props: RecoverJournalFormProps) {
     >
       <p class="text-xs font-medium text-secondary">{t('auth.recover.title')}</p>
       <Show when={error()}>
-        <p role="alert" class="rounded-md bg-error p-3 text-sm text-error">
+        <p role="alert" class="rounded-md p-3 text-sm bg-error text-error">
           {error()}
         </p>
       </Show>
@@ -175,7 +175,7 @@ export default function RecoverJournalForm(props: RecoverJournalFormProps) {
       <Show when={!isPreparing() && recovery()}>
         {(info) => (
           <>
-            <div class="rounded-md bg-tertiary p-3 space-y-1" data-testid="recover-journal-info">
+            <div class="rounded-md p-3 bg-tertiary space-y-1" data-testid="recover-journal-info">
               <p class="text-sm font-medium text-primary">{madeOn(info().created_at)}</p>
               <p class="text-xs text-secondary">
                 {t('auth.recover.signInWith', {
@@ -226,7 +226,7 @@ export default function RecoverJournalForm(props: RecoverJournalFormProps) {
               </label>
             </Show>
             <Show when={dir()}>
-              <p class="text-xs text-tertiary font-mono break-all">
+              <p class="break-all text-xs font-mono text-tertiary">
                 {joinDialogPath(dir(), filename())}
               </p>
             </Show>
@@ -238,7 +238,7 @@ export default function RecoverJournalForm(props: RecoverJournalFormProps) {
           <button
             type="submit"
             disabled={isWorking() || isPreparing() || !dir()}
-            class="rounded-md interactive-primary px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+            class="interactive-primary rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
             data-testid="recover-journal-submit"
           >
             {isWorking() ? t('auth.recover.working') : t('auth.recover.submit')}
@@ -248,7 +248,7 @@ export default function RecoverJournalForm(props: RecoverJournalFormProps) {
           type="button"
           disabled={isWorking()}
           onClick={() => props.onClose()}
-          class="rounded-md border border-primary px-4 py-2 text-sm font-medium text-secondary hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+          class="border rounded-md px-4 py-2 text-sm font-medium text-secondary border-primary disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-hover"
         >
           {t('common.cancel')}
         </button>

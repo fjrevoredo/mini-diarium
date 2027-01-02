@@ -246,9 +246,9 @@ export default function EntryTags(props: EntryTagsProps) {
               ref={(el) => {
                 dropdownRef = el;
               }}
-              class="absolute left-0 bottom-full z-50 mb-1 min-w-48 rounded-md border border-primary bg-secondary shadow-lg"
+              class="absolute bottom-full left-0 z-50 mb-1 min-w-48 border rounded-md shadow-lg bg-secondary border-primary"
             >
-              <div class="p-2 border-b border-primary">
+              <div class="border-b p-2 border-primary">
                 <input
                   ref={(el) => {
                     inputRef = el;
@@ -258,7 +258,7 @@ export default function EntryTags(props: EntryTagsProps) {
                   onInput={(e) => setNewTagName(e.currentTarget.value)}
                   onKeyDown={handleInputKeyDown}
                   placeholder={t('tags.newTag')}
-                  class="w-full rounded px-2 py-1 text-xs bg-primary text-primary border border-primary focus:outline-none focus:border-secondary"
+                  class="w-full border rounded px-2 py-1 text-xs bg-primary text-primary border-primary focus:outline-none focus:border-secondary"
                 />
               </div>
               <div class="max-h-40 overflow-y-auto">
@@ -287,7 +287,7 @@ export default function EntryTags(props: EntryTagsProps) {
                   >
                     <button
                       onClick={() => void handleCreateTag()}
-                      class="w-full px-3 py-1.5 text-left text-xs text-accent hover:bg-tertiary"
+                      class="text-accent w-full px-3 py-1.5 text-left text-xs hover:bg-tertiary"
                       type="button"
                     >
                       {t('tags.create', { name: newTagName().trim() })}
@@ -295,7 +295,7 @@ export default function EntryTags(props: EntryTagsProps) {
                   </Show>
                 </Show>
               </div>
-              <div class="border-t border-primary px-3">{manageButton()}</div>
+              <div class="border-t px-3 border-primary">{manageButton()}</div>
             </div>
           </Show>
         </div>
@@ -306,7 +306,7 @@ export default function EntryTags(props: EntryTagsProps) {
           <For each={entryTags()}>
             {(tag) => (
               <span
-                class={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 border transition-colors ${activeTagFilter()?.id === tag.id ? 'bg-tertiary text-accent border-accent' : 'bg-tertiary text-secondary border-primary'}`}
+                class={`inline-flex items-center gap-1 border rounded-full px-2 py-0.5 transition-colors ${activeTagFilter()?.id === tag.id ? 'text-accent border-accent bg-tertiary' : 'bg-tertiary text-secondary border-primary'}`}
               >
                 <button
                   type="button"
@@ -321,7 +321,7 @@ export default function EntryTags(props: EntryTagsProps) {
                 <Show when={!props.locked}>
                   <button
                     onClick={() => void handleRemoveTag(tag.id)}
-                    class="text-tertiary hover:text-primary leading-none"
+                    class="leading-none text-tertiary hover:text-primary"
                     aria-label={`Remove tag ${tag.name}`}
                     type="button"
                   >

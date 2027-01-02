@@ -311,7 +311,7 @@ export default function Calendar() {
           fallback={
             <button
               onClick={previousMonth}
-              class="rounded p-2 hover:bg-hover text-primary"
+              class="rounded p-2 text-primary hover:bg-hover"
               aria-label={t('calendar.prevMonth')}
             >
               <ChevronLeft size={20} />
@@ -320,7 +320,7 @@ export default function Calendar() {
         >
           <button
             onClick={() => setPickerYear((y) => y - 1)}
-            class="rounded p-2 hover:bg-hover text-primary"
+            class="rounded p-2 text-primary hover:bg-hover"
             aria-label={t('calendar.prevYear')}
           >
             <ChevronLeft size={20} />
@@ -333,7 +333,7 @@ export default function Calendar() {
             setPickerYear(currentMonth().getFullYear());
             setShowPicker((v) => !v);
           }}
-          class="text-sm font-semibold text-primary hover:bg-hover rounded px-2 py-1"
+          class="rounded px-2 py-1 text-sm font-semibold text-primary hover:bg-hover"
           aria-label={showPicker() ? t('calendar.closePicker') : t('calendar.openPicker')}
           aria-expanded={showPicker() ? 'true' : 'false'}
         >
@@ -348,7 +348,7 @@ export default function Calendar() {
           fallback={
             <button
               onClick={nextMonth}
-              class="rounded p-2 hover:bg-hover text-primary"
+              class="rounded p-2 text-primary hover:bg-hover"
               aria-label={t('calendar.nextMonth')}
             >
               <ChevronRight size={20} />
@@ -357,7 +357,7 @@ export default function Calendar() {
         >
           <button
             onClick={() => setPickerYear((y) => y + 1)}
-            class="rounded p-2 hover:bg-hover text-primary"
+            class="rounded p-2 text-primary hover:bg-hover"
             aria-label={t('calendar.nextYear')}
           >
             <ChevronRight size={20} />
@@ -383,7 +383,7 @@ export default function Calendar() {
                     <div
                       role="columnheader"
                       aria-label={day.full}
-                      class="text-center text-xs font-medium text-tertiary mb-2"
+                      class="mb-2 text-center text-xs font-medium text-tertiary"
                     >
                       {day.short}
                     </div>
@@ -414,9 +414,7 @@ export default function Calendar() {
                               aria-selected={isSelected() ? 'true' : 'false'}
                               aria-current={day.isToday ? 'date' : undefined}
                               aria-label={`${formatDateLabel(day.date, preferences().language)}${hasEntry() ? t('calendar.hasEntry') : ''}${hasLocked() ? t('calendar.hasLockedEntry') : ''}${day.isDisabled ? ', ' + t('calendar.futureDisabledHint') : ''}`}
-                              class={`
-                            relative h-8 w-full rounded text-sm flex flex-col items-center justify-center
-                            ${day.isCurrentMonth ? 'text-primary' : 'text-muted'}
+                              class={` relative h-8 w-full flex flex-col items-center justify-center rounded text-sm ${day.isCurrentMonth ? 'text-primary' : 'text-muted'}
                             ${day.isToday ? 'font-bold' : ''}
                             ${isSelected() ? 'interactive-primary' : !day.isDisabled ? 'hover:bg-hover' : ''}
                             ${day.isDisabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}
@@ -459,13 +457,11 @@ export default function Calendar() {
                   setCurrentMonth(new Date(pickerYear(), i()));
                   setShowPicker(false);
                 }}
-                class={`text-sm rounded py-2 text-center
-                  ${
-                    pickerYear() === currentMonth().getFullYear() &&
-                    i() === currentMonth().getMonth()
-                      ? 'interactive-primary'
-                      : 'text-primary hover:bg-hover'
-                  }
+                class={`rounded py-2 text-center text-sm ${
+                  pickerYear() === currentMonth().getFullYear() && i() === currentMonth().getMonth()
+                    ? 'interactive-primary'
+                    : 'text-primary hover:bg-hover'
+                }
                 `}
                 aria-label={t('calendar.monthYearAria', { name, year: String(pickerYear()) })}
                 aria-pressed={

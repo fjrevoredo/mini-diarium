@@ -62,9 +62,9 @@ export default function PasswordCreation() {
   };
 
   return (
-    <div class="flex flex-col h-full items-center bg-tertiary px-4 py-6">
-      <div class="my-auto w-full max-w-md">
-        <div class="rounded-lg bg-primary px-8 py-8 shadow-lg">
+    <div class="h-full flex flex-col items-center px-4 py-6 bg-tertiary">
+      <div class="my-auto max-w-md w-full">
+        <div class="rounded-lg px-8 py-8 shadow-lg bg-primary">
           <div class="mb-3 flex justify-center">
             <img src="/logo-transparent.svg" alt="Fenmark" class="h-16 w-16 rounded-xl" />
           </div>
@@ -76,7 +76,7 @@ export default function PasswordCreation() {
           <form onSubmit={handleSubmit} class="space-y-6">
             {/* Protection mode toggle */}
             <div
-              class="flex rounded-md border border-primary overflow-hidden"
+              class="flex overflow-hidden border rounded-md border-primary"
               role="group"
               aria-label={t('auth.creation.modeGroupAria')}
             >
@@ -108,21 +108,21 @@ export default function PasswordCreation() {
 
             {/* Local-only: explanation + acknowledgment checkbox */}
             <Show when={mode() === 'local'}>
-              <div class="rounded-md border border-warning bg-warning/10 p-4 space-y-3">
-                <p class="text-sm text-warning font-medium">{t('auth.creation.localOnlyTitle')}</p>
-                <ul class="text-sm text-secondary list-disc list-inside space-y-1">
+              <div class="bg-warning/10 border rounded-md p-4 border-warning space-y-3">
+                <p class="text-sm font-medium text-warning">{t('auth.creation.localOnlyTitle')}</p>
+                <ul class="list-disc list-inside text-sm text-secondary space-y-1">
                   <li>{t('auth.creation.localOnlyPoint1')}</li>
                   <li>{t('auth.creation.localOnlyPoint2')}</li>
                   <li>{t('auth.creation.localOnlyPoint3')}</li>
                   <li>{t('auth.creation.localOnlyPoint4')}</li>
                 </ul>
-                <label class="flex items-start gap-2 cursor-pointer">
+                <label class="flex cursor-pointer items-start gap-2">
                   <input
                     type="checkbox"
                     data-testid="local-only-ack-checkbox"
                     checked={localOnlyAcknowledged()}
                     onChange={(e) => setLocalOnlyAcknowledged(e.currentTarget.checked)}
-                    class="mt-0.5 h-4 w-4 rounded border-primary accent-blue-500"
+                    class="mt-0.5 h-4 w-4 rounded accent-blue-500 border-primary"
                   />
                   <span class="text-sm text-secondary">{t('auth.creation.localOnlyAck')}</span>
                 </label>
@@ -143,7 +143,7 @@ export default function PasswordCreation() {
                   value={password()}
                   onInput={(e) => setPassword(e.currentTarget.value)}
                   disabled={isCreating()}
-                  class="w-full rounded-md border border-primary bg-primary px-4 py-2 text-primary focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
+                  class="w-full border rounded-md px-4 py-2 bg-primary text-primary border-primary focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
                   placeholder={t('auth.creation.passwordPlaceholder')}
                   autocomplete="new-password"
                 />
@@ -161,7 +161,7 @@ export default function PasswordCreation() {
                   value={repeatPassword()}
                   onInput={(e) => setRepeatPassword(e.currentTarget.value)}
                   disabled={isCreating()}
-                  class="w-full rounded-md border border-primary bg-primary px-4 py-2 text-primary focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
+                  class="w-full border rounded-md px-4 py-2 bg-primary text-primary border-primary focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
                   placeholder={t('auth.creation.repeatPlaceholder')}
                   autocomplete="new-password"
                 />
@@ -169,7 +169,7 @@ export default function PasswordCreation() {
             </Show>
 
             <Show when={error()}>
-              <div role="alert" class="rounded-md bg-error p-3">
+              <div role="alert" class="rounded-md p-3 bg-error">
                 <p class="text-sm text-error">{error()}</p>
               </div>
             </Show>
@@ -178,7 +178,7 @@ export default function PasswordCreation() {
               type="submit"
               data-testid="create-journal-button"
               disabled={isCreating() || (mode() === 'local' && !localOnlyAcknowledged())}
-              class="w-full rounded-md interactive-primary px-4 py-3 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="interactive-primary w-full rounded-md px-4 py-3 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
             >
               {isCreating() ? t('auth.creation.creating') : t('auth.creation.createButton')}
             </button>
@@ -191,7 +191,7 @@ export default function PasswordCreation() {
               <button
                 type="button"
                 onClick={() => goToJournalPicker()}
-                class="text-sm text-tertiary hover:text-secondary underline focus:outline-none"
+                class="text-sm underline text-tertiary focus:outline-none hover:text-secondary"
               >
                 {t('auth.creation.backToJournals')}
               </button>

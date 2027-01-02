@@ -53,11 +53,11 @@ export function AddPasswordForm(props: AddPasswordFormProps) {
   };
 
   return (
-    <div class="mt-4 pt-4 border-t border-primary">
-      <h4 class="text-xs font-medium text-secondary mb-3">
+    <div class="mt-4 border-t pt-4 border-primary">
+      <h4 class="mb-3 text-xs font-medium text-secondary">
         {t('prefs.security.addPasswordTitle')}
       </h4>
-      <p class="text-xs text-tertiary mb-3 leading-relaxed">
+      <p class="mb-3 text-xs leading-relaxed text-tertiary">
         {t('prefs.security.addPasswordHint')}
       </p>
 
@@ -71,21 +71,21 @@ export function AddPasswordForm(props: AddPasswordFormProps) {
           type="password"
           value={addPasswordNew()}
           onInput={(e) => setAddPasswordNew(e.currentTarget.value)}
-          class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          class="w-full border rounded-md px-3 py-2 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder={t('prefs.security.passwordPlaceholder')}
         />
         <PasswordStrengthIndicator password={addPasswordNew()} />
       </div>
 
       <div class="mb-3">
-        <label class="block text-xs font-medium text-secondary mb-1">
+        <label class="mb-1 block text-xs font-medium text-secondary">
           {t('prefs.security.confirmPasswordLabel')}
         </label>
         <input
           type="password"
           value={addPasswordConfirm()}
           onInput={(e) => setAddPasswordConfirm(e.currentTarget.value)}
-          class="w-full px-3 py-2 border border-primary bg-primary text-primary rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          class="w-full border rounded-md px-3 py-2 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder={t('prefs.security.confirmPasswordPlaceholder')}
         />
       </div>
@@ -100,7 +100,7 @@ export function AddPasswordForm(props: AddPasswordFormProps) {
       <button
         type="button"
         onClick={handleAddPassword}
-        class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+        class="interactive-primary rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
       >
         {t('prefs.security.addPasswordButton')}
       </button>

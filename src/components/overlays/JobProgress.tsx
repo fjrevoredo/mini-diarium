@@ -45,7 +45,7 @@ export default function JobProgress(props: JobProgressProps) {
         aria-valuenow={percent()}
       >
         <div
-          class={`h-full rounded-full bg-interactive ${percent() === undefined ? 'w-full animate-pulse' : ''}`}
+          class={`bg-interactive h-full rounded-full ${percent() === undefined ? 'w-full animate-pulse' : ''}`}
           style={percent() === undefined ? undefined : { width: `${percent()}%` }}
         />
       </div>

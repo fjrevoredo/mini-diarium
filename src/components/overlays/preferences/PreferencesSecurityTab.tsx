@@ -93,10 +93,10 @@ export default function PreferencesSecurityTab(props: PreferencesSecurityTabProp
     >
       {/* Authentication Methods */}
       <div>
-        <h3 class="text-sm font-medium text-primary mb-3">
+        <h3 class="mb-3 text-sm font-medium text-primary">
           {t('prefs.security.authMethodsTitle')}
         </h3>
-        <p class="text-xs text-tertiary mb-4 leading-relaxed">
+        <p class="mb-4 text-xs leading-relaxed text-tertiary">
           {t('prefs.security.authMethodsHint')}
         </p>
 
@@ -112,16 +112,16 @@ export default function PreferencesSecurityTab(props: PreferencesSecurityTabProp
       {/* Require All Auth — hidden for auto-protected journals */}
       <Show when={!isAutoProtected()}>
         <div>
-          <h3 class="text-sm font-medium text-primary mb-3">
+          <h3 class="mb-3 text-sm font-medium text-primary">
             {t('prefs.security.requireAllAuthTitle')}
           </h3>
-          <p class="text-xs text-tertiary mb-4 leading-relaxed">
+          <p class="mb-4 text-xs leading-relaxed text-tertiary">
             {t('prefs.security.requireAllAuthHint')}
           </p>
           <Show
             when={hasMultipleNonAutoMethods()}
             fallback={
-              <p class="text-xs text-tertiary italic">
+              <p class="text-xs italic text-tertiary">
                 {t('prefs.security.requireAllAuthNeedsTwo')}
               </p>
             }
@@ -131,7 +131,7 @@ export default function PreferencesSecurityTab(props: PreferencesSecurityTabProp
                 type="checkbox"
                 checked={requireAllAuth()}
                 onChange={(e) => handleToggleRequireAllAuth(e.currentTarget.checked)}
-                class="h-4 w-4 rounded border-primary text-blue-600 focus:ring-blue-500"
+                class="h-4 w-4 rounded text-blue-600 border-primary focus:ring-blue-500"
               />
               <span class="text-sm text-secondary">{t('prefs.security.requireAllAuthLabel')}</span>
             </label>
@@ -151,14 +151,14 @@ export default function PreferencesSecurityTab(props: PreferencesSecurityTabProp
 
       {/* Auto-Lock */}
       <div>
-        <h3 class="text-sm font-medium text-primary mb-3">{t('prefs.security.autoLockTitle')}</h3>
+        <h3 class="mb-3 text-sm font-medium text-primary">{t('prefs.security.autoLockTitle')}</h3>
         <div class="space-y-3">
           <label class="flex items-center gap-3">
             <input
               type="checkbox"
               checked={preferences().autoLockEnabled}
               onChange={(e) => setPreferences({ autoLockEnabled: e.currentTarget.checked })}
-              class="h-4 w-4 rounded border-primary text-blue-600 focus:ring-blue-500"
+              class="h-4 w-4 rounded text-blue-600 border-primary focus:ring-blue-500"
             />
             <span class="text-sm text-secondary">{t('prefs.security.autoLockLabel')}</span>
           </label>
@@ -167,7 +167,7 @@ export default function PreferencesSecurityTab(props: PreferencesSecurityTabProp
               type="checkbox"
               checked={preferences().autoLockOnFocusLoss}
               onChange={(e) => setPreferences({ autoLockOnFocusLoss: e.currentTarget.checked })}
-              class="h-4 w-4 rounded border-primary text-blue-600 focus:ring-blue-500"
+              class="h-4 w-4 rounded text-blue-600 border-primary focus:ring-blue-500"
             />
             <span class="text-sm text-secondary">
               {t('prefs.security.autoLockOnFocusLossLabel')}
@@ -175,7 +175,7 @@ export default function PreferencesSecurityTab(props: PreferencesSecurityTabProp
           </label>
           <Show when={preferences().autoLockEnabled}>
             <div class="flex items-center gap-2 pl-7">
-              <label class="text-sm text-secondary whitespace-nowrap">
+              <label class="whitespace-nowrap text-sm text-secondary">
                 {t('prefs.security.autoLockTimeoutLabel')}
               </label>
               <input
@@ -195,7 +195,7 @@ export default function PreferencesSecurityTab(props: PreferencesSecurityTabProp
                   }
                 }}
                 onBlur={(e) => persistAutoLockTimeout(e.currentTarget.value)}
-                class="w-20 px-2 py-1 text-sm border border-primary rounded-md bg-primary text-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+                class="w-20 border rounded-md px-2 py-1 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <span class="text-xs text-tertiary">{t('prefs.security.autoLockRange')}</span>
               <Show when={isTimeoutBelowMinimum()}>

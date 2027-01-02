@@ -111,7 +111,7 @@ function HeadingList(props: { session: string }) {
   return (
     <>
       <Show when={rows().length > 0}>
-        <div class="mb-3 border border-primary rounded-md divide-y divide-primary">
+        <div class="divide-primary mb-3 border rounded-md border-primary divide-y">
           <For each={rows()}>
             {(row, index) => (
               <div class="flex items-center gap-2 px-3 py-2">
@@ -149,7 +149,7 @@ function HeadingList(props: { session: string }) {
                     if (e.key === 'Enter' && !e.isComposing) commit();
                   }}
                   aria-label={t('prefs.writing.dailyHeadingsItem', { number: index() + 1 })}
-                  class="min-w-0 flex-1 px-2 py-1 text-sm border border-primary bg-primary text-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  class="min-w-0 flex-1 border rounded-md px-2 py-1 text-sm bg-primary text-primary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 <span class="hidden w-12 shrink-0 text-xs text-tertiary sm:block">
                   {shortcut(row)}
@@ -173,7 +173,7 @@ function HeadingList(props: { session: string }) {
         data-testid="daily-headings-add"
         disabled={rows().length >= MAX_DAILY_HEADINGS}
         onClick={add}
-        class="flex items-center gap-1 text-sm text-blue-500 hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+        class="flex items-center gap-1 text-sm text-blue-500 disabled:cursor-not-allowed hover:underline disabled:opacity-50"
       >
         <Plus size={14} />
         {t('prefs.writing.dailyHeadingsAdd')}
@@ -200,10 +200,10 @@ export default function PreferencesDailyHeadingsSection() {
     <Show when={editorSession()} keyed>
       {(session) => (
         <div>
-          <h3 class="text-sm font-medium text-secondary mb-1">
+          <h3 class="mb-1 text-sm font-medium text-secondary">
             {t('prefs.writing.dailyHeadingsLabel')}
           </h3>
-          <p class="text-xs text-tertiary leading-relaxed mb-3">
+          <p class="mb-3 text-xs leading-relaxed text-tertiary">
             {t('prefs.writing.dailyHeadingsHint')}
           </p>
           {/* Until the stored list is known, an edit would replace headings that are not shown. */}

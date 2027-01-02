@@ -85,34 +85,34 @@ export default function FeedbackOverlay(props: FeedbackOverlayProps) {
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid="feedback-overlay"
-            class="w-full max-w-sm max-h-full overflow-y-auto rounded-lg bg-primary p-6 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 max-h-full max-w-sm w-full overflow-y-auto rounded-lg p-6 bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
           >
             {/* Title row */}
-            <div class="flex items-center justify-between mb-4">
+            <div class="mb-4 flex items-center justify-between">
               <Dialog.Title class="text-lg font-semibold text-primary">
                 {t('feedback.title')}
               </Dialog.Title>
               <Dialog.CloseButton
-                class="rounded-md p-1 hover:bg-hover transition-colors"
+                class="rounded-md p-1 transition-colors hover:bg-hover"
                 aria-label={t('feedback.closeAria')}
               >
                 <X size={20} class="text-tertiary" />
               </Dialog.CloseButton>
             </div>
 
-            <Dialog.Description class="text-sm text-secondary mb-4">
+            <Dialog.Description class="mb-4 text-sm text-secondary">
               {t('feedback.intro')}
             </Dialog.Description>
 
             {/* One row per channel: label plus where it takes the user */}
-            <div class="flex flex-col gap-2 mb-4">
+            <div class="mb-4 flex flex-col gap-2">
               <For each={options()}>
                 {(option) => (
                   <button
                     data-testid={option.testId}
                     onClick={() => openUrlSuppressingFocusLoss(option.url())}
-                    class="flex items-start gap-3 rounded-lg border border-primary px-4 py-3 text-left text-secondary hover:bg-hover hover:text-primary transition-colors"
+                    class="flex items-start gap-3 border rounded-lg px-4 py-3 text-left transition-colors text-secondary border-primary hover:bg-hover hover:text-primary"
                   >
                     <span class="mt-0.5 shrink-0">{option.icon()}</span>
                     <span class="flex flex-col">
@@ -124,12 +124,12 @@ export default function FeedbackOverlay(props: FeedbackOverlayProps) {
               </For>
             </div>
 
-            <p class="text-xs text-tertiary mb-6">{t('feedback.privacyNote')}</p>
+            <p class="mb-6 text-xs text-tertiary">{t('feedback.privacyNote')}</p>
 
             <div class="flex justify-end">
               <button
                 onClick={() => props.onClose()}
-                class="rounded-md bg-tertiary px-4 py-2 text-sm font-medium text-secondary hover:bg-hover transition-colors"
+                class="rounded-md px-4 py-2 text-sm font-medium transition-colors bg-tertiary text-secondary hover:bg-hover"
               >
                 {t('common.close')}
               </button>

@@ -29,7 +29,7 @@ export default function PluginSelect(props: PluginSelectProps) {
       id={props.id}
       onChange={(e) => props.onChange(e.currentTarget.value)}
       disabled={props.disabled}
-      class="w-full rounded-md border border-primary px-3 py-2 text-sm text-primary bg-primary focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:bg-tertiary disabled:cursor-not-allowed"
+      class="w-full border rounded-md px-3 py-2 text-sm bg-primary text-primary border-primary disabled:cursor-not-allowed focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-tertiary"
     >
       <For each={props.plugins}>
         {(plugin) => <option value={plugin.id}>{visibleText(plugin.name)}</option>}

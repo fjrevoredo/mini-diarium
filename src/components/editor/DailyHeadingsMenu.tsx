@@ -53,7 +53,7 @@ export default function DailyHeadingsMenu(props: DailyHeadingsMenuProps) {
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           ref={keepFocusOutside}
-          class="z-50 min-w-[12rem] max-w-[20rem] overflow-y-auto rounded-lg bg-primary p-1 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+          class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 z-50 max-w-[20rem] min-w-[12rem] overflow-y-auto rounded-lg p-1 bg-primary"
           style={{
             'box-shadow': 'var(--shadow-lg)',
             'max-height': 'min(24rem, var(--kb-popper-content-available-height, 24rem))',

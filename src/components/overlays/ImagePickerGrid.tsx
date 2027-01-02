@@ -36,10 +36,10 @@ export default function ImagePickerGrid(props: ImagePickerGridProps) {
           >
             <For each={Array.from({ length: 8 })}>
               {() => (
-                <div class="rounded-md border border-primary p-2">
-                  <div class="aspect-square rounded bg-tertiary animate-pulse" />
-                  <div class="mt-2 h-3 rounded bg-tertiary animate-pulse" />
-                  <div class="mt-2 h-3 w-2/3 rounded bg-tertiary animate-pulse" />
+                <div class="border rounded-md p-2 border-primary">
+                  <div class="aspect-square animate-pulse rounded bg-tertiary" />
+                  <div class="mt-2 h-3 animate-pulse rounded bg-tertiary" />
+                  <div class="mt-2 h-3 w-2/3 animate-pulse rounded bg-tertiary" />
                 </div>
               )}
             </For>
@@ -50,7 +50,7 @@ export default function ImagePickerGrid(props: ImagePickerGridProps) {
       <Show
         when={props.items.length > 0}
         fallback={
-          <div class="flex h-full items-center justify-center py-12 text-sm text-secondary">
+          <div class="h-full flex items-center justify-center py-12 text-sm text-secondary">
             {props.t('editor.imagePicker.noImages')}
           </div>
         }
@@ -64,7 +64,7 @@ export default function ImagePickerGrid(props: ImagePickerGridProps) {
               <button
                 type="button"
                 aria-pressed={isSelected(image.id) ? 'true' : 'false'}
-                class={`rounded-md border p-2 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${isSelected(image.id) ? 'border-blue-500 bg-secondary' : 'border-primary hover:border-blue-400'}`}
+                class={`border rounded-md p-2 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${isSelected(image.id) ? 'border-blue-500 bg-secondary' : 'border-primary hover:border-blue-400'}`}
                 onClick={() => props.onSelect(image.id)}
                 onDblClick={() => {
                   props.onSelect(image.id);
@@ -72,7 +72,7 @@ export default function ImagePickerGrid(props: ImagePickerGridProps) {
                 }}
                 disabled={props.inserting}
               >
-                <div class="aspect-square overflow-hidden rounded bg-secondary flex items-center justify-center">
+                <div class="aspect-square flex items-center justify-center overflow-hidden rounded bg-secondary">
                   <Show
                     when={thumbnailSrc(image)}
                     fallback={<ImageIcon size={26} class="text-tertiary" />}
@@ -104,7 +104,7 @@ export default function ImagePickerGrid(props: ImagePickerGridProps) {
           <div class="mt-4 flex justify-center">
             <button
               type="button"
-              class="inline-flex items-center gap-2 rounded-md border border-primary px-3 py-2 text-sm text-primary hover:bg-hover disabled:opacity-60"
+              class="inline-flex items-center gap-2 border rounded-md px-3 py-2 text-sm text-primary border-primary disabled:opacity-60 hover:bg-hover"
               onClick={() => props.onLoadMore()}
               disabled={props.loadingMore || props.inserting}
             >

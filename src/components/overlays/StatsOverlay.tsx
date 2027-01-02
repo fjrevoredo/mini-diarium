@@ -79,45 +79,45 @@ export default function StatsOverlay(props: StatsOverlayProps) {
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid="stats-overlay"
-            class="w-full max-w-md rounded-lg bg-primary p-6 data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95"
+            class="data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 max-w-md w-full rounded-lg p-6 bg-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             onKeyDown={handleKeyDown}
           >
-            <div class="flex items-center justify-between mb-4">
+            <div class="mb-4 flex items-center justify-between">
               <Dialog.Title class="text-lg font-semibold text-primary">
                 {t('stats.title')}
               </Dialog.Title>
               <Dialog.CloseButton
-                class="rounded-md p-1 hover:bg-hover transition-colors"
+                class="rounded-md p-1 transition-colors hover:bg-hover"
                 aria-label={t('stats.closeAria')}
               >
                 <X size={20} class="text-tertiary" />
               </Dialog.CloseButton>
             </div>
 
-            <Dialog.Description class="text-sm text-secondary mb-6">
+            <Dialog.Description class="mb-6 text-sm text-secondary">
               {t('stats.description')}
             </Dialog.Description>
 
             <Show when={loading()}>
               <div class="flex items-center justify-center py-12" aria-busy="true">
                 <div
-                  class="animate-spin rounded-full h-8 w-8 border-b-2 spinner-border"
+                  class="spinner-border h-8 w-8 animate-spin border-b-2 rounded-full"
                   aria-label={t('stats.loadingAria')}
                 />
               </div>
             </Show>
 
             <Show when={error()}>
-              <div role="alert" class="bg-error border border-error rounded-md p-4 mb-4">
+              <div role="alert" class="mb-4 border rounded-md p-4 bg-error border-error">
                 <p class="text-sm text-error">{error()}</p>
               </div>
             </Show>
 
             <Show when={!loading() && !error() && stats()}>
               {/* Current Streak hero card — the streak is the stat most worth glancing at */}
-              <div class="mb-4 rounded-md bg-tertiary p-4 text-center">
-                <div class="text-3xl font-bold text-interactive">
+              <div class="mb-4 rounded-md p-4 text-center bg-tertiary">
+                <div class="text-interactive text-3xl font-bold">
                   {t(stats()!.current_streak === 1 ? 'stats.day_one' : 'stats.day_other', {
                     count: stats()!.current_streak,
                   })}
@@ -137,7 +137,7 @@ export default function StatsOverlay(props: StatsOverlayProps) {
 
               <div class="space-y-4">
                 {/* Total Entries */}
-                <div class="flex items-center justify-between border-b border-primary pb-3">
+                <div class="flex items-center justify-between border-b pb-3 border-primary">
                   <span class="text-sm font-medium text-secondary">{t('stats.totalEntries')}</span>
                   <span class="text-lg font-semibold text-primary">
                     {formatNumber(stats()!.total_entries)}
@@ -145,7 +145,7 @@ export default function StatsOverlay(props: StatsOverlayProps) {
                 </div>
 
                 {/* Entries per Week */}
-                <div class="flex items-center justify-between border-b border-primary pb-3">
+                <div class="flex items-center justify-between border-b pb-3 border-primary">
                   <span class="text-sm font-medium text-secondary">
                     {t('stats.entriesPerWeek')}
                   </span>
@@ -155,7 +155,7 @@ export default function StatsOverlay(props: StatsOverlayProps) {
                 </div>
 
                 {/* Total Words */}
-                <div class="flex items-center justify-between border-b border-primary pb-3">
+                <div class="flex items-center justify-between border-b pb-3 border-primary">
                   <span class="text-sm font-medium text-secondary">{t('stats.totalWords')}</span>
                   <span class="text-lg font-semibold text-primary">
                     {formatNumber(stats()!.total_words)}
@@ -177,7 +177,7 @@ export default function StatsOverlay(props: StatsOverlayProps) {
             <div class="mt-6 flex justify-end">
               <button
                 onClick={() => props.onClose()}
-                class="rounded-md bg-tertiary px-4 py-2 text-sm font-medium text-secondary hover:bg-hover transition-colors"
+                class="rounded-md px-4 py-2 text-sm font-medium transition-colors bg-tertiary text-secondary hover:bg-hover"
               >
                 {t('common.close')}
               </button>

@@ -24,14 +24,14 @@ export default function ImagePickerPreview(props: ImagePickerPreviewProps) {
       <Show
         when={props.image}
         fallback={
-          <div class="flex h-40 items-center justify-center text-sm text-secondary sm:h-[20rem]">
+          <div class="h-40 flex items-center justify-center text-sm text-secondary sm:h-[20rem]">
             {props.t('editor.imagePicker.previewEmpty')}
           </div>
         }
       >
         {(image) => (
           <div class="flex flex-col gap-3">
-            <div class="aspect-[4/3] overflow-hidden rounded-md bg-secondary flex items-center justify-center sm:aspect-square">
+            <div class="aspect-[4/3] flex items-center justify-center overflow-hidden rounded-md bg-secondary sm:aspect-square">
               <Show
                 when={thumbnailSrc(image())}
                 fallback={
@@ -50,27 +50,27 @@ export default function ImagePickerPreview(props: ImagePickerPreviewProps) {
             <dl class="grid gap-2 text-sm">
               <div class="flex justify-between gap-4">
                 <dt class="text-secondary">{props.t('editor.imagePicker.createdLabel')}</dt>
-                <dd class="text-primary text-right">{formatTimestamp(image().created_at)}</dd>
+                <dd class="text-right text-primary">{formatTimestamp(image().created_at)}</dd>
               </div>
               <div class="flex justify-between gap-4">
                 <dt class="text-secondary">{props.t('editor.imagePicker.dimensionsLabel')}</dt>
-                <dd class="text-primary text-right">{formatDimensions(image())}</dd>
+                <dd class="text-right text-primary">{formatDimensions(image())}</dd>
               </div>
               <div class="flex justify-between gap-4">
                 <dt class="text-secondary">{props.t('editor.imagePicker.formatLabel')}</dt>
-                <dd class="text-primary text-right">{image().mime_type}</dd>
+                <dd class="text-right text-primary">{image().mime_type}</dd>
               </div>
               <div class="flex justify-between gap-4">
                 <dt class="text-secondary">{props.t('editor.imagePicker.sizeLabel')}</dt>
-                <dd class="text-primary text-right">{formatBytes(image().byte_size)}</dd>
+                <dd class="text-right text-primary">{formatBytes(image().byte_size)}</dd>
               </div>
               <div class="flex justify-between gap-4">
                 <dt class="text-secondary">{props.t('editor.imagePicker.usageLabel')}</dt>
-                <dd class="text-primary text-right">{image().usage_count}</dd>
+                <dd class="text-right text-primary">{image().usage_count}</dd>
               </div>
               <div class="flex justify-between gap-4">
                 <dt class="text-secondary">{props.t('editor.imagePicker.linkedDatesLabel')}</dt>
-                <dd class="text-primary text-right break-words">
+                <dd class="break-words text-right text-primary">
                   {formatLinkedDates(image(), props.t)}
                 </dd>
               </div>

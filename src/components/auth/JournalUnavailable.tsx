@@ -25,10 +25,10 @@ export default function JournalUnavailable(props: { missing: boolean }) {
   return (
     <div
       data-testid="journal-unavailable-screen"
-      class="flex flex-col min-h-full items-center bg-tertiary px-4 py-6"
+      class="min-h-full flex flex-col items-center px-4 py-6 bg-tertiary"
     >
-      <div class="my-auto w-full max-w-md">
-        <div class="rounded-lg bg-primary px-8 py-8 shadow-lg space-y-5">
+      <div class="my-auto max-w-md w-full">
+        <div class="rounded-lg px-8 py-8 shadow-lg bg-primary space-y-5">
           <RemoveJournalDialog removal={removal} />
           <div class="flex justify-center">
             <img src="/logo-transparent.svg" alt="" class="h-16 w-16 rounded-xl" />
@@ -39,9 +39,9 @@ export default function JournalUnavailable(props: { missing: boolean }) {
               : t('auth.unavailable.unreachableTitle')}
           </h1>
 
-          <div class="rounded-md border border-primary bg-tertiary p-3">
-            <p class="text-sm font-medium text-primary break-words">{journal()?.name}</p>
-            <p class="mt-1 text-xs text-tertiary font-mono break-all select-all">{path()}</p>
+          <div class="border rounded-md p-3 bg-tertiary border-primary">
+            <p class="break-words text-sm font-medium text-primary">{journal()?.name}</p>
+            <p class="mt-1 select-all break-all text-xs font-mono text-tertiary">{path()}</p>
           </div>
 
           <p class="text-sm text-secondary">
@@ -49,7 +49,7 @@ export default function JournalUnavailable(props: { missing: boolean }) {
               ? t('auth.unavailable.missingMessage')
               : t('auth.unavailable.unreachableMessage')}
           </p>
-          <ul class="list-disc space-y-1 pl-5 text-sm text-secondary">
+          <ul class="list-disc pl-5 text-sm text-secondary space-y-1">
             <li>{t('auth.unavailable.stepDrive')}</li>
             <li>
               {localOnly() ? t('auth.unavailable.stepLocalOnly') : t('auth.unavailable.stepMoved')}
@@ -57,7 +57,7 @@ export default function JournalUnavailable(props: { missing: boolean }) {
           </ul>
 
           <Show when={error()}>
-            <div role="alert" class="rounded-md bg-error p-3">
+            <div role="alert" class="rounded-md p-3 bg-error">
               <p class="text-sm text-error">{error()}</p>
             </div>
           </Show>
@@ -67,7 +67,7 @@ export default function JournalUnavailable(props: { missing: boolean }) {
               type="button"
               onClick={() => goToJournalPicker()}
               disabled={isWorking()}
-              class="w-full rounded-md interactive-primary px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="interactive-primary w-full rounded-md px-4 py-2.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               {t('auth.prompt.backToJournals')}
             </button>
@@ -78,20 +78,20 @@ export default function JournalUnavailable(props: { missing: boolean }) {
                 if (id) void removal.ask(id);
               }}
               disabled={isWorking()}
-              class="w-full rounded-md border border-primary px-4 py-2.5 text-sm font-medium text-destructive hover:bg-hover focus:outline-none focus:ring-2 focus:ring-red-400 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="text-destructive w-full border rounded-md px-4 py-2.5 text-sm font-medium border-primary disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-red-400 hover:bg-hover"
             >
               {t('auth.unavailable.removeFromList')}
             </button>
           </div>
 
           <Show when={props.missing && !localOnly()}>
-            <div class="border-t border-primary pt-4 text-center">
+            <div class="border-t pt-4 text-center border-primary">
               <button
                 type="button"
                 data-testid="journal-missing-create-button"
                 onClick={() => createJournalHere()}
                 disabled={isWorking()}
-                class="text-sm text-secondary underline hover:text-primary focus:outline-none focus:ring-2 focus:ring-blue-500 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                class="rounded text-sm underline text-secondary disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-blue-500 hover:text-primary"
               >
                 {t('auth.unavailable.createHere')}
               </button>

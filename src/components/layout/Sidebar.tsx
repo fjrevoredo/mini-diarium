@@ -94,14 +94,14 @@ export default function Sidebar(props: SidebarProps) {
         style={{ width: '292px' }}
         ref={sidebarRef}
         onKeyDown={handleSidebarKeyDown}
-        class={`fixed inset-y-0 left-0 z-30 shrink-0 transform bg-secondary border-r border-primary transition-transform duration-300 lg:relative lg:translate-x-0 ${
+        class={`fixed inset-y-0 left-0 z-30 shrink-0 transform border-r transition-transform duration-300 bg-secondary border-primary lg:relative lg:translate-x-0 ${
           props.isCollapsed ? '-translate-x-full' : 'translate-x-0'
         }`}
         aria-label={t('layout.sidebar.navigation')}
       >
-        <div class="flex h-full flex-col">
+        <div class="h-full flex flex-col">
           {/* Sidebar Header */}
-          <div class="flex h-16 items-center justify-between border-b border-primary px-4">
+          <div class="h-16 flex items-center justify-between border-b px-4 border-primary">
             <h2 class="flex items-center gap-2 text-primary">
               {/* Brand lockup ratio (docs/brand/README.md): book 1.5x the wordmark cap height, gap half the book. */}
               <img src="/logo-transparent.svg" alt="" class="h-7 w-7" />
@@ -112,7 +112,7 @@ export default function Sidebar(props: SidebarProps) {
               <button
                 onClick={() => void requestDateChange(getTodayString())}
                 disabled={selectedDate() === getTodayString()}
-                class="flex items-center gap-1 rounded-md bg-tertiary px-3 py-2 text-sm font-medium text-secondary hover:bg-active disabled:opacity-50 disabled:cursor-not-allowed"
+                class="flex items-center gap-1 rounded-md px-3 py-2 text-sm font-medium bg-tertiary text-secondary disabled:cursor-not-allowed disabled:opacity-50 hover:bg-active"
                 aria-label={t('layout.sidebar.goToToday')}
                 title={t('layout.sidebar.goToToday')}
               >
@@ -123,7 +123,7 @@ export default function Sidebar(props: SidebarProps) {
             <Show when={!props.isCollapsed}>
               <button
                 onClick={() => props.onClose?.()}
-                class="rounded p-2 hover:bg-hover text-primary lg:hidden"
+                class="rounded p-2 text-primary lg:hidden hover:bg-hover"
                 aria-label={t('layout.sidebar.closeMenu')}
               >
                 <X size={24} />
@@ -137,7 +137,7 @@ export default function Sidebar(props: SidebarProps) {
               {/* Tag filter banner */}
               <Show when={activeTagFilter()}>
                 {(tag) => (
-                  <div class="flex items-center gap-2 px-3 py-1.5 text-xs text-accent bg-tertiary border border-primary rounded-md">
+                  <div class="text-accent flex items-center gap-2 border rounded-md px-3 py-1.5 text-xs bg-tertiary border-primary">
                     <span class="flex-1 truncate">
                       {t('tags.filterActiveLabel')} {tag().name}
                     </span>

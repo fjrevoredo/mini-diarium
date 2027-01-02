@@ -61,7 +61,7 @@ export function PasswordStrengthIndicator(props: { password: string }) {
         <div class="mt-2 text-xs">
           <span class={strength().color}>● {strength().label}</span>
           <Show when={strength().warning}>
-            <div class="mt-2 rounded-md bg-warning p-3 text-sm text-warning">
+            <div class="mt-2 rounded-md p-3 text-sm bg-warning text-warning">
               {t('auth.strength.warningText')}
             </div>
           </Show>

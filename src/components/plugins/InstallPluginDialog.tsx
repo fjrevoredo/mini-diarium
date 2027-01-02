@@ -29,7 +29,7 @@ export default function InstallPluginDialog(props: InstallPluginDialogProps) {
         <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
           <Dialog.Content
             data-testid="plugin-install-dialog"
-            class="max-h-full overflow-y-auto w-full max-w-xl bg-primary text-primary p-6 rounded-lg"
+            class="max-h-full max-w-xl w-full overflow-y-auto rounded-lg p-6 bg-primary text-primary"
             style={{ 'box-shadow': 'var(--shadow-lg)' }}
             onKeyDown={(e: KeyboardEvent) => {
               // Escape closes this dialog only, not the one behind it.
@@ -103,11 +103,11 @@ function InstallQuestion(props: {
         {t('plugins.unverified')}
       </Dialog.Description>
 
-      <PluginFacts facts={facts()} class="space-y-1 text-sm" />
+      <PluginFacts facts={facts()} class="text-sm space-y-1" />
 
       <Show when={replaced()}>
         {(text) => (
-          <p class="text-sm text-primary break-words" data-testid="plugin-install-replaces">
+          <p class="break-words text-sm text-primary" data-testid="plugin-install-replaces">
             {text()}
           </p>
         )}
@@ -115,7 +115,7 @@ function InstallQuestion(props: {
 
       <Show when={isExport()}>
         <p
-          class="rounded-md border border-warning bg-warning p-3 text-sm text-warning"
+          class="border rounded-md p-3 text-sm bg-warning border-warning text-warning"
           data-testid="plugin-install-export-warning"
         >
           {t('plugins.exportWarning')}
@@ -124,7 +124,7 @@ function InstallQuestion(props: {
 
       <button
         type="button"
-        class="text-sm text-secondary underline hover:text-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+        class="text-sm underline text-secondary focus:outline-none focus:ring-2 focus:ring-blue-500 hover:text-primary"
         aria-expanded={isScriptShown() ? 'true' : 'false'}
         aria-controls={isScriptShown() ? 'plugin-install-script' : undefined}
         onClick={() => setIsScriptShown((shown) => !shown)}
@@ -135,7 +135,7 @@ function InstallQuestion(props: {
       <Show when={isScriptShown()}>
         <pre
           id="plugin-install-script"
-          class="max-h-64 overflow-auto rounded-md border border-primary bg-tertiary p-3 text-xs text-primary select-text"
+          class="max-h-64 select-text overflow-auto border rounded-md p-3 text-xs bg-tertiary text-primary border-primary"
           tabindex={0}
           data-testid="plugin-install-script"
         >
@@ -146,14 +146,14 @@ function InstallQuestion(props: {
       <div class="flex justify-end gap-3">
         <button
           type="button"
-          class="px-4 py-2 text-sm font-medium text-secondary border border-primary rounded-md hover:bg-hover focus:outline-none focus:ring-2 focus:ring-blue-500"
+          class="border rounded-md px-4 py-2 text-sm font-medium text-secondary border-primary focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-hover"
           onClick={() => props.onCancel()}
         >
           {t('common.cancel')}
         </button>
         <button
           type="button"
-          class="px-4 py-2 text-sm font-medium interactive-primary rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+          class="interactive-primary rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
           onClick={() => props.onInstall()}
           data-testid="plugin-install-confirm"
         >

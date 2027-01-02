@@ -62,14 +62,14 @@ export default function Header(props: HeaderProps) {
   };
 
   return (
-    <header class="flex h-16 items-center justify-between border-b border-primary bg-primary px-4">
+    <header class="h-16 flex items-center justify-between border-b px-4 bg-primary border-primary">
       {/* Left: hamburger + date */}
       <div class="flex items-center gap-3">
         <Show when={props.showMenu}>
           <button
             onClick={() => props.onMenuClick?.()}
             data-testid="toggle-sidebar-button"
-            class="rounded p-2 hover:bg-hover text-primary lg:hidden"
+            class="rounded p-2 text-primary lg:hidden hover:bg-hover"
             aria-label={t('layout.header.toggleMenu')}
             aria-expanded={!isSidebarCollapsed() ? 'true' : 'false'}
             aria-controls="sidebar"
@@ -80,7 +80,7 @@ export default function Header(props: HeaderProps) {
         <button
           onClick={() => goToPreviousDay()}
           data-testid="header-prev-day-button"
-          class="rounded p-2 hover:bg-hover text-tertiary transition-colors"
+          class="rounded p-2 transition-colors text-tertiary hover:bg-hover"
           aria-label={t('layout.header.previousDay')}
         >
           <ChevronLeft size={20} />
@@ -88,7 +88,7 @@ export default function Header(props: HeaderProps) {
         <button
           onClick={() => setIsGoToDateOpen(true)}
           data-testid="header-date-title"
-          class="border-0 bg-transparent p-0 text-lg font-semibold text-primary cursor-pointer hover:text-interactive transition-colors"
+          class="hover:text-interactive cursor-pointer border-0 bg-transparent p-0 text-lg font-semibold transition-colors text-primary"
           aria-label={t('layout.header.goToDate')}
         >
           {formattedDate()}
@@ -96,7 +96,7 @@ export default function Header(props: HeaderProps) {
         <button
           onClick={() => goToNextDay()}
           data-testid="header-next-day-button"
-          class="rounded p-2 hover:bg-hover text-tertiary transition-colors"
+          class="rounded p-2 transition-colors text-tertiary hover:bg-hover"
           aria-label={t('layout.header.nextDay')}
         >
           <ChevronRight size={20} />
@@ -108,7 +108,7 @@ export default function Header(props: HeaderProps) {
               setIsProjectSupportOpen(true);
             }}
             data-testid="support-milestone-button"
-            class="rounded p-2 hover:bg-hover text-tertiary transition-colors"
+            class="rounded p-2 transition-colors text-tertiary hover:bg-hover"
             aria-label={t('support.headerIconAria')}
           >
             <Heart size={20} class="text-pink-500" />
@@ -121,7 +121,7 @@ export default function Header(props: HeaderProps) {
         <button
           onClick={() => setIsSearchOpen(true)}
           data-testid="search-button"
-          class="rounded p-2 hover:bg-hover text-tertiary transition-colors"
+          class="rounded p-2 transition-colors text-tertiary hover:bg-hover"
           aria-label={t('layout.header.search')}
         >
           <Search size={20} />
@@ -131,7 +131,7 @@ export default function Header(props: HeaderProps) {
           onClick={() =>
             void requestMainViewChange(mainView() === 'timeline' ? 'editor' : 'timeline')
           }
-          class="rounded p-2 hover:bg-hover text-tertiary transition-colors"
+          class="rounded p-2 transition-colors text-tertiary hover:bg-hover"
           aria-label={
             mainView() === 'timeline'
               ? t('layout.header.showEditor')
@@ -147,14 +147,14 @@ export default function Header(props: HeaderProps) {
         <button
           data-tour-target="about"
           onClick={() => setIsAboutOpen(true)}
-          class="rounded p-2 hover:bg-hover text-tertiary transition-colors"
+          class="rounded p-2 transition-colors text-tertiary hover:bg-hover"
           aria-label={t('layout.header.about')}
         >
           <Info size={20} />
         </button>
         <button
           onClick={() => setIsNotificationsOpen(true)}
-          class="relative rounded p-2 hover:bg-hover text-tertiary transition-colors"
+          class="relative rounded p-2 transition-colors text-tertiary hover:bg-hover"
           aria-label={
             showUnreadBadge()
               ? t('layout.header.notificationsUnread', { count: unreadCount() })
@@ -165,7 +165,7 @@ export default function Header(props: HeaderProps) {
           <Bell size={20} />
           <Show when={showUnreadBadge()}>
             <span
-              class="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-interactive text-xs font-bold leading-none"
+              class="bg-interactive absolute right-1 top-1 h-4 w-4 flex items-center justify-center rounded-full text-xs font-bold leading-none"
               style={{ color: 'var(--btn-primary-text)' }}
               aria-hidden="true"
             >
@@ -177,7 +177,7 @@ export default function Header(props: HeaderProps) {
           onClick={() => handleLock()}
           disabled={isLocking()}
           data-testid="lock-journal-button"
-          class="rounded p-2 hover:bg-hover text-tertiary transition-colors disabled:opacity-50"
+          class="rounded p-2 transition-colors text-tertiary disabled:opacity-50 hover:bg-hover"
           aria-label={t('layout.header.lockJournal')}
         >
           <Lock size={20} />
