@@ -199,6 +199,71 @@ deleting an entry asks for confirmation, then the entry is gone unless a backup 
 
 ---
 
+## TODO-0222-01: Let new users choose the language before they create a journal (#473)
+
+Parent: [`TODO-0222: Let new users choose the language before they create a journal (#473)`](TODO.md)
+
+**Source**: a [comment on issue #473](https://github.com/fjrevoredo/mini-diarium/issues/473#issuecomment-8258201790) (2026-12-31, Windows 10). The same issue also asks for a portable version and tables. This item does not cover them.
+
+**Evidence** (source of v0.12.0, not tested in the running app):
+
+- `DEFAULT_PREFERENCES.language` in `src/state/preferences.ts` is always `en`. Nothing reads the system language.
+- The only language control is in `PreferencesGeneralTab.tsx`. `MainLayout` mounts Preferences, and it shows only after a journal is open.
+- `JournalPicker`, `PasswordCreation`, `PasswordPrompt` and `PreAuthTools` have no language control. The native **Preferences...** menu item has no effect there, because only `MainLayout` listens for `menu-preferences`.
+- The result: a new user reads the password and key screens in English, whatever language they use.
+
+**Notes**:
+
+- Map system language tags to the codes in `AVAILABLE_LOCALES`, for example `de-AT` to `de`. Decide what to do with variants that have no exact match, such as `pt-PT` and `zh-TW`.
+- Preferences are saved in `localStorage` only after a change. A user who never changed a setting has no saved language, so an update must not treat them as a new installation without a decision.
+- A language selected before unlock must stay after the journal opens, and the native menu must follow it.
+- Show each language by its native name.
+- Check which value the WebView reports as the system language on Windows, macOS, Linux and Flatpak before you depend on it.
+
+---
+
+## TODO-0223-01: Make the "add entry" button easy to find
+
+Parent: [`TODO-0223: Make the "add entry" button easy to find`](TODO.md)
+
+**Source**: an answer to the user survey (December 2026). The user could no longer find a way to add a second entry for a day and thought that the function was removed. Their version and window size are not known, so the cause is not confirmed.
+
+**Evidence** (source of v0.12.0, not tested in the running app):
+
+- Up to v0.10.1, `+` was always above the editor. Commit `13fd4b7d` (#408, v0.11.0) moved it. From 1024 px, `EntryNavBar.tsx` puts it in the sidebar below the calendar. In a narrower window it stays above the editor.
+- The button is a small grey `+` without a text label. It is disabled and faint while the open entry has no body text, image or attachment. A title alone is not enough. Only the tooltip says why.
+- `docs/USER_GUIDE.md` ("Multiple Entries Per Day") says that the bar is above the editor and stays hidden on a day with one entry. Both are wrong for v0.12.0.
+- `website/docs-src/01-writing-entries.md` explains `+` but does not say where it is.
+
+**Notes**:
+
+- Decide if the button needs a text label, a place near the editor, or both.
+- Decide if an entry with only a title must block a new entry.
+- Check a wide but low window, where the calendar can push the button out of view.
+
+---
+
+## TODO-0224-01: Let users change the size of an image in an entry
+
+Parent: [`TODO-0224: Let users change the size of an image in an entry`](TODO.md)
+
+**Source**: two answers to the user survey and one message in the feedback form (December 2026 and January 2027). One user also wants to show a photo beside the text. This item does not cover that.
+
+**Evidence** (source of v0.12.0, not tested in the running app):
+
+- `resizeAndEmbedDataUrl` in `DiaryEditor.tsx` makes an image smaller when it is added, to at most 1200 px on the longer side. There is no control to change the size after that.
+- `AlignableImage.ts` puts the image in a `<figure>` for the alignment. Its `parseHTML` reads only `src`, `alt` and `title` from that format, so a saved width would be lost when the entry loads.
+- `sanitize-html.ts` already permits `width` and `height` on `img`.
+
+**Notes**:
+
+- Change only the display size. The stored image must stay the same, because one stored image can be used in more than one entry.
+- Keep the alignment, and limit the size to the width of the editor.
+- Decide what the Markdown export does, because standard Markdown has no image size. Check PDF and JSON exports and imports.
+- A locked entry must not permit a size change.
+
+---
+
 ## TODO-0168-01: Add an optional 12/24-hour time format override
 
 Parent: [`TODO-0168: Add an optional 12/24-hour time format override`](TODO.md)
